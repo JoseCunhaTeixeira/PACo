@@ -202,9 +202,11 @@ def test_a_model_says_how_many_curves_it_covers(judged: tuple[Settings, str, Pat
 
     choice = petro_models(run_id, settings)
 
+    # Counted on the curves not rejected (G3 and G4 passed or flagged them): G3 passes 2 of the 7
+    # windows, flags 4 and rejects 1.
     (card,) = choice.models
-    assert (card.name, card.n_covered) == (GRAND_EST, 1)
-    assert card.covers == "1 of the 2 curves G4 passed; 1 start above 22 Hz; 1 end below 43 Hz"
+    assert (card.name, card.n_covered) == (GRAND_EST, 2)
+    assert card.covers == "2 of the 6 curves not rejected; 4 end below 43 Hz; 2 start above 22 Hz"
     assert card.trained_on == (
         "15-50 Hz, 193-415 m/s; soils clay, loam, silt, sand; up to 4 layers down to 20 m; "
         "water tables 1-10 m"
@@ -219,27 +221,30 @@ def test_the_covered_curves_are_inverted_and_judged(judged: tuple[Settings, str,
     report, described = invert_petro_line(run_id, GRAND_EST, settings)
 
     petro = [a for a in read_attempts(run_folder) if a.stage == "petro_inversion"]
-    (window,) = [a for a in petro if a.unit != "line"]
-    assert window.parameters == {"model": GRAND_EST} and window.status == "succeeded"
-    assert {"G7", "G8"} <= set(window.results)
-    assert (run_folder / window.unit / MEASURES_FILE).exists()
+    windows = [a for a in petro if a.unit != "line"]
+    assert len(windows) == 2  # the curves the model covers
+    for window in windows:
+        assert window.parameters == {"model": GRAND_EST} and window.status == "succeeded"
+        assert {"G7", "G8"} <= set(window.results)
+        assert (run_folder / window.unit / MEASURES_FILE).exists()
     line = next(unit for unit in report.units if unit.unit == "line")
-    assert line.verdicts["G8"] == "reject"  # one model: no section
-    assert described.startswith(f"Silex model {GRAND_EST} covers 1 of the 2 curves G4 passed.")
-    assert "Left out, outside its range: 1 start above 22 Hz; 1 end below 43 Hz." in described
-    assert "No section: fewer than two models passed." in described
-    assert not list(run_folder.glob("PetroInversion_*"))
+    assert line.verdicts["G8"] == "pass"  # two models: a section
+    assert described.startswith(f"Silex model {GRAND_EST} covers 2 of the 6 curves not rejected.")
+    assert "Left out, outside its range: 4 end below 43 Hz; 2 start above 22 Hz." in described
+    assert "The 2 models G7 and G8 passed: soils by thickness" in described
+    assert (run_folder / "PetroInversion_Section_0000.png").exists()
 
-    # Again: a new inversion replaces the last, nothing of it kept: the window afresh, the first
+    # Again: a new inversion replaces the last, nothing of it kept: each window afresh, the first
     # one's files and attempt gone, what it was run with carried.
     invert_petro_line(run_id, GRAND_EST, settings)
 
-    assert archived_attempts(run_folder / window.unit) == ()
+    for window in windows:
+        assert archived_attempts(run_folder / window.unit) == ()
+        assert (run_folder / window.unit / MEASURES_FILE).exists()
     again = [
         a for a in read_attempts(run_folder) if a.stage == "petro_inversion" and a.unit != "line"
     ]
-    assert [(a.attempt, a.replaced) for a in again] == [(1, {"model": GRAND_EST})]
-    assert (run_folder / window.unit / MEASURES_FILE).exists()
+    assert [(a.attempt, a.replaced) for a in again] == [(1, {"model": GRAND_EST})] * 2
 
 
 @pytest.mark.slow
@@ -251,17 +256,26 @@ def test_a_soil_column_made_by_hand_is_kept_or_replaced_as_the_user_chooses(
     shutil.copytree(source.parent.parent, tmp_path / "outputs")
     run_folder = find_run(run_id, settings)
     invert_petro_line(run_id, GRAND_EST, settings)
-    (unit,) = {
-        a.unit
-        for a in read_attempts(run_folder)
-        if a.stage == "petro_inversion" and a.unit != "line"
-    }
+    # The two windows the model covers.
+    unit, other = sorted(
+        {
+            a.unit
+            for a in read_attempts(run_folder)
+            if a.stage == "petro_inversion" and a.unit != "line"
+        }
+    )
     window = run_folder / unit
     # Made again in PAC's Petrophysical inversion page: the assistant's history of it erased,
     # as PAC does.
     forget(run_folder, unit, "petro_inversion", later=False, results=False)
     made = (window / MEASURES_FILE).read_bytes()
 
+    # The line inverted again: the other window alone, the one made by hand kept as it is.
+    invert_petro_line(run_id, GRAND_EST, settings)
+    assert (window / MEASURES_FILE).read_bytes() == made
+    assert not (window / "by_hand").exists()
+    # Both made by hand: nothing else to invert, said so.
+    forget(run_folder, other, "petro_inversion", later=False, results=False)
     with pytest.raises(RunError, match="hold soil columns made by hand, kept as they are"):
         invert_petro_line(run_id, GRAND_EST, settings)
     assert (window / MEASURES_FILE).read_bytes() == made

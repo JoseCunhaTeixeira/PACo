@@ -468,7 +468,7 @@ def test_the_soils_come_from_the_frozen_curves(played: Played) -> None:
     models, soils = anyio.run(calls)
 
     # The frozen curves alone counted, inverted and judged (G7, G8), PAC's sections written.
-    assert f"of the {len(accepted)} curves G4 passed" in models
+    assert f"of the {len(accepted)} curves not rejected" in models
     assert soils.startswith(f"Soils of run {played.run.name}, from its frozen curves.")
     assert "G7: " in soils and "G8: " in soils
     inverted = {
