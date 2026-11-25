@@ -324,8 +324,11 @@ def test_a_lasso_guides_the_tracker_inside_its_band(played: Played) -> None:
     assert (parameters.fmin, parameters.fmax) == (10, 40)
     assert parameters.guide is not None
     assert all(10 <= f <= 40 and 230 <= v <= 420 for f, v in parameters.guide)
-    # The ridge it holds stands out too little: G3 blocks it.
-    assert "- 29.25: reject; prominence (blocking)" in answer(played, 4)
+    # The lasso's maxima follow the ridge it holds, at 240 to 260 m/s from 15 to 30 Hz, not its
+    # top edge (the brightest of a column, where the ridge is not); the tracker along them, G3
+    # asks only to fix on_data.
+    assert max(v for f, v in parameters.guide if 15 <= f <= 30) < 300
+    assert "- 29.25: retry; on_data (fixable" in answer(played, 4)
 
 
 @pytest.mark.slow
