@@ -11,8 +11,8 @@ import numpy as np
 from pydantic import ConfigDict, Field
 from sigpipe.algorithms.picking.dispersion.tracking import PickedMode, PickingParameters
 from sigpipe.base import DispersionImage
-from sigpipe.masw.quality.curve import CurveLimits, measure_curve
-from sigpipe.masw.quality.pick import constant_wavelength_start
+from sigpipe.masw.quality.curve import CurveLimits, jump_steps, measure_curve, slide_of
+from sigpipe.masw.quality.pick import constant_wavelength_start, strong_band
 
 from paco.qc.models import Flag, GateResult, Keep, Kept, Metric, Override, Reject
 from paco.quality import ImageQuality, QualityParameters, quality_of
@@ -67,7 +67,19 @@ def judge_curve(
     receivers = image.acquisition.receivers
     length = abs(receivers[-1].x - receivers[0].x)
     cut = _constant_wavelength_cut(m0, length)
-    flags = [_flag(name, quality, band, thresholds, cut, mutable) for name in quality.flags]
+    # Where the whole pick barely stands out or lies off its data, the band of it that does not.
+    strong = (
+        strong_band(
+            image,
+            m0,
+            thresholds.metrics.min_prominence,
+            thresholds.metrics.min_on_data,
+            picking.min_frequencies,
+        )
+        if m0 is not None and {"prominence", "on_data"} & set(quality.flags)
+        else None
+    )
+    flags = [_flag(name, quality, band, thresholds, cut, mutable, strong) for name in quality.flags]
     n_traces = len(receivers)
     if m0 is None or m0.curve is None:
         kept = Kept(band_hz=quality.band_hz, n_points=quality.n_points, n_traces=n_traces)
@@ -123,7 +135,7 @@ def judge_curve(
             )
         )
     if report.jump > thresholds.max_jump:
-        flags.append(_mode_jump(report.jump, kept_fs, kept_vs, picking))
+        flags.append(_mode_jump(report.jump, kept_fs, kept_vs, picking, thresholds.min_points))
     if report.air > thresholds.max_air_share:
         # No mute parts them: one just under the air wave's speed cuts a fraction of a
         # millisecond of it a metre, and every surface wave faster than it.
@@ -159,24 +171,47 @@ def judge_curve(
 
 
 def _mode_jump(
-    jump: float, frequencies: np.ndarray, velocities: np.ndarray, picking: PickingParameters
+    jump: float,
+    frequencies: np.ndarray,
+    velocities: np.ndarray,
+    picking: PickingParameters,
+    min_points: int,
 ) -> Flag:
-    """The flag of a jump onto another mode: first cut the band where the largest step between
-    points consecutive in frequency sits (after a jump the wavelengths interleave), the side
-    with fewer points going; once the band is cut, track with a narrower corridor."""
+    """The flag of a jump onto another mode: first cut the band where the largest steep step
+    between points consecutive in frequency sits (after a jump the wavelengths interleave), or
+    where a slide onto a faster mode, larger than any step, starts, the slower side below it
+    kept (or where it ends, under `min_points` lying under it: the pick's low end off its ridge);
+    once the band is cut, track with a narrower corridor."""
+    order = np.argsort(frequencies, kind="stable")
+    fs, vs = frequencies[order], velocities[order]
+    steps = jump_steps(fs, vs)  # as the measure counts them: steeper than a ridge turns
+    at = int(np.argmax(steps))
+    slid = slide_of(fs, vs)
+    sliding = slid is not None and slid.rise > float(steps[at])
     message = (
         f"A {100 * jump:.0f} % velocity step between neighbouring points: the pick jumped onto "
         "another mode."
     )
+    if slid is not None and sliding:
+        message = (
+            f"A {100 * slid.rise:.0f} % rise of the velocity from {slid.start_hz:.1f} to "
+            f"{slid.end_hz:.1f} Hz that does not come back: the pick slid onto a faster mode."
+        )
     if picking.fmin is None and picking.fmax is None:
-        order = np.argsort(frequencies)
-        fs, vs = frequencies[order], velocities[order]
-        at = int(np.argmax(np.abs(np.diff(vs)) / vs[:-1]))
-        cut = round(float(fs[at] + fs[at + 1]) / 2, 1)
-        side = "fmax" if fs.size - at - 1 < at + 1 else "fmin"
+        where = "where it starts"
+        if slid is not None and sliding:
+            # The slower side below kept, M0's; unless too few points lie under its start to make
+            # a curve: the pick's low end, off its ridge, climbing onto it.
+            if int(np.sum(fs <= slid.start_hz)) < min_points:
+                cut, side, where = math.ceil(slid.end_hz * 10 - 1e-6) / 10, "fmin", "where it ends"
+            else:
+                cut, side = round(slid.start_hz, 1), "fmax"
+        else:
+            cut = round(float(fs[at] + fs[at + 1]) / 2, 1)
+            side = "fmax" if fs.size - at - 1 < at + 1 else "fmin"
         return Flag(
             name="mode_jump",
-            message=f"{message} Cut the band where it starts ({side} {cut:g} Hz).",
+            message=f"{message} Cut the band {where} ({side} {cut:g} Hz).",
             stage="picking",
             action=Override(stage="picking", overrides={side: cut}),
         )
@@ -293,7 +328,10 @@ def _flag(
     thresholds: CurveThresholds,
     cut: float | None,
     mutable: bool = True,
+    strong: tuple[float, float] | None = None,
 ) -> Flag:
+    """The flag `name` raises; `strong`: the band of the pick that stands out on its data, where
+    the whole does not (prominence, on_data), Hz."""
     match name:
         case "no_ridge":
             return Flag(
@@ -318,7 +356,16 @@ def _flag(
                 "barely."
             )
             # A filter cannot change the image (the phase shift divides each trace's spectrum
-            # by its own amplitude): a mute alone, the line's, on records not muted yet.
+            # by its own amplitude): a mute alone, the line's, on records not muted yet; a
+            # window's picking narrows to the band of the pick that stands out, if one does.
+            if not mutable and strong is not None:
+                return Flag(
+                    name="prominence",
+                    message=f"{said} From {_down(strong[0]):g} to {_up(strong[1]):g} Hz alone it "
+                    "stands out on its data: pick there.",
+                    stage="picking",
+                    action=Override(stage="picking", overrides=_band_cut(strong)),
+                )
             if not mutable:
                 return Flag(
                     name="prominence",
@@ -340,12 +387,24 @@ def _flag(
                 ),
             )
         case "on_data":
-            # The image is the line's: the window's picking narrows to the coherent band.
+            said = (
+                f"Only {100 * (quality.on_data or 0.0):.0f} % of the points sit on their "
+                "frequency's brightest value: competing ridges."
+            )
+            # The image is the line's: the window's picking narrows to the band of the pick on
+            # its data, or else to the coherent band.
+            if strong is not None:
+                return Flag(
+                    name="on_data",
+                    message=f"{said} Pick from {_down(strong[0]):g} to {_up(strong[1]):g} Hz "
+                    "alone, where it stands out on its data.",
+                    stage="picking",
+                    action=Override(stage="picking", overrides=_band_cut(strong)),
+                )
             overrides = {"fmin": _low(band), "fmax": _high(band)} if band else {}
             return Flag(
                 name="on_data",
-                message=f"Only {100 * (quality.on_data or 0.0):.0f} % of the points sit on their "
-                "frequency's brightest value: competing ridges. Pick in the coherent band alone.",
+                message=f"{said} Pick in the coherent band alone.",
                 stage="picking",
                 action=Override(stage="picking", overrides=overrides),
             )
@@ -376,3 +435,16 @@ def _low(band: tuple[float, float]) -> float:
 
 def _high(band: tuple[float, float]) -> float:
     return round(band[1], 1)
+
+
+def _band_cut(band: tuple[float, float]) -> dict[str, float]:
+    """The search bounds that keep `band`'s columns, to a tenth of a Hz."""
+    return {"fmin": _down(band[0]), "fmax": _up(band[1])}
+
+
+def _down(frequency: float) -> float:
+    return math.floor(frequency * 10 + 1e-6) / 10
+
+
+def _up(frequency: float) -> float:
+    return math.ceil(frequency * 10 - 1e-6) / 10

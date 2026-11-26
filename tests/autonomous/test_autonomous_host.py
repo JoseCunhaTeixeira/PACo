@@ -2,8 +2,8 @@
 the autonomous agent's tools; the context stays under the set size; the budgets stop the run as
 designed; a run stopped in P2 resumes from the journal with the same phase, budgets and state card.
 The model is scripted (tests/scripted.py); the line, 78-receiver windows on a coarse grid (19
-windows: the 8 whose curves pass accepted, the others rejected once those beside them were picked
-again along their neighbours), a commit in seconds."""
+windows: the 11 whose curves pass accepted, two of them once picked again along their
+neighbours, the others rejected), a commit in seconds."""
 
 import base64
 import json
@@ -53,7 +53,7 @@ INTERPRETATION = "A stiffer layer below 10 m, if the picks are right."
 # What the model tried, as it says it for a person, from the journal's experiments.
 TRIED = (
     "I compared windows of 78 receivers with the current ones on 3 windows spread along the "
-    "line: 1 of 3 curves passed either way, so I kept the deeper windows."
+    "line: 2 of 3 curves passed with them, 3 with the current ones; I kept the deeper windows."
 )
 # The models of one quick pass, rejected, naming each fixable flag G5 may raise on them: its
 # chains' seeds change with the run's id.
@@ -64,14 +64,14 @@ REJECTED_MODELS = (
 # The windows whose curves fail G3, those beside the passing ones after a pick along their
 # neighbours: their flags named.
 REJECTED_CURVES = (
-    "no_ridge, on_data, narrow_span and prominence remain after the line's pick and a guide from "
-    "the neighbours"
+    "no_ridge, on_data, narrow_span, too_few_points and prominence remain after the line's pick "
+    "and a guide from the neighbours"
 )
-# The curves accepted, then their models inverted and rejected: the 8 from 74.25 m on.
-ACCEPTED = "xmid 74.25-84.75 (8)"
+# The curves accepted, then their models inverted and rejected: the 11 from 69.75 m on.
+ACCEPTED = "xmid 69.75-84.75 (11)"
 # A small context, for the oldest calls to drop out: P2's tools, role and manual take
-# about 13 400 tokens of it, past its 60 %.
-CONTEXT = 16_000
+# about 14 100 tokens of it, past its 60 %.
+CONTEXT = 17_000
 
 
 def call(
@@ -135,13 +135,21 @@ PLAY = [
             "changes": LINE,
             "reasons": REASONS,
             "experiment": "E1",
-            "conclusion": "1 of 3 pass, as now: the deeper windows kept.",
+            "conclusion": "2 of 3 pass, 3 now: the deeper windows kept.",
         },
         5,
     ),
     call("observe", {"level": "curves"}, 6),
+    # The windows G3 flags or rejects picked again along their neighbours, where they have some.
     call(
-        "pick", {"ways": [{"windows": "verdict:retry", "how": "guide", "guide": "neighbours"}]}, 7
+        "pick",
+        {
+            "ways": [
+                {"windows": "verdict:retry", "how": "guide", "guide": "neighbours"},
+                {"windows": "verdict:reject", "how": "guide", "guide": "neighbours"},
+            ]
+        },
+        7,
     ),
     # The flagged windows accepted, some without a curve, none with a reason: refused.
     call("decide", {"windows": "verdict:retry", "status": "accepted"}, 8),
@@ -158,9 +166,9 @@ PLAY = [
         {"windows": "status:pending", "status": "rejected", "reason": REJECTED_MODELS},
         13,
     ),
-    said("The 8 curves are frozen and inverted once. " + INTERPRETATION),
+    said("The 11 curves are frozen and inverted once. " + INTERPRETATION),
     answer_form(
-        "The 8 windows' curves are frozen and inverted once.", reading=INTERPRETATION, tried=TRIED
+        "The 11 windows' curves are frozen and inverted once.", reading=INTERPRETATION, tried=TRIED
     ),
 ]
 
@@ -302,8 +310,8 @@ def test_each_step_that_changes_the_study_says_what_it_did(played: Played) -> No
     )
     count = said.split("Picked ", 1)[1].split(" ", 1)[0]
     assert first["pick"].startswith(f"<- pick: {count} window")
-    assert first["freeze"].startswith("<- freeze: 8 curves accepted, ")
-    assert first["invert"] == "<- invert: 8 of 8 windows inverted"
+    assert first["freeze"].startswith("<- freeze: 11 curves accepted, ")
+    assert first["invert"] == "<- invert: 11 of 11 windows inverted"
     assert any(" models accepted, " in line for line in outcomes if line.startswith("<- decide"))
     # The inversion followed as a step of its own, as PACo's agent follows one.
     assert any(line.startswith("-> job_status(") for line in played.events)
@@ -325,7 +333,7 @@ def test_the_report_adds_what_was_tried_and_each_windows_outcome(played: Played)
         for message in body["messages"]
         if message["role"] == "user" and '<data from="journal">' in str(message["content"])
     ]
-    assert asked and "Experiments:\n- E1 on spread:3: current 2/3; 1 " in asked[-1]
+    assert asked and "Experiments:\n- E1 on spread:3: current 3/3; 1 " in asked[-1]
     assert f"Each window's outcome:\n- curves accepted: {ACCEPTED}" in report
     assert f"Interpretation, by the model (not a measurement): {INTERPRETATION}" in report
     assert (
@@ -336,7 +344,7 @@ def test_the_report_adds_what_was_tried_and_each_windows_outcome(played: Played)
     # P4: the models of one quick pass, decided and reported.
     assert f"- models rejected: {ACCEPTED}" in report
     assert f"- the models at {ACCEPTED}: {REJECTED_MODELS}" in report
-    assert "- inversion of 8 windows, the layers chosen by the data" in report
+    assert "- inversion of 11 windows, the layers chosen by the data" in report
     assert "- 3000 iterations (750 burn-in), 2 chains: the model's effort" in report
 
 
@@ -349,7 +357,7 @@ def test_what_was_tried_falls_back_on_the_journal_and_its_numbers_are_checked(
         return report(played.study, played.settings, "Scope: invert.", form)
 
     # Nothing said of it: the journal's lines.
-    assert "What I tried:\n- E1 on spread:3: current 2/3; 1 " in written(None)
+    assert "What I tried:\n- E1 on spread:3: current 3/3; 1 " in written(None)
     # Numbers the journal does not hold, flagged.
     said = written("Windows of 78 receivers passed 33 of 40.")
     assert "What I tried: Windows of 78 receivers passed 33 of 40." in said
@@ -694,7 +702,7 @@ def test_a_conversation_is_one_study() -> None:
 @pytest.mark.usefixtures("folders", "searched")
 def test_a_report_with_models_not_decided_sends_the_model_back_once() -> None:
     # The play to the first inversion; then a report before any model is decided.
-    early = [said("The 8 windows are inverted."), answer_form("The 8 windows are inverted.")]
+    early = [said("The 11 windows are inverted."), answer_form("The 11 windows are inverted.")]
     played = play([*PLAY[:13], *early, *PLAY[13:]], [REQUEST])
 
     sent_back = [
@@ -703,7 +711,7 @@ def test_a_report_with_models_not_decided_sends_the_model_back_once() -> None:
         for message in body["messages"]
         if message["role"] == "user" and str(message["content"]).startswith("[PACo] The run is")
     ]
-    assert sent_back[0] == PENDING.format(count=8, where=ACCEPTED)
+    assert sent_back[0] == PENDING.format(count=11, where=ACCEPTED)
     # Then the models decided, and the report.
     assert phase_of(played.study) == "P5"
     assert f"- models rejected: {ACCEPTED}" in played.answer

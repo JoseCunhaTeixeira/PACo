@@ -11,12 +11,12 @@ from paco.qc.models import GateResult, Kept, Metric
 # longest wavelengths (m), the share of points beyond 3 window lengths, the share in the aliasing
 # zone, the nearest shot's distance over half the longest wavelength, the median relative
 # uncertainty, and whether the nearest shot is in the near field (each window has one 0.75 m off
-# an end). The window at 53.25 m holds one point, under twice the receiver spacing.
+# an end). The window at 53.25 m holds 3 points, from 5 to 7 m.
 LINE = {
-    17.25: (11.0, 15.0, 0.0, 0.0, 0.75 / 7.5, 0.079, True),
-    53.25: (1.72603, 1.72603, 0.0, 1.0, 0.75 / (1.72603 / 2), 0.119, True),
-    89.25: (8.0, 16.0, 0.0, 0.0, 0.75 / 8, 0.073, True),
-    125.25: (9.0, 13.0, 0.0, 0.0, 0.75 / 6.5, 0.067, True),
+    17.25: (10.0, 15.0, 0.0, 0.0, 0.75 / 7.5, 0.076, True),
+    53.25: (5.0, 7.0, 0.0, 0.0, 0.75 / 3.5, 0.036, True),
+    89.25: (5.0, 14.0, 0.0, 0.0, 0.75 / 7, 0.057, True),
+    125.25: (10.0, 17.0, 0.0, 0.0, 0.75 / 8.5, 0.082, True),
 }
 
 
@@ -44,14 +44,14 @@ def test_the_lines_checks(judged_line: JudgedLine) -> None:
 
     assert line.curves == 4
     # Medians of four: halfway between the two middle ones.
-    assert line.reach == pytest.approx((13 + 15) / 2 / 34.5, abs=1e-5)
+    assert line.reach == pytest.approx((14 + 15) / 2 / 34.5, abs=1e-5)
     assert (line.beyond_windows, line.beyond) == (0, 0.0)
-    assert (line.aliased_windows, line.aliased) == (1, 0.0)
+    assert (line.aliased_windows, line.aliased) == (0, 0.0)
     assert line.near_field_windows == 4
-    assert line.depth_m == pytest.approx((6.5 + 7.5) / 2, abs=1e-5)
-    # Two curves inform 7 m: half of 15 and 16 m.
-    assert line.reaching == 2
-    assert line.uncertainty == pytest.approx((0.073 + 0.079) / 2)
+    assert line.depth_m == pytest.approx((7 + 7.5) / 2, abs=1e-5)
+    # Three curves inform 7 m: half of 14, 15 and 17 m.
+    assert line.reaching == 3
+    assert line.uncertainty == pytest.approx((0.057 + 0.076) / 2)
 
 
 def test_points_in_the_aliasing_zone_and_a_far_nearest_shot() -> None:

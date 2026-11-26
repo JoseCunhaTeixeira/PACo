@@ -1,13 +1,15 @@
 """pick: PAC's Dispersion picking page as a tool, each window's M0
-picked as the model says. The tracker with the window's own parameters (auto); its corridor centred
-on a guide, points or the neighbours' median curve (guide); on the maxima inside a polygon drawn on
-the image (lasso); or the curve deleted. Each pick is PACo's (paco.qc.judging.pick_windows): saved
-in PAC's layout, judged by G3 against G2's coherent band, and logged as the window's picking
+picked as the model says. The tracker with the window's own parameters (auto; with fixes, each
+window's own change G3 asks); its corridor along the neighbours' median curve, as G4's retry
+(guide); inside a polygon drawn on the image, as PAC's lasso picks (lasso); or the curve deleted. Each pick is PACo's (paco.qc.judging.pick_windows):
+saved in PAC's layout, judged by G3 against G2's coherent band, and logged as the window's picking
 attempt, `backtrack` (a window the model redoes). Then G4 judges the line.
 
-A lasso's maxima (sigpipe's pick_lasso) guide the tracker inside the polygon's band, so that G3
-judges the pick as any other and paco-replay makes it again: a curve drawn from the polygon alone
-would be neither.
+Every pick is made in a lasso: the tracker's, its corridor over its kept points (each kept point its
+column's brightest peak within it); a drawn one, the polygon itself. A lasso is the picker's own
+parameter (sigpipe's PickingParameters.lasso, PAC's lasso picking): G3 judges its pick as any
+other, and paco-replay makes it again from its parameters. look shows each window's lasso and its
+vertices, to edit and give back.
 
 The study keeps every pick (picks.jsonl): the window's recipe, so that a later commit of the line
 picks it the same way, and what G3 said of it, so that decide reads what was tried."""
@@ -18,13 +20,12 @@ from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from pathlib import Path
-from typing import Any, Literal
+from typing import Any, Literal, Self
 
-from pydantic import BaseModel, ConfigDict, Field, ValidationError
+from pydantic import BaseModel, ConfigDict, Field, ValidationError, model_validator
 from sigpipe.algorithms.picking.dispersion.lasso import pick_lasso
 from sigpipe.algorithms.picking.dispersion.tracking import PickingParameters
 from sigpipe.base.dispersion_curve import Mode
-from sigpipe.base.dispersion_image import DispersionImage
 from sigpipe.masw.picks import CURVES_FILE, save_picks_figures
 from sigpipe.masw.quality.line import Series
 from sigpipe.masw.runs import RunManifest, load_image, window_folders
@@ -48,6 +49,9 @@ NEIGHBOURS = "neighbours"
 M0 = Mode("M", 0)
 # The most rows an answer lists; past it, the windows that do not pass.
 ROWS = 30
+# The picking parameters a lasso takes: the search's bounds and the curve's resampling. The
+# others steer the tracker's search, which a lasso replaces.
+LASSO_TAKES = frozenset({"fmin", "fmax", "min_wavelength", "max_wavelength", "wavelength_step"})
 type How = Literal["line", "auto", "guide", "lasso", "delete"]
 
 logger = logging.getLogger(__name__)
@@ -55,8 +59,8 @@ logger = logging.getLogger(__name__)
 
 class Recipe(BaseModel):
     """How a window is picked: with the line's picking (line), its parameters changed (auto), its
-    corridor on a guide, points or the neighbours' median curve (guide), on a lasso's maxima
-    (lasso), or its curve deleted (delete); `picking` changes the line's parameters for each."""
+    corridor on a guide, points or the neighbours' median curve (guide), inside a lasso (lasso),
+    or its curve deleted (delete); `picking` changes the line's parameters for each."""
 
     model_config = ConfigDict(frozen=True)
 
@@ -72,31 +76,49 @@ class Way(BaseModel):
     model_config = ConfigDict(frozen=True, extra="forbid")
 
     windows: str
-    how: Literal["auto", "guide", "lasso", "delete", "fixes"] = Field(
-        description="The tracker (auto), its corridor on a guide (guide), on the maxima inside a "
-        "polygon (lasso), the curve deleted (delete), or each window's own fix as G3 suggested it "
-        "(fixes: its way of picking, with the changes its G3 asks)."
+    how: Literal["auto", "guide", "lasso", "delete"] = Field(
+        description="The tracker (auto), its corridor along the neighbours' median curve, as "
+        "G4's retry (guide), inside a polygon as PAC's lasso picks: each column's brightest peak "
+        "in it (lasso), or the curve deleted (delete)."
     )
     picking: dict[str, Any] = Field(
         default_factory=dict[str, Any],
-        description="Changes of the line's picking parameters, for auto, guide and lasso.",
+        description="Changes of the line's picking parameters, for auto and guide; a lasso takes "
+        "the band (fmin, fmax), the wavelengths (min_wavelength, max_wavelength) and "
+        "wavelength_step.",
     )
-    guide: tuple[tuple[float, float], ...] | Literal["neighbours"] | None = Field(
+    guide: Literal["neighbours"] | None = Field(
         default=None,
-        description="For guide: points [f Hz, v m/s] the corridor follows, or 'neighbours', "
-        "their median curve as G4 gives it.",
+        description="For guide: the neighbours' median curve, as G4 gives it, the only guide; it "
+        "may be left out. To pick along a curve of your own, draw a lasso around it.",
+    )
+    fixes: bool = Field(
+        default=False,
+        description="For auto: each window picked again its own way (a guide or a lasso keeps "
+        "it), with the change its G3 asks on top of picking; a window G3 asks nothing of, or "
+        "whose fix was tried, is left as it is.",
     )
     polygon: tuple[tuple[float, float], ...] | None = Field(
         default=None,
-        description="For lasso: vertices [f Hz, v m/s] around the ridge, read off its image.",
+        description="For lasso: vertices [f Hz, v m/s] around the ridge, read off its image, or "
+        "its pick's lasso as look gives it, edited.",
     )
+
+    @model_validator(mode="after")
+    def _fixes_are_auto(self) -> Self:
+        if self.fixes and self.how != "auto":
+            raise ValueError("fixes is for how=auto.")
+        if self.guide is not None and self.how != "guide":
+            raise ValueError("guide is for how=guide.")
+        return self
 
     @property
     def recipe(self) -> Recipe:
-        """The recipe of every window of a way that is not `fixes`."""
-        if self.how == "fixes":
-            raise ValueError("A way of fixes has a recipe for each window: fixes_of.")
-        return Recipe(how=self.how, picking=self.picking, guide=self.guide, polygon=self.polygon)
+        """The recipe of every window of a way without fixes."""
+        if self.fixes:
+            raise ValueError("A way with fixes has a recipe for each window: fixes_of.")
+        guide = NEIGHBOURS if self.how == "guide" else None
+        return Recipe(how=self.how, picking=self.picking, guide=guide, polygon=self.polygon)
 
 
 class Picked(BaseModel):
@@ -159,8 +181,8 @@ def fixes_of(
 ) -> tuple[dict[str, Recipe], list[str]]:
     """Each window's fix as its latest G3 suggested it: its own way of picking (the tracker
     when the line picked it last), with `picking` and the changes G3 asks of its picking over
-    it, those touching a setting the user gave (`given`) held back. The windows left as they
-    are, by name: none asked, deleted, or that fix already tried."""
+    it, those touching a setting the user gave (`given`) held back, and a lasso's those it takes.
+    The windows left as they are, by name: none asked, deleted, or that fix already tried."""
     attempts = read_attempts(run_folder)
     current = recipes(study, manifest_of(run_folder).run_id)
     fixes: dict[str, Recipe] = {}
@@ -173,9 +195,11 @@ def fixes_of(
         if asked is None or before.how == "delete":
             left.append(unit)
             continue
-        recipe = before.model_copy(
-            update={"picking": deep_merge(before.picking, deep_merge(picking, asked[0]))}
-        )
+        changes = deep_merge(picking, asked[0])
+        if before.how == "lasso":
+            # A lasso takes no search's change: one it cannot use is left to a new lasso.
+            changes = {key: value for key, value in changes.items() if key in LASSO_TAKES}
+        recipe = before.model_copy(update={"picking": deep_merge(before.picking, changes)})
         if recipe == current.get(unit):
             left.append(unit)
             continue
@@ -185,9 +209,12 @@ def fixes_of(
 
 def check_recipe(recipe: Recipe, base: PickingParameters) -> None:
     """Refused, saying what to change, when `recipe` cannot be picked: parameters the tracker
-    does not take, a guide or a polygon missing, or given to another way of picking."""
+    does not take, a guide or a polygon missing, or given to another way of picking, a lasso
+    given changes of the search it replaces."""
     if recipe.how == "line":
         raise ValueError("how: auto, guide, lasso or delete.")
+    if {"guide", "lasso"} & set(recipe.picking):
+        raise ValueError("A guide is how=guide with its guide, a lasso how=lasso with its polygon.")
     if recipe.guide is not None and recipe.how != "guide":
         raise ValueError("guide is for how=guide.")
     if recipe.polygon is not None and recipe.how != "lasso":
@@ -198,6 +225,11 @@ def check_recipe(recipe: Recipe, base: PickingParameters) -> None:
         raise ValueError("guide: 2 points [f Hz, v m/s] at least.")
     if recipe.how == "lasso" and len(recipe.polygon or ()) < 3:
         raise ValueError("how=lasso: give polygon, 3 vertices [f Hz, v m/s] at least.")
+    if recipe.how == "lasso" and (ignored := sorted(set(recipe.picking) - LASSO_TAKES)):
+        raise ValueError(
+            f"how=lasso takes no {', '.join(ignored)}: a lasso replaces the tracker's search. It "
+            f"takes {', '.join(sorted(LASSO_TAKES))}; redraw it instead."
+        )
     _validated({**base.model_dump(), **recipe.picking})
 
 
@@ -386,17 +418,6 @@ def neighbours(
     return left[:per_side], right[:per_side]
 
 
-def lasso_guide(
-    image: DispersionImage, polygon: Sequence[tuple[float, float]]
-) -> tuple[tuple[float, float], ...]:
-    """The maxima inside `polygon` on `image` (sigpipe's pick_lasso: cleaned, resampled over
-    wavelength) as the tracker's guide, thinned as G4 thins one."""
-    lassoed = pick_lasso(image, polygon, M0)
-    curves = lassoed.dispersion_curves.dispersion_curves if lassoed.dispersion_curves else ()
-    curve = next(one for one in curves if one.mode == M0)
-    return median_guide([Series.from_curve("lasso", 0.0, curve)])
-
-
 def manifest_of(run_folder: Path) -> RunManifest:
     return RunManifest.model_validate_json((run_folder / "run.json").read_text(encoding="utf-8"))
 
@@ -435,12 +456,18 @@ def describe_picks(picks: Picks) -> str:
     return "\n".join(lines)
 
 
-def flag_said(flag: Flag) -> str:
-    """A flag with its class, and the change it suggests when it is fixable."""
+def flag_said(flag: Flag, lasso: bool = False) -> str:
+    """A flag with its class, and the change it suggests when it is fixable; on a lasso's pick
+    (`lasso`), only the changes a lasso takes, a new lasso where none is left."""
     kind = flag_class(flag)
     action = flag.action
     if kind == "fixable" and isinstance(action, Override):
-        return f"{flag.name} (fixable: {flag.stage} {json.dumps(action.overrides)})"
+        overrides = action.overrides
+        if lasso and flag.stage == "picking":
+            overrides = {key: value for key, value in overrides.items() if key in LASSO_TAKES}
+            if not overrides:
+                return f"{flag.name} (fixable: a new lasso, the change asked steers the tracker)"
+        return f"{flag.name} (fixable: {flag.stage} {json.dumps(overrides)})"
     return f"{flag.name} ({kind})"
 
 
@@ -452,7 +479,8 @@ def _row(one: Picked, g3: GateResult | None) -> str:
         return f"- {xmid}: its curve deleted"
     if g3 is None:
         return f"- {xmid}: no result"
-    flags = ", ".join(flag_said(flag) for flag in g3.flags) or "no flag"
+    lasso = one.recipe.how == "lasso"
+    flags = ", ".join(flag_said(flag, lasso) for flag in g3.flags) or "no flag"
     kept = []
     if g3.kept.wavelength_m is not None:
         kept.append(f"λ {g3.kept.wavelength_m[0]:.3g}-{g3.kept.wavelength_m[1]:.3g} m")
@@ -477,18 +505,16 @@ def _recipe(recipe: Recipe) -> str:
 
 
 def _parameters(recipe: Recipe, base: PickingParameters, folder: Path) -> PickingParameters:
-    """The tracker's parameters for `recipe` on the window in `folder`: the line's, changed by
-    the recipe's; a guide's points, or a lasso's maxima within its polygon's band."""
+    """The picker's parameters for `recipe` on the window in `folder`: the line's, changed by
+    the recipe's; a guide's points, or a lasso's polygon, refused with PAC's reason when the
+    image peaks inside it at fewer than 2 frequencies."""
     values = {**base.model_dump(), **recipe.picking}
     if recipe.how == "guide" and isinstance(recipe.guide, tuple):
         values["guide"] = recipe.guide
     elif recipe.how == "lasso" and recipe.polygon is not None:
-        values["guide"] = lasso_guide(load_image(folder), recipe.polygon)
-        frequencies = [f for f, _ in recipe.polygon]
-        if "fmin" not in recipe.picking:
-            values["fmin"] = min(frequencies)
-        if "fmax" not in recipe.picking:
-            values["fmax"] = max(frequencies)
+        pick_lasso(load_image(folder), recipe.polygon, M0)  # PAC's refusals, said as they are
+        values["guide"] = None
+        values["lasso"] = recipe.polygon
     return _validated(values)
 
 

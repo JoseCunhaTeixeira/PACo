@@ -79,8 +79,8 @@ you see with it.
 
 - Look before you decide: a few raw gathers and their spectra before choosing the mute and the
   band (P1); the search's final, its 3 finalists a row each; every variant of an experiment side
-  by side, which try_settings shows; the line's images and picks, which a commit
-  shows (look sheet and look image for others); a window's image and pick before deciding it.
+  by side, which try_settings shows; after each commit and each pick, every window's image and
+  pick, in look review's sheets of 12 until none is left: you accept no pick you have not seen.
 - Say what you see in a sentence, in the journal or in your reply, as soon as you see it: a
   figure leaves the conversation once read.
 - Judge by what you can name and say why: a smear, stripes, a broken ridge, blocks, a second

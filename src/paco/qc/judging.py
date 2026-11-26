@@ -390,10 +390,14 @@ class HowPicked(NamedTuple):
 
 
 def how_picked(picking: PickingParameters, triggered_by: str, before: Attempt | None) -> HowPicked:
-    """How a pick with `picking` was made, from its parameters: the tracker alone; along its
-    guide, the one of the attempt `before` when the same (a check's retry keeps it), else the
-    neighbours' median curve for G4's retry, points otherwise."""
-    guide = picking.model_dump(mode="json")["guide"]
+    """How a pick with `picking` was made, from its parameters: inside its lasso (its polygon
+    kept); the tracker alone; along its guide, the one of the attempt `before` when the same (a
+    check's retry keeps it), else the neighbours' median curve for G4's retry, points
+    otherwise."""
+    values = picking.model_dump(mode="json")
+    if values["lasso"]:
+        return HowPicked("lasso", {"polygon": values["lasso"]})
+    guide = values["guide"]
     if not guide:
         return HowPicked("tracker")
     if before is not None and before.how and before.parameters.get("guide") == guide:

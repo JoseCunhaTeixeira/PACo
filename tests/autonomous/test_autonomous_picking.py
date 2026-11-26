@@ -17,14 +17,22 @@ import anyio
 import pytest
 from autonomous_judged import JudgedLine
 from mcp import Client
-from sigpipe.algorithms.picking.dispersion.tracking import PickingParameters
+from sigpipe.algorithms.picking.dispersion.tracking import PickingParameters, pick_modes
 from sigpipe.masw.picks import CURVES_FILE
-from sigpipe.masw.runs import find_run
+from sigpipe.masw.runs import find_run, load_image
 
 from paco.autonomous import server
 from paco.autonomous.sensors.flags import FlagClass
 from paco.autonomous.tools.decide import acceptable, owed_flags
-from paco.autonomous.tools.pick import How, Picked, Recipe, check_recipe, picks_of
+from paco.autonomous.tools.pick import (
+    How,
+    Picked,
+    Recipe,
+    Way,
+    check_recipe,
+    flag_said,
+    picks_of,
+)
 from paco.autonomous.tools.trials import Study
 from paco.autonomous.tools.windows import select
 from paco.call import shown
@@ -43,18 +51,8 @@ L1_REASONS = {
 FIXES = {"min_relative_coherence": 0.3}
 # A ridge's band, around the line's surface waves.
 LASSO = [[10, 230], [10, 420], [40, 400], [40, 230]]
-# The air wave, a corridor of 2 % around 338 m/s and loose rules: a pick G3 blocks.
-AIR_WAVE = {
-    "guide": [[15, 338], [90, 338]],
-    "picking": {
-        "corridor": 0.02,
-        "fmin": 15,
-        "fmax": 90,
-        "min_relative_coherence": 0.1,
-        "point_min_ratio": 0.5,
-        "mode_min_ratio": 0.5,
-    },
-}
+# The air wave, a lasso of 3 % around 338 m/s: a pick G3 blocks.
+AIR_WAVE = {"polygon": [[15, 328], [90, 328], [90, 348], [15, 348]]}
 REJECTED = (
     "too_few_points, narrow_span, no_ridge, on_data, constant_wavelength, mode_jump and "
     "prominence remain after G3's fixes and a guide from the neighbours"
@@ -87,7 +85,7 @@ PLAY: list[tuple[str, dict[str, Any], bool]] = [
         {"changes": {"picking": {"fmax": 90}}, "reasons": {"picking fmax": "the band G2 keeps"}},
         False,
     ),
-    ("pick", ways({"windows": "xmids:[66.75]", "how": "guide", **AIR_WAVE}), False),
+    ("pick", ways({"windows": "xmids:[66.75]", "how": "lasso", **AIR_WAVE}), False),
     ("decide", {"windows": "xmids:[66.75]", "status": "accepted", "reason": "fine"}, True),
     ("pick", ways({"windows": "xmids:[66.75]", "how": "auto"}), False),
     ("decide", {"windows": "verdict:pass", "status": "accepted"}, True),
@@ -180,22 +178,25 @@ def test_the_scripted_agent_decides_every_window_and_freezes(played: Played) -> 
     assert played.refused == [refused for _, _, refused in PLAY], played.answers
     frozen = json.loads((played.study.folder / "curves.json").read_text(encoding="utf-8"))
     assert len(frozen["curves"]) + len(frozen["rejected"]) == 73
-    assert [one["unit"] for one in frozen["rejected"]][:2] == ["xmid_18.75", "xmid_26.25"]
+    assert [one["unit"] for one in frozen["rejected"]][:2] == ["xmid_26.25", "xmid_29.25"]
     assert answer(played, 18).startswith(
-        f"Frozen, from L2 (run {played.run.name}): 51 curves accepted of the line's 73 windows, "
-        "22 rejected."
+        f"Frozen, from L2 (run {played.run.name}): 63 curves accepted of the line's 73 windows, "
+        "10 rejected."
     )
-    # G3's last word on the rejected windows, picked no more: a curve with too few points to
-    # invert, or none, rejected in the run's log.
+    # G3's last word on the rejected windows, picked no more: none passed, and a curve with too
+    # few points to invert, or none, would be rejected in the run's log (here each keeps 4 points
+    # or more: test_qc_curve.py's unretried tests the rule).
     attempts = read_attempts(played.run)
-    few = [
+    last = [
         g3
         for one in frozen["rejected"]
         if (picked := latest(attempts, one["unit"], "picking")) is not None
         and (g3 := picked.results.get("G3")) is not None
-        and {"too_few_points", "no_ridge"} & {flag.name for flag in g3.flags}
     ]
-    assert few and all(g3.verdict == "reject" for g3 in few)
+    assert len(last) == len(frozen["rejected"])
+    assert all(g3.verdict != "pass" for g3 in last)
+    few = [g3 for g3 in last if {"too_few_points", "no_ridge"} & {flag.name for flag in g3.flags}]
+    assert all(g3.verdict == "reject" for g3 in few)
 
 
 @pytest.mark.slow
@@ -254,10 +255,13 @@ def test_decide_refuses_a_rejection_before_the_window_was_tried_hard(played: Pla
     rows = answer(played, 11).splitlines()[1:]
 
     # The windows whose line pick carried fixable flags were picked again (the play's third call):
-    # they owe no more, whatever those picks raised; 125.25 still owes its neighbours' guide.
+    # they owe no more, whatever those picks raised; 29.25, whose line pick passed (the lasso's
+    # did not), and 125.25 still owe their neighbours' guide.
     assert rows == [
+        "- 29.25: not tried hard yet: owes a pick guided by its neighbours (how=guide, "
+        "guide=neighbours): 2 on one side pass G3",
         "- 125.25: not tried hard yet: owes a pick guided by its neighbours (how=guide, "
-        "guide=neighbours): 2 on one side pass G3"
+        "guide=neighbours): 2 on one side pass G3",
     ]
     # An accepted window: its rejection owes the same tries.
     assert answer(played, 13).endswith(
@@ -266,7 +270,7 @@ def test_decide_refuses_a_rejection_before_the_window_was_tried_hard(played: Pla
     )
     # Rejected once the reason names the flags none of its picks fixed; its picks listed.
     assert answer(played, 17).splitlines()[1] == (
-        "- 18.75 had: line (retry), auto (retry), guide (neighbours) (retry), guide (neighbours) "
+        "- 26.25 had: line (retry), auto (retry), guide (neighbours) (retry), guide (neighbours) "
         "(retry), guide (neighbours) (retry)."
     )
 
@@ -300,15 +304,15 @@ def test_a_rejection_owes_a_pick_for_the_line_picks_fixable_flags_alone() -> Non
 def test_a_commit_picks_each_window_again_with_its_recipe(played: Played) -> None:
     assert answer(played, 5).startswith(
         f"L2 changed the line's settings in run {played.run.name}. The windows' own recipes, "
-        "picked again: 37 (guide 28, lasso 2, auto 6, delete 1)."
+        "picked again: 19 (guide 16, lasso 2, delete 1)."
     )
     again = [one for one in picks_of(played.study, played.run.name) if one.reapplied]
-    assert len({one.unit for one in again}) == 37
+    assert len({one.unit for one in again}) == 19
     assert {"xmid_29.25", "xmid_30.75", "xmid_125.25"} <= {one.unit for one in again}
 
 
 @pytest.mark.slow
-def test_a_lasso_guides_the_tracker_inside_its_band(played: Played) -> None:
+def test_a_lasso_picks_inside_its_polygon_as_pacs_lasso(played: Played) -> None:
     attempt = latest(read_attempts(played.run), "xmid_29.25", "picking")
     # The lasso's pick, as the study keeps it: the window was picked again after it.
     lasso = next(
@@ -321,14 +325,18 @@ def test_a_lasso_guides_the_tracker_inside_its_band(played: Played) -> None:
     assert attempt.triggered_by == "backtrack"
     assert lasso.parameters is not None
     parameters = PickingParameters.model_validate(lasso.parameters)
-    assert (parameters.fmin, parameters.fmax) == (10, 40)
-    assert parameters.guide is not None
-    assert all(10 <= f <= 40 and 230 <= v <= 420 for f, v in parameters.guide)
-    # The lasso's maxima follow the ridge it holds, at 240 to 260 m/s from 15 to 30 Hz, not its
-    # top edge (the brightest of a column, where the ridge is not); the tracker along them, G3
-    # asks only to fix on_data.
-    assert max(v for f, v in parameters.guide if 15 <= f <= 30) < 300
-    assert "- 29.25: retry; on_data (fixable" in answer(played, 4)
+    # The polygon is the picker's own lasso: no guide, no band of its own, replayed as it is.
+    assert parameters.lasso == tuple(tuple(float(x) for x in vertex) for vertex in LASSO)
+    assert parameters.guide is None
+    assert (parameters.fmin, parameters.fmax) == (None, None)
+    # Its curve, made again (later picks of the window replaced the saved one): inside the
+    # lasso, on the ridge it holds at 240 to 260 m/s from 15 to 30 Hz, not its top edge (the
+    # brightest of a column, where the ridge is not).
+    (mode,) = pick_modes(load_image(played.run / "xmid_29.25"), parameters)
+    curve = mode.curve
+    assert curve is not None
+    assert all(10 <= f <= 40 and 230 <= v <= 420 for f, v in zip(curve.fs, curve.vs, strict=True))
+    assert max(v for f, v in zip(curve.fs, curve.vs, strict=True) if 15 <= f <= 30) < 300
 
 
 @pytest.mark.slow
@@ -379,8 +387,8 @@ def test_the_frozen_curves_hold_what_the_inversion_needs(played: Played) -> None
         assert hashlib.sha256(path.read_bytes()).hexdigest() == curve["sha256"]
         assert curve["points"] >= 2
     assert frozen["rejected"][:2] == [
-        {"unit": "xmid_18.75", "xmid": 18.75, "reason": REJECTED},
         {"unit": "xmid_26.25", "xmid": 26.25, "reason": REJECTED},
+        {"unit": "xmid_29.25", "xmid": 29.25, "reason": REJECTED},
     ]
 
 
@@ -388,10 +396,10 @@ def test_the_frozen_curves_hold_what_the_inversion_needs(played: Played) -> None
 def test_nothing_is_processed_or_picked_after_the_freeze(played: Played) -> None:
     for step in (19, 21):
         assert "[precondition] The curves are frozen" in answer(played, step)
-    # decide goes on, on the models of the frozen curves (18.75 was rejected before): none is
+    # decide goes on, on the models of the frozen curves (26.25 was rejected before): none is
     # there to accept before an inversion.
     assert answer(played, 20).startswith(
-        "Error executing tool decide: [bad argument] Nothing decided, 51 of the models cannot be "
+        "Error executing tool decide: [bad argument] Nothing decided, 63 of the models cannot be "
         "accepted:\n- 17.25: it has no model: invert it, or reject it\n"
     )
 
@@ -421,8 +429,8 @@ def test_the_windows_a_spec_names(judged_line: JudgedLine) -> None:
     assert named("status:pending", {"xmid_53.25": "accepted"}) == ["17.25", "89.25", "125.25"]
     with pytest.raises(ValueError, match="No window at 300 m"):
         named("xmids:[300]")
-    with pytest.raises(ValueError, match="No window where verdict:retry"):
-        named("verdict:retry")
+    with pytest.raises(ValueError, match="No window where verdict:reject"):
+        named("verdict:reject")
     with pytest.raises(ValueError, match="Unknown windows 'everything'"):
         named("everything")
     # One position needs no list; a + keeps what every part names, and says how to list them.
@@ -441,11 +449,63 @@ def test_the_windows_a_spec_names(judged_line: JudgedLine) -> None:
         ({"how": "auto", "guide": "neighbours"}, "guide is for how=guide"),
         ({"how": "auto", "picking": {"corridors": 0.1}}, "picking: corridors: Extra inputs"),
         ({"how": "auto", "picking": {"corridor": 2}}, "picking: corridor: Input should be less"),
+        # A lasso replaces the tracker's search: it takes its bounds, not what steers it.
+        (
+            {"how": "lasso", "polygon": LASSO, "picking": {"corridor": 0.1}},
+            "how=lasso takes no corridor",
+        ),
+        ({"how": "auto", "picking": {"lasso": LASSO}}, "a lasso how=lasso with its polygon"),
     ],
 )
 def test_a_recipe_is_refused_saying_why(recipe: dict[str, Any], said: str) -> None:
     with pytest.raises(ValueError, match=said):
         check_recipe(Recipe.model_validate(recipe), PickingParameters())
+
+
+def test_a_way_follows_the_neighbours_and_fixes_are_autos() -> None:
+    # A guide is the neighbours' median curve: no points of the model's; fixes are auto's.
+    assert Way.model_validate({"windows": "all", "how": "guide"}).recipe == Recipe(
+        how="guide", guide="neighbours"
+    )
+    assert Way.model_validate({"windows": "all", "how": "guide", "guide": "neighbours"}).recipe == (
+        Recipe(how="guide", guide="neighbours")
+    )
+    with pytest.raises(ValueError, match="Input should be 'neighbours'"):
+        Way.model_validate({"windows": "all", "how": "guide", "guide": [[10, 200], [20, 200]]})
+    with pytest.raises(ValueError, match="fixes is for how=auto"):
+        Way.model_validate({"windows": "all", "how": "lasso", "fixes": True, "polygon": LASSO})
+    with pytest.raises(ValueError, match="Input should be 'auto', 'guide', 'lasso' or 'delete'"):
+        Way.model_validate({"windows": "all", "how": "fixes"})
+
+
+def test_a_lasso_takes_the_search_bounds() -> None:
+    check_recipe(
+        Recipe.model_validate(
+            {"how": "lasso", "polygon": LASSO, "picking": {"fmax": 30, "wavelength_step": 0.5}}
+        ),
+        PickingParameters(),
+    )
+
+
+def test_on_a_lasso_a_fix_that_steers_the_tracker_asks_a_new_lasso() -> None:
+    corridor = Flag(
+        name="mode_jump",
+        message="",
+        stage="picking",
+        action=Override(stage="picking", overrides={"corridor": 0.1}),
+    )
+    band = Flag(
+        name="on_data",
+        message="",
+        stage="picking",
+        action=Override(stage="picking", overrides={"fmin": 12.0, "corridor": 0.1}),
+    )
+
+    assert flag_said(corridor) == 'mode_jump (fixable: picking {"corridor": 0.1})'
+    assert flag_said(corridor, lasso=True) == (
+        "mode_jump (fixable: a new lasso, the change asked steers the tracker)"
+    )
+    assert flag_said(band, lasso=True) == 'on_data (fixable: picking {"fmin": 12.0})'
 
 
 @pytest.mark.slow

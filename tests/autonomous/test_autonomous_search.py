@@ -4,6 +4,7 @@ in sheets, the 3 cleanest of each mixed again until 3 are left, the cleanest of 
 nothing tried after it; once a study."""
 
 import json
+import math
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
@@ -529,9 +530,23 @@ def test_the_grid_scores_a_variant_as_a_trial_does(
     assert not (study.folder / grid.GRID).exists()
     for run, (other, _) in zip(runs.values(), tried, strict=True):
         assert run.key == other.key
-        assert [w.model_dump(exclude={"cached"}) for w in run.windows] == [
-            w.model_dump(exclude={"cached"}) for w in other.windows
-        ]
+        assert _alike(
+            [w.model_dump(exclude={"cached"}) for w in run.windows],
+            [w.model_dump(exclude={"cached"}) for w in other.windows],
+        )
+
+
+def _alike(one: Any, other: Any) -> bool:  # noqa: ANN401
+    """Equal, their floats to 1e-4: an image read from the cache or made again differs by
+    float32's precision, which moves a pick's sub-cell peaks, and the band its curve is resampled
+    over, by up to 1e-5; every verdict and flag the same."""
+    if isinstance(one, float) and isinstance(other, float):
+        return math.isclose(one, other, rel_tol=1e-4, abs_tol=1e-9)
+    if isinstance(one, dict) and isinstance(other, dict):
+        return one.keys() == other.keys() and all(_alike(one[k], other[k]) for k in one)
+    if isinstance(one, list | tuple) and isinstance(other, list | tuple):
+        return len(one) == len(other) and all(_alike(a, b) for a, b in zip(one, other, strict=True))
+    return one == other
 
 
 @pytest.mark.slow

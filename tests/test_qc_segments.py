@@ -28,9 +28,9 @@ def test_the_demos_passive_line_tries_the_fk_selection_of_its_segments(
 ) -> None:
     # passive_test_profile's windows span 34.5 m, crossed in 0.43 s at 80 m/s: segments of ten
     # crossings, 4.31 s, as the ladder sizes them. On 3 sample windows, their FK selection at 0.05
-    # gives an M0 pick over 4.3 times its shortest wavelength, 77 % of the segments kept and the
-    # correlograms converged (0.72), against 3.9 with the line's own (0.2), whose correlograms do
-    # not converge (0.41).
+    # gives an M0 pick over 5.0 times its shortest wavelength, 77 % of the segments kept and the
+    # correlograms converged (0.72), against 5.4 with the line's own (0.2), whose correlograms do
+    # not converge (0.41): converged first.
     profile = profiles["passive_test_profile"]
     rules = SegmentRules()
     sized = segments.sized_slicing(24, profile, rules, 80.0)
@@ -44,8 +44,8 @@ def test_the_demos_passive_line_tries_the_fk_selection_of_its_segments(
     assert changes == {"selection": {"method": "fk", "threshold": 0.05, "vmin": None, "vmax": None}}
     (note,) = notes
     assert note.startswith(
-        "FK selection at 0.05 at any velocity on the line's 4.31 s segments: M0 picked over 4.3 "
-        "times its shortest wavelength against 3.9 with the line's own selection"
+        "FK selection at 0.05 at any velocity on the line's 4.31 s segments: M0 picked over 5.0 "
+        "times its shortest wavelength against 5.4 with the line's own selection"
     )
     trials = json.loads((tmp_path / SEGMENTS_FILE).read_text(encoding="utf-8"))
     # The FK selection always on: every band and threshold tried, the line's own among them, on

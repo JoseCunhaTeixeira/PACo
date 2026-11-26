@@ -1,9 +1,10 @@
 """invert, job_status, and the models after the freeze: on
-active_test_profile's frozen curves (windows of 78 receivers on a coarse grid, 8 accepted and 11 rejected),
+active_test_profile's frozen curves (windows of 78 receivers on a coarse grid, 11 accepted and 8 rejected),
 one pass then one group rerun, through the autonomous agent's tools at the quick effort; G5's and G6's
 results in the journal and on the state card; each inversion seeded, the same seed making the same
 models; each window's retries counted; the models decided by the rules; look and advise on them."""
 
+import json
 import shutil
 from collections.abc import Iterator
 from dataclasses import dataclass, replace
@@ -32,19 +33,20 @@ from paco.qc.config import QCConfig
 from paco.qc.inverting import QUICK_SAMPLER
 from paco.qc.judging import saved_m0
 from paco.qc.log import latest, read_attempts
-from paco.qc.report import stretches, xmid_of
+from paco.qc.report import line_step, stretches, xmid_of
 from paco.settings import Settings, get_settings
 
 LINE = {"masw": {"length": 78}, "dispersion": {"nv": 250}}
 REASONS = {"masw length": "the deepest windows whose curves pass", "dispersion nv": "a coarse grid"}
-# On the line's pick, the 8 windows from 74.25 m on pass G3 and G4, accepted. The two beside them
-# fail (on_data, narrow_span), and still do guided by their neighbours; the others find no ridge,
-# or one standing out too little: all rejected.
-ACCEPTED = [f"xmid_{74.25 + 1.5 * n:.2f}" for n in range(8)]
-GUIDED = ["xmid_71.25", "xmid_72.75"]
+# On the line's pick, the 11 windows from 69.75 m on pass G3 and G4 but two, which do once picked
+# again along their neighbours (72.75: on_data, prominence; 80.25: a mode jump): all accepted. The
+# three under them still fail guided (on_data, prominence); the others stand out too little, or
+# hold too short a stretch of ridge, with no passing neighbours to follow: all rejected.
+ACCEPTED = [f"xmid_{69.75 + 1.5 * n:.2f}" for n in range(11)]
+GUIDED = ["xmid_65.25", "xmid_66.75", "xmid_68.25", "xmid_72.75", "xmid_80.25"]
 REJECTED = (
-    "no_ridge, on_data, narrow_span and prominence remain after the line's pick and a guide from "
-    "the neighbours"
+    "no_ridge, on_data, narrow_span, too_few_points and prominence remain after the line's pick "
+    "and a guide from the neighbours"
 )
 RERUN = {"windows": "xmids:[74.25, 75.75]", "parameters": {"n_iterations": 6000}}
 # A model rejected after one quick pass, naming each fixable flag G5 may raise on it: the chains'
@@ -108,6 +110,16 @@ def inverted(input_dir: Path, tmp_path_factory: pytest.TempPathFactory) -> Itera
                     job = queued.split()[1]
                     said[f"{label} queued"] = queued
                     said[label] = await call("job_status", {"job_id": job})
+                    if label == "pass":
+                        # Each group's windows, as its spec names them now: the rerun's models
+                        # may join a group's symptom.
+                        said["pass named"] = json.dumps(
+                            {
+                                line: select(run, line.rsplit("[windows: ", 1)[1][:-1], {})
+                                for line in said[label].splitlines()
+                                if line.startswith("- xmid ")
+                            }
+                        )
                 said["too many"] = await call(
                     "invert",
                     {"profile": "active_test_profile", "groups": [RERUN], "effort": "quick"},
@@ -143,7 +155,7 @@ def inverted(input_dir: Path, tmp_path_factory: pytest.TempPathFactory) -> Itera
                     "decide",
                     {
                         "profile": "active_test_profile",
-                        "windows": "xmids:[69.75]",
+                        "windows": "xmids:[68.25]",
                         "status": "rejected",
                         "reason": "no curve",
                     },
@@ -175,9 +187,9 @@ def inverted(input_dir: Path, tmp_path_factory: pytest.TempPathFactory) -> Itera
 @pytest.mark.slow
 def test_one_pass_then_one_group_rerun(inverted: Inverted) -> None:
     assert inverted.said["pass queued"].startswith("Job inv-")
-    assert "8 windows, all {} at the quick effort" in inverted.said["pass queued"]
+    assert "11 windows, all {} at the quick effort" in inverted.said["pass queued"]
     assert inverted.said["pass"].splitlines()[0].startswith("Job inv-")
-    assert ": succeeded, 8 of 8 windows" in inverted.said["pass"]
+    assert ": succeeded, 11 of 11 windows" in inverted.said["pass"]
     assert ": succeeded, 2 of 2 windows" in inverted.said["rerun"]
     # The full effort asked, the quick one run: the server's setting, said.
     assert (
@@ -185,9 +197,9 @@ def test_one_pass_then_one_group_rerun(inverted: Inverted) -> None:
         in (inverted.said["rerun queued"])
     )
     done = invert.inversions_of(inverted.study)
-    assert [(one.unit, one.number) for one in done[8:]] == [("xmid_74.25", 2), ("xmid_75.75", 2)]
-    assert {one.parameters["n_iterations"] for one in done[8:]} == {6000}
-    assert {one.parameters["n_iterations"] for one in done[:8]} == {QUICK_SAMPLER["n_iterations"]}
+    assert [(one.unit, one.number) for one in done[11:]] == [("xmid_74.25", 2), ("xmid_75.75", 2)]
+    assert {one.parameters["n_iterations"] for one in done[11:]} == {6000}
+    assert {one.parameters["n_iterations"] for one in done[:11]} == {QUICK_SAMPLER["n_iterations"]}
 
 
 @pytest.mark.slow
@@ -199,12 +211,15 @@ def test_job_status_groups_g5_by_symptom_then_g6(inverted: Inverted) -> None:
     # the run's id), each with the spec that names its windows and no other, ready for invert
     # and decide.
     groups = [line for line in lines[2:] if line.startswith("- xmid ")]
+    resolved = json.loads(inverted.said["pass named"])
+    step = line_step(xmid_of(path.name) or 0.0 for path in inverted.run.glob("xmid_*"))
     named: list[str] = []
     for group in groups:
         spec = group.rsplit("[windows: ", 1)[1].removesuffix("]")
         assert spec.startswith(("model:", "xmids:["))
-        found = select(inverted.run, spec, {})
-        assert group.startswith(f"- {stretches([xmid_of(unit) or 0.0 for unit in found])}: ")
+        found = resolved[group]
+        # Stretches of the line: windows far apart are not one.
+        assert group.startswith(f"- {stretches([xmid_of(unit) or 0.0 for unit in found], step)}: ")
         named += found
     # The accepted curves' models, the rejected windows' none.
     assert sorted(named) == ACCEPTED
@@ -220,9 +235,9 @@ def test_g5_and_g6_are_in_the_journal_and_on_the_card(inverted: Inverted) -> Non
     assert sorted(first["g5"]) == ACCEPTED
     assert sorted(rerun["g5"]) == ["xmid_74.25", "xmid_75.75"]
     assert first["g6"] in ("pass", "retry", "reject")
-    assert entries[0].text.startswith("quick, 8 windows: G5 ")
+    assert entries[0].text.startswith("quick, 11 windows: G5 ")
     now = card(inverted.study, inverted.settings).splitlines()
-    assert "Models (I2): 8 of 8 windows inverted" in now
+    assert "Models (I2): 11 of 11 windows inverted" in now
     assert "  G5:" in now
     assert any(line.startswith("  G6 on the line: ") for line in now)
     assert "Retries: 6 a window at most; used: 1 at xmid 74.25-75.75 (2)" in now
@@ -231,7 +246,7 @@ def test_g5_and_g6_are_in_the_journal_and_on_the_card(inverted: Inverted) -> Non
 @pytest.mark.slow
 def test_each_inversion_is_seeded_and_logged(inverted: Inverted) -> None:
     attempts = read_attempts(inverted.run)
-    for one in invert.inversions_of(inverted.study)[8:]:
+    for one in invert.inversions_of(inverted.study)[11:]:
         attempt = latest(attempts, one.unit, "inversion")
         assert attempt is not None
         assert one.seed == invert.seed_of(one.run_id, one.unit, one.number)
@@ -295,7 +310,7 @@ def test_the_models_are_decided_as_section_8_says(inverted: Inverted) -> None:
 @pytest.mark.slow
 def test_a_window_rejected_before_the_freeze_has_no_model_to_decide(inverted: Inverted) -> None:
     assert inverted.said["no model"] == (
-        "Error executing tool decide: [bad argument] No frozen curve where xmids:[69.75]: no "
+        "Error executing tool decide: [bad argument] No frozen curve where xmids:[68.25]: no "
         "model to decide."
     )
 

@@ -78,11 +78,16 @@ def test_the_windows_not_rejected_are_inverted_with_bounds_from_their_curves(
     _, _, run_folder = inverted
     attempts = read_attempts(run_folder)
 
-    # Three of the four windows: G3 rejected xmid 53.25's pick, a single point; G4 flagged xmid
-    # 17.25's, off its neighbours, with no retry to pick it again: flagged, it goes on. Each
-    # inverted.
+    # The four windows: G3 flagged three picks (a brighter ridge competing, a faint end), G4
+    # xmid 17.25's, off its neighbours, with no retry to pick them again: flagged, they go on.
+    # Each inverted.
     inversions = [a for a in attempts if a.stage == "inversion" and a.unit.startswith("xmid_")]
-    assert sorted({a.unit for a in inversions}) == ["xmid_125.25", "xmid_17.25", "xmid_89.25"]
+    assert sorted({a.unit for a in inversions}) == [
+        "xmid_125.25",
+        "xmid_17.25",
+        "xmid_53.25",
+        "xmid_89.25",
+    ]
     for attempt in inversions:
         assert (attempt.attempt, attempt.status, attempt.triggered_by) == (
             1,
@@ -140,7 +145,7 @@ def test_g5_finds_the_chains_too_short_and_g6_compares_the_flagged_models(
     # Flagged, the models go on: G6 compares them along the line.
     line = next(unit for unit in report.units if unit.unit == "line")
     assert line.verdicts == {"G4": "pass", "G6": "pass"}
-    assert report.counts["G5"] == {"retry": 3}
+    assert report.counts["G5"] == {"retry": 4}
 
 
 @pytest.mark.slow

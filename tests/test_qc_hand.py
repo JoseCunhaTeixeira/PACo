@@ -194,8 +194,9 @@ def test_pacs_automatic_pick_is_judged_before_the_inversion_takes_it(
     assert run_work(run_folder, manifest)[unit].m0 == "judged"
     np.testing.assert_allclose(_vs(window), auto.vs, rtol=1e-3)  # judged as it is, not picked
     assert retries_in_run(attempts) == spent  # a judgement is no retry
-    passed = all(judged.results[gate].verdict == "pass" for gate in ("G3", "G4"))
-    assert (unit in invertible(run_folder, manifest)) == passed
+    # Passed or flagged, the inversion takes it: only a rejected curve stops.
+    kept = all(judged.results[gate].verdict != "reject" for gate in ("G3", "G4"))
+    assert (unit in invertible(run_folder, manifest)) == kept
 
 
 def test_g4_compares_the_assistants_curves_with_a_persons_never_the_reverse() -> None:
@@ -304,10 +305,10 @@ def test_inspect_reads_each_run_and_who_made_it_changing_nothing(
     assert f"Run {pac}: active_test_profile (active), processed by PAC's pages" in runs
     assert f"Run {judged}: active_test_profile (active), processed by the agent" in runs
     assert "1 M0 curves (1 by hand)" in runs
-    # Alike windows next to each other in one line, their count said: xmid 89.25 and 125.25,
-    # whose curves G3 and G4 both passed.
+    # Alike windows next to each other in one line, their count said: xmid 53.25 to 125.25,
+    # whose curves G3 flagged and G4 passed.
     assert "Settings: mode active" in one and "Retries: " in one
-    assert any(line.startswith("xmid 89.25-") and "(" in line for line in one.splitlines()[3:])
+    assert "xmid 53.25-125.25 (3): image G2 pass; M0 G3 retry, G4 pass; no model." in one
     # The autonomous agent's, without the gates' budget, which its own inversions would fill.
     assert unbudgeted.splitlines() == [
         line for line in one.splitlines() if not line.startswith("Retries: ")

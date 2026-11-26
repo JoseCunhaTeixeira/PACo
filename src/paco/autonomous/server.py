@@ -46,6 +46,7 @@ from paco.autonomous.tools import models as modelling
 from paco.autonomous.tools import observe as observing
 from paco.autonomous.tools import pick as picker
 from paco.autonomous.tools import search as searching
+from paco.autonomous.tools import seen as seeing
 from paco.autonomous.tools import survey as surveying
 from paco.autonomous.tools import tidy as tidying
 from paco.autonomous.tools import trials
@@ -185,15 +186,17 @@ def look(
         Field(
             description="A record's gather or spectra, a window's image, a passive or "
             "passive-active window's correlations, a passive one's FK selection, a sheet of up to "
-            "12, an experiment's variants side by side, or a window's model: its profile, fit, "
-            "marginals or chains."
+            "12, the review (the next 12 windows whose pick you have not seen, each with its pick, "
+            "its lasso and G3's verdict), an experiment's variants side by side, or a window's "
+            "model: its profile, fit, marginals or chains."
         ),
     ],
     where: Annotated[
         str,
         Field(
             description="A record's file name; a window's xmid, m; a sheet's span, a-b in m; an "
-            "experiment, E<n>, or E<n>:<labels> for up to 4 of its variants (current among them)."
+            "experiment, E<n>, or E<n>:<labels> for up to 4 of its variants (current among them); "
+            "for the review, all."
         ),
     ],
     ctx: Context,
@@ -223,6 +226,11 @@ def look(
         seen = looking.look_experiment(study, where, _vision(ctx))
     elif line is None or (what == "gather" and lines):
         seen = looking.look_survey(study, what, where, _vision(ctx), mute, velocities or ())
+    elif what == "review":
+        folder = find_run(line.run_id, get_settings())
+        picked = seeing.picked_windows(folder, picker.manifest_of(folder))
+        left = seeing.unseen(study, folder, line.run_id, picked)
+        seen = looking.look_review(folder, left, len(picked), _vision(ctx))
     else:
         seen = looking.look(
             find_run(line.run_id, get_settings()),
@@ -232,6 +240,9 @@ def look(
             mute,
             velocities or (),
         )
+    # The picks a figure showed: seen, as decide reads it.
+    if line is not None and seen.shown and _vision(ctx):
+        seeing.record(study, find_run(line.run_id, get_settings()), line.run_id, seen.shown)
     return _content(seen.text, seen.figures)
 
 
@@ -575,7 +586,7 @@ def pick(
                 f"xmid {twice[0].removeprefix('xmid_')} is in two ways: a window in one of them."
             )
         named += units
-        if way.how == "fixes":
+        if way.fixes:
             fixes, unfixed = picker.fixes_of(study, folder, units, way.picking, given)
             recipes |= fixes
             left += unfixed
@@ -611,8 +622,9 @@ def decide(
     ] = None,
 ) -> str:
     """The windows decided. Before the freeze, their curves: accepted (G3 and G4 did not reject
-    it, no blocking flag), rejected (once tried hard: the line's pick, a pick after it when it carried
-    fixable flags, a guide from its neighbours, a lasso if you see the images), or pending. After it, their
+    it, no blocking flag; if you see the images, its pick seen since it was made: look review),
+    rejected (once tried hard: the line's pick, a pick after it when it carried fixable flags, a
+    guide from its neighbours, a lasso if you see the images), or pending. After it, their
     models: accepted (G5 did not reject it, no blocking flag), rejected (once each fixable flag was tried,
     or its retries spent), or pending. Decided whole, or refused whole with each window's
     problem."""

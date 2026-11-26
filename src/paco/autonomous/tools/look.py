@@ -46,6 +46,7 @@ from sigpipe.masw.inversion.window import (
 from sigpipe.masw.picks import CURVES_FILE
 from sigpipe.masw.runs import RunError, RunManifest, load_image, xmid_of
 
+from paco.autonomous.sensors.lassos import describe_pick, window_pick
 from paco.autonomous.sensors.ridges import format_ridge_table, ridge_table
 from paco.autonomous.sensors.scorecard import measure, window_image
 from paco.autonomous.tools import grid as gridding
@@ -65,6 +66,7 @@ from paco.qc.coherence import trial_indices
 from paco.qc.inverting import MEASURES_FILE
 from paco.qc.judging import CORRELATION_MODES, saved_m0
 from paco.qc.log import latest, read_attempts
+from paco.qc.models import Attempt
 from paco.qc.muting import MuteRules
 
 type What = Literal[
@@ -74,6 +76,7 @@ type What = Literal[
     "correlations",
     "selection",
     "sheet",
+    "review",
     "experiment",
     "profile",
     "fit",
@@ -115,10 +118,12 @@ class Mute(BaseModel):
 
 @dataclass(frozen=True)
 class Seen:
-    """What look gives: its text, and its figures as PNG files."""
+    """What look gives: its text, its figures as PNG files, and the line's windows whose pick
+    they show."""
 
     text: str
     figures: tuple[bytes, ...] = ()
+    shown: tuple[str, ...] = ()
 
 
 def look(
@@ -163,20 +168,31 @@ def look(
     if what == "image":
         folder = _nearest(folders, _position(where))
         image = load_image(run_folder / folder)
+        picked = window_pick(run_folder, folder, image)
+        pick_said = describe_pick(picked)
+        # Over the band G2 found coherent, when it found one: below and above, noise.
+        attempt = latest(read_attempts(run_folder), folder, "phase_shift")
+        g2 = attempt.results.get("G2") if attempt is not None else None
+        band = g2.kept.band_hz if g2 is not None else None
+        table = format_ridge_table(ridge_table(image, band=band))
+        where_said = f" over G2's coherent band {band[0]:g}-{band[1]:g} Hz" if band else ""
         if not vision:
-            # Over the band G2 found coherent, when it found one: below and above, noise.
-            attempt = latest(read_attempts(run_folder), folder, "phase_shift")
-            g2 = attempt.results.get("G2") if attempt is not None else None
-            band = g2.kept.band_hz if g2 is not None else None
-            table = format_ridge_table(ridge_table(image, band=band))
-            where_said = f" over G2's coherent band {band[0]:g}-{band[1]:g} Hz" if band else ""
             return Seen(
-                f"{folder}, its image as a ridge table{where_said} (vision is off):\n{table}"
+                f"{folder}, its image as a ridge table{where_said} (vision is off):\n{table}\n"
+                f"{pick_said}"
             )
-        figure = Figure(figsize=(5, 4), dpi=DPI)
-        draw_image(figure.add_subplot(), image, run_folder / folder, folder)
+        # Large enough, and gridded, to read a lasso's vertices off; the ridge table gives them
+        # in numbers.
+        figure = Figure(figsize=(8, 6), dpi=DPI)
+        draw_image(
+            figure.add_subplot(), image, run_folder / folder, folder, lasso=picked.lasso, grid=True
+        )
         return Seen(
-            f"{folder}: its dispersion image, its pick, and λ = 2·dx and 3·L.", (_png(figure),)
+            f"{folder}: its dispersion image, its pick, its lasso (dashed), and λ = 2·dx and "
+            f"3·L. {pick_said}\nIts ridge table{where_said}, to place a lasso's vertices:\n"
+            f"{table}",
+            (_png(figure),),
+            (folder,),
         )
     if not vision:
         raise ValueError(
@@ -191,15 +207,70 @@ def look(
     rows = (len(shown) + 3) // 4
     figure = Figure(figsize=(12, 2.6 * rows), dpi=DPI, layout="constrained")
     for index, folder in enumerate(shown):
+        image = load_image(run_folder / folder)
         draw_image(
             figure.add_subplot(rows, 4, index + 1),
-            load_image(run_folder / folder),
+            image,
             run_folder / folder,
             folder,
+            lasso=window_pick(run_folder, folder, image).lasso,
         )
     return Seen(
-        f"{len(shown)} of the {len(within)} windows from {low:g} to {high:g} m.", (_png(figure),)
+        f"{len(shown)} of the {len(within)} windows from {low:g} to {high:g} m.",
+        (_png(figure),),
+        tuple(shown),
     )
+
+
+def look_review(run_folder: Path, left: Sequence[str], total: int, vision: bool) -> Seen:
+    """The next windows of the committed line whose pick the model has not seen (`left`, along
+    the line, of `total` windows picked): a sheet of up to SHEET, each with its pick and its lasso,
+    and each one's G3 and G4 verdicts and band, to judge by eye and pick again those wrong.
+    Without vision, their rows alone (they count as seen only through a figure)."""
+    if not left:
+        return Seen(f"Every window's pick has been seen since it was made ({total} of {total}).")
+    shown = list(left[:SHEET])
+    attempts = read_attempts(run_folder)
+    rows = [_review_row(attempts, unit) for unit in shown]
+    rest = len(left) - len(shown)
+    said = (
+        f"{len(shown)} of the {len(left)} windows whose pick you have not seen ({total - len(left)} "
+        f"of {total} seen), each with its pick and its lasso (dashed):\n" + "\n".join(rows)
+    )
+    said += f"\n{rest} more: look review again." if rest else "\nThe last of them: every pick seen."
+    if not vision:
+        return Seen(said)
+    sheet_rows = (len(shown) + 3) // 4
+    figure = Figure(figsize=(12, 2.6 * sheet_rows), dpi=DPI, layout="constrained")
+    for index, folder in enumerate(shown):
+        image = load_image(run_folder / folder)
+        draw_image(
+            figure.add_subplot(sheet_rows, 4, index + 1),
+            image,
+            run_folder / folder,
+            folder,
+            lasso=window_pick(run_folder, folder, image).lasso,
+        )
+    return Seen(said, (_png(figure),), tuple(shown))
+
+
+def _review_row(attempts: tuple[Attempt, ...], unit: str) -> str:
+    """A window as a review lists it: G3's and G4's verdicts, G3's flags, the curve's band."""
+    picked = latest(attempts, unit, "picking")
+    if picked is None:
+        return f"- {unit.removeprefix('xmid_')}: not picked"
+    g3, g4 = picked.results.get("G3"), picked.results.get("G4")
+    said = f"- {unit.removeprefix('xmid_')}: {picked.how or 'tracker'}"
+    if g3 is not None:
+        flags = ", ".join(flag.name for flag in g3.flags) or "no flag"
+        said += f"; G3 {g3.verdict} ({flags})"
+        if g3.kept.band_hz is not None:
+            said += f", {g3.kept.band_hz[0]:.1f}-{g3.kept.band_hz[1]:.1f} Hz"
+        if g3.kept.n_points is not None:
+            said += f", {g3.kept.n_points} points"
+    if g4 is not None:
+        said += f"; G4 {g4.verdict}"
+    return said
 
 
 def look_line(run_folder: Path) -> Seen:
@@ -664,17 +735,34 @@ def _misfit(value: float | None) -> str:
 
 
 def draw_image(
-    axes: Axes, image: DispersionImage, folder: Path, title: str, legend: bool = True
+    axes: Axes,
+    image: DispersionImage,
+    folder: Path,
+    title: str,
+    legend: bool = True,
+    lasso: Sequence[tuple[float, float]] | None = None,
+    grid: bool = False,
 ) -> None:
     """A window's dispersion image on `axes` as PAC shows it (each frequency's row scaled from its
     least value to its largest: a short window's high floor, 1/√N, does not paint it bright),
-    with its saved pick and the lines λ = 2·dx (under it, the aliasing zone) and λ = 3·L (beyond
-    it, the window's reach); their legend unless the text says them."""
+    with its saved pick, the `lasso` it was picked in, and the lines λ = 2·dx (under it, the
+    aliasing zone) and λ = 3·L (beyond it, the window's reach); their legend unless the text
+    says them; a `grid` to read velocities and frequencies off."""
     fs, vs = image.fs, image.vs
     draw_dispersion_image(axes, image, normalize=True)
     curve = saved_m0(folder / CURVES_FILE)
     if curve is not None and len(curve.fs):
         axes.plot(curve.fs, curve.vs, ".", color="white", markersize=3, label="M0 pick")
+    if lasso:
+        closed = [*lasso, lasso[0]]
+        axes.plot(
+            [f for f, _ in closed],
+            [v for _, v in closed],
+            "--",
+            color="white",
+            linewidth=0.8,
+            label="its lasso",
+        )
     for wavelength, style, name in (
         (min_resolvable_wavelength(image.acquisition), "--", "2·dx"),
         (longest_reached_wavelength(image.acquisition), ":", "3·L"),
@@ -694,6 +782,10 @@ def draw_image(
     axes.set_ylabel("phase velocity (m/s)", fontsize=8)
     axes.set_title(title, fontsize=8)
     axes.tick_params(labelsize=7)
+    if grid:
+        axes.minorticks_on()
+        axes.grid(which="major", color="white", alpha=0.45, linewidth=0.6)
+        axes.grid(which="minor", color="white", alpha=0.2, linewidth=0.4)
     if legend:
         axes.legend(fontsize=6, loc="upper right")
 

@@ -135,9 +135,9 @@ def test_the_current_settings_and_three_variants_are_scored(made: Made) -> None:
     assert [one.label for one in first.tried] == ["current", "1", "2", "3"]
     assert [one.changes for one in first.tried] == [{}, *VARIANTS]
     current = first.tried[0]
-    # Three windows spread along the line, its ends included; the first two curves pass G3.
+    # Three windows spread along the line, its ends included; the three curves pass G3.
     assert first.xmids == current.scorecard.windows == (17.25, 71.25, 125.25)
-    assert current.scorecard.covered == (17.25, 71.25)
+    assert current.scorecard.covered == (17.25, 71.25, 125.25)
     assert current.scorecard.depth_m is not None
     assert current.against is None
     assert all(one.against is not None for one in first.tried[1:])
@@ -253,12 +253,12 @@ def test_the_experiment_as_the_model_reads_it(made: Made) -> None:
 
     assert lines[0] == "E1: 3 variants on spread:3, against the current settings:"
     # The curves alone: no score reads an image's quality, the eye judges the images.
-    assert lines[1].startswith("- current: 2 of 3 windows pass G3; depth ")
+    assert lines[1].startswith("- current: 3 of 3 windows pass G3; depth ")
     assert "image " not in lines[1] and "background" not in lines[1]
-    # 32 receivers: the same two curves pass, shallower.
+    # 32 receivers: two curves pass, as deep.
     assert lines[2].startswith('- 1 {"masw": {"length": 32}}: 2 of 3 windows pass G3 (+0, -0); ')
-    assert "depth 8 m (P10 7.6 m)" in lines[2]
-    assert lines[4].startswith('- 3 {"picking": {"fmax": 30.0}}: 2 of 3 windows pass G3 (+0, -0); ')
+    assert "depth 23.3 m (P10 11.5 m)" in lines[2]
+    assert lines[4].startswith('- 3 {"picking": {"fmax": 30.0}}: 3 of 3 windows pass G3 (+0, -0); ')
     assert not any("dominated" in line for line in lines)
 
 

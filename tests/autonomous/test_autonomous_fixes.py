@@ -70,7 +70,7 @@ def fixed(
                     if g3 is not None and (changes := stage_changes(g3, "picking")) is not None:
                         asked[unit] = changes[0]
                 result = await client.call_tool(
-                    "pick", {**profile, "ways": [{"windows": "all", "how": "fixes"}]}
+                    "pick", {**profile, "ways": [{"windows": "all", "how": "auto", "fixes": True}]}
                 )
                 return asked, bool(result.is_error), shown(result)
 

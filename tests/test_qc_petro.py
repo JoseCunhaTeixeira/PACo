@@ -202,11 +202,11 @@ def test_a_model_says_how_many_curves_it_covers(judged: tuple[Settings, str, Pat
 
     choice = petro_models(run_id, settings)
 
-    # Counted on the curves not rejected (G3 and G4 passed or flagged them): G3 passes 2 of the 7
-    # windows, flags 4 and rejects 1.
+    # Counted on the curves not rejected (G3 and G4 passed or flagged them): G3 passes 4 of the 7
+    # windows and flags 3, none rejected.
     (card,) = choice.models
     assert (card.name, card.n_covered) == (GRAND_EST, 2)
-    assert card.covers == "2 of the 6 curves not rejected; 4 end below 43 Hz; 2 start above 22 Hz"
+    assert card.covers == "2 of the 7 curves not rejected; 5 end below 43 Hz"
     assert card.trained_on == (
         "15-50 Hz, 193-415 m/s; soils clay, loam, silt, sand; up to 4 layers down to 20 m; "
         "water tables 1-10 m"
@@ -229,8 +229,8 @@ def test_the_covered_curves_are_inverted_and_judged(judged: tuple[Settings, str,
         assert (run_folder / window.unit / MEASURES_FILE).exists()
     line = next(unit for unit in report.units if unit.unit == "line")
     assert line.verdicts["G8"] == "pass"  # two models: a section
-    assert described.startswith(f"Silex model {GRAND_EST} covers 2 of the 6 curves not rejected.")
-    assert "Left out, outside its range: 4 end below 43 Hz; 2 start above 22 Hz." in described
+    assert described.startswith(f"Silex model {GRAND_EST} covers 2 of the 7 curves not rejected.")
+    assert "Left out, outside its range: 5 end below 43 Hz." in described
     assert "The 2 models G7 and G8 passed: soils by thickness" in described
     assert (run_folder / "PetroInversion_Section_0000.png").exists()
 

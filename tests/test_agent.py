@@ -420,14 +420,15 @@ def test_the_host_lists_the_parameters_used_and_the_settings_the_gates_changed()
     # The shots' trigger where their first breaks put them: the files say the shot comes 20 ms
     # in, G1 puts the shots' first breaks 18 ms earlier.
     # First the records G1 left out of every window, then the line's rules: the shots' reach, the
-    # length as given, the trigger and the mute trial's tight cone; no near field, and nothing
+    # length as given, the trigger and the mute trial's standard mute; no near field, and nothing
     # left for the line loop to try. No trace left out for its amplitude in one record: the line
     # judges its receivers over them all.
     records, rules = listed.splitlines()[:2]
-    assert records == "- 101.dat, 117.dat, 133.dat, 165.dat: left out of every window"
+    assert records == "- 101.dat, 117.dat, 133.dat: left out of every window"
     assert rules.startswith("- line: masw distance_max ")
     assert "near_field" not in rules
-    assert rules.endswith("the cone 59.4 to 392.7 m/s 15.")
+    assert "muting mute 80 to 1500 m/s: the mute trial " in rules
+    assert rules.endswith("the tight cone 134.5 to 302.7 m/s 23.")
     assert "Tried for the line" not in rules
     assert "\n- trigger t0 0.0016 s: where the first breaks put the shots, " in used
     assert "left out of the windows" not in listed

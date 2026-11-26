@@ -88,8 +88,8 @@ phase velocity v and frequency f.
   receivers), and so do length and the shots' distances or the stacking.
 - After the picks, the card's checks: most curves stopping well under 2·L, at the same low
   frequency at every length, mean the data limit the depth: shorten. Many curves beyond 3·L where
-  the target needs that depth: lengthen, or cut the tail (picking max_wavelength, in window
-  lengths: 3 cuts at 3·L), or accept a shallower model and say so.
+  the target needs that depth: lengthen, where the images stay as clean. Their points beyond 3·L
+  stay, flagged, as PACo's workflow keeps them (Picking below).
 
 ## Shots
 
@@ -254,35 +254,59 @@ phase velocity v and frequency f.
   frequencies, and where a stiff layer lies over a softer one: G3 keeps inverse_dispersion, which
   can be geology. A stretch where v rises in proportion to f is the edge of the window's
   resolution, not dispersion (G3 constant_wavelength).
-- PACo's picker follows the ridge from where it is sharpest, within a corridor, across gaps of up
-  to 2 Hz, and stops where the ridge stands less than 1 % above its column. Its parameters
-  (picking: the threshold, the corridor, min_relative_coherence, wavelength_step, the band) are the
-  cheapest lever; advise picking gives PACo's.
-- G3's flags and their fixes: sharpness under 0.8 or prominence under 0.5 of a plane wave's,
-  reject (prominence asks a mute in the line's trials); on_data under 0.6, pick in the coherent
-  band only; too_few_points (under 4), resample finer, then a lower min_relative_coherence;
-  narrow_span (λmax/λmin under 1.34), a lower min_relative_coherence; mode_jump, cut the band at
-  the largest step, then halve the corridor; no_ridge, mode_min_ratio 1.2; the air wave, reject.
-  A curve still under 4 points, or with none, is never accepted: too few points to invert.
-  inverse_dispersion, aliasing_zone and beyond_reach are notes.
-- Points under 2·dx and beyond 3·L stay, flagged. The inversion's depth follows the longest
-  wavelength, so a tail beyond the window's reach or in the near field drives the model's deep
-  part: say so, or cut it (picking max_wavelength, in window lengths; min_wavelength, the
+- PACo's picker (auto) finds the ridge and draws a corridor along it, its lasso: each kept point
+  is its column's brightest peak within it, as PAC's lasso picks. It follows the ridge across
+  gaps of up to 2 Hz and stops where the ridge stands less than 1 % above its column, where it
+  jumps (a step steeper than 4 in |d ln v / d ln f| between neighbouring points; a ridge turning
+  fast steps less), and beyond the window's reach where it climbs steeper than 2 (the smear of a
+  ridge the window no longer resolves). Of the runs it breaks into, it keeps the one spanning the
+  most octaves within the window's reach (the lowest of near ties), never a higher mode's run, a
+  constant wavelength's or one under 30 m/s: a run of M0 it left out is worth a lasso. Its
+  parameters (picking: the threshold, the corridor, min_relative_coherence, break_slope,
+  reach_slope, wavelength_step, the band) are the cheapest lever; advise picking gives PACo's.
+- A lasso (how=lasso, its polygon [f Hz, v m/s]) is PAC's: each column's brightest peak inside
+  it, none where its edge cuts a ridge still rising, the picks cleaned; no search. It takes the
+  band, the wavelengths and wavelength_step, none of the tracker's other parameters. look image
+  draws each window's lasso (the tracker's corridor, or the one drawn) and gives its vertices and
+  the image's ridge table: edit the vertices where the pick went wrong (extend them along the
+  ridge, tighten them over a streak or under a higher mode) and pick with them. Draw it around one
+  ridge, M0, with a margin on each side: a lasso holding two ridges picks the brighter in each
+  column. Where its edge cuts the ridge, look says so: widen it there, or leave the gap where the
+  image holds no ridge (a streak crossing it, a smear).
+- G3's flags and their fixes: sharpness under 0.8 of a plane wave's, reject; prominence under
+  0.5, or on_data under 0.6 (competing ridges), pick the band of the pick that stands out on its
+  data, which the flag names, else reject (prominence: a mute in the line's trials) or pick in
+  the coherent band (on_data); too_few_points (under 4), resample finer, then a lower
+  min_relative_coherence; narrow_span (λmax/λmin under 1.34), a lower min_relative_coherence;
+  mode_jump, cut the band at the largest step, then halve the corridor; no_ridge, mode_min_ratio
+  1.2; the air wave, reject.
+  On a lasso's pick the band, the wavelengths and the resampling apply, the changes that steer the
+  tracker do not: pick says so, and a new lasso is the fix. A curve still under 4 points, or with
+  none, is never accepted: too few points to invert. inverse_dispersion, aliasing_zone and
+  beyond_reach are notes.
+- Points under 2·dx and beyond 3·L stay, flagged, as PACo's workflow keeps them: their
+  uncertainties grow with the wavelength and the inversion weighs them so, G5 says how deep the
+  models are informed, and the line's depths are reported within the windows' reach. Cut a tail
+  only for a reason the window shows, and say it: off its neighbours (G4), off the ridge on its
+  image, in the near field (picking max_wavelength, in window lengths; min_wavelength, the
   shortest, in receiver spacings: 2 stops at the aliasing limit).
 - G4 along the line: a curve off two agreeing neighbours (each side within 7.5 % of itself) by
   more than 15 %, fitting neither side, is an outlier: pick it again along their median curve. A
   change shared with one side is geology: keep it. Never edit a curve to make it fit.
-- Look at the picks after each commit, which shows twelve windows along the line (look sheet
-  for others, look image for one): each on the crest of the M0 ridge, continuous along it; never in a smear, under the
-  dashed line, left of the dotted one, or jumping to a higher mode. A pick off its ridge is
-  picked again, or its window rejected, whatever G3 said.
-- Order of work: commit a line, read G3 and G4 grouped by flag and by stretches of windows; fix
-  single windows for their fixable flags (G3's suggested change, a band cut at a jump, a narrower
-  corridor, a lower coherence rule, a guide from the neighbours, a lasso when you see the images),
-  every fix in one pick, each way with its windows (how fixes gives every window its own change
-  G3 suggested, at once); when many windows fail for one reason,
-  suspect the line's settings and go back with a hypothesis. A window's own pick is its recipe: a
-  later commit picks it the same way.
+- See every window's pick, after each commit and each pick: look review shows the next 12
+  windows whose pick you have not seen, each with its pick, its lasso and G3's verdict, until none
+  is left (look image for one, with its lasso's vertices and its ridge table). Each pick on the
+  crest of the M0 ridge, continuous along it; never in a smear, under the dashed line, left of the
+  dotted one, or jumping to a higher mode. A pick off its ridge is picked again, or its window
+  rejected, whatever G3 said: the gates miss what only the eye sees.
+- Order of work: commit a line; review every window's pick (look review, sheet after sheet), and
+  read G3 and G4 grouped by flag and by stretches of windows; pick again, in one call, each window
+  whose pick you judge wrong or whose flags are fixable, each way with its windows: auto with
+  fixes for G3's own change on each window (a band cut at a jump, a lower coherence rule, a finer
+  resampling), guide for the neighbours' median curve, a lasso along the ridge you see; review
+  the windows picked again (look review shows them), then decide. When many windows fail for one
+  reason, suspect the line's settings and go back with a hypothesis. A window's own pick is its
+  recipe: a later commit picks it the same way.
 
 ## PACo's workflow, and where to beat it
 
@@ -293,7 +317,8 @@ phase velocity v and frequency f.
   usable band); then the line loop: the changes the gates ask of the records and images (a mute, a
   trigger, a velocity grid), each tried on the ladder's 27 sample windows and on those asking it,
   kept when more of those asking it pass without fewer of the 27 passing, 4 at most; then each
-  window's picks, stopping at 3·L, G3's retries and G4's guide.
+  window's pick by the tracker (its points beyond 3·L kept, flagged), G3's retries with the
+  change each asks, and G4's guide along the neighbours' median curve for its outliers.
 - Its scores count G3's passes alone, on the same 27 sample windows in every trial. On active_p2
   in passive-active it covers 86 of 86 windows at 11 receivers, its picks at a median uncertainty
   of 23 %.
@@ -322,7 +347,8 @@ phase velocity v and frequency f.
 - A coherent band much narrower than the usable band: the near field at its low end (the
   near-field distance up), or attenuation at its high end (distance_max down).
 - Curves beyond 3·L at the 40 % cap: the window resolves no such wavelength; a longer window for
-  the depth where its images stay as clean, or cut the tail.
+  the depth where its images stay as clean. The tail stays, flagged, unless the window shows a
+  reason to cut it (Picking).
 - Many windows failing one way along a stretch: the line's settings, or the site there (a buried
   change, a noise source): look at two images of the stretch before changing the line.
 
@@ -334,8 +360,8 @@ phase velocity v and frequency f.
   (or a reason naming them: why none applies), a guide from its neighbours when one side has two
   passing, a lasso when you see the images. decide refuses otherwise, saying what is owed; your
   own picks owe nothing more.
-- Look at a window's image and pick before accepting it with flags or notes, or rejecting it: a
-  curve G3 passed off its ridge is not accepted, and one it flagged or rejected on a clean ridge is
-  worth a lasso.
+- Accept only picks you have seen: decide refuses one look review has not shown since it was
+  made. A curve G3 passed off its ridge is not accepted, and one it flagged or rejected on a clean
+  ridge is worth a lasso.
 - When every window is decided, freeze. Ask the user first when more than 30 % of the windows
   would be rejected.

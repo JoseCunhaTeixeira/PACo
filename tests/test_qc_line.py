@@ -109,14 +109,14 @@ def test_the_ladder_keeps_the_length_most_trial_windows_pass(
     # Its picks, the trials' and the line's, go as far as their ridge holds, as PAC's auto pick.
     picking = json.loads((run_folder / "qc_config.json").read_text(encoding="utf-8"))["picking"]
     assert picking["max_wavelength"] is None
-    # At 5 receivers (6 m) the trial windows keep too few points: none of the 3 passes. 24
-    # passes 2 of 3 and 32 passes 1: 24, the most passing, is kept.
+    # At 5 receivers (6 m) and at 24, 2 of the 3 trial windows pass; at 32 all 3: 32, the most
+    # passing, is kept.
     assert [trial["length"] for trial in choice["trials"]] == [5, 24, 32]
     assert [trial["compared"] for trial in choice["trials"]] == [False, False, False]
     five, twenty_four, _ = choice["trials"]
-    assert (five["passed"], len(five["xmids"])) == (0, 3)
-    assert (twenty_four["passed"], twenty_four["uncertainty"]) == (2, pytest.approx(0.076))
-    assert choice["length"] == 24
+    assert (five["passed"], len(five["xmids"])) == (2, 3)
+    assert (twenty_four["passed"], twenty_four["uncertainty"]) == (2, pytest.approx(0.18))
+    assert choice["length"] == 32
     # What the agent reads to choose another length: the line, then each length tried.
     assert choice["receivers"] == 96 and choice["spacing_m"] == 1.5
     assert (five["metres"], twenty_four["metres"]) == (6.0, 34.5)
@@ -125,19 +125,18 @@ def test_the_ladder_keeps_the_length_most_trial_windows_pass(
     # The line is processed with it, and the rules' change is logged with its reason.
     settings = Settings(input_dir=demo_input_dir, output_dir=run_folder.parents[1])
     manifest = load_manifest(report.run_id, settings)
-    assert (manifest.preset.masw.length, manifest.preset.masw.step) == (24, 24)
-    assert len(manifest.windows) == 4
+    assert (manifest.preset.masw.length, manifest.preset.masw.step) == (32, 24)
+    assert len(manifest.windows) == 3
     line = latest(read_attempts(run_folder), "line", "phase_shift")
     # The farthest shot a window stacks, from the line's reach at 2 dB (G1, its windows from
-    # each record's shot, 20 ms in): xmid 17.25 stacks 149.dat, 54 m away, not 165.dat, 78 m
-    # away. Before the mute trial, the shots' trigger where their first breaks put them, 18 ms
-    # before the files' 20 ms; the trial at the line's length then keeps the cone: its records
-    # judged by G1 as the line's, the tight cone passes a trial window fewer (test_qc_muting.py).
+    # each record's shot, 20 ms in). Before the mute trial, the shots' trigger where their first
+    # breaks put them, 18 ms before the files' 20 ms; the trial at the line's length then keeps
+    # the tight cone, which passes its 3 trial windows as no mute does (test_qc_muting.py).
     assert line is not None
     assert line.parameters == {
-        "masw": {"distance_max": 57.79, "length": 24},
+        "masw": {"distance_max": 57.79, "length": 32},
         "trigger": {"t0": 0.0016},
-        "muting": {"method": "mute", "vmin": 59.4, "vmax": 392.7, "width": 0.05, "taper": 20},
+        "muting": {"method": "mute", "vmin": 134.5, "vmax": 302.7, "width": 0.05, "taper": 20},
     }
     # In the order of PAC's page, the windows' (the farthest shot, the length; no near field),
     # then the preprocessing's (the trigger, the mute); the line loop's tries after them.
@@ -149,42 +148,42 @@ def test_the_ladder_keeps_the_length_most_trial_windows_pass(
         "2 dB (G1), so the windows stack no farther shot."
     )
     assert note.startswith(
-        "masw length 24 for the whole line, the most trial windows G3 passed: "
-        "trial windows G3 passed 0/3 at 5, 2/3 at 24 (picks "
+        "masw length 32 for the whole line, the most trial windows G3 passed: "
+        "trial windows G3 passed 2/3 at 5 (picks 19%), 2/3 at 24 (picks "
     )
-    assert note.endswith("1/3 at 32 (picks 5%).")
+    assert note.endswith("3/3 at 32 (picks 5%).")
     assert trigger.startswith(
         "trigger t0 0.0016 s: where the first breaks put the shots, 18 ms before their files' "
         "trigger (the median of the 5 records G1 kept), set before the mute trial"
     )
-    assert muted.startswith("muting mute 59.4 to 392.7 m/s: the mute trial ")
+    assert muted.startswith("muting mute 134.5 to 302.7 m/s: the mute trial ")
     # The gates of the processing ran on it (the picking's are pick's), and the summary gives
     # the change.
     assert set(report.counts) == {"G1", "G2"}
     summary = summarize_report(report)
     assert "Changes at phase_shift, line: masw distance_max 57.79 m" in summary
-    assert "masw length 24 for the whole line" in summary
+    assert "masw length 32 for the whole line" in summary
 
 
 @pytest.mark.slow
 def test_a_given_length_is_kept_as_it_is(demo_input_dir: Path, tmp_path: Path) -> None:
     # Given, the length stays whatever its trial windows give (the ladder proposes, a length
-    # given decides), with nothing to compare: 32 receivers, where 1 trial window of the 3 the
-    # rules ask passes, a length the ladder never tries.
+    # given decides), with nothing to compare: 32 receivers, where the 3 trial windows the rules
+    # ask pass, a length the ladder never tries.
     strict = QCConfig(coherence=CoherenceRules(lengths=(5, 24), trials=3))
     run_folder, report = _line(
         demo_input_dir, tmp_path, {"masw": {"length": 32, "step": 24}}, strict
     )
 
     choice = json.loads((run_folder / COHERENCE_FILE).read_text(encoding="utf-8"))
-    assert [(trial["length"], trial["passed"]) for trial in choice["trials"]] == [(32, 1)]
+    assert [(trial["length"], trial["passed"]) for trial in choice["trials"]] == [(32, 3)]
     assert choice["length"] == 32
     settings = Settings(input_dir=demo_input_dir, output_dir=run_folder.parents[1])
     assert load_manifest(report.run_id, settings).preset.masw.length == 32
     line = latest(read_attempts(run_folder), "line", "phase_shift")
     assert line is not None
     assert line.notes[1].startswith(
-        "masw length 32 for the whole line, as given: trial windows G3 passed 1/3 at 32 (picks "
+        "masw length 32 for the whole line, as given: trial windows G3 passed 3/3 at 32 (picks "
     )
     # At 32 receivers, the mute trial keeps a mute, the shots' trigger before it, after the
     # windows' notes in the order of PAC's page; the line loop's tries after them.
@@ -194,24 +193,25 @@ def test_a_given_length_is_kept_as_it_is(demo_input_dir: Path, tmp_path: Path) -
 
 @pytest.mark.slow
 def test_a_record_g1_rejects_goes_into_no_window(demo_input_dir: Path, tmp_path: Path) -> None:
-    # 101.dat's median SNR is 4.6 dB, under G1's 6 dB; the traces of 117.dat, and of 133.dat once
-    # muted, correlate under its 0.5: a filter or a mute would measure the same, so each record
-    # is rejected at once and left out of every window. 165.dat, its shot 27 ms before its file's
-    # trigger, passes once the line's trigger is where the first breaks put the shots.
+    # 101.dat's median SNR is 4.6 dB, under G1's 6 dB; the traces of 117.dat, and of 133.dat and
+    # 165.dat once muted by the tight cone the mute trial keeps, correlate under its 0.5: a
+    # filter or a mute would measure the same, so each record is rejected at once and left out
+    # of every window.
     run_folder, report = _line(
         demo_input_dir, tmp_path, {"masw": {"length": 24, "step": 24}}, QUICK
     )
 
     # The records' verdicts: the line's own G1 result (its receivers) is not one of them.
-    assert report.counts["G1"] == {"pass": 4, "reject": 3}
+    assert report.counts["G1"] == {"pass": 3, "reject": 4}
     settings = Settings(input_dir=demo_input_dir, output_dir=run_folder.parents[1])
     assert load_manifest(report.run_id, settings).exclusions.records == (
         "101.dat",
         "117.dat",
         "133.dat",
+        "165.dat",
     )
     assert (
-        "Changes at preprocessing, 101.dat, 117.dat, 133.dat: left out of every window\n"
+        "Changes at preprocessing, 101.dat, 117.dat, 133.dat, 165.dat: left out of every window\n"
     ) in summarize_report(report)
 
 
@@ -229,9 +229,9 @@ def test_an_active_profile_is_processed_passive_active(
         QUICK,
     )
 
-    # The records judged as in active mode: 3 kept; 101.dat, 117.dat, 133.dat and 165.dat left
-    # out (test_a_record_g1_rejects_goes_into_no_window).
-    assert report.counts["G1"] == {"pass": 3, "reject": 4}
+    # The records judged as in active mode (test_a_record_g1_rejects_goes_into_no_window), under
+    # the wider cone this mode's mute trial keeps: 4 kept; 101.dat, 117.dat and 133.dat left out.
+    assert report.counts["G1"] == {"pass": 4, "reject": 3}
     settings = Settings(input_dir=demo_input_dir, output_dir=run_folder.parents[1])
     manifest = load_manifest(report.run_id, settings)
     assert manifest.preset.mode == "passive-active"

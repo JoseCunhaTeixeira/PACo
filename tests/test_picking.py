@@ -84,3 +84,7 @@ def test_a_pick_says_how_it_was_made() -> None:
     # A check's retry keeps the guide of the attempt before: the neighbours' still.
     assert how_picked(guided, "G3:narrow_span", retried) == HowPicked("neighbours")
     assert how_picked(plain, "G3:narrow_span", retried) == HowPicked("tracker")
+    # A lasso, as its parameters hold it, a check's retry too.
+    lassoed = PickingParameters(lasso=((10.0, 200.0), (30.0, 200.0), (30.0, 300.0)))
+    polygon = [[10.0, 200.0], [30.0, 200.0], [30.0, 300.0]]
+    assert how_picked(lassoed, "G3:on_data", retried) == HowPicked("lasso", {"polygon": polygon})

@@ -1108,28 +1108,22 @@ def test_judge_run_puts_the_four_gates_in_the_log_and_the_report(
     for name in ("101.dat", "117.dat", "133.dat", "149.dat", "165.dat", "181.dat", "197.dat"):
         unit = next(unit for unit in report.units if unit.unit == name)
         assert "shifted_trigger" not in {flag.name for flag in unit.flags.get("G1", ())}
-    # G2 and G3 on the four windows: G3 passes three of the four 24-receiver windows, its kept
-    # flag said (an inverse trend); it rejects xmid 53.25, whose pick keeps a single point, in
-    # the aliasing zone.
+    # G2 and G3 on the four windows: G3 passes one of the four 24-receiver windows, 17.25. The
+    # others follow their ridge under a brighter one (on_data, a band of the pick to pick again
+    # named) or into its faint end (prominence: a mute of the line's records), 53.25 keeping 3
+    # points from 5 to 7 m; 125.25's kept flag said (an inverse trend).
     windows = [unit for unit in report.units if unit.xmid is not None]
     assert {unit.unit: unit.verdicts["G3"] for unit in windows} == {
         "xmid_17.25": "pass",
-        "xmid_53.25": "reject",
-        "xmid_89.25": "pass",
-        "xmid_125.25": "pass",
+        "xmid_53.25": "retry",
+        "xmid_89.25": "retry",
+        "xmid_125.25": "retry",
     }
     assert {unit.unit: [flag.name for flag in unit.flags["G3"]] for unit in windows} == {
         "xmid_17.25": [],
-        "xmid_53.25": [
-            "sharpness",
-            "on_data",
-            "constant_wavelength",
-            "aliasing_zone",
-            "too_few_points",
-            "narrow_span",
-        ],
-        "xmid_89.25": [],
-        "xmid_125.25": ["inverse_dispersion"],
+        "xmid_53.25": ["on_data", "too_few_points"],
+        "xmid_89.25": ["on_data"],
+        "xmid_125.25": ["prominence", "on_data", "inverse_dispersion"],
     }
     # The band reaches the image's 100 Hz: kept, not widened. The records each window stacks are
     # usable together from 16.3 to 85.7 Hz (197.dat's band): its coherent band covers them. With
@@ -1145,18 +1139,17 @@ def test_judge_run_puts_the_four_gates_in_the_log_and_the_report(
     assert all(unit.curve is not None and unit.curve.n_points for unit in windows)
     # S3 saved each curve in PAC's layout.
     assert all((run_folder / unit.unit / CURVES_FILE).exists() for unit in windows)
-    # G4 over the line, on the three curves G3 did not reject: xmid 17.25's is 23% off its neighbours on
-    # its only side, which agree with each other, to be picked again along their median curve;
-    # xmid 53.25, whose curve G3 rejected, a gap in the section.
+    # G4 over the line, on the four curves G3 did not reject: xmid 17.25's is off its neighbours
+    # on its only side, which agree with each other, to be picked again along their median curve.
     assert {unit.unit: unit.verdicts.get("G4") for unit in windows} == {
         "xmid_17.25": "retry",
-        "xmid_53.25": None,
+        "xmid_53.25": "pass",
         "xmid_89.25": "pass",
         "xmid_125.25": "pass",
     }
     line = next(unit for unit in report.units if unit.unit == "line")
     assert line.verdicts == {"G4": "pass"}
-    assert [flag.name for flag in line.flags["G4"]] == ["gaps"]
+    assert [flag.name for flag in line.flags["G4"]] == []
     # The picking is an attempt of its own, judged by G3.
     attempts = read_attempts(run_folder)
     assert latest(attempts, "xmid_17.25", "picking") is not None
@@ -1167,7 +1160,7 @@ def test_judge_run_puts_the_four_gates_in_the_log_and_the_report(
     text = summarize_report(report)
     assert "G2 band_at_fmax, xmid 17.25-125.25 (4)" in text
     assert "shifted_trigger" not in text
-    assert "G4 gaps, line: No curve at xmid 53.25 (1): the section has gaps there." in text
+    assert "G4 gaps" not in text
 
     # The picking again for a window, with an override (asked of the agent): the window's
     # picking afresh, its only attempt now, the first curve not kept; G3 on the new one.

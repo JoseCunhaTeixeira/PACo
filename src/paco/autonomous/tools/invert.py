@@ -65,7 +65,7 @@ from paco.qc.inverting import (
 from paco.qc.judging import saved_m0
 from paco.qc.log import afresh, append_attempt, latest, read_attempts
 from paco.qc.models import Attempt, GateResult
-from paco.qc.report import build_report, stretches, write_report, xmid_of
+from paco.qc.report import build_report, line_step, stretches, write_report, xmid_of
 from paco.settings import Settings
 
 INVERSIONS = "inversions.jsonl"  # in the study's folder
@@ -277,6 +277,8 @@ def symptoms(run_folder: Path, units: Sequence[str]) -> list[str]:
     its fixable flags suggest and the windows spec that names it (invert's, decide's); the notes
     apart; then G6 on the line."""
     attempts = read_attempts(run_folder)
+    # The line's spacing of windows: a group of windows far apart is no stretch.
+    step = line_step(window.xmid for window in manifest_of(run_folder).windows) or None
     groups: dict[tuple[str, tuple[str, ...]], list[str]] = {}
     said: dict[tuple[str, tuple[str, ...]], str] = {}
     noted: dict[str, list[str]] = {}
@@ -303,10 +305,11 @@ def symptoms(run_folder: Path, units: Sequence[str]) -> list[str]:
     for (verdict, acting), found in sorted(groups.items(), key=lambda item: -len(item[1])):
         flags = f": {said.get((verdict, acting))}" if acting else ""
         named = _named(verdict, acting, found, models)
-        lines.append(f"- {_where(found)}: {verdict}{flags} [windows: {named}]")
+        lines.append(f"- {_where(found, step)}: {verdict}{flags} [windows: {named}]")
     if noted:
         lines.append(
-            "Notes: " + "; ".join(f"{name} at {_where(found)}" for name, found in noted.items())
+            "Notes: "
+            + "; ".join(f"{name} at {_where(found, step)}" for name, found in noted.items())
         )
     line = latest(attempts, LINE, "inversion")
     result = line.results.get("G6") if line is not None else None
@@ -315,7 +318,7 @@ def symptoms(run_folder: Path, units: Sequence[str]) -> list[str]:
         lines.append(f"G6 on the line: {result.verdict}; {flags}.")
     off = [one.unit for one in g6 if one.verdict != "pass"]
     if off:
-        lines.append(f"G6 off their neighbours: {_where(off)}.")
+        lines.append(f"G6 off their neighbours: {_where(off, step)}.")
     return lines
 
 
@@ -613,9 +616,10 @@ def _journal(
     )
 
 
-def _where(units: Sequence[str]) -> str:
+def _where(units: Sequence[str], step: float | None = None) -> str:
+    """`units` as stretches of the line, `step` its spacing of windows (by default, theirs)."""
     xmids = [x for unit in units if (x := xmid_of(unit)) is not None]
-    return stretches(xmids)
+    return stretches(xmids, step)
 
 
 def _verdicts(attempts: Sequence[Attempt]) -> dict[str, tuple[str, frozenset[str]]]:

@@ -6,7 +6,8 @@ only a rejected one stops); accepting a curve with flags or notes without a reas
 and rejecting a window before it was tried hard. Tried
 hard means the line's automatic pick, a pick of the model's after it when it carried fixable flags
 (or a reason naming those flags, saying why none applies), a pick guided by its neighbours when one
-side has its two passing G3, and a lasso when the model sees the images. The model's own picks owe
+side has its two passing G3, and a lasso when the model sees the images. Seeing the images, the
+model accepts no pick it has not looked at since it was made (look review). The model's own picks owe
 nothing more: G3 judges each afresh, and their new flags would make the debt endless. A window whose
 image G2 rejected has nothing to pick: its rejection needs its reason alone.
 
@@ -27,6 +28,7 @@ from sigpipe.masw.runs import RunManifest
 
 from paco.autonomous.sensors.flags import flag_class
 from paco.autonomous.tools.pick import Picked, manifest_of, neighbours, passing_curves, picks_of
+from paco.autonomous.tools.seen import unseen
 from paco.autonomous.tools.trials import Study, check_open
 from paco.qc.budgets import REFUSALS
 from paco.qc.config import QCConfig
@@ -112,8 +114,12 @@ def decide(
     notes: dict[str, list[str]] = {}
     tried: dict[str, list[str]] = {}
     if status == "accepted":
+        # Seeing the images, the model accepts no pick it has not looked at since it was made.
+        missing = set(unseen(study, run_folder, manifest.run_id, units)) if vision else set()
         for unit in units:
             problem, carried = acceptable(run_folder, attempts, unit)
+            if problem is None and unit in missing:
+                problem = "its pick not seen since it was made: look review shows it"
             if problem is not None:
                 problems[unit] = problem
             for name in carried:

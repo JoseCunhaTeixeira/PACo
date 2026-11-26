@@ -180,6 +180,44 @@ def test_a_brighter_ridge_above_asks_to_narrow_the_band_to_the_pick() -> None:
     }
 
 
+def test_a_brighter_ridge_over_part_of_the_pick_asks_to_pick_the_rest() -> None:
+    # Under 25 Hz only: the band where the pick stands out on its data is the one to pick, not
+    # the coherent band.
+    above = _ridge(1.8 * M0, 0.9, 1.5) * (FREQUENCIES < 25)[:, None]
+    image = _image(_ridge(M0, 0.6, 1.5), above)
+    result = judge_curve("xmid_12.50", image, _pick(image, M0), THRESHOLDS, (10.0, 40.0))
+
+    assert result.verdict == "retry"
+    (flag,) = result.flags
+    assert flag.name == "on_data" and "from 25 to 40 Hz" in flag.message
+    assert flag.action.model_dump() == {
+        "kind": "override",
+        "stage": "picking",
+        "overrides": {"fmin": 25.0, "fmax": 40.0},
+    }
+
+
+def test_a_ridge_barely_above_the_image_over_part_of_it_is_picked_where_it_stands_out() -> None:
+    # Over a flat background under 27 Hz alone: the line's trials mute, a window's picking takes
+    # the band where the ridge stands out, rather than rejecting the window.
+    background = np.where(FREQUENCIES < 27, 0.6, 0.0)[:, None] * np.ones(VELOCITIES.size)
+    image = _image(_ridge(M0, 0.8, 1.5), background)
+    trial = judge_curve("xmid_12.50", image, _pick(image, M0), THRESHOLDS, (12.0, 38.0))
+    window = judge_curve(
+        "xmid_12.50", image, _pick(image, M0), THRESHOLDS, (12.0, 38.0), mutable=False
+    )
+
+    assert trial.flags[0].name == "prominence" and trial.flags[0].stage == "preprocessing"
+    assert window.verdict == "retry"
+    (flag,) = window.flags
+    assert flag.name == "prominence" and flag.fixable
+    assert flag.action.model_dump() == {
+        "kind": "override",
+        "stage": "picking",
+        "overrides": {"fmin": 27.0, "fmax": 40.0},
+    }
+
+
 def test_a_pick_following_the_resolution_edge_asks_to_cut_long_wavelengths() -> None:
     image = _image(_ridge(CONSTANT_WAVELENGTH, 0.8, 1.5))
     result = judge_curve("xmid_12.50", image, _pick(image, CONSTANT_WAVELENGTH), THRESHOLDS)
@@ -259,6 +297,47 @@ def test_a_jump_between_consecutive_points_means_another_mode() -> None:
         "stage": "picking",
         "overrides": {"corridor": 0.1},
     }
+
+
+def test_a_slide_onto_a_faster_mode_is_cut_where_it_starts() -> None:
+    # From 20 to 23 Hz the pick climbs 60 % in steps of about 8 %, and stays there: no step over
+    # 30 %, a slide onto a faster mode, said as one; the band is cut where it starts, the slower
+    # side below it kept.
+    image = _image(_ridge(M0, 0.8, 1.5))
+    vs = M0 * (1 + 0.6 * np.clip((FREQUENCIES - 20) / 3, 0, 1))
+    result = judge_curve(
+        "xmid_12.50", image, _picked(image, M0, vs=vs), THRESHOLDS, picking=PickingParameters()
+    )
+
+    flag = _flags(result)["mode_jump"]
+    assert flag.action.model_dump() == {
+        "kind": "override",
+        "stage": "picking",
+        "overrides": {"fmax": 20.0},
+    }
+    assert "from 20.0 to 23.0 Hz that does not come back: the pick slid onto a faster mode" in (
+        flag.message
+    )
+
+
+def test_a_low_end_climbing_onto_its_ridge_is_cut_where_it_ends() -> None:
+    # The pick's first points under its ridge, climbing onto it from 10 to 12 Hz in steps of
+    # about 7 %, and staying: a slide, but with too few points under its start to make a curve.
+    # The band is cut where it ends, the low end going, not the whole curve past it.
+    image = _image(_ridge(M0, 0.8, 1.5))
+    vs = np.full(FREQUENCIES.size, 300.0)
+    vs[:5] = [220.0, 236.0, 253.0, 271.0, 290.0]
+    result = judge_curve(
+        "xmid_12.50", image, _picked(image, M0, vs=vs), THRESHOLDS, picking=PickingParameters()
+    )
+
+    flag = _flags(result)["mode_jump"]
+    assert flag.action.model_dump() == {
+        "kind": "override",
+        "stage": "picking",
+        "overrides": {"fmin": 12.0},
+    }
+    assert "from 10.0 to 12.0 Hz" in flag.message and "where it ends (fmin 12 Hz)" in flag.message
 
 
 def test_points_at_the_air_waves_speed_are_rejected() -> None:

@@ -12,21 +12,21 @@ from paco.qc.models import GateResult, Metric
 def test_the_lines_scorecard(judged_line: JudgedLine) -> None:
     card = scorecard(dict(judged_line.g3), judged_line.length_m, g4=judged_line.g4.values())
 
-    # Three curves pass G3, at 17.25, 89.25 and 125.25 m; the window at 53.25 m fails.
+    # One curve passes G3, at 17.25 m: the three others follow their ridge under a brighter one
+    # or into its faint end, G3 asking to pick again.
     assert card.windows == (17.25, 53.25, 89.25, 125.25)
-    assert card.covered == (17.25, 89.25, 125.25)
-    assert (card.coverage, card.longest_gap) == (0.75, (53.25,))
-    # Half the longest wavelengths, 15, 16 and 13 m; their 10th percentile, interpolated.
+    assert card.covered == (17.25,)
+    assert (card.coverage, card.longest_gap) == (0.25, (53.25, 89.25, 125.25))
+    # Half its longest wavelength, 15 m.
     assert card.depth_m == pytest.approx(7.5, abs=1e-5)
-    assert card.depth_p10_m == pytest.approx(6.5 + 0.2 * (7.5 - 6.5), abs=1e-5)
-    # The shortest wavelengths, 11, 8 and 9 m.
-    assert card.shallowest_m == pytest.approx(9, abs=1e-5)
-    # Spans of 1.36, 2 and 1.44.
-    assert card.span == pytest.approx(13 / 9, abs=1e-5)
-    assert card.precision == pytest.approx(0.073)
+    assert card.depth_p10_m == pytest.approx(7.5, abs=1e-5)
+    # Its shortest wavelength, 10 m, and its span.
+    assert card.shallowest_m == pytest.approx(10, abs=1e-5)
+    assert card.span == pytest.approx(15 / 10, abs=1e-5)
+    assert card.precision == pytest.approx(0.076)
     assert (card.near_field, card.aliased, card.beyond) == (1.0, 0.0, 0.0)
-    # G4: one outlier, 17.25's; misfits of 0.231, 0.212 and 0.095.
-    assert (card.outliers, card.misfit) == (1, pytest.approx(0.212))
+    # G4: one outlier, 17.25's; the misfits' median.
+    assert (card.outliers, card.misfit) == (1, pytest.approx(0.158))
     assert card.cpu_s is None
 
 
@@ -39,7 +39,8 @@ def test_coverage_counts_the_windows_that_count(judged_line: JudgedLine) -> None
 
     assert card.coverage == pytest.approx(2 / 5)
     assert card.longest_gap == (125.25, 161.25)
-    assert card.depth_m == pytest.approx((1.72603 / 2 + 8) / 2, abs=1e-5)
+    # Half the longest wavelengths of the two covered, 7 and 14 m.
+    assert card.depth_m == pytest.approx((7 / 2 + 14 / 2) / 2, abs=1e-5)
     # Trial windows: no G4.
     assert (card.outliers, card.misfit, card.cpu_s) == (None, None, 12.5)
 

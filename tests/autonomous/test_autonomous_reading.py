@@ -6,11 +6,15 @@ from pathlib import Path
 import pytest
 from autonomous_judged import JudgedLine
 
+from paco.autonomous.tools import seen as seeing
 from paco.autonomous.tools.advise import advise
-from paco.autonomous.tools.look import look
+from paco.autonomous.tools.decide import acceptable, decide
+from paco.autonomous.tools.look import look, look_review
 from paco.autonomous.tools.observe import observe
+from paco.autonomous.tools.pick import manifest_of
 from paco.autonomous.tools.trials import Study, new_study
 from paco.qc.config import QCConfig
+from paco.qc.log import read_attempts
 from paco.settings import Settings
 
 PNG = b"\x89PNG"
@@ -20,19 +24,19 @@ PNG = b"\x89PNG"
 def test_observe_summarizes_a_gate(judged_line: JudgedLine) -> None:
     text = observe(judged_line.folder, "curves", QCConfig())
 
-    assert text.splitlines()[0] == "G3: 3 pass, 1 reject"
+    assert text.splitlines()[0] == "G3: 1 pass, 3 retry"
     assert "G3 inverse_dispersion, xmid 125.25 (1): Velocity falls with wavelength" in text
 
 
 @pytest.mark.slow
 def test_observe_gives_the_rows_where_asked(judged_line: JudgedLine) -> None:
     lines = observe(
-        judged_line.folder, "curves", QCConfig(), where="verdict:pass+xmids:80-130"
+        judged_line.folder, "curves", QCConfig(), where="verdict:retry+xmids:80-130"
     ).splitlines()
 
-    assert lines[0] == "G3 where verdict:pass+xmids:80-130: 2 units, page 1 of 1."
+    assert lines[0] == "G3 where verdict:retry+xmids:80-130: 2 units, page 1 of 1."
     assert [line.split(":")[0] for line in lines[1:]] == ["89.25", "125.25"]
-    assert lines[1].startswith("89.25: pass; no flag; λ 8-16 m;")
+    assert lines[1].startswith("89.25: retry; on_data; λ 5-14 m;")
 
 
 @pytest.mark.slow
@@ -41,10 +45,10 @@ def test_observe_the_line_with_its_pseudo_section(judged_line: JudgedLine) -> No
 
     rows = section.splitlines()[2:]
     assert [row.split()[0] for row in rows] == ["17.25", "53.25", "89.25", "125.25"]
-    # The curves at 89.25 and 125.25 m reach a wavelength of 10 m, none the table's others.
+    # The curve at 89.25 m spans the table's wavelengths of 5 and 10 m, 125.25's 10 m alone.
     assert [row.split()[1:] for row in rows[2:]] == [
-        ["-", "-", "248", "-", "-"],
-        ["-", "-", "283", "-", "-"],
+        ["-", "222", "251", "-", "-"],
+        ["-", "-", "282", "-", "-"],
     ]
 
 
@@ -80,6 +84,36 @@ def test_without_vision_a_ridge_table_and_g1s_measures(judged_line: JudgedLine) 
     )
     with pytest.raises(ValueError, match="figures only"):
         look(judged_line.folder, "sheet", "0-150", vision=False)
+
+
+@pytest.mark.slow
+def test_every_pick_is_seen_before_it_is_accepted(judged_line: JudgedLine, tmp_path: Path) -> None:
+    study = Study("active_test_profile", tmp_path)
+    folder = judged_line.folder
+    run_id = manifest_of(folder).run_id
+    picked = seeing.picked_windows(folder, manifest_of(folder))
+    attempts = read_attempts(folder)
+    acceptable_units = [unit for unit in picked if acceptable(folder, attempts, unit)[0] is None]
+    assert acceptable_units, "no window G3 and G4 leave to accept: nothing to test"
+    unit = acceptable_units[0]
+
+    # The review shows every pick not seen yet, its G3 verdict said, then that none is left.
+    review = look_review(folder, seeing.unseen(study, folder, run_id, picked), len(picked), True)
+    (tmp_path / "review.png").write_bytes(review.figures[0])
+    assert review.shown == tuple(picked)
+    assert review.figures[0].startswith(PNG)
+    assert f"- {unit.removeprefix('xmid_')}: tracker; G3 " in review.text
+    assert review.text.endswith("The last of them: every pick seen.")
+    # Seeing the images, decide accepts no pick unseen; once shown, it does.
+    with pytest.raises(ValueError, match="its pick not seen since it was made: look review"):
+        decide(study, folder, [unit], "accepted", "the near field noted", True, QCConfig())
+    seeing.record(study, folder, run_id, review.shown)
+    assert seeing.unseen(study, folder, run_id, picked) == []
+    decided = decide(study, folder, [unit], "accepted", "the near field noted", True, QCConfig())
+    assert decided.units == (unit,)
+    assert look_review(folder, [], len(picked), True).text.startswith(
+        "Every window's pick has been seen since it was made"
+    )
 
 
 @pytest.mark.slow
