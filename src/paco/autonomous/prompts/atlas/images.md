@@ -16,11 +16,13 @@ lines: what each case looks like, and what it asks.
   itself (Δv/v ≈ λ/L). That width is its resolution, not noise: a longer window sharpens it, and
   is better only where its ridge stays as unbroken at the higher frequencies. The automatic pick
   keeps a single point in the smear, near 25 Hz: no curve.
-- 4. A weak ridge (active, 11 receivers, unmuted): a thin ridge at 210 to 240 m/s from 40 to 60
-  Hz, blobs from 250 to 450 m/s under 40 Hz, and the picker follows the blobs from 18 to 30 Hz
-  (450 down to 280 m/s), not the thin ridge: too little of the shots' energy at this window
-  (background 0.74). A mute, passive-active or other shots; a lasso on the thin ridge, or a
-  reject.
+- 4. A weak ridge (active, 11 receivers, unmuted): blobs from 250 to 450 m/s under 40 Hz, the
+  picker following them from 18 to 30 Hz (450 down to 280 m/s), and past them a thin ridge at 210
+  to 240 m/s from 40 to 60 Hz, near the dashed line. The blobs are M0's low-frequency branch,
+  broken by too little of the shots' energy at this window (background 0.74); the thin ridge alone,
+  at high frequencies past a brighter branch, is not M0 by itself. A mute, passive-active or other
+  shots to mend the branch; a lasso along the branch where it holds, or a reject; never a lasso on
+  the thin ridge alone.
 - 5. A pick off the ridge (5 receivers): dots at 330 to 470 m/s in the dark smear, above the ridge
   near 250 m/s. Not a curve: mend the image first, never accept it.
 - 6. Aliases, and beyond reach (passive, 11 receivers): the thin dark ridge under the dashed line

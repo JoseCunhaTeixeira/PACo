@@ -176,8 +176,9 @@ phase velocity v and frequency f.
   change under the window); horizontal fringes under the ridge (a short window's side lobes, a hard
   mute); a ridge broken into pieces, or jumping at a vertical edge (a lateral change under a long
   window, noise); a broad dark area at the low frequencies (a short window's resolution, Δv/v ≈ λ/L,
-  not noise: a longer window sharpens it, and is better only where its ridge stays as unbroken at
-  the higher frequencies); a weak ridge (scaled row by row, any peak looks dark: the yellow around
+  not noise: where a crest runs through it, M0's branch drawn broad, picked on that crest; a longer
+  window sharpens it, and is better only where its ridge stays as unbroken at the higher
+  frequencies); a weak ridge (scaled row by row, any peak looks dark: the yellow around
   it tells); blocks (a coarse frequency step: segments too short for the window); dark ridges under
   the dashed line (aliases) or left of the dotted one (beyond the window's reach).
 - No score reads an image's quality as the eye does: G2's background and
@@ -254,6 +255,14 @@ phase velocity v and frequency f.
   frequencies, and where a stiff layer lies over a softer one: G3 keeps inverse_dispersion, which
   can be geology. A stretch where v rises in proportion to f is the edge of the window's
   resolution, not dispersion (G3 constant_wavelength).
+- Which ridge is M0: follow it up from the lowest frequencies within the window's reach (right of
+  the dotted line). M0 falls steeply from them and bends into a slower ridge: that branch is M0,
+  however broad or broken a short window draws it, and it holds the depth. It is not the near
+  field (a broad dark mass where the curve bends down, slower, at the lowest frequencies) nor a
+  vertical artefact (a stripe at one frequency across the velocities, bending nowhere: a mute's
+  edge, a ringing receiver). A ridge only at high frequencies, past a brighter branch or near the
+  dashed line, is not M0 by itself: it is M0 only where it goes on from M0's branch. M0 runs along
+  the line: a window picked on another ridge than its neighbours' M0 is picked again on theirs.
 - PACo's picker (auto) finds the ridge and draws a corridor along it, its lasso: each kept point
   is its column's brightest peak within it, as PAC's lasso picks. It follows the ridge across
   gaps of up to 2 Hz and stops where the ridge stands less than 1 % above its column, where it
@@ -299,6 +308,9 @@ phase velocity v and frequency f.
   crest of the M0 ridge, continuous along it; never in a smear, under the dashed line, left of the
   dotted one, or jumping to a higher mode. A pick off its ridge is picked again, or its window
   rejected, whatever G3 said: the gates miss what only the eye sees.
+- A pick that passes G3 is replaced only by one reaching as deep (its longest wavelength: pick
+  gives it beside the one of the pick it replaces), or for a reason its image shows: a piece at
+  high frequencies in place of M0's branch passes G3 and loses the depth; it is never a fix.
 - Order of work: commit a line; review every window's pick (look review, sheet after sheet), and
   read G3 and G4 grouped by flag and by stretches of windows; pick again, in one call, each window
   whose pick you judge wrong or whose flags are fixable, each way with its windows: auto with

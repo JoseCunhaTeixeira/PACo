@@ -27,9 +27,11 @@ from paco.autonomous.tools.decide import acceptable, owed_flags
 from paco.autonomous.tools.pick import (
     How,
     Picked,
+    Picks,
     Recipe,
     Way,
     check_recipe,
+    describe_picks,
     flag_said,
     picks_of,
 )
@@ -37,7 +39,7 @@ from paco.autonomous.tools.trials import Study
 from paco.autonomous.tools.windows import select
 from paco.call import shown
 from paco.qc.log import latest, read_attempts
-from paco.qc.models import Flag, Kept, Override
+from paco.qc.models import Flag, GateResult, Kept, Override
 from paco.qc.replay import replay_run
 from paco.settings import Settings, get_settings
 
@@ -298,6 +300,34 @@ def test_a_rejection_owes_a_pick_for_the_line_picks_fixable_flags_alone() -> Non
     assert owed_flags([line, later], "") == []
     assert owed_flags([line, picked("delete")], "") == ["too_few_points", "narrow_span"]
     assert owed_flags([line, later, picked("line", {"on_data": "fixable"})], "") == ["on_data"]
+
+
+def test_a_pick_says_what_it_replaces_and_when_it_loses_the_deep_part() -> None:
+    # As at active_p2's xmid 55.50 overnight: a lasso on a piece at high frequencies in place of
+    # a passing pick on M0's branch, its line saying what that pick kept, and the depth lost.
+    def judged(shortest: float, longest: float, points: int) -> GateResult:
+        kept = Kept(wavelength_m=(shortest, longest), n_points=points)
+        return GateResult(gate="G3", unit="xmid_55.50", verdict="pass", kept=kept)
+
+    polygon = ((44.0, 300.0), (100.0, 240.0), (100.0, 170.0), (44.0, 190.0))
+    one = Picked(
+        run_id="r",
+        unit="xmid_55.50",
+        recipe=Recipe(how="lasso", polygon=polygon),
+        verdict="pass",
+        at=datetime.now(UTC),
+    )
+
+    def said(now: GateResult) -> str:
+        picks = Picks({one.unit: one}, {one.unit: now}, (), {one.unit: judged(12.0, 34.0, 23)})
+        return describe_picks(picks).splitlines()[1]
+
+    assert said(judged(2.0, 5.0, 4)) == (
+        "- 55.50: pass; no flag; λ 2-5 m; 4 points; replaces λ 12-34 m, 23 points (pass), under "
+        "half as deep: its deep part lost"
+    )
+    # As deep as the pick it replaces: what that kept, nothing lost.
+    assert said(judged(3.0, 30.0, 20)).endswith("; replaces λ 12-34 m, 23 points (pass)")
 
 
 @pytest.mark.slow

@@ -17,7 +17,7 @@ picks it the same way, and what G3 said of it, so that decide reads what was tri
 import json
 import logging
 from collections.abc import Iterable, Mapping, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any, Literal, Self
@@ -141,11 +141,12 @@ class Picked(BaseModel):
 @dataclass(frozen=True)
 class Picks:
     """A pick call: each window's pick (its recipe with it) and G3's result, then G4's on the
-    line."""
+    line; and G3's result on the pick each replaced, the window's before the call."""
 
     picked: dict[str, Picked]
     g3: dict[str, GateResult]
     g4: tuple[GateResult, ...]
+    before: dict[str, GateResult] = field(default_factory=dict[str, GateResult])
 
 
 def picks_of(study: Study, run_id: str | None = None) -> list[Picked]:
@@ -253,6 +254,12 @@ def pick(
             f"Nothing to pick at {_where(unready)}: no image, or one G2 rejected. Reject "
             "them (decide) with G2's reasons."
         )
+    replaced = read_attempts(run_folder)
+    before: dict[str, GateResult] = {}
+    for unit in recipes:
+        attempt = latest(replaced, unit, "picking")
+        if attempt is not None and "G3" in attempt.results:
+            before[unit] = attempt.results["G3"]
     picked = apply(study, run_folder, manifest, recipes, base, config, workers)
     attempts = read_attempts(run_folder)
     g3: dict[str, GateResult] = {}
@@ -260,7 +267,7 @@ def pick(
         attempt = latest(attempts, unit, "picking")
         if picked[unit].verdict is not None and attempt is not None and "G3" in attempt.results:
             g3[unit] = attempt.results["G3"]
-    return Picks(picked, g3, finish(run_folder, manifest, config))
+    return Picks(picked, g3, finish(run_folder, manifest, config), before)
 
 
 def apply(
@@ -424,7 +431,8 @@ def manifest_of(run_folder: Path) -> RunManifest:
 
 def describe_picks(picks: Picks) -> str:
     """A pick call as the model reads it: each window's G3 verdict, its flags with their class
-    and hint, what its curve keeps, under each way it was picked; then G4 on the line."""
+    and hint, what its curve keeps and what the pick it replaced kept, under each way it was
+    picked; then G4 on the line."""
     picked = picks.picked
     ways: list[Recipe] = []
     for one in picked.values():
@@ -445,7 +453,7 @@ def describe_picks(picks: Picks) -> str:
         if len(ways) > 1 and units:
             said = _recipe(way)
             lines.append(f"{said[0].upper()}{said[1:]}:")
-        lines += [_row(picked[unit], picks.g3.get(unit)) for unit in units]
+        lines += [_row(picked[unit], picks.g3.get(unit), picks.before.get(unit)) for unit in units]
     curves = [result for result in picks.g4 if result.unit != LINE]
     off = [result.unit for result in curves if result.verdict != "pass"]
     passing = len(curves) - len(off)
@@ -471,7 +479,10 @@ def flag_said(flag: Flag, lasso: bool = False) -> str:
     return f"{flag.name} ({kind})"
 
 
-def _row(one: Picked, g3: GateResult | None) -> str:
+def _row(one: Picked, g3: GateResult | None, before: GateResult | None = None) -> str:
+    """A window's line: G3's verdict on its pick, the flags, what the curve keeps; and what the
+    pick it replaced kept, said when the new one reaches under half its longest wavelength
+    (a passing pick's: the deep part lost)."""
     xmid = one.unit.removeprefix("xmid_")
     if one.error is not None:
         return f"- {xmid}: not picked: {one.error}"
@@ -481,12 +492,23 @@ def _row(one: Picked, g3: GateResult | None) -> str:
         return f"- {xmid}: no result"
     lasso = one.recipe.how == "lasso"
     flags = ", ".join(flag_said(flag, lasso) for flag in g3.flags) or "no flag"
+    row = f"- {xmid}: {g3.verdict}; {flags}" + "".join(f"; {part}" for part in _kept(g3))
+    if before is not None:
+        row += f"; replaces {', '.join(_kept(before)) or 'a pick'} ({before.verdict})"
+        reached, then = g3.kept.wavelength_m, before.kept.wavelength_m
+        if before.verdict == "pass" and reached and then and reached[1] < then[1] / 2:
+            row += ", under half as deep: its deep part lost"
+    return row
+
+
+def _kept(result: GateResult) -> list[str]:
+    """What a pick keeps, as G3 measured it: its wavelengths and its points."""
     kept = []
-    if g3.kept.wavelength_m is not None:
-        kept.append(f"λ {g3.kept.wavelength_m[0]:.3g}-{g3.kept.wavelength_m[1]:.3g} m")
-    if g3.kept.n_points is not None:
-        kept.append(f"{g3.kept.n_points} point{'s' if g3.kept.n_points != 1 else ''}")
-    return f"- {xmid}: {g3.verdict}; {flags}" + "".join(f"; {part}" for part in kept)
+    if result.kept.wavelength_m is not None:
+        kept.append(f"λ {result.kept.wavelength_m[0]:.3g}-{result.kept.wavelength_m[1]:.3g} m")
+    if result.kept.n_points is not None:
+        kept.append(f"{result.kept.n_points} point{'s' if result.kept.n_points != 1 else ''}")
+    return kept
 
 
 def _recipe(recipe: Recipe) -> str:
