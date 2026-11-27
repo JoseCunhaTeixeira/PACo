@@ -70,8 +70,8 @@ REJECTED_CURVES = (
 # The curves accepted, then their models inverted and rejected: the 11 from 69.75 m on.
 ACCEPTED = "xmid 69.75-84.75 (11)"
 # A small context, for the oldest calls to drop out: P2's tools, role and manual take
-# about 14 100 tokens of it, past its 60 %.
-CONTEXT = 17_000
+# about 15 400 tokens of it, past its 60 %.
+CONTEXT = 18_000
 
 
 def call(
@@ -406,10 +406,10 @@ def test_an_image_counts_as_its_pixels_not_its_characters() -> None:
     message = {"role": "user", "content": [{"type": "image_url", "image_url": {"url": url}}]}
     said = json.dumps([message])
 
-    # The atlas's dispersion images, 1080 x 648 px: 933 tokens, as the model counts them, not
-    # the 86 000 their characters would say, which would drop calls long before the context fills.
-    assert len(said) // 4 > 80_000
-    assert 933 <= tokens([said]) < 1_000
+    # The atlas's dispersion images, 1152 x 1008 px: 1548 tokens, as the model counts them, not
+    # the 152 000 their characters would say, which would drop calls long before the context fills.
+    assert len(said) // 4 > 140_000
+    assert 1_548 <= tokens([said]) < 1_600
 
 
 @pytest.mark.slow

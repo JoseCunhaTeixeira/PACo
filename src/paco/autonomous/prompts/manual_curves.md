@@ -167,20 +167,27 @@ phase velocity v and frequency f.
 ## Judging the images
 
 - A good image holds one sharp ridge, continuous over a wide band and rising toward the low
-  frequencies, smooth, the rest of it pale, the pick on its crest: the atlas's first image.
+  frequencies, smooth, the rest of it pale, the pick on its crest: the atlas's first image. The
+  atlas grades its images very clean (1 to 4), good (5 to 8), not good (9 to 12) and worse (13 to
+  16), each case's shot and fault said, its true M0 dotted.
 - The search's final (its 3 finalists, a row each, the images alone), and each experiment's variants
   (side by side, in sheets of its current settings and three, each with its pick; look experiment
   E<n>:current,3,5 shows others), are drawn as PAC draws images: each frequency's row from its least
   value (yellow) to its largest (black). Judge each panel against the atlas and name its fault and
   cause before the lever: vertical stripes (a hard mute's edges, noisy or dead traces, a lateral
-  change under the window); horizontal fringes under the ridge (a short window's side lobes, a hard
-  mute); a ridge broken into pieces, or jumping at a vertical edge (a lateral change under a long
-  window, noise); a broad dark area at the low frequencies (a short window's resolution, Δv/v ≈ λ/L,
-  not noise: where a crest runs through it, M0's branch drawn broad, picked on that crest; a longer
-  window sharpens it, and is better only where its ridge stays as unbroken at the higher
-  frequencies); a weak ridge (scaled row by row, any peak looks dark: the yellow around
-  it tells); blocks (a coarse frequency step: segments too short for the window); dark ridges under
-  the dashed line (aliases) or left of the dotted one (beyond the window's reach).
+  change under the window: the atlas's 11); horizontal fringes under the ridge (a short window's
+  side lobes, a hard mute); a ridge broken into pieces, or jumping at a vertical edge (a lateral
+  change under a long window, noise); big bumps, the ridge leaping onto a brighter blob and back or
+  bulging far up over a short band (noise, or a higher mode mixed in by far shots, a wide mute or a
+  short window: 9), as bad as a break whatever depth they seem to add, where a small smooth bump is
+  the ground (a velocity inversion: 3); a broad dark area at the low frequencies (a short window's
+  resolution, Δv/v ≈ λ/L, not noise: where a crest runs through it, M0's lobe drawn broad, picked on
+  that crest; a longer window sharpens it, 2, and is better only where its ridge stays as unbroken
+  at the higher frequencies); dark from the grid's bottom to its top, no crest (a smear: a window
+  too short, 13); a weak ridge (scaled row by row, any peak looks dark: the yellow around it
+  tells, 14); blocks (a coarse frequency step: segments too short for the window); dark ridges
+  under the dashed line (aliases, 12) or left of the dotted one (beyond the window's reach, 15); no
+  ridge rising toward the low frequencies (no surface waves, 16).
 - No score reads an image's quality as the eye does: G2's background and
   its image score favour long windows (a short window's floor, 1/√N, and wider ridge raise it), a
   short window's smear can score well where its columns peak, an arrival too fast for surface
@@ -238,7 +245,8 @@ phase velocity v and frequency f.
   one sharp arrival moving out from the virtual source at the surface waves' speed, little after
   it; energy all along the traces is noise, and its image stripes; an arrival far faster than the
   surface waves is body waves or noise common to the receivers, and its image smears at high
-  velocities, however high its SNR. The atlas's correlations show the three.
+  velocities, however high its SNR. The atlas's correlations show them: clean (1, 2), noisy (3), too
+  fast (4).
 - passive-active, a mode of an active line: each window correlates the shots beyond its ends,
   within distance_max of its middle, as noise, and stacks the correlations phase-weighted. The
   trigger and the mute work as the active mode's, the mute being its surface-wave window, since
@@ -249,20 +257,45 @@ phase velocity v and frequency f.
 
 ## Picking
 
-- M0 is usually the slowest coherent ridge at low and middle frequencies, its velocity rising
-  with wavelength, continuous: a step of more than 30 % between points (G3 mode_jump) is another
-  mode or noise, and good curves step at most about 26 %. Higher modes dominate at high
-  frequencies, and where a stiff layer lies over a softer one: G3 keeps inverse_dispersion, which
-  can be geology. A stretch where v rises in proportion to f is the edge of the window's
-  resolution, not dispersion (G3 constant_wavelength).
-- Which ridge is M0: follow it up from the lowest frequencies within the window's reach (right of
-  the dotted line). M0 falls steeply from them and bends into a slower ridge: that branch is M0,
-  however broad or broken a short window draws it, and it holds the depth. It is not the near
-  field (a broad dark mass where the curve bends down, slower, at the lowest frequencies) nor a
-  vertical artefact (a stripe at one frequency across the velocities, bending nowhere: a mute's
-  edge, a ringing receiver). A ridge only at high frequencies, past a brighter branch or near the
-  dashed line, is not M0 by itself: it is M0 only where it goes on from M0's branch. M0 runs along
-  the line: a window picked on another ridge than its neighbours' M0 is picked again on theirs.
+- M0, the curve to pick: the slowest ridge at every frequency, under every other mode however
+  much brighter (higher modes are often brighter at high frequencies, and where a stiff layer lies
+  over a softer one: the atlas's 5 and 8), its velocity rising with wavelength. Toward the lowest
+  frequencies within the window's reach (right of the dotted line) it rises steeply in a wide
+  lobe, however broad or broken a short window draws it: the lobe holds the depth. Toward the high
+  frequencies it thins, still the slowest ridge there. Pick it along its whole band, from the lobe
+  to its thin end: the thin end kept without the lobe is not M0's curve.
+- Pick M0 only where the image holds its energy (the atlas's white dots). Where it holds none (the
+  source's band ended, a gap, a brighter mode or the noise in M0's place: the green dots of 6, 9,
+  10, 14 and 16), there is nothing to guess: leave that stretch out and never draw M0 where the
+  image shows none of it; a curve is no worse for such a gap.
+- What M0 is not: the near field (a broad dark mass where the curve bends down, slower, at the
+  lowest frequencies); a vertical artefact (a stripe at one frequency across the velocities,
+  bending nowhere: a mute's edge, a ringing receiver); an alias (a ridge under the dashed line,
+  the atlas's 12); the smear of a ridge beyond the window's reach (left of the dotted line, 13 and
+  15); a stretch where v rises in proportion to f, the edge of the window's resolution (G3
+  constant_wavelength).
+- Where the lobe ends and a ridge starts again at higher frequencies, past a gap or a brighter
+  branch, that ridge is another mode unless the lobe's continuation clearly runs into it. Draw the
+  lobe on across the gap as a geophysicist imagines it, along its own trend (the green dots of the
+  atlas's 6 and 10 draw it): it is M0's high end only where that continuation plainly meets it, at
+  about the velocity the lobe was going to (a small rise is a velocity inversion), the wavelength
+  falling smoothly, no slower ridge under it, the neighbours or a longer window showing the two
+  joined; then connect them, with a lasso along both, narrow across the gap so it holds no other
+  ridge: one curve of both pieces, nothing made up between them (6). Otherwise it is a higher mode,
+  the more plainly where it starts far faster than the lobe's continuation (more than about 30 %,
+  G3's mode jump), above a slower ridge however faint, or begins abruptly at a frequency and comes
+  down toward M0 from above: pick M0 on along the slower ridge where it shows, else keep the lobe
+  alone, never the higher mode's piece (10).
+- Bumps and steps: a small smooth bump of M0 is the ground (a velocity inversion, G3's
+  inverse_dispersion note, the atlas's 3): keep it. A big one, the pick leaping onto a brighter,
+  faster blob and back, is noise or another mode, never M0's (9: the tracker leaves its band out, no
+  point there, and goes on along M0's level). Good curves step at most about 26 % between points; a
+  step of more than 30 % (G3 mode_jump) is another mode or noise.
+- M0 along the line: the neighbours' M0 says which ridge it is where a window alone leaves it
+  unclear, and a window picked on another ridge than theirs is picked again on theirs. G4: a curve
+  off two agreeing neighbours (each side within 7.5 % of itself) by more than 15 %, fitting
+  neither side, is an outlier: pick it again along their median curve. A change shared with one
+  side is geology: keep it. Never edit a curve to make it fit.
 - PACo's picker (auto) finds the ridge and draws a corridor along it, its lasso: each kept point
   is its column's brightest peak within it, as PAC's lasso picks. It follows the ridge across
   gaps of up to 2 Hz and stops where the ridge stands less than 1 % above its column, where it
@@ -282,6 +315,9 @@ phase velocity v and frequency f.
   ridge, M0, with a margin on each side: a lasso holding two ridges picks the brighter in each
   column. Where its edge cuts the ridge, look says so: widen it there, or leave the gap where the
   image holds no ridge (a streak crossing it, a smear).
+- A guide (how=guide) steers the tracker along the neighbours' median curve (guide neighbours,
+  G4's fix) or along points [f Hz, v m/s] you give, within their band: for a window whose own pick
+  strays where its neighbours' M0 is clear.
 - G3's flags and their fixes: sharpness under 0.8 of a plane wave's, reject; prominence under
   0.5, or on_data under 0.6 (competing ridges), pick the band of the pick that stands out on its
   data, which the flag names, else reject (prominence: a mute in the line's trials) or pick in
@@ -299,18 +335,16 @@ phase velocity v and frequency f.
   only for a reason the window shows, and say it: off its neighbours (G4), off the ridge on its
   image, in the near field (picking max_wavelength, in window lengths; min_wavelength, the
   shortest, in receiver spacings: 2 stops at the aliasing limit).
-- G4 along the line: a curve off two agreeing neighbours (each side within 7.5 % of itself) by
-  more than 15 %, fitting neither side, is an outlier: pick it again along their median curve. A
-  change shared with one side is geology: keep it. Never edit a curve to make it fit.
-- See every window's pick, after each commit and each pick: look review shows the next 12
-  windows whose pick you have not seen, each with its pick, its lasso and G3's verdict, until none
-  is left (look image for one, with its lasso's vertices and its ridge table). Each pick on the
-  crest of the M0 ridge, continuous along it; never in a smear, under the dashed line, left of the
-  dotted one, or jumping to a higher mode. A pick off its ridge is picked again, or its window
-  rejected, whatever G3 said: the gates miss what only the eye sees.
+- See every window's pick, after each commit and each pick: look review shows the next 12 windows
+  whose pick you have not seen, each with its pick, its lasso and G3's verdict, until none is left
+  (look image for one, with its lasso's vertices and its ridge table). Each pick on the crest of M0,
+  continuous along it where the image holds it, never in a smear, on an alias under the dashed line
+  or on a higher mode; left of the dotted line only where the ridge still holds (its points flagged,
+  as above). A pick off its ridge is picked again, or its window rejected, whatever G3 said: the
+  gates miss what only the eye sees.
 - A pick that passes G3 is replaced only by one reaching as deep (its longest wavelength: pick
   gives it beside the one of the pick it replaces), or for a reason its image shows: a piece at
-  high frequencies in place of M0's branch passes G3 and loses the depth; it is never a fix.
+  high frequencies in place of M0's lobe passes G3 and loses the depth; it is never a fix.
 - Order of work: commit a line; review every window's pick (look review, sheet after sheet), and
   read G3 and G4 grouped by flag and by stretches of windows; pick again, in one call, each window
   whose pick you judge wrong or whose flags are fixable, each way with its windows: auto with

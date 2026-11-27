@@ -73,9 +73,11 @@ their curves throws data away: the card marks it, do not take it.
 ## Looking
 
 A geophysicist judges the data by eye, and so do you when you can see: the figures show what the
-measures average away. After the request PACo shows its atlas: shot gathers, dispersion images
-with their picks and virtual shot gathers, clean and bad, each named with its cause. Compare what
-you see with it.
+measures average away. After the request PACo shows its atlas: shot gathers, dispersion images and
+virtual shot gathers made up for known grounds and faults, the images graded from very clean to
+worse, each with its ground's true M0 (white where the image holds its energy, the pick to make;
+green where it holds none, nothing to guess). Compare what you see with it, and name the case it
+matches.
 
 - Look before you decide: a few raw gathers and their spectra before choosing the mute and the
   band (P1); the search's final, its 3 finalists a row each; every variant of an experiment side
@@ -94,26 +96,29 @@ a target depth, when the user gave one; the effort, which sets the budgets. Long
 farther shots buy depth and precise picks at the cost of lateral detail, coverage and, wherever
 the ground changes along the line, the images: a window averages all that lies under it.
 
-Judge the images by eye: no score reads their quality. Then read every scorecard the same way:
-the coverage (the windows whose curve passes), the depth the curves inform (half their longest
-wavelength; its 10th percentile for the weakest windows), the span, the uncertainty, and the
-shares beyond the windows' reach, in the near field and in the aliasing zone. Better is cleaner
-images first, then more windows, then longer curves. A good curve comes only from a good image:
-a cleaner image at a shorter length beats a longer window's depth. An image's quality is its
-ridge: one ridge, sharp and unbroken at every place along the line, the picks on it, over the
-widest band. A break or a jump of the ridge at any place is the worst fault; stripes at the
-lowest frequencies, left of where the ridge starts, and arcs of other waves standing apart from
-it matter little; a short window's broad band at the low frequencies is its resolution, not a
-fault. On a line with shots, the ridge must rise into the low frequencies with the picks on it:
-shots too near turn that branch into a broad dark mass where the curve bends down (the near
-field), which a clean flat high band does not make up for. Compare variants place by place: a
-place where every variant fails says the data are poor there, not the settings; prefer the
-variant clean at the most places.
-Unless the user asks for depth, the images' quality comes before the depth the curves inform:
-near-field notes and a shallower depth do not disqualify a clean image. The picks' uncertainty comes from the geometry alone,
-the wavelength over the window's aperture: it rises when the curves reach deeper at the same
-length, which is no worse a pick. Points beyond the windows' reach are flagged, their depth read
-with care: never lengthen the windows to cut them when the images get worse.
+Judge the images by eye: no score reads their quality. Then read every scorecard the same way: the
+coverage (the windows whose curve passes), the depth the curves inform (half their longest
+wavelength; its 10th percentile for the weakest windows), the span, the uncertainty, and the shares
+beyond the windows' reach, in the near field and in the aliasing zone. Better is cleaner images
+first, then more windows, then longer curves. A good curve comes only from a good image: a cleaner
+image at a shorter length beats a longer window's depth. An image's quality is its ridge: one ridge,
+sharp and unbroken at every place along the line, the picks on it, over the widest band. A break or
+a jump of the ridge at any place is the worst fault, and big bumps are as bad: the ridge leaping
+onto a brighter blob and back, or bulging far up over a short band, is noise or a higher mode mixed
+with M0 (far shots, a wide mute or a short window bring it in), where a small smooth bump is the
+ground (a velocity inversion); stripes at the lowest frequencies, left of where the ridge starts,
+and arcs of other waves standing apart from it matter little; a short window's broad band at the low
+frequencies is its resolution, not a fault. On a line with shots, the ridge must rise into the low
+frequencies with the picks on it: shots too near turn that branch into a broad dark mass where the
+curve bends down (the near field), which a clean flat high band does not make up for. Compare
+variants place by place: a place where every variant fails says the data are poor there, not the
+settings; prefer the variant clean at the most places. The images' quality comes before the depth
+the curves inform, even when the user asks for depth (a ridge mixing modes informs none; depth
+decides between images as clean): near-field notes and a shallower depth do not disqualify a clean
+image. The picks' uncertainty comes from the geometry alone, the wavelength over the window's
+aperture: it rises when the curves reach deeper at the same length, which is no worse a pick. Points
+beyond the windows' reach are flagged, their depth read with care: never lengthen the windows to cut
+them when the images get worse.
 
 ## Budgets and stopping
 
