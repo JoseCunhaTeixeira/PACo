@@ -10,19 +10,27 @@ import pytest
 import yaml
 from obspy import Stream as ObspyStream
 from obspy import Trace, UTCDateTime
+from sigpipe.base import Coordinate, LinearAcquisition
+from sigpipe.base.dispersion_curve import DispersionCurve, DispersionCurvesImage, Mode
+from sigpipe.dataio.dispersion.saving import save_dispersion_curves
 from sigpipe.masw.composite import COMPOSITE_FILE
+from sigpipe.masw.picks import load_curves, save_curves
 from sigpipe.masw.pipelines.common import stage_kwargs
-from sigpipe.masw.runs import load_manifest
+from sigpipe.masw.runs import load_image, load_manifest, window_folders
+from sigpipe.masw.runs.origin import curve_origin, mark_auto, mark_edited
 
 from paco.qc.coherence import COHERENCE_FILE
 from paco.qc.config import QCConfig
+from paco.qc.curves import pick_line
 from paco.qc.line import process_line
 from paco.qc.log import read_attempts
+from paco.qc.origin import window_work
 from paco.settings import Settings
 
 SAMPLING = 1000.0
 RECEIVERS = 40
 SOURCES = {"1.mseed": -3.0, "2.mseed": 42.0}
+M0 = Mode("M", 0)
 
 
 def _write_line(root: Path, name: str) -> None:
@@ -122,3 +130,89 @@ def test_the_composite_mutes_the_records_to_the_cone_the_gathers_show(
     assert muting["method"] == "mute"
     note = next(note for note in _line_notes(run_folder) if note.startswith("muting "))
     assert "cone" in note
+
+
+@pytest.fixture
+def composed(line_settings: Settings) -> str:
+    return process_line("line", None, line_settings, QCConfig()).run_id
+
+
+def _m0(folder: Path) -> tuple[np.ndarray, np.ndarray] | None:
+    curves = load_curves(folder)
+    curve = next((one for one in curves or () if one.mode == M0), None)
+    return (np.asarray(curve.fs), np.asarray(curve.vs)) if curve is not None else None
+
+
+def test_the_lines_modes_are_picked_together_in_every_window(
+    composed: str, line_settings: Settings
+) -> None:
+    report = pick_line(composed, line_settings)
+    run_folder = line_settings.output_dir / "line" / composed
+
+    assert set(report.counts) >= {"G3", "G4"}
+    for folder in (run_folder / name for name in window_folders(run_folder)):
+        found = _m0(folder)
+        assert found is not None, folder.name
+        fs, vs = found
+        middle = (fs >= 20) & (fs <= 60)
+        # Within a few percent: a 16 m window resolves 20 Hz (10 m) to about 0.6 of its velocity.
+        assert np.allclose(vs[middle], 200.0, rtol=0.06)
+        assert curve_origin(folder, M0, None) == "auto"
+    picks = [
+        a
+        for a in read_attempts(run_folder)
+        if a.stage == "picking" and a.unit != "line"  # the line's is G4's
+    ]
+    assert picks and all(one.how == "modes" and "G3" in one.results for one in picks)
+
+
+def test_a_curve_picked_by_hand_stays_as_it_is(composed: str, line_settings: Settings) -> None:
+    run_folder = line_settings.output_dir / "line" / composed
+    pick_line(composed, line_settings)
+    folder = run_folder / "xmid_20.00"
+    image = load_image(folder)
+    fs = np.arange(25.0, 45.0, 1.0)
+    hand = DispersionCurve(
+        fs=fs, vs=np.full(fs.size, 205.0), mode=M0, acquisition=image.acquisition
+    )
+    save_curves(folder, image, DispersionCurvesImage(dispersion_curves=(hand,)))
+    mark_edited(folder, M0)
+
+    pick_line(composed, line_settings)
+
+    kept = _m0(folder)
+    assert kept is not None and np.allclose(kept[0], fs) and np.allclose(kept[1], 205.0)
+
+
+def test_a_band_typed_bounds_every_automatic_curve(composed: str, line_settings: Settings) -> None:
+    pick_line(composed, line_settings, changes={"fmin": 20.0, "fmax": 50.0})
+    run_folder = line_settings.output_dir / "line" / composed
+    for folder in (run_folder / name for name in window_folders(run_folder)):
+        found = _m0(folder)
+        assert found is not None
+        assert found[0].min() >= 20.0 and found[0].max() <= 50.0
+
+
+def test_a_higher_mode_picked_automatically_is_no_persons_work(tmp_path: Path) -> None:
+    window = tmp_path / "xmid_5.00"
+    window.mkdir()
+    image_like = DispersionCurve(fs=np.array([10.0, 20.0]), vs=np.array([300.0, 250.0]), mode=M0,
+                                 acquisition=_acquisition())  # fmt: skip
+    m1 = DispersionCurve(fs=np.array([20.0, 30.0]), vs=np.array([450.0, 400.0]),
+                         mode=Mode("M", 1), acquisition=_acquisition())  # fmt: skip
+    save_dispersion_curves(
+        DispersionCurvesImage(dispersion_curves=(image_like, m1)),
+        path=window / "DispersionCurves_0000.csv",
+    )
+    mark_auto(window, (M0, Mode("M", 1)))
+
+    assert window_work(tmp_path, "xmid_5.00", []).by_hand == ()
+    mark_edited(window, Mode("M", 1))
+    assert window_work(tmp_path, "xmid_5.00", []).by_hand == ("M1",)
+
+
+def _acquisition() -> LinearAcquisition:
+    return LinearAcquisition(
+        source=Coordinate(0.0, 0.0, 0.0),
+        receivers=tuple(Coordinate(float(k), 0.0, 0.0) for k in range(5)),
+    )

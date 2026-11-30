@@ -5,7 +5,7 @@ first.
 
 A window's image is a person's when the assistant made none of the window's (a run processed
 in PAC's pages); its curves are by sigpipe's rule (masw.runs.origin: changed by hand after
-their last automatic pick, or a higher mode); its model and its soil column are a person's
+their mode's last automatic pick, or of a mode no picker made); its model and its soil column are a person's
 when PAC's Seismic or Petrophysical inversion page made them (without an attempt of the
 assistant's). An automatic M0 the assistant's checks are not of (PAC's own automatic pick, or
 picked again there after them) is unjudged: judged before the inversion takes it."""
@@ -44,13 +44,19 @@ class WindowWork:
     modes: tuple[Mode, ...]  # every mode picked, M0 first
     model: Maker | None
     soils: Maker | None = None
+    # The higher modes a person picked (the origin rule: none an automatic picker made since).
+    hand_modes: tuple[Mode, ...] = ()
 
     @property
     def by_hand(self) -> tuple[str, ...]:
         """What a person made of it in PAC: "image", each curve's mode, "model", "soils"."""
         return (
             *(("image",) if self.image == "user" else ()),
-            *(mode.label for mode in self.modes if mode != M0 or self.m0 == "user"),
+            *(
+                mode.label
+                for mode in self.modes
+                if (mode == M0 and self.m0 == "user") or mode in self.hand_modes
+            ),
             *(("model",) if self.model == "user" else ()),
             *(("soils",) if self.soils == "user" else ()),
         )
@@ -90,6 +96,9 @@ def window_work(run_folder: Path, unit: str, attempts: Sequence[Attempt]) -> Win
         modes=modes,
         model=_maker(window, MODEL_FILES, attempts, "inversion"),
         soils=_maker(window, SOIL_FILES, attempts, "petro_inversion"),
+        hand_modes=tuple(
+            mode for mode in modes if mode != M0 and curve_origin(window, mode, None) == "hand"
+        ),
     )
 
 

@@ -12,7 +12,10 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
+from sigpipe.algorithms.picking.dispersion.lines import WindowLabels
 from sigpipe.algorithms.picking.dispersion.tracking import PickingParameters
+from sigpipe.base.dispersion_curve import Mode
+from sigpipe.masw.modes import WAVE, hand_curves, label_run, mode_curves, save_modes
 from sigpipe.masw.picks import CURVES_FILE, save_picks_figures
 from sigpipe.masw.quality.curve import pick_of
 from sigpipe.masw.runs import (
@@ -22,11 +25,12 @@ from sigpipe.masw.runs import (
     load_image,
     load_manifest,
     window_folders,
+    xmid_of,
 )
 from sigpipe.masw.runs.finding import IMAGE_FILE
 from sigpipe.masw.runs.origin import JUDGED
 
-from paco.qc.attempts import set_aside
+from paco.qc.attempts import invalidate, set_aside
 from paco.qc.budgets import refused, was_refused
 from paco.qc.coherence import nearest_offset
 from paco.qc.config import QCConfig, run_qc_config
@@ -34,7 +38,15 @@ from paco.qc.g3_curve import judge_curve, unretried
 from paco.qc.g4_profile import LINE
 from paco.qc.given import locked
 from paco.qc.judging import judge_line, pick_windows, saved_m0
-from paco.qc.log import append_attempt, attempts_of, latest, read_attempts, record_result
+from paco.qc.log import (
+    afresh,
+    append_attempt,
+    attempts_of,
+    latest,
+    read_attempts,
+    record_result,
+    starts_afresh,
+)
 from paco.qc.loops import RetryBudget, deep_merge, next_try, refusal, spent
 from paco.qc.models import Attempt, GateResult
 from paco.qc.origin import assistant_run, run_work
@@ -42,6 +54,9 @@ from paco.qc.report import QCReport, build_report, write_report
 from paco.settings import Settings
 
 logger = logging.getLogger(__name__)
+
+# How a pick of the line's modes is made, as its attempt says it (Attempt.how).
+MODES = "modes"
 
 
 def pick_line(
@@ -54,11 +69,12 @@ def pick_line(
     replace_hand: bool = False,
 ) -> QCReport:
     """Pick the windows `units` of run `run_id` (every window whose image passed G2 when None;
-    in a run processed in PAC's pages, every window with an image), from their latest picking
-    parameters (the run's first ones for a window never picked, or with `fresh`: its image
-    changed) with `changes` on them, and settle G3 and G4 over the line. A window whose M0 a
-    person picked is left as it is, unless the user chose to have it picked again
-    (`replace_hand`)."""
+    in a run processed in PAC's pages, every window with an image) from the line's modes, every
+    window with an image labelled together (sigpipe.masw.modes), within the band `changes`
+    gives (its fmin and fmax); then G3 on each window's M0 and G4 over the line. A curve a person
+    picked is left as it is and anchors the labels, unless the user chose to have its window
+    picked again (`replace_hand`). `fresh` is kept for the callers: every pick is afresh."""
+    del fresh
     run_folder = find_run(run_id, settings)
     manifest = load_manifest(run_id, settings)
     config = run_qc_config(run_folder, settings.qc_config)
@@ -70,25 +86,17 @@ def pick_line(
             f"Those it has: {', '.join(ready) or 'none'}."
         )
     work = run_work(run_folder, manifest, attempts)
-    jobs: dict[str, tuple[PickingParameters, tuple[float, float] | None]] = {}
+    asked: list[str] = []
     for unit in units if units is not None else list(ready):
         if work[unit].m0 == "user":
             if not replace_hand:
                 continue  # a person's curve, kept as it is
             set_aside(run_folder / unit, "picking")
-        picked = None if fresh else latest(attempts, unit, "picking")
-        base = picked.parameters if picked is not None else config.picking.model_dump()
-        parameters = deep_merge(base, changes or {})
-        g2 = ready[unit]
-        jobs[unit] = (
-            PickingParameters.model_validate(parameters),
-            g2.kept.band_hz if g2 is not None else None,
-        )
-    if jobs:
-        pick_windows(run_folder, jobs, config, triggered_by, settings.workers)
-    # Each window's curve picked on its own; the records and the images are the line's, made
-    # before (qc.line_loop): no window sends its own back.
-    settle_curves(run_folder, manifest, config, settings.workers)
+        asked.append(unit)
+    if asked:
+        pick_modes(run_folder, ready, asked, attempts, config, changes, triggered_by)
+    # The curves picked together along the line: no window's pick is done again by a gate.
+    judge_line(run_folder, manifest, config)
     # The picks along the line as PAC shows them, before any inversion: best effort.
     try:
         save_picks_figures(run_folder, window_folders(run_folder))
@@ -97,6 +105,99 @@ def pick_line(
     report = build_report(run_id, run_folder, config.budgets, len(manifest.windows))
     write_report(report, run_folder)
     return report
+
+
+def pick_modes(
+    run_folder: Path,
+    ready: Mapping[str, GateResult | None],
+    asked: Sequence[str],
+    attempts: Sequence[Attempt],
+    config: QCConfig,
+    changes: Mapping[str, Any] | None,
+    triggered_by: str,
+) -> None:
+    """The line's modes labelled over every window of `ready` (in their order along the line),
+    each window's curves a person picked its anchors; the windows `asked` each given their
+    automatic curves within the band `changes` gives, G3 judging each one's M0 as it is (the
+    labels are the line's: no window's pick is done again on its own), each pick an attempt of
+    its own, how="modes"."""
+    picking = PickingParameters.model_validate(
+        deep_merge(config.picking.model_dump(), changes or {})
+    )
+    order = sorted(ready, key=xmid_of)
+    anchors = {
+        unit: hand_curves(run_folder / unit, _assistant_at(attempts, unit)) for unit in order
+    }
+    labels = label_run([run_folder / unit for unit in order], config.modes, anchors)
+    started_at = datetime.now(UTC)
+    for unit in asked:
+        folder = run_folder / unit
+        previous = len(attempts_of(attempts, unit, "picking"))
+        if previous:
+            invalidate(folder, "picking", previous)
+        curves = mode_curves(
+            folder, labels[unit], picking.wavelength_step, (picking.fmin, picking.fmax)
+        )
+        save_modes(folder, curves, {Mode(WAVE, number) for number in anchors[unit]})
+        image = load_image(folder)
+        m0 = saved_m0(folder / CURVES_FILE)
+        g2 = ready[unit]
+        g3 = unretried(
+            judge_curve(
+                unit,
+                image,
+                pick_of(m0, image) if m0 is not None else None,
+                config.curve,
+                g2.kept.band_hz if g2 is not None else None,
+                picking,
+                nearest_offset(folder),
+                mutable=False,
+            )
+        )
+        attempt = Attempt(
+            unit=unit,
+            stage="picking",
+            attempt=previous + 1,
+            parameters=picking.model_dump(),
+            triggered_by=triggered_by,
+            started_at=started_at,
+            finished_at=datetime.now(UTC),
+            status="succeeded",
+            results={g3.gate: g3},
+            how=MODES,
+            inputs=labels_said(labels[unit]),
+        )
+        append_attempt(
+            run_folder, afresh(run_folder, attempt) if starts_afresh(triggered_by) else attempt
+        )
+
+
+def labels_said(labels: WindowLabels) -> dict[str, Any]:
+    """What a window's labels say, as its picking attempt keeps them: each mode's band and its
+    least margin (how much worse the best labelling giving one of its pieces another mode is)."""
+    modes: dict[str, Any] = {}
+    for segment, label, margin in zip(labels.segments, labels.labels, labels.margins, strict=True):
+        if label is None:
+            continue
+        said = modes.setdefault(
+            f"{WAVE}{label}", {"fmin": float(segment.fs[0]), "fmax": float(segment.fs[-1])}
+        )
+        said["fmin"] = round(min(said["fmin"], float(segment.fs[0])), 3)
+        said["fmax"] = round(max(said["fmax"], float(segment.fs[-1])), 3)
+        if margin is not None:
+            said["margin"] = round(min(said.get("margin", margin), margin), 2)
+    return {"modes": modes, "hand": sorted(f"{WAVE}{n}" for n in labels.hand)}
+
+
+def _assistant_at(attempts: Sequence[Attempt], unit: str) -> datetime | None:
+    """When the assistant last picked window `unit`'s M0 (not a judgement of a curve it did not
+    pick): the origin rule's assistant time."""
+    picks = [
+        attempt
+        for attempt in attempts_of(attempts, unit, "picking")
+        if attempt.status == "succeeded" and attempt.triggered_by != JUDGED
+    ]
+    return (picks[-1].finished_at or picks[-1].started_at) if picks else None
 
 
 def settle_curves(
