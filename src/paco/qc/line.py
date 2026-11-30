@@ -201,6 +201,16 @@ def _process(
     # dispersion image (its band). A window stacks its nearest shots too: no near field unless
     # the user gives masw.distance_min.
     far, far_notes = far_limit(overrides, reach, config.signal.reach_snr_db)
+    if given_length(overrides) is None:
+        # No window length given: one composite image at every receiver, its windows matched
+        # to each wavelength (qc.composite); nothing tried to choose one length.
+        # Imported here: qc.composite imports this module.
+        from paco.qc.composite import compose_run
+
+        return compose_run(
+            run_id, run_folder, overrides, settings, config, on_progress, loaded, preset,
+            records, exclusions, usable, kept, reach, cone, started_at, far, far_notes,
+        )  # fmt: skip
     # A passive line's lengths each tried with segments as long as its windows ask, the user's
     # left as they are: longer windows need longer segments.
     sized = (

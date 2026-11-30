@@ -9,9 +9,10 @@ from typing import Any, cast
 
 import pytest
 from sigpipe.algorithms.picking.dispersion.tracking import PickingParameters
+from sigpipe.masw.composite import COMPOSITE_FILE
 from sigpipe.masw.pipelines.common import stage_kwargs
 from sigpipe.masw.presets import make_preset
-from sigpipe.masw.profiles import Profile
+from sigpipe.masw.profiles import Profile, load_profile
 from sigpipe.masw.runs import find_run, load_manifest
 
 from paco.qc import QCConfig, coherence, latest, read_attempts, summarize_report
@@ -31,7 +32,7 @@ from paco.qc.coherence import (
 from paco.qc.g3_curve import CurveThresholds
 from paco.qc.line import process_line
 from paco.qc.report import QCReport
-from paco.qc.segments import SEGMENTS_FILE
+from paco.qc.segments import SEGMENTS_FILE, sized_slicing
 from paco.settings import Settings
 
 # Three rungs and three trial windows: the ladder of the test line in a few seconds.
@@ -99,70 +100,27 @@ def _line(
 
 
 @pytest.mark.slow
-def test_the_ladder_keeps_the_length_most_trial_windows_pass(
+def test_no_length_given_composes_the_line_at_its_step(
     demo_input_dir: Path, tmp_path: Path
 ) -> None:
-    # The step keeps the line to four windows; the length is left to the ladder.
+    # The step keeps the line to four positions; no length to choose: each position's image is
+    # the composite of the ladder's windows centred on it (qc.composite), no trial made.
     run_folder, report = _line(demo_input_dir, tmp_path, {"masw": {"step": 24}}, QUICK)
 
-    choice = json.loads((run_folder / COHERENCE_FILE).read_text(encoding="utf-8"))
-    # Its picks, the trials' and the line's, go as far as their ridge holds, as PAC's auto pick.
-    picking = json.loads((run_folder / "qc_config.json").read_text(encoding="utf-8"))["picking"]
-    assert picking["max_wavelength"] is None
-    # At 5 receivers (6 m) and at 24, 2 of the 3 trial windows pass; at 32 all 3: 32, the most
-    # passing, is kept.
-    assert [trial["length"] for trial in choice["trials"]] == [5, 24, 32]
-    assert [trial["compared"] for trial in choice["trials"]] == [False, False, False]
-    five, twenty_four, _ = choice["trials"]
-    assert (five["passed"], len(five["xmids"])) == (2, 3)
-    assert (twenty_four["passed"], twenty_four["uncertainty"]) == (2, pytest.approx(0.18))
-    assert choice["length"] == 32
-    # What the agent reads to choose another length: the line, then each length tried.
-    assert choice["receivers"] == 96 and choice["spacing_m"] == 1.5
-    assert (five["metres"], twenty_four["metres"]) == (6.0, 34.5)
-    assert (five["windows"], twenty_four["windows"]) == (4, 4)  # at the run's step of 24
-    assert twenty_four["wavelengths_m"] is not None
-    # The line is processed with it, and the rules' change is logged with its reason.
+    assert not (run_folder / COHERENCE_FILE).exists()
+    composite = json.loads((run_folder / COMPOSITE_FILE).read_text(encoding="utf-8"))
+    assert composite["ladder"] == [5, 9, 17, 33]
     settings = Settings(input_dir=demo_input_dir, output_dir=run_folder.parents[1])
     manifest = load_manifest(report.run_id, settings)
-    assert (manifest.preset.masw.length, manifest.preset.masw.step) == (32, 24)
-    assert len(manifest.windows) == 3
+    assert manifest.preset.masw.step == 24
+    # Every 24 receivers (1.5 m apart) from the first position a window with a shot has.
+    assert [window.xmid for window in manifest.windows] == [13.5, 49.5, 85.5, 121.5]
     line = latest(read_attempts(run_folder), "line", "phase_shift")
-    # The farthest shot a window stacks, from the line's reach at 2 dB (G1, its windows from
-    # each record's shot, 20 ms in). Before the mute trial, the shots' trigger where their first
-    # breaks put them, 18 ms before the files' 20 ms; the trial at the line's length then keeps
-    # the tight cone, which passes its 3 trial windows as no mute does (test_qc_muting.py).
     assert line is not None
-    assert line.parameters == {
-        "masw": {"distance_max": 57.79, "length": 32},
-        "trigger": {"t0": 0.0016},
-        "muting": {"method": "mute", "vmin": 134.5, "vmax": 302.7, "width": 0.05, "taper": 20},
-    }
-    # In the order of PAC's page, the windows' (the farthest shot, the length; no near field),
-    # then the preprocessing's (the trigger, the mute); the line loop's tries after them.
-    far, note, trigger, muted = [
-        one for one in line.notes if not one.startswith("Tried for the line")
-    ]
-    assert far == (
-        "masw distance_max 57.79 m: beyond it from the shot, the traces' median SNR falls under "
-        "2 dB (G1), so the windows stack no farther shot."
-    )
-    assert note.startswith(
-        "masw length 32 for the whole line, the most trial windows G3 passed: "
-        "trial windows G3 passed 2/3 at 5 (picks 19%), 2/3 at 24 (picks "
-    )
-    assert note.endswith("3/3 at 32 (picks 5%).")
-    assert trigger.startswith(
-        "trigger t0 0.0016 s: where the first breaks put the shots, 18 ms before their files' "
-        "trigger (the median of the 5 records G1 kept), set before the mute trial"
-    )
-    assert muted.startswith("muting mute 134.5 to 302.7 m/s: the mute trial ")
-    # The gates of the processing ran on it (the picking's are pick's), and the summary gives
-    # the change.
+    assert any(note.startswith("masw distance_max ") for note in line.notes)
+    assert any(note.startswith("masw length 5 to ") for note in line.notes)
+    # The gates of the processing ran on it (the picking's are pick's).
     assert set(report.counts) == {"G1", "G2"}
-    summary = summarize_report(report)
-    assert "Changes at phase_shift, line: masw distance_max 57.79 m" in summary
-    assert "masw length 32 for the whole line" in summary
 
 
 @pytest.mark.slow
@@ -437,25 +395,31 @@ def test_a_short_line_tries_the_lengths_shorter_than_it(
 
 
 @pytest.mark.slow
-def test_a_passive_line_keeps_the_segments_its_length_was_tried_with(
-    demo_input_dir: Path, tmp_path: Path
-) -> None:
-    # One rung, 24 receivers 1.5 m apart (34.5 m): ten crossings at 80 m/s make 4.31 s segments.
-    config = QCConfig(coherence=CoherenceRules(lengths=(24,), trials=3))
+def test_a_passive_line_sizes_each_windows_segments(demo_input_dir: Path, tmp_path: Path) -> None:
+    # No length given: each window of the composite's ladder has segments as long as it asks,
+    # ten crossings of it at 80 m/s; the manifest says the longest window's.
+    config = QCConfig()
     settings = Settings(input_dir=demo_input_dir, output_dir=tmp_path / "outputs", workers=2)
     with pytest.MonkeyPatch.context() as patch:
         patch.chdir(tmp_path)
         report = process_line("passive_test_profile", {"masw": {"step": 24}}, settings, config)
 
     run_folder = find_run(report.run_id, settings)
-    sliced = stage_kwargs(load_manifest(report.run_id, settings).preset, "slicing")
-    assert (sliced["segment_duration"], sliced["segment_step"]) == (4.31, 4.31)
+    manifest = load_manifest(report.run_id, settings)
+    profile = load_profile("passive_test_profile", settings)
+    sized = sized_slicing(
+        manifest.preset.masw.length, profile, config.segments, config.signal.vg_min
+    )["slicing"]
+    sliced = stage_kwargs(manifest.preset, "slicing")
+    assert (sliced["segment_duration"], sliced["segment_step"]) == (
+        sized["segment_duration"],
+        sized["segment_step"],
+    )
     line = latest(read_attempts(run_folder), "line", "phase_shift")
     assert line is not None
-    assert line.parameters["slicing"] == {"segment_duration": 4.31, "segment_step": 4.31}
     assert (
-        "slicing segment_duration 4.31 s: the segments the window length was chosen with, 10 "
-        "crossings of the window by the slowest wave (80 m/s)"
+        "slicing segment_duration: as long as each window asks, 10 crossings of it by the "
+        "slowest wave (80 m/s)"
     ) in line.notes
-    # No segments trial: the length's own segments are the line's.
+    # No segments trial: each window's own segments.
     assert not (run_folder / SEGMENTS_FILE).exists()
