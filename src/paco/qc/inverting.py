@@ -6,6 +6,7 @@ its own (a non-unique model inverted again), within the budgets; every attempt i
 and the report written. What invert runs as a background job, whose record (inversion.json)
 job_status reads."""
 
+import hashlib
 import logging
 import math
 import traceback
@@ -812,6 +813,12 @@ class Loop(NamedTuple):
     narrowed: bool
 
 
+def window_seed(run_id: str, unit: str, number: int) -> int:
+    """A window's inversion seed: a hash of its run, the window and its attempt's number."""
+    digest = hashlib.sha256(f"{run_id}/{unit}/{number}".encode()).digest()
+    return int.from_bytes(digest[:4], "big")
+
+
 def invert_windows(
     run_folder: Path,
     jobs: Mapping[str, Derived],
@@ -850,6 +857,9 @@ def invert_windows(
             invalidate(run_folder / unit, "inversion", len(previous))
         archived[unit] = len(previous)
         numbers[unit] = 1 if fresh else len(previous) + 1
+    # Every inversion seeded: by its run, its window and its attempt unless given, so that the
+    # same inversion made again gives the same models.
+    seeds = seeds or {unit: window_seed(run_folder.name, unit, numbers[unit]) for unit in jobs}
     results: list[GateResult] = []
     windows: dict[str, WindowInversion] = {}
     started_at = datetime.now(UTC)
@@ -1024,7 +1034,6 @@ def _finish_and_measure(
 
 def window_modes(folder: Path) -> tuple[Mode, ...]:
     """The modes a window's inversion inverts: every one picked in it, as PAC inverts them by
-    default, M0 always. PACo picks M0 alone: a higher mode is too hazardous to pick without a
-    person's eye (a ridge taken for the wrong mode misleads the inversion); a person picks it in
-    PAC, and the inversion uses it."""
+    default, M0 always: the line's modes PACo labels together (sigpipe.masw.modes) and those a
+    person picked in PAC. G5 checks each curve against the model's modes (mode_mismatch)."""
     return tuple(sorted({curve.mode for curve in load_curves(folder) or ()} | {M0}))

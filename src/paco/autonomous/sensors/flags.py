@@ -73,6 +73,7 @@ FLAGS: dict[tuple[str, str], frozenset[FlagClass]] = {
     ("G4", "uneven_depth"): NOTE,
     ("G4", "inverse_trend"): NOTE,
     # G5, each model
+    ("G5", "mode_mismatch"): NOTE,  # a curve fitting another mode of its model far better
     ("G5", "no_mode"): BLOCKING,  # its suggested pick is for the user: the model is rejected
     ("G5", "few_samples"): NOTE,
     ("G5", "multimodal"): NOTE,

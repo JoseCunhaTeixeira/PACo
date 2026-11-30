@@ -12,6 +12,7 @@ from sigpipe.masw.inversion.measuring import (
     BandFit,
     BoundShare,
     InversionMeasures,
+    ModeCheck,
     ModelFit,
 )
 
@@ -565,3 +566,20 @@ def test_the_datas_layers_that_misfit_are_rejected() -> None:
     # Deeper than the data inform: reported, the depth is the curve's reach.
     shallow = _judge(_measures(**(WATCHED | {"useful_depth_m": 3.0})), FREE)
     assert shallow.verdict == "pass"
+
+
+def test_a_curve_fitting_another_mode_far_better_is_flagged_and_kept() -> None:
+    checks = (
+        ModeCheck(mode=0, misfits={0: 0.8, 1: 6.0, 2: 9.0}, best=0),
+        ModeCheck(mode=1, misfits={0: 7.0, 1: 4.0, 2: 0.9}, best=2),
+    )
+    result = _judge(_measures(modes=checks))
+
+    flag = _flags(result)["mode_mismatch"]
+    assert "M1" in flag.message and "M2" in flag.message
+    assert result.verdict == "pass"  # kept: a label the images leave open
+
+
+def test_a_curve_fitting_another_mode_only_a_little_better_is_not_flagged() -> None:
+    checks = (ModeCheck(mode=1, misfits={0: 7.0, 1: 1.2, 2: 1.0}, best=2),)
+    assert "mode_mismatch" not in _flags(_judge(_measures(modes=checks)))

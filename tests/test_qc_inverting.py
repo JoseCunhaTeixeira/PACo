@@ -7,7 +7,7 @@ import json
 from collections.abc import Mapping
 from datetime import UTC, datetime
 from pathlib import Path
-from typing import Any
+from typing import Any, cast
 
 import numpy as np
 import pytest
@@ -452,3 +452,32 @@ def test_windows_named_are_inverted_quickly_too(
     attempt = latest(read_attempts(find_run(run_id, settings)), "xmid_89.25", "inversion")
     assert attempt is not None
     assert {key: attempt.parameters[key] for key in QUICK_SAMPLER} == QUICK_SAMPLER
+
+
+def test_a_windows_seed_is_its_runs_its_own_and_its_attempts() -> None:
+    from paco.qc.inverting import window_seed
+
+    seed = window_seed("20261201-101010-abcd", "xmid_10.00", 1)
+    assert seed == window_seed("20261201-101010-abcd", "xmid_10.00", 1)
+    assert seed != window_seed("20261201-101010-abcd", "xmid_10.00", 2)
+    assert seed != window_seed("20261201-101010-abcd", "xmid_11.00", 1)
+
+
+def test_an_inversion_given_no_seeds_is_seeded_all_the_same(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    import paco.qc.inverting as inverting
+
+    seen: dict[str, int | None] = {}
+
+    def refused(folder: Path, *_: object, **__: object) -> None:
+        seen[folder.name] = cast(int | None, _[-1] if _ else __.get("seed"))
+        raise ValueError("not sampled in this test")
+
+    monkeypatch.setattr(inverting, "window_sampling", refused)
+    run_folder = tmp_path / "20261201-101010-abcd"
+    (run_folder / "xmid_10.00").mkdir(parents=True)
+    jobs = {"xmid_10.00": Derived(parameters=InversionParameters(), notes=(), reach_m=10.0)}
+    inverting.invert_windows(run_folder, jobs, (), QCConfig(), "initial", workers=1)
+
+    assert seen == {"xmid_10.00": inverting.window_seed(run_folder.name, "xmid_10.00", 1)}

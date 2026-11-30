@@ -16,7 +16,7 @@ from typing import Any
 from pydantic import ConfigDict, Field
 from sigpipe.algorithms.inversion.rayleigh.seismic.parameters import SAVE_EVERY
 from sigpipe.masw.inversion import InversionParameters
-from sigpipe.masw.inversion.measuring import InversionMeasures, ModelFit
+from sigpipe.masw.inversion.measuring import InversionMeasures, ModeCheck, ModelFit
 from sigpipe.masw.inversion.priors import MIN_LAYERS, THICKNESS_STEP_SHARE, VS_STEP_SHARE
 from sigpipe.masw.quality.model import (
     BAND_NAMES,
@@ -50,6 +50,13 @@ class ModelThresholds(ModelLimits):
     # posterior; they need no step tuned to a share of their proposals).
     model_config = ConfigDict(frozen=True, extra="ignore")
 
+    mode_ratio: float = Field(
+        default=0.5,
+        gt=0,
+        le=1,
+        description="A picked curve fitting another mode of the layered median with under "
+        "this share of its own mode's misfit is flagged: its points may be that mode's.",
+    )
     min_vs_ratio: float = Field(
         default=0.5,
         gt=0,
@@ -110,6 +117,9 @@ def judge_model(
     loop = _Loop(parameters)
     if layered.n_missing:
         loop.flags.append(_no_mode(layered))
+    loop.flags.extend(
+        flag for check in measures.modes if (flag := _other_mode(check, thresholds.mode_ratio))
+    )
     if not converged and longer_runs >= thresholds.max_longer_runs:
         said = (
             f"after sampling {longer_runs} times longer (R-hat {_value(rhat)}, {_value(ess)} "
@@ -669,3 +679,23 @@ def _worst_band(
 
 def _value(value: float | None) -> str:
     return "n/a" if value is None else f"{value:g}"
+
+
+def _other_mode(check: ModeCheck, ratio: float) -> Flag | None:
+    """The flag of a picked curve that fits another mode of the layered median far better than
+    its own (under `ratio` of its own's misfit); None when it fits its own best, or not far."""
+    if check.best is None or check.best == check.mode:
+        return None
+    other, own = check.misfits.get(check.best), check.misfits.get(check.mode)
+    if other is None or (own is not None and other >= ratio * own):
+        return None
+    against = f"{other:.2f} against {own:.2f}" if own is not None else f"{other:.2f}; its own none"
+    return Flag(
+        name="mode_mismatch",
+        message=f"The curve labelled M{check.mode} fits the model's M{check.best} far better "
+        f"(misfit {against}): its points may be M{check.best}'s.",
+        stage="picking",
+        action=Keep(
+            note="a label the images leave open: a person relabels it in Dispersion picking"
+        ),
+    )
