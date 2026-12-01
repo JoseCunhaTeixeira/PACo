@@ -7,13 +7,15 @@ by hand is never picked again, and G4 compares the others with it. judge_curves 
 automatic curves the assistant did not check, PAC's own automatic picks, picking nothing."""
 
 import logging
-from collections.abc import Mapping, Sequence
+from collections.abc import Callable, Mapping, Sequence
+from dataclasses import dataclass
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
+from sigpipe.algorithms.picking.dispersion.lasso import pick_lasso
 from sigpipe.algorithms.picking.dispersion.tracking import PickingParameters
-from sigpipe.base.dispersion_curve import Mode
+from sigpipe.base.dispersion_curve import DispersionCurve, Mode
 from sigpipe.masw.modes import (
     WAVE,
     hand_curves,
@@ -36,6 +38,9 @@ from sigpipe.masw.runs import (
 from sigpipe.masw.runs.finding import IMAGE_FILE
 from sigpipe.masw.runs.origin import JUDGED
 
+from paco.llm.chat import chat_model
+from paco.llm.protocol import ChatModel
+from paco.llm.settings import ModelSettings
 from paco.qc.attempts import invalidate, set_aside
 from paco.qc.budgets import refused, was_refused
 from paco.qc.coherence import nearest_offset
@@ -57,6 +62,7 @@ from paco.qc.loops import RetryBudget, deep_merge, next_try, refusal, spent
 from paco.qc.models import Attempt, GateResult
 from paco.qc.origin import assistant_run, run_work
 from paco.qc.report import QCReport, build_report, write_report
+from paco.qc.review import review_line
 from paco.settings import Settings
 
 logger = logging.getLogger(__name__)
@@ -106,7 +112,8 @@ def pick_line(
             set_aside(run_folder / unit, "picking")
         asked.append(unit)
     if asked:
-        pick_modes(run_folder, ready, asked, attempts, config, changes, triggered_by)
+        review = _reviewer(manifest) if settings.review_picks else None
+        pick_modes(run_folder, ready, asked, attempts, config, changes, triggered_by, review)
     # The curves picked together along the line: no window's pick is done again by a gate.
     judge_line(run_folder, manifest, config)
     # The picks along the line as PAC shows them, before any inversion: best effort.
@@ -127,12 +134,15 @@ def pick_modes(
     config: QCConfig,
     changes: Mapping[str, Any] | None,
     triggered_by: str,
+    review: Reviewer | None = None,
 ) -> None:
     """The line's modes labelled over every window of `ready` (in their order along the line),
-    each window's curves a person picked its anchors; the windows `asked` each given their
-    automatic curves within the band `changes` gives, G3 judging each one's M0 as it is (the
-    labels are the line's: no window's pick is done again on its own), each pick an attempt of
-    its own, how="modes"."""
+    each window's curves a person picked its anchors; with a `review`, the windows its labels
+    leave open reviewed by the model's eye and the line labelled again with its verdicts (qc.
+    review); the windows `asked` each given their automatic curves within the band `changes`
+    gives (M0 from the review's low end), G3 judging each one's M0 as it is (the labels are the
+    line's: no window's pick is done again on its own), each pick an attempt of its own,
+    how="modes", saying its labels and its review."""
     picking = PickingParameters.model_validate(
         deep_merge(config.picking.model_dump(), changes or {})
     )
@@ -140,7 +150,15 @@ def pick_modes(
     anchors = {
         unit: hand_curves(run_folder / unit, _assistant_at(attempts, unit)) for unit in order
     }
-    labels = label_run([run_folder / unit for unit in order], config.modes, anchors)
+    folders = [run_folder / unit for unit in order]
+    labels = label_run(folders, config.modes, anchors)
+    reviewed = None
+    if review is not None:
+        reviewed = review_line(
+            run_folder, order, labels, config.review, review.facts, review.chat, review.model
+        )
+        if reviewed.verdicts:
+            labels = label_run(folders, config.modes, anchors, reviewed.verdicts)
     started_at = datetime.now(UTC)
     for unit in asked:
         folder = run_folder / unit
@@ -148,8 +166,14 @@ def pick_modes(
         if previous:
             invalidate(folder, "picking", previous)
         curves = mode_curves(
-            folder, labels[unit], picking.wavelength_step, (picking.fmin, picking.fmax)
+            folder,
+            labels[unit],
+            picking.wavelength_step,
+            (picking.fmin, picking.fmax),
+            reviewed.low_ends.get(unit) if reviewed is not None else None,
         )
+        if reviewed is not None and reviewed.lassos.get(unit):
+            curves = _lassoed(folder, curves, reviewed.lassos[unit], set(anchors[unit]))
         save_modes(folder, curves, {Mode(WAVE, number) for number in anchors[unit]})
         image = load_image(folder)
         m0 = saved_m0(folder / CURVES_FILE)
@@ -178,11 +202,60 @@ def pick_modes(
             status="succeeded",
             results={g3.gate: g3},
             how=MODES,
-            inputs=labels_said(labels[unit]),
+            inputs={
+                **labels_said(labels[unit]),
+                **({"review": reviewed.said[unit]} if reviewed and unit in reviewed.said else {}),
+            },
         )
         append_attempt(
             run_folder, afresh(run_folder, attempt) if starts_afresh(triggered_by) else attempt
         )
+
+
+def _lassoed(
+    folder: Path,
+    curves: list[DispersionCurve],
+    lassos: Sequence[tuple[str, Sequence[tuple[float, float]]]],
+    hand: set[int],
+) -> list[DispersionCurve]:
+    """`curves` with each mode a review lassoed picked again inside its lasso (sigpipe's lasso,
+    PAC's), a person's mode left as it is; a lasso around no ridge changes nothing."""
+    image = load_image(folder)
+    for label, polygon in lassos:
+        mode = Mode.from_label(label)
+        if mode.number in hand:
+            continue
+        try:
+            picked = pick_lasso(image, polygon, mode)
+        except ValueError:
+            continue
+        lassoed = next((one for one in picked.dispersion_curves or () if one.mode == mode), None)
+        if lassoed is not None:
+            curves = [one for one in curves if one.mode != mode] + [lassoed]
+    return curves
+
+
+@dataclass(frozen=True)
+class Reviewer:
+    """How a pick's open labels are reviewed: the line's facts the model reads, the model (its
+    chat, made when asked, and its name)."""
+
+    facts: str
+    chat: Callable[[], ChatModel]
+    model: str
+
+
+def _reviewer(manifest: RunManifest) -> Reviewer:
+    """The review of the user's model (PACO_LLM_*) for the run of `manifest`."""
+    model_settings = ModelSettings()  # pyright: ignore[reportCallIssue]  # fields from .env
+    profile = manifest.profile
+    facts = (
+        f"Line {profile.name}: {manifest.preset.mode} data, receivers "
+        f"{profile.receiver_spacing_m:g} m apart."
+    )
+    return Reviewer(
+        facts=facts, chat=lambda: chat_model(model_settings), model=model_settings.llm_model
+    )
 
 
 def _assistant_at(attempts: Sequence[Attempt], unit: str) -> datetime | None:

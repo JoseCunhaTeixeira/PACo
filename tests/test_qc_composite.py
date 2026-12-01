@@ -4,12 +4,14 @@ choose one length."""
 
 import json
 from pathlib import Path
+from typing import Any
 
 import numpy as np
 import pytest
 import yaml
 from obspy import Stream as ObspyStream
 from obspy import Trace, UTCDateTime
+from openai.types.chat import ChatCompletionFunctionToolParam, ChatCompletionMessageParam
 from sigpipe.base import Coordinate, LinearAcquisition
 from sigpipe.base.dispersion_curve import DispersionCurve, DispersionCurvesImage, Mode
 from sigpipe.dataio.dispersion.saving import save_dispersion_curves
@@ -19,9 +21,11 @@ from sigpipe.masw.pipelines.common import stage_kwargs
 from sigpipe.masw.runs import load_image, load_manifest, window_folders
 from sigpipe.masw.runs.origin import curve_origin, mark_auto, mark_edited
 
+from paco.llm.protocol import Filled, Reply
+from paco.qc import curves as curves_module
 from paco.qc.coherence import COHERENCE_FILE
 from paco.qc.config import QCConfig, read_qc_config, snapshot_qc_config
-from paco.qc.curves import pick_line
+from paco.qc.curves import Reviewer, pick_line
 from paco.qc.line import process_line
 from paco.qc.log import read_attempts
 from paco.qc.origin import window_work
@@ -252,3 +256,57 @@ def _acquisition() -> LinearAcquisition:
         source=Coordinate(0.0, 0.0, 0.0),
         receivers=tuple(Coordinate(float(k), 0.0, 0.0) for k in range(5)),
     )
+
+
+class _Reviewing:
+    """A model that reviews every window alike: each piece kept, M0 from `low` Hz."""
+
+    def __init__(self, low: float) -> None:
+        self.calls = 0
+        self.low = low
+
+    async def __call__(
+        self,
+        messages: list[ChatCompletionMessageParam],
+        tools: list[ChatCompletionFunctionToolParam],
+    ) -> Reply:
+        raise NotImplementedError
+
+    async def fill(
+        self, messages: list[ChatCompletionMessageParam], schema: dict[str, Any]
+    ) -> Filled:
+        del messages, schema
+        self.calls += 1
+        form = {
+            "why": "M0 is the slowest ridge, as on its neighbours.",
+            "pieces": [{"piece": 1, "verdict": "keep", "why": "the ridge"}],
+            "m0_from_hz": self.low,
+            "lassos": [],
+        }
+        return Filled(content=json.dumps(form), prompt_tokens=1000, completion_tokens=100)
+
+
+def test_a_review_checks_every_pick_and_is_taken_again(
+    composed: str, line_settings: Settings, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    model = _Reviewing(low=30.0)
+
+    def reviewer(manifest: object) -> Reviewer:
+        del manifest
+        return Reviewer("a line", lambda: model, "fake")
+
+    monkeypatch.setattr(curves_module, "_reviewer", reviewer)
+    reviewing = line_settings.model_copy(update={"review_picks": True})
+    run_folder = line_settings.output_dir / "line" / composed
+
+    pick_line(composed, reviewing)
+
+    windows = window_folders(run_folder)
+    assert model.calls == len(windows)  # every pick checked
+    found = _m0(run_folder / windows[0])
+    assert found is not None and float(found[0].min()) >= 30.0  # M0 from the review's low end
+    picks = [a for a in read_attempts(run_folder) if a.stage == "picking" and a.unit != "line"]
+    assert all(one.inputs["review"]["m0_from_hz"] == 30.0 for one in picks)
+    # Picked again, the same pieces: the reviews kept in the run, the model not asked again.
+    pick_line(composed, reviewing)
+    assert model.calls == len(windows)

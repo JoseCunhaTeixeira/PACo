@@ -40,6 +40,9 @@ class Settings(BaseSettings):
     # The QC thresholds and retry budgets, a JSON file (paco.qc.QCConfig); PACo's defaults if
     # none. Changed between runs only: a run records the values it used.
     qc_config: Path | None = None
+    # After each pick, the windows whose modes the labels leave open reviewed by the model's eye
+    # (PACO_LLM_*: one that sees images): their images, with their neighbours', sent to it.
+    review_picks: bool = False
     # The windows' images kept, to be taken again when a call makes the same image (the same
     # code, records and settings: sigpipe.masw.runs.caching): where (None: <output_dir>/.cache),
     # and how many GB at most, the images used longest ago removed first; 0 keeps none. Emptied

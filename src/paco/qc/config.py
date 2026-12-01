@@ -23,6 +23,7 @@ from paco.qc.g8_petro_line import PetroLineThresholds
 from paco.qc.line_loop import LineRules
 from paco.qc.models import Budgets
 from paco.qc.muting import MuteRules
+from paco.qc.review import ReviewRules
 from paco.qc.segments import SegmentRules
 
 CONFIG_FILE = "qc_config.json"  # the snapshot in a run folder
@@ -72,6 +73,8 @@ class QCConfig(BaseModel):
     # wavelength); S3: the line's mode labels.
     composite: CompositeRules = Field(default_factory=CompositeRules)
     modes: ModeRules = Field(default_factory=ModeRules)
+    # The open labels reviewed by the model's eye after a pick (Settings.review_picks).
+    review: ReviewRules = Field(default_factory=ReviewRules)
     signal: SignalThresholds = Field(default_factory=SignalThresholds)  # G1
     image: ImageThresholds = Field(default_factory=ImageThresholds)  # G2
     curve: CurveThresholds = Field(default_factory=CurveThresholds)  # G3
