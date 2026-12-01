@@ -5,7 +5,7 @@ from paco import prompts, server
 from paco.agent.loop import ROLE
 
 # The prompts' version: update it with the prompt, once the scenarios ran on it.
-VERSION = "prompts-11e7c34e"
+VERSION = "prompts-0d5a2d28"
 
 
 def test_the_prompts_version_is_the_one_reviewed() -> None:

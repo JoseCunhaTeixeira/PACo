@@ -55,7 +55,7 @@ class PieceVerdict(BaseModel):
     verdict: Literal["keep", "M0", "M1", "M2", "none"] = Field(
         description="keep: its mode as given; M0, M1, M2: that mode; none: no mode's ridge."
     )
-    why: str = Field(description="What the images show, in a few words.")
+    why: str = Field(description="What the images show: at most eight words.")
 
 
 class Lasso(BaseModel):
@@ -66,7 +66,7 @@ class Lasso(BaseModel):
         description="4 to 10 [frequency Hz, velocity m/s] points around the ridge, on the middle "
         "image's axes."
     )
-    why: str = Field(description="Why its picks miss this ridge, in a few words.")
+    why: str = Field(description="Why its picks miss this ridge: at most eight words.")
 
 
 class ReviewForm(BaseModel):
@@ -75,7 +75,7 @@ class ReviewForm(BaseModel):
 
     model_config = ConfigDict(extra="forbid")
 
-    why: str = Field(description="What the middle image and its neighbours show: a sentence.")
+    why: str = Field(description="What the middle image and its neighbours show: one sentence.")
     pieces: list[PieceVerdict]
     m0_from_hz: float | None = Field(
         description="The lowest frequency where M0's ridge still shows; null: where it starts."
@@ -153,18 +153,31 @@ def distance(a: tuple[np.ndarray, np.ndarray], b: tuple[np.ndarray, np.ndarray])
     return float(np.median(np.sqrt(((pa[:, None] - pb[None]) ** 2).sum(axis=2)).min(axis=1)))
 
 
+# The unlabelled pieces numbered beside the labelled ones, the strongest: a mode they may be.
+UNLABELLED = 3
+
+
+def shown_of(labels: WindowLabels) -> list[int]:
+    """The segments of a window a review numbers, in their order: every labelled one, and the
+    UNLABELLED strongest of the others."""
+    pairs = list(zip(labels.segments, labels.labels, strict=True))
+    others = sorted(
+        (i for i, (_, label) in enumerate(pairs) if label is None),
+        key=lambda i: -pairs[i][0].energy,
+    )[:UNLABELLED]
+    return sorted([i for i, (_, label) in enumerate(pairs) if label is not None] + others)
+
+
 def pieces_of(labels: WindowLabels) -> list[Piece]:
     return [
         Piece(
             number=n,
-            label=label,
-            fmin=round(float(segment.fs[0]), 3),
-            fmax=round(float(segment.fs[-1]), 3),
-            velocity=round(float(np.median(segment.vs)), 1),
+            label=labels.labels[i],
+            fmin=round(float(labels.segments[i].fs[0]), 3),
+            fmax=round(float(labels.segments[i].fs[-1]), 3),
+            velocity=round(float(np.median(labels.segments[i].vs)), 1),
         )
-        for n, (segment, label) in enumerate(
-            zip(labels.segments, labels.labels, strict=True), start=1
-        )
+        for n, i in enumerate(shown_of(labels), start=1)
     ]
 
 
@@ -201,7 +214,8 @@ def strip(
         if reviewed:
             for spine in ax.spines.values():
                 spine.set_linewidth(2.5)
-            for piece, segment in zip(pieces_of(labels[name]), labels[name].segments, strict=True):
+            segments = [labels[name].segments[i] for i in shown_of(labels[name])]
+            for piece, segment in zip(pieces_of(labels[name]), segments, strict=True):
                 j = segment.fs.size // 2
                 ax.annotate(str(piece.number), (float(segment.fs[j]), float(segment.vs[j])),
                             xytext=(6, 6), textcoords="offset points", fontsize=8,

@@ -18,7 +18,7 @@ piece of ridge the picker found carries a number, listed with the mode it was gi
 - Where the image holds no ridge (an even bright blob, noise), no mode is there: say none.
 
 For each numbered piece say keep (its mode as given), M0, M1 or M2 (another mode), or none (no
-mode's ridge), with a few words on what the images show. Then the lowest frequency where M0's
+mode's ridge), in at most eight words on what the images show. Then the lowest frequency where M0's
 ridge still shows as a ridge in the middle image, or null when it shows down to where it is
 picked from. Where a mode's ridge in the middle image is not followed by its picks (missed, or
 picked on another ridge), draw a lasso around that ridge: 4 to 10 [frequency, velocity] points
