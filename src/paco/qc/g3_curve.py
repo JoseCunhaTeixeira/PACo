@@ -52,12 +52,15 @@ def judge_curve(
     picking: PickingParameters | None = None,
     nearest_offset: float | None = None,
     mutable: bool = True,
+    labelled: bool = False,
 ) -> GateResult:
     """G3's verdict on one window's M0 pick, with the band G2 found coherent (or G1 usable)
     when known, the band a fix narrows to, the picking parameters the fixes start from, and
     the distance from the window's nearest shot to its receivers. `mutable`: whether a mute of
     the line's records is there to try (the line's trials and loop); not (a window's picking, a
-    passive line, which has no muting), a flag only a mute would fix rejects."""
+    passive line, which has no muting), a flag only a mute would fix rejects. `labelled`: the
+    curve is the line's M0 by its labels (sigpipe.masw.modes), where a brighter mode over it is
+    another mode, not a pick off its ridge."""
     picking = picking or PickingParameters()
     # The curve's measures, sigpipe's (PAC's alike), each saying what it covers.
     report = measure_curve(image, m0, thresholds, nearest_offset)
@@ -79,7 +82,10 @@ def judge_curve(
         if m0 is not None and {"prominence", "on_data"} & set(quality.flags)
         else None
     )
-    flags = [_flag(name, quality, band, thresholds, cut, mutable, strong) for name in quality.flags]
+    flags = [
+        _flag(name, quality, band, thresholds, cut, mutable, strong, labelled)
+        for name in quality.flags
+    ]
     n_traces = len(receivers)
     if m0 is None or m0.curve is None:
         kept = Kept(band_hz=quality.band_hz, n_points=quality.n_points, n_traces=n_traces)
@@ -329,9 +335,10 @@ def _flag(
     cut: float | None,
     mutable: bool = True,
     strong: tuple[float, float] | None = None,
+    labelled: bool = False,
 ) -> Flag:
     """The flag `name` raises; `strong`: the band of the pick that stands out on its data, where
-    the whole does not (prominence, on_data), Hz."""
+    the whole does not (prominence, on_data), Hz; `labelled`: an M0 the line's labels say is M0."""
     match name:
         case "no_ridge":
             return Flag(
@@ -391,6 +398,16 @@ def _flag(
                 f"Only {100 * (quality.on_data or 0.0):.0f} % of the points sit on their "
                 "frequency's brightest value: competing ridges."
             )
+            if labelled:
+                # The line's labels say which ridge is M0: under a brighter mode, still M0.
+                return Flag(
+                    name="on_data",
+                    message=f"Only {100 * (quality.on_data or 0.0):.0f} % of the points sit on "
+                    "their frequency's brightest value: a brighter mode over M0 there, which the "
+                    "line's labels tell apart.",
+                    stage="picking",
+                    action=Keep(note="the slowest ridge under a brighter one is M0"),
+                )
             # The image is the line's: the window's picking narrows to the band of the pick on
             # its data, or else to the coherent band.
             if strong is not None:

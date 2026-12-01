@@ -152,6 +152,7 @@ def pick_modes(
                 picking,
                 nearest_offset(folder),
                 mutable=False,
+                labelled=True,
             )
         )
         attempt = Attempt(

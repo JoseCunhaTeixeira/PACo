@@ -180,6 +180,18 @@ def test_a_brighter_ridge_above_asks_to_narrow_the_band_to_the_pick() -> None:
     }
 
 
+def test_a_labelled_m0_under_a_brighter_mode_is_kept_with_a_note() -> None:
+    # The line's labels, not the brightness, say which ridge is M0: under a brighter higher mode
+    # it is still M0, the slowest ridge.
+    image = _image(_ridge(M0, 0.6, 1.5), _ridge(1.8 * M0, 0.9, 1.5))
+    result = judge_curve("xmid_12.50", image, _pick(image, M0), THRESHOLDS, labelled=True)
+
+    assert result.verdict == "pass"
+    (flag,) = result.flags
+    assert flag.name == "on_data" and flag.action.model_dump()["kind"] == "keep"
+    assert "brighter mode" in flag.message
+
+
 def test_a_brighter_ridge_over_part_of_the_pick_asks_to_pick_the_rest() -> None:
     # Under 25 Hz only: the band where the pick stands out on its data is the one to pick, not
     # the coherent band.
