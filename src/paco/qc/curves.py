@@ -12,10 +12,16 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
-from sigpipe.algorithms.picking.dispersion.lines import WindowLabels
 from sigpipe.algorithms.picking.dispersion.tracking import PickingParameters
 from sigpipe.base.dispersion_curve import Mode
-from sigpipe.masw.modes import WAVE, hand_curves, label_run, mode_curves, save_modes
+from sigpipe.masw.modes import (
+    WAVE,
+    hand_curves,
+    label_run,
+    labels_said,
+    mode_curves,
+    save_modes,
+)
 from sigpipe.masw.picks import CURVES_FILE, save_picks_figures
 from sigpipe.masw.quality.curve import pick_of
 from sigpipe.masw.runs import (
@@ -171,23 +177,6 @@ def pick_modes(
         append_attempt(
             run_folder, afresh(run_folder, attempt) if starts_afresh(triggered_by) else attempt
         )
-
-
-def labels_said(labels: WindowLabels) -> dict[str, Any]:
-    """What a window's labels say, as its picking attempt keeps them: each mode's band and its
-    least margin (how much worse the best labelling giving one of its pieces another mode is)."""
-    modes: dict[str, Any] = {}
-    for segment, label, margin in zip(labels.segments, labels.labels, labels.margins, strict=True):
-        if label is None:
-            continue
-        said = modes.setdefault(
-            f"{WAVE}{label}", {"fmin": float(segment.fs[0]), "fmax": float(segment.fs[-1])}
-        )
-        said["fmin"] = round(min(said["fmin"], float(segment.fs[0])), 3)
-        said["fmax"] = round(max(said["fmax"], float(segment.fs[-1])), 3)
-        if margin is not None:
-            said["margin"] = round(min(said.get("margin", margin), margin), 2)
-    return {"modes": modes, "hand": sorted(f"{WAVE}{n}" for n in labels.hand)}
 
 
 def _assistant_at(attempts: Sequence[Attempt], unit: str) -> datetime | None:
