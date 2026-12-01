@@ -109,6 +109,7 @@ class AnthropicChat:
         self._sleep = sleep
         # What the models API says of the model, asked once: None when it did not answer.
         self._asked = False
+        self._describing: anyio.Lock | None = None
         self._capabilities: ModelCapabilities | None = None
         self._max_tokens: int | None = None
         # Each reply that made calls, its content blocks as they came, by each call's id.
@@ -227,22 +228,29 @@ class AnthropicChat:
         return self._capabilities is None or self._capabilities.image_input.supported
 
     async def _described(self) -> None:
-        """The model's capabilities and its most tokens, from the models API, asked once; its
-        defaults where the API does not say (a proxy that does not serve it)."""
+        """The model's capabilities and its most tokens, from the models API, asked once, calls
+        made at once waiting for that answer; its defaults where the API does not say (a proxy
+        that does not serve it)."""
         if self._asked:
             return
-        self._asked = True
-        try:
-            info = await self._client.models.retrieve(self.name)
-        except anthropic.APIError as error:
-            logger.warning(
-                "Anthropic's models API did not describe %s (%s): its defaults are used",
-                self.name,
-                error,
-            )
-            return
-        self._capabilities = info.capabilities
-        self._max_tokens = info.max_tokens
+        if self._describing is None:
+            self._describing = anyio.Lock()
+        async with self._describing:
+            if self._asked:
+                return
+            try:
+                info = await self._client.models.retrieve(self.name)
+            except anthropic.APIError as error:
+                logger.warning(
+                    "Anthropic's models API did not describe %s (%s): its defaults are used",
+                    self.name,
+                    error,
+                )
+                return
+            finally:
+                self._asked = True
+            self._capabilities = info.capabilities
+            self._max_tokens = info.max_tokens
 
     def _thinking(self, think: bool) -> ThinkingConfigParam | None:
         """Thinking as the model takes it: adaptive where it can, else a budget; off where it

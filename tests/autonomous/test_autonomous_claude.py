@@ -313,6 +313,30 @@ def test_a_model_that_always_thinks_fills_its_form_under_the_schema() -> None:
     assert positions == {"type": "array", "description": "{maxItems: 10}"}
 
 
+def test_forms_filled_at_once_all_wait_for_the_models_description(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    server = ScriptedAnthropic(FORM, described=capabilities(disabled=False))
+    retrieve = server.client.models.retrieve
+
+    async def slow(*args: Any, **kwargs: Any) -> Any:  # noqa: ANN401
+        await anyio.sleep(0.05)  # as the network takes its time
+        return await retrieve(*args, **kwargs)
+
+    monkeypatch.setattr(server.client.models, "retrieve", slow)
+    chat = AnthropicChat(server.client, MODEL)
+
+    async def both() -> None:
+        async with anyio.create_task_group() as group:
+            for _ in range(3):
+                group.start_soon(chat.fill, QUESTION, SCHEMA)
+
+    anyio.run(both)
+    # None sent before the models API said the model always thinks: no thinking turned off.
+    forms = [body for body in server.bodies if "messages" in body]
+    assert len(forms) == 3 and all("thinking" not in body for body in forms)
+
+
 @pytest.mark.parametrize(
     ("status", "raised"),
     [
