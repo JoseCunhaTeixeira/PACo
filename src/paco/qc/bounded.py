@@ -5,11 +5,13 @@ The problems are found without a model, from what the run measured: G3's and G4'
 the images leave open, an M0 far from both its neighbours', the review relabelling a piece, an M0
 picked mostly past its window's reach. The flagged windows are grouped into stretches, a
 person's work breaking them, a long one split. Each tool makes a candidate and never writes into
-the run: a stretch imaged again in a scratch folder with each window length of a fixed menu (the
-run's records, its settings but the length), labelled with the line. A deterministic referee
-decides which candidates are better: G2, G3 and G4 no worse; M0 no farther from the neighbour at
-either of the stretch's edges than a neighbour may lie; its band and depth shrunk no more than
-set; fewer problems, or M0 closer to its neighbours. M0 is compared and measured where each
+the run: a stretch imaged again in a scratch folder with the ladder's lengths nearest its own,
+one shorter and the next longer (the run's records, its settings but the length), labelled with
+the line; a composite's stretch never imaged with one length (each of its frequencies has its
+own window). A deterministic referee decides which candidates are better: G2, G3 and G4 no
+worse; M0 no farther from the neighbour at either of the stretch's edges than a neighbour may
+lie; its band and depth shrunk no more than set; M0 closer to its neighbours, or fewer problems
+with M0 as close. M0 is compared and measured where each
 window resolves it, within three window lengths. With a model (the autonomous mode), the stretch
 as it is and the candidates the referee takes are shown to it unlabelled, in an order of their
 own: it keeps the stretch or chooses a candidate, and says where M0's ridge stops showing on the
@@ -82,6 +84,7 @@ AGENT_FILE = "agent.json"
 SCRATCH = "agent_candidates"  # in the run folder, while a stretch is tried
 AGENT = "agent"  # an agent's attempt: its trigger and its way
 IMAGE_FILES = ("DispersionImage_0000.hdf5", "DispersionImage_0000.png", "window.json")
+COMPOSITE = "composite.json"  # a composite window's rungs, in its folder
 REVIEWED = "the review relabelled a piece"
 # The rows the model is shown: the stretch as it is and the candidates, in an order of their own.
 ROWS = "ABCD"
@@ -362,22 +365,24 @@ def stretches_of(
 
 
 def menu(
-    run_folder: Path, manifest: RunManifest, stretch: Stretch, rules: BoundedRules
+    run_folder: Path,
+    manifest: RunManifest,
+    stretch: Stretch,
+    rules: BoundedRules,
+    ladder: Sequence[int],
 ) -> list[int]:
-    """The window lengths a stretch is tried with: the next odd ones up from its own (a
-    composite's longest there), within half the line's receivers."""
-    composite = [
-        json.loads(path.read_text(encoding="utf-8")).get("top")
-        for unit in stretch.units
-        if (path := run_folder / unit / "composite.json").exists()
-    ]
-    own = int(max(composite)) if composite else int(manifest.preset.masw.length)
+    """The window lengths a stretch is tried with: the ladder's nearest its own, the next
+    shorter and the next longer ones, `menu` in all, within half the line's receivers; none for
+    a composite's stretch, whose every frequency has its own window (one length would undo
+    it)."""
+    if any((run_folder / unit / COMPOSITE).exists() for unit in stretch.units):
+        return []
+    own = int(manifest.preset.masw.length)
     most = max(5, manifest.profile.n_receivers // 2)
-    lengths = [own + 2 * k for k in range(1, 4 * rules.menu) if own + 2 * k <= most]
-    if composite:
-        # A composite's stretch: one length for every frequency, its longest and the next.
-        lengths = [own, *lengths]
-    return lengths[: rules.menu]
+    lengths = sorted({length for length in ladder if length <= most})
+    shorter = [length for length in lengths if length < own][-1:]
+    longer = [length for length in lengths if length > own]
+    return (shorter + longer)[: rules.menu]
 
 
 def _candidate(
@@ -597,15 +602,16 @@ def referee(current: Measures, candidate: Measures, rules: BoundedRules) -> tupl
     said = f"{100 * before:.1f} % to {100 * after:.1f} %" if np.isfinite(before + after) else ""
     if after < before * (1 - rules.better) and candidate.flags <= current.flags:
         return True, f"M0 closer to its neighbours ({said})"
-    if candidate.flags < current.flags and after <= max(
-        before * (1 + rules.better), rules.jump / 2
-    ):
-        return True, (
-            f"fewer problems ({current.flags} to {candidate.flags})"
-            + (f", M0 as close to its neighbours ({said})" if said else "")
-        )
     if candidate.flags > current.flags:
         return False, f"more problems ({current.flags} to {candidate.flags})"
+    if candidate.flags < current.flags:
+        # Fewer problems never bought with M0 farther from its neighbours: continuity first.
+        if after <= before * (1 + rules.better):
+            return True, (
+                f"fewer problems ({current.flags} to {candidate.flags})"
+                + (f", M0 as close to its neighbours ({said})" if said else "")
+            )
+        return False, f"fewer problems, but M0 farther from its neighbours ({said})"
     return False, f"M0 not closer enough to its neighbours ({said or 'not compared'})"
 
 
@@ -709,7 +715,12 @@ class _Agent:
                         rules)  # fmt: skip
         record["current"] = line.measures(stretch.units).said()
         finalists: list[dict[str, Any]] = []
-        for length in menu(self.run_folder, self.manifest, stretch, rules):
+        lengths = menu(self.run_folder, self.manifest, stretch, rules,
+                       self.config.coherence.lengths)  # fmt: skip
+        if not lengths:
+            record["why"] = "no window length to try: a composite keeps each frequency's window"
+            return record
+        for length in lengths:
             scratch = self.run_folder / SCRATCH / f"s{k}_{length}"
             folders = _candidate(self.run_folder, self.manifest, self.settings, self.config,
                                  stretch, length, scratch)  # fmt: skip
@@ -1084,7 +1095,7 @@ def _apply(
         for name in IMAGE_FILES:
             if (source / name).exists():
                 shutil.copy2(source / name, folder / name)
-        (folder / "composite.json").unlink(missing_ok=True)
+        (folder / COMPOSITE).unlink(missing_ok=True)
         hand = {Mode(WAVE, n) for n in hand_curves(folder, None)}
         save_modes(folder, curves, hand)
         g2, g3 = results

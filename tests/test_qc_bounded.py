@@ -6,11 +6,13 @@ decision recorded, an answer taken again for the same candidates."""
 import json
 from dataclasses import replace
 from pathlib import Path
-from typing import Any
+from types import SimpleNamespace
+from typing import Any, cast
 
 import numpy as np
 import pytest
 from openai.types.chat import ChatCompletionFunctionToolParam, ChatCompletionMessageParam
+from sigpipe.masw.runs import RunManifest
 from test_qc_composite import _write_line  # pyright: ignore[reportPrivateUsage]
 
 from paco.llm.protocol import Filled, Reply
@@ -73,7 +75,32 @@ def test_the_referee_keeps_only_a_candidate_better_and_no_worse() -> None:
     assert referee(now, replace(closer, depth=30.0), rules)[1].startswith("M0's depth shrank")
     assert referee(now, replace(closer, fmin=12.0), rules)[1].startswith("M0's band shrank")
     assert referee(now, replace(closer, flags=5), rules) == (False, "more problems (4 to 5)")
+    # Fewer problems never bought with M0 farther from its neighbours.
+    farther = replace(now, flags=1, edges={"left": 0.2, "right": 0.09}, along=0.3)
+    assert referee(now, farther, rules)[1].startswith("fewer problems, but M0 farther")
     assert not referee(now, replace(now, edges={"left": 0.2}), rules)[0]  # an edge not compared
+
+
+def test_the_menu_is_the_ladders_nearest_lengths_and_none_for_a_composite(
+    tmp_path: Path,
+) -> None:
+    ladder = (5, 7, 9, 11, 13, 15, 17, 21, 25, 33, 41, 47)
+
+    def manifest(length: int, receivers: int) -> RunManifest:
+        return cast(RunManifest, SimpleNamespace(
+            preset=SimpleNamespace(masw=SimpleNamespace(length=length)),
+            profile=SimpleNamespace(n_receivers=receivers)))  # fmt: skip
+
+    stretch = Stretch(units=(ORDER[2], ORDER[3]), reasons={})
+    for unit in stretch.units:
+        (tmp_path / unit).mkdir()
+    # One shorter, the next longer, within half the line's receivers.
+    assert bounded.menu(tmp_path, manifest(7, 96), stretch, BoundedRules(), ladder) == [5, 9, 11]
+    assert bounded.menu(tmp_path, manifest(15, 96), stretch, BoundedRules(), ladder) == [13, 17, 21]
+    assert bounded.menu(tmp_path, manifest(15, 34), stretch, BoundedRules(), ladder) == [13, 17]
+    # A composite's stretch: each frequency has its own window, never one length for all.
+    (tmp_path / ORDER[3] / bounded.COMPOSITE).write_text("{}", encoding="utf-8")
+    assert bounded.menu(tmp_path, manifest(33, 96), stretch, BoundedRules(), ladder) == []
 
 
 class _Choosing:
@@ -171,7 +198,7 @@ def test_a_flagged_stretch_is_tried_and_every_candidate_recorded(
 
     (stretch,) = done
     assert stretch["units"] == sorted(flagged, key=lambda unit: float(unit[5:]))
-    assert [one["length"] for one in stretch["candidates"]] == [11, 13, 15]
+    assert [one["length"] for one in stretch["candidates"]] == [7, 11, 13]
     assert all("why" in one for one in stretch["candidates"])
     assert "why" in stretch
     record = json.loads((run_folder / AGENT_FILE).read_text(encoding="utf-8"))
