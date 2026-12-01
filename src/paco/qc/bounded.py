@@ -85,6 +85,8 @@ SCRATCH = "agent_candidates"  # in the run folder, while a stretch is tried
 AGENT = "agent"  # an agent's attempt: its trigger and its way
 IMAGE_FILES = ("DispersionImage_0000.hdf5", "DispersionImage_0000.png", "window.json")
 COMPOSITE = "composite.json"  # a composite window's rungs, in its folder
+# G3's verdicts, the better the higher: what a referee of a window's pick compares.
+RANK = {"reject": 0, "retry": 1, "pass": 2}
 REVIEWED = "the review relabelled a piece"
 # The rows the model is shown: the stretch as it is and the candidates, in an order of their own.
 ROWS = "ABCD"
@@ -1077,8 +1079,8 @@ def _apply(
     record: Mapping[str, Any],
 ) -> None:
     """The kept candidate written into the run: each window's image, window and curves (M0
-    from the model's low end up, a person's modes kept), its earlier image and what was made of
-    it archived, its attempts logged."""
+    from the model's low end up where G3 finds that no worse, a person's modes kept), its
+    earlier image and what was made of it archived, its attempts logged."""
     now = datetime.now(UTC)
     length = int(best["length"])
     decision = {"stretch": record["xmids"], "length": length, "why": record["why"],
@@ -1088,10 +1090,17 @@ def _apply(
         folder = run_folder / unit
         source = best["folders"][unit]
         curves, results = best["curves"][unit], best["results"][unit]
+        given: dict[str, Any] = {}
         if unit in low_ends:
-            curves, *gates = _judged(unit, source, best["window_labels"][unit], config, picking,
-                                     mode, low_ends[unit])  # fmt: skip
-            results = tuple(gates)
+            cut, *gates = _judged(unit, source, best["window_labels"][unit], config, picking,
+                                  mode, low_ends[unit])  # fmt: skip
+            # The model's cut refereed as the review's is: kept only when G3 finds it no worse.
+            if RANK[gates[1].verdict] >= RANK[results[1].verdict]:
+                curves, results = cut, tuple(gates)
+                given = {"m0_from_hz": low_ends[unit]}
+            else:
+                given = {"low_end_set_aside": f"M0 from {low_ends[unit]:g} Hz: G3 "
+                         f"{gates[1].verdict} where the uncut pick {results[1].verdict}"}  # fmt: skip
         imaged = len(attempts_of(attempts, unit, "phase_shift"))
         picked = len(attempts_of(attempts, unit, "picking"))
         if imaged:
@@ -1103,9 +1112,7 @@ def _apply(
         hand = {Mode(WAVE, n) for n in hand_curves(folder, None)}
         save_modes(folder, curves, hand)
         g2, g3 = results
-        inputs = {**best["labels"][unit], "agent": decision}
-        if unit in low_ends:
-            inputs["agent"] = {**decision, "m0_from_hz": low_ends[unit]}
+        inputs = {**best["labels"][unit], "agent": {**decision, **given}}
         steps: list[tuple[Stage, int, dict[str, GateResult], str, dict[str, Any]]] = [
             ("phase_shift", imaged + 1, {"G2": g2}, AGENT, {"agent": decision}),
             ("picking", picked + 1, {"G3": g3}, "modes", inputs),

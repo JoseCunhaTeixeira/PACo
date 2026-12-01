@@ -44,7 +44,7 @@ from paco.llm.protocol import ChatModel
 from paco.llm.settings import ModelSettings
 from paco.modes import ModeSettings
 from paco.qc.attempts import invalidate, set_aside
-from paco.qc.bounded import Chooser, improve_line, prices_of
+from paco.qc.bounded import RANK, Chooser, improve_line, prices_of
 from paco.qc.budgets import refused, was_refused
 from paco.qc.coherence import nearest_offset
 from paco.qc.config import QCConfig, load_qc_config, run_qc_config, snapshot_qc_config
@@ -230,10 +230,6 @@ def pick_modes(
         append_attempt(
             run_folder, afresh(run_folder, attempt) if starts_afresh(triggered_by) else attempt
         )
-
-
-# G3's verdicts, the better the higher: what the review's referee compares.
-RANK = {"reject": 0, "retry": 1, "pass": 2}
 
 
 def _g3_of(
