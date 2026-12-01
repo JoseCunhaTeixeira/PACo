@@ -25,6 +25,7 @@ from paco.qc.curves import pick_line
 from paco.qc.line import process_line
 from paco.qc.log import read_attempts
 from paco.qc.origin import window_work
+from paco.qc.used import processing_used
 from paco.settings import Settings
 
 SAMPLING = 1000.0
@@ -97,6 +98,10 @@ def test_a_line_with_no_length_given_is_composed_at_every_receiver(
     notes = _line_notes(run_folder)
     windows = next(note for note in notes if note.startswith("masw length"))
     assert "5, 9 and 17 receivers" in windows
+    # The parameters used say the windows' range, not the longest alone.
+    used = next(one for one in processing_used(manifest, None, notes) if one.startswith("MASW"))
+    top = manifest.preset.masw.length
+    assert used.startswith(f"MASW windows of 5 to {top} receivers (4 to {top - 1:g} m), 36 windows")
     # Every window's image judged by G2.
     judged = {
         a.unit for a in read_attempts(run_folder) if a.stage == "phase_shift" and "G2" in a.results

@@ -872,20 +872,25 @@ def test_a_windows_first_attempt_at_a_stage_changes_nothing_whatever_asked_it(
 
 
 def test_the_picking_values_the_user_gave_are_said_with_those_used() -> None:
-    said = picking_used(PickingParameters(), {"threshold": 0.5, "corridor": 0.3})
+    said = picking_used(PickingParameters(), {"threshold": 0.5, "corridor": 0.3}, labelled=False)
 
     assert said[0].startswith("picking: M0 tracked along its ridge")
     assert said[1] == (
         "picking threshold 0.5, corridor 0.3: given (in your request, or chosen by the agent)"
     )
-    assert picking_used(PickingParameters()) == said[:1]
+    assert picking_used(PickingParameters(), labelled=False) == said[:1]
+    # The line's modes labelled together, as pick picks them now.
+    assert picking_used(PickingParameters())[0].startswith(
+        "picking: the line's modes labelled together"
+    )
     # The band, by its limits: both, the lowest alone, the highest alone.
     for band, words in (
         ({"fmin": 12.0, "fmax": 40.0}, ", 12 to 40 Hz)"),
         ({"fmin": 12.0}, ", from 12 Hz)"),
         ({"fmax": 40.0}, ", up to 40 Hz)"),
     ):
-        assert words in picking_used(PickingParameters.model_validate(band))[0]
+        for labelled in (True, False):
+            assert words in picking_used(PickingParameters.model_validate(band), None, labelled)[0]
 
 
 def test_the_settings_the_gates_changed_are_said_from_and_to(tmp_path: Path) -> None:

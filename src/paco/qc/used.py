@@ -19,6 +19,8 @@ GIVEN = "given (in your request, or chosen by the agent)"
 # The ladder's note (coherence.choose_length): why its length, and each length's trials.
 _LADDER = re.compile(r"masw length \d+ for the whole line, (.*?): trial windows G3 passed ")
 _TRIAL = re.compile(r"(\d+/\d+) at (\d+)(?: \(([^)]*)\))?")
+# A composite line's note (qc.composite.composite_note): its windows' shortest and longest.
+_COMPOSITE = re.compile(r"masw length (\d+) to (\d+): ")
 DEFAULT = "the preset's default"
 # The stages the passive segments' trial sets (qc.segments).
 _SEGMENTS = ("slicing", "selection")
@@ -64,6 +66,11 @@ def processing_used(
         length_why = f"{_ladder_rule(ladder)}; trial windows G3 passed: {_tried(ladder)}"
     else:
         length_why = rule("masw length") or kept("masw", ["length"])
+    sizes = f"{length} receivers ({(length - 1) * spacing:g} m)"
+    composite = next((found for note in notes if (found := _COMPOSITE.match(note))), None)
+    if composite is not None and not asked("masw", "length"):
+        low, high = int(composite.group(1)), int(composite.group(2))
+        sizes = f"{low} to {high} receivers ({(low - 1) * spacing:g} to {(high - 1) * spacing:g} m)"
     mode = preset.pop("mode")
     used = [
         f"mode {mode}: "
@@ -72,7 +79,7 @@ def processing_used(
             if "mode" in given
             else rule("mode:") or ("the profile's kind" if mode == manifest.profile.kind else GIVEN)
         ),
-        f"MASW windows of {length} receivers ({(length - 1) * spacing:g} m){where}: {length_why}",
+        f"MASW windows of {sizes}{where}: {length_why}",
         f"windows every {masw['step']} receiver{'s' if masw['step'] != 1 else ''} "
         f"({masw['step'] * spacing:g} m): "
         + (GIVEN if asked("masw", "step") else rule("masw step") or kept("masw", ["step"])),
@@ -151,23 +158,32 @@ def processing_used(
 
 
 def picking_used(
-    parameters: PickingParameters, given: Mapping[str, Any] | None = None
+    parameters: PickingParameters, given: Mapping[str, Any] | None = None, labelled: bool = True
 ) -> tuple[str, ...]:
-    """The picker's settings every window started from: PACo's, which G3 changes window by
-    window (in the gates' changes); then the values the call gave (`given`), if any."""
+    """How the windows were picked: the line's modes labelled together (`labelled`), else M0
+    tracked from the picker's settings, which G3 changes window by window (in the gates'
+    changes); then the values the call gave (`given`), if any."""
     band = _band(parameters.fmin, parameters.fmax)
     reach = (
         f", wavelengths up to {parameters.max_wavelength:g} window lengths"
         if parameters.max_wavelength is not None
         else ""
     )
-    return (
-        f"picking: M0 tracked along its ridge (threshold {parameters.threshold:g}, corridor "
+    method = (
+        "picking: the line's modes labelled together (M0, and M1, M2 where the images hold them; "
+        f"one ridge keeping its mode from window to window, a person's curves its anchors{band}), "
+        f"resampled every {parameters.wavelength_step:g} m of wavelength: PACo's rules; a label "
+        "is changed by hand in PAC's Dispersion picking page"
+        if labelled
+        else f"picking: M0 tracked along its ridge (threshold {parameters.threshold:g}, corridor "
         f"{parameters.corridor:.0%} of the velocity{band}{reach}), points under "
         f"{parameters.min_relative_coherence:g} of the mode's coherence dropped, resampled every "
         f"{parameters.wavelength_step:g} m of wavelength: PACo's starting values, changed "
         "window by window where G3 asked; a higher mode, by hand in PAC's Dispersion picking "
-        "page",
+        "page"
+    )
+    return (
+        method,
         *(
             [
                 "picking "

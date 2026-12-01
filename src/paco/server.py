@@ -38,6 +38,7 @@ from paco import choices, ignoring, inspection, inversion, logs, prompts, qc, st
 from paco.jobs import JobManager
 from paco.modes import MODES, ModeSettings
 from paco.qc import StageResult
+from paco.qc.curves import MODES as LABELLED
 from paco.runs import image_cache
 from paco.settings import Settings, get_settings
 
@@ -781,7 +782,14 @@ def _picking_used(
     run_id: str, settings: Settings, given: dict[str, Any] | None = None
 ) -> tuple[str, ...]:
     run_folder = runs.find_run(run_id, settings)
-    return qc.picking_used(qc.read_qc_config(run_folder).picking, given)
+    # The line's modes labelled, unless the run's picks tracked M0 (a run picked before).
+    picks = [
+        attempt.how
+        for attempt in qc.read_attempts(run_folder)
+        if attempt.stage == "picking" and attempt.how not in (None, "judge", "delete")
+    ]
+    labelled = not picks or LABELLED in picks
+    return qc.picking_used(qc.read_qc_config(run_folder).picking, given, labelled)
 
 
 def _qc_config(settings: Settings) -> qc.QCConfig:
