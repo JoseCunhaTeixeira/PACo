@@ -207,3 +207,12 @@ def test_a_flagged_stretch_is_tried_and_every_candidate_recorded(
     agents = [a for a in read_attempts(run_folder) if a.triggered_by == AGENT]
     assert (stretch["kept"] is None) == (not agents)
     assert not (run_folder / bounded.SCRATCH).exists()
+
+
+def test_an_m0_its_window_resolves_none_of_is_compared_with_nothing() -> None:
+    fs = np.linspace(1.0, 5.0, 20)
+    past = (fs, np.full(fs.size, 300.0), 20.0)  # every wavelength past the window's 20 m reach
+    within = (fs, np.full(fs.size, 30.0), 20.0)
+    apart = bounded._apart  # pyright: ignore[reportPrivateUsage]
+    assert apart(past, within) is None and apart(within, past) is None
+    assert apart(within, within) == 0.0

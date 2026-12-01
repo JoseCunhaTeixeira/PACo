@@ -242,10 +242,14 @@ def _resolved(curve: Curve) -> tuple[np.ndarray, np.ndarray]:
 
 
 def _apart(a: Curve | None, b: Curve | None) -> float | None:
-    """How far window a's M0 lies from window b's, where both resolve it (review's distance)."""
+    """How far window a's M0 lies from window b's, where both resolve it (review's distance);
+    None when either resolves none of it."""
     if a is None or b is None:
         return None
-    return distance(_resolved(a), _resolved(b))
+    ra, rb = _resolved(a), _resolved(b)
+    if not ra[0].size or not rb[0].size:
+        return None
+    return distance(ra, rb)
 
 
 def _latest(attempts: Sequence[Attempt], unit: str, stage: Stage) -> Attempt | None:
