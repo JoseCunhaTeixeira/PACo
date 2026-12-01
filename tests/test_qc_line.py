@@ -12,7 +12,7 @@ from sigpipe.algorithms.picking.dispersion.tracking import PickingParameters
 from sigpipe.masw.composite import COMPOSITE_FILE
 from sigpipe.masw.pipelines.common import stage_kwargs
 from sigpipe.masw.presets import make_preset
-from sigpipe.masw.profiles import Profile, load_profile
+from sigpipe.masw.profiles import Profile
 from sigpipe.masw.runs import find_run, load_manifest
 
 from paco.qc import QCConfig, coherence, latest, read_attempts, summarize_report
@@ -32,7 +32,7 @@ from paco.qc.coherence import (
 from paco.qc.g3_curve import CurveThresholds
 from paco.qc.line import process_line
 from paco.qc.report import QCReport
-from paco.qc.segments import SEGMENTS_FILE, sized_slicing
+from paco.qc.segments import SEGMENTS_FILE
 from paco.settings import Settings
 
 # Three rungs and three trial windows: the ladder of the test line in a few seconds.
@@ -395,31 +395,25 @@ def test_a_short_line_tries_the_lengths_shorter_than_it(
 
 
 @pytest.mark.slow
-def test_a_passive_line_sizes_each_windows_segments(demo_input_dir: Path, tmp_path: Path) -> None:
-    # No length given: each window of the composite's ladder has segments as long as it asks,
-    # ten crossings of it at 80 m/s; the manifest says the longest window's.
-    config = QCConfig()
+def test_a_passive_line_keeps_the_segments_its_length_was_tried_with(
+    demo_input_dir: Path, tmp_path: Path
+) -> None:
+    # One rung, 24 receivers 1.5 m apart (34.5 m): ten crossings at 80 m/s make 4.31 s segments.
+    config = QCConfig(coherence=CoherenceRules(lengths=(24,), trials=3))
     settings = Settings(input_dir=demo_input_dir, output_dir=tmp_path / "outputs", workers=2)
     with pytest.MonkeyPatch.context() as patch:
         patch.chdir(tmp_path)
         report = process_line("passive_test_profile", {"masw": {"step": 24}}, settings, config)
 
     run_folder = find_run(report.run_id, settings)
-    manifest = load_manifest(report.run_id, settings)
-    profile = load_profile("passive_test_profile", settings)
-    sized = sized_slicing(
-        manifest.preset.masw.length, profile, config.segments, config.signal.vg_min
-    )["slicing"]
-    sliced = stage_kwargs(manifest.preset, "slicing")
-    assert (sliced["segment_duration"], sliced["segment_step"]) == (
-        sized["segment_duration"],
-        sized["segment_step"],
-    )
+    sliced = stage_kwargs(load_manifest(report.run_id, settings).preset, "slicing")
+    assert (sliced["segment_duration"], sliced["segment_step"]) == (4.31, 4.31)
     line = latest(read_attempts(run_folder), "line", "phase_shift")
     assert line is not None
+    assert line.parameters["slicing"] == {"segment_duration": 4.31, "segment_step": 4.31}
     assert (
-        "slicing segment_duration: as long as each window asks, 10 crossings of it by the "
-        "slowest wave (80 m/s)"
+        "slicing segment_duration 4.31 s: the segments the window length was chosen with, 10 "
+        "crossings of the window by the slowest wave (80 m/s)"
     ) in line.notes
-    # No segments trial: each window's own segments.
+    # No segments trial: the length's own segments are the line's.
     assert not (run_folder / SEGMENTS_FILE).exists()

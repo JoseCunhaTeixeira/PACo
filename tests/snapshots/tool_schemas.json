@@ -2010,7 +2010,7 @@
     "open_world_hint": false,
     "read_only_hint": false
    },
-   "description": "Process a profile into one dispersion image per window, checked by stage: records (G1:\ntrigger delays corrected, bad traces left out), windows fit to each wavelength and band from\nthe data unless given, images (G2). Takes seconds to minutes.\nReturns the run_id and the gates' summary; with runs there, options first: a new run or\none to work on.",
+   "description": "Process a profile into one dispersion image per window, checked by stage: records (G1:\ntrigger delays corrected, bad traces left out), windows fit to each wavelength (active\nlines), band from the data unless given, images (G2). Takes seconds to minutes.\nReturns the run_id and the gates' summary; with runs there, options first: a new run or\none to work on.",
    "input_schema": {
     "properties": {
      "again": {
@@ -2209,5 +2209,5 @@
    }
   }
  },
- "version": "tools-d7915bad"
+ "version": "tools-3e359372"
 }

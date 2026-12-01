@@ -1,16 +1,16 @@
-"""A line processed with no window length given: one composite image at every receiver
+"""An active line processed with no window length given: one composite image at every receiver
 (sigpipe.masw.composite), each frequency imaged by the windows that resolve its wavelength, up to
 the longest the ground under them keeps consistent. Nothing is tried to choose a length: the
 records judged by G1 as on any line, then muted to the surface waves' cone where the gathers show
-one, a passive line's segments as long as each window asks, the band capped by the records, the
-composite, G2 on every image. What run_processing runs; the curves are pick's (the line's modes)."""
+one, the band capped by the records, the composite, G2 on every image. What run_processing runs;
+the curves are pick's (the line's modes)."""
 
 from collections.abc import Mapping
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
-from sigpipe.masw.composite import Composed, compose_line, ladder
+from sigpipe.masw.composite import Composed, compose_line
 from sigpipe.masw.presets import ActivePreset, PassivePreset, apply_overrides, resolve_preset
 from sigpipe.masw.profiles import Profile
 from sigpipe.masw.quality.cone import Cone
@@ -34,7 +34,6 @@ from paco.qc.loops import deep_merge
 from paco.qc.models import Attempt
 from paco.qc.muting import line_trigger, mute_candidates
 from paco.qc.report import QCReport, build_report, write_report
-from paco.qc.segments import sized_slicing
 from paco.qc.shots import file_triggers
 from paco.runs import PACKAGES
 from paco.settings import Settings
@@ -104,28 +103,6 @@ def compose_run(
             f"{config.mute.widening:g} times each way: the surface waves kept, the faster arrivals "
             "and the slower noise left out",
         )
-    rungs = ladder(len(loaded.receivers), config.composite.max_share)
-    rung_presets: dict[int, Preset] | None = None
-    segment_notes: tuple[str, ...] = ()
-    if str(preset.mode) == "passive" and "slicing" not in given:
-        rung_presets = {
-            n: resolve_preset(
-                apply_overrides(
-                    preset,
-                    deep_merge(
-                        {"masw": {"length": n, "step": 1}},
-                        sized_slicing(n, loaded, config.segments, config.signal.vg_min),
-                    ),
-                ),
-                loaded,
-            )
-            for n in rungs
-        }
-        segment_notes = (
-            "slicing segment_duration: as long as each window asks, "
-            f"{config.segments.segment_crossings:g} crossings of it by the slowest wave "
-            f"({config.signal.vg_min:g} m/s)",
-        )
     dispersion = given.get("dispersion")
     band, band_notes = cap_band(
         preset, kept, loaded.nyquist_hz, dispersion if isinstance(dispersion, Mapping) else None
@@ -133,11 +110,6 @@ def compose_run(
     if band:
         changes = deep_merge(changes, band)
         preset = resolve_preset(apply_overrides(preset, band), loaded)
-        if rung_presets is not None:
-            rung_presets = {
-                n: resolve_preset(apply_overrides(one, band), loaded)
-                for n, one in rung_presets.items()
-            }
     imaged_at = datetime.now(UTC)
     step = preset.masw.step  # the user's, else every receiver a position
     composed = compose_line(
@@ -146,18 +118,15 @@ def compose_run(
         run_folder / RECORDS_FOLDER,
         run_folder,
         config.composite,
-        rung_presets=rung_presets,
         exclusions=exclusions,
         step=step,
         workers=settings.workers,
         on_progress=on_progress,
         stop=stopping.current(),
     )
-    # The manifest says the longest window used, and on a passive line its segments.
+    # The manifest says the longest window used.
     longest = max(composed.line.tops.values())
     changes = deep_merge(changes, {"masw": {"length": longest, "step": step}})
-    if rung_presets is not None and longest in rung_presets:
-        preset = rung_presets[longest]
     preset = resolve_preset(
         apply_overrides(preset, {"masw": {"length": longest, "step": step}}), loaded
     )
@@ -191,7 +160,6 @@ def compose_run(
         *far_notes,
         composite_note(composed, receiver_spacing(loaded), config, step),
         *mute_notes,
-        *segment_notes,
         *band_notes,
     )
     line_settings(run_folder, changes, notes, started_at)

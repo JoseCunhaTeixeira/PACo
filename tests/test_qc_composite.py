@@ -117,6 +117,18 @@ def test_a_step_given_alone_keeps_every_step_th_position(line_settings: Settings
     assert manifest.preset.masw.step == 8
 
 
+@pytest.mark.slow
+def test_a_passive_active_line_keeps_one_window_length(line_settings: Settings) -> None:
+    report = process_line(
+        "line", {"mode": "passive-active", "masw": {"step": 8}}, line_settings, QCConfig()
+    )
+    run_folder = line_settings.output_dir / "line" / report.run_id
+
+    # No composite: the halves of a short window of correlations are too noisy for its test.
+    assert not (run_folder / COMPOSITE_FILE).exists()
+    assert (run_folder / COHERENCE_FILE).exists()
+
+
 def test_a_given_length_keeps_one_window_length_for_the_line(line_settings: Settings) -> None:
     report = process_line("line", {"masw": {"length": 9}}, line_settings, QCConfig())
     run_folder = line_settings.output_dir / "line" / report.run_id

@@ -253,8 +253,8 @@ def run_processing(
     ] = False,
 ) -> StageResult:
     """Process a profile into one dispersion image per window, checked by stage: records (G1:
-    trigger delays corrected, bad traces left out), windows fit to each wavelength and band from
-    the data unless given, images (G2). Takes seconds to minutes.
+    trigger delays corrected, bad traces left out), windows fit to each wavelength (active
+    lines), band from the data unless given, images (G2). Takes seconds to minutes.
     Returns the run_id and the gates' summary; with runs there, options first: a new run or
     one to work on."""
 

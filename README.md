@@ -157,9 +157,10 @@ The evaluations use the model of `.env`, which also judges the answers.
 
 ## The workflow mode
 
-PACo images every receiver with a composite: windows of 5, 9, 17, 33 ... receivers centred on it
-(up to half the line), each frequency taking those that resolve its wavelength, up to the longest
-the ground under them keeps consistent (their two halves see the same image). Then it labels the
+PACo images every receiver of an active line with a composite: windows of 5, 9, 17, 33 ...
+receivers centred on it (up to half the line), each frequency taking those that resolve its
+wavelength, up to the longest the ground under them keeps consistent (their two halves see the
+same image); a passive or passive-active line keeps one length, its trials'. Then it labels the
 line's modes together, M0, M1 and M2 where the images hold them, as one reads a mode from the
 neighbouring images; the curves you picked are kept and anchor the labels. Nothing is searched
 or chosen by eye: the same records give the same images, curves and (seeded) models, and each
@@ -171,7 +172,7 @@ PACo's server leads the model through these tools:
 |---|---|
 | `inspect` | Reads what exists, changing nothing: the profiles, the runs, a run's windows, one window |
 | `preset_settings` | The processing settings the model may change, for a profile and mode |
-| `run_processing` | Processes a profile into one dispersion image per window: records checked and fixed (G1), the composite at every receiver unless a length is given, the records muted to the surface waves' cone, images judged (G2) |
+| `run_processing` | Processes a profile into one dispersion image per window: records checked and fixed (G1), the composite at every receiver of an active line unless a length is given, the records muted to the surface waves' cone, images judged (G2) |
 | `compare` | Compares 2 to 4 sets of settings on a sample of windows (depth, band, curve length, windows passing), changing no run |
 | `pick` | Picks the line's modes together (M0, M1, M2 where the images hold them), judged by G3 and along the line by G4 |
 | `judge` | Judges curves already there (G3, G4), picking nothing |
