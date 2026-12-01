@@ -252,8 +252,8 @@ def run_processing(
     ] = False,
 ) -> StageResult:
     """Process a profile into one dispersion image per window, checked by stage: records (G1:
-    trigger delays corrected, bad traces left out), window length and band from the data
-    unless given, images (G2, retried when a change fixes them). Takes seconds to minutes.
+    trigger delays corrected, bad traces left out), windows fit to each wavelength and band from
+    the data unless given, images (G2). Takes seconds to minutes.
     Returns the run_id and the gates' summary; with runs there, options first: a new run or
     one to work on."""
 
@@ -360,8 +360,8 @@ def pick(
     windows: Windows = None,
     hand: Hand = None,
 ) -> StageResult:
-    """Pick each window's M0, checked by G3 (picked again if a change fixes it) and by G4 over
-    the line (outliers picked again). G4's verdict on the line decides if invert can run.
+    """Pick the line's modes together (M0, and M1, M2 where the images hold them), checked by
+    G3 on each M0 and by G4 over the line. G4's verdict on the line decides if invert can run.
     Curves already there, or picked by hand, give options first."""
     settings = _settings()
     with _writing(run_id, "pick"):

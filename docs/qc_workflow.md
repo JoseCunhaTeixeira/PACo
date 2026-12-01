@@ -18,11 +18,10 @@ Artifacts in [ ], gates in < >.
       S1 preprocessing, per record (trace editing, filtering, muting, normalisation...)
     [preprocessed record per source position]
       <G1 signal QC, per record>
-      S2 phase shift, per xmid
+      S2 phase shift, per xmid: with no length given, the composite (sigpipe.masw.composite)
     [dispersion image per xmid]
       <G2 dispersion image QC, per xmid>
-      S3 picking, per xmid (M0 alone: a higher mode is too hazardous to pick without a person's eye,
-         a ridge taken for the wrong mode misleading the inversion; a person picks it in PAC)
+      S3 the line's modes labelled together (M0, M1, M2 where the images hold them), a person's curves anchors
     [dispersion curve per xmid]
       <G3 curve QC, per xmid>
       <G4 curve profile QC, whole line>
@@ -124,7 +123,7 @@ Three steps, the range, the fit and the line (`docs/gates/G7.md`, `G8.md`):
 ## Coherence rules for S2 (checked before running)
 In the order of PAC's page for each method: the windows, the preprocessing, the interferometry
 (passive and passive-active lines), the dispersion image.
-- Window length: one value for the whole profile, so lateral resolution and depth of investigation stay comparable and xmids don't move; proposed by a ladder of trial windows, the agent's to change (`docs/gates/S2_rules.md`).
+- Window length: none given, the composite: windows of every rung of the ladder centred on each receiver, each frequency taking those about 6 wavelengths long, up to the longest whose two halves agree; given, one value for the whole profile (`docs/gates/S2_rules.md`).
 - Step: 1 receiver by default (every xmid). The records' and the images' settings are the line's, the same for every xmid, as in PAC's pages; the picking and the inversion change per xmid.
 - Offsets: the farthest shot within the reach G1 found; the nearest at least half the trial curves' longest wavelength from the window, against near-field effects, where the window has a farther one.
 - Muting: tried at the line's length on active and passive-active lines (`qc/muting.py`), unless the user gave one; a mute kept only where the images gain (below). First the shots' trigger, where their first breaks put them, when G1 finds the files' off by more than its limit (the trigger is the muting's); each muted candidate's records judged by G1 as the line's are once a mute is kept (those it left out before staying out), so that its trial windows count as the line's will.

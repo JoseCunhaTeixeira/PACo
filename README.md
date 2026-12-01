@@ -157,10 +157,13 @@ The evaluations use the model of `.env`, which also judges the answers.
 
 ## The workflow mode
 
-PACo chooses the settings by fixed rules: trials of the window length, the mute and a passive
-line's segments, then the gates judge each stage and fix what they can. It is fast and cheap, but
-fixed rules miss settings a full search finds: on PAC's test lines its images hold their ridge to
-about 50 Hz, where the best settings hold it to 80 to 100 Hz.
+PACo images every receiver with a composite: windows of 5, 9, 17, 33 ... receivers centred on it
+(up to half the line), each frequency taking those that resolve its wavelength, up to the longest
+the ground under them keeps consistent (their two halves see the same image). Then it labels the
+line's modes together, M0, M1 and M2 where the images hold them, as one reads a mode from the
+neighbouring images; the curves you picked are kept and anchor the labels. Nothing is searched
+or chosen by eye: the same records give the same images, curves and (seeded) models, and each
+choice is in the run with its reason. A window length you give keeps one length for the line.
 
 PACo's server leads the model through these tools:
 
@@ -168,9 +171,9 @@ PACo's server leads the model through these tools:
 |---|---|
 | `inspect` | Reads what exists, changing nothing: the profiles, the runs, a run's windows, one window |
 | `preset_settings` | The processing settings the model may change, for a profile and mode |
-| `run_processing` | Processes a profile into one dispersion image per window: records checked and fixed (G1), window length chosen from trials unless given, a mute kept where it helps, images judged (G2) |
+| `run_processing` | Processes a profile into one dispersion image per window: records checked and fixed (G1), the composite at every receiver unless a length is given, the records muted to the surface waves' cone, images judged (G2) |
 | `compare` | Compares 2 to 4 sets of settings on a sample of windows (depth, band, curve length, windows passing), changing no run |
-| `pick` | Picks each window's fundamental mode (G3) and judges the curves along the line (G4) |
+| `pick` | Picks the line's modes together (M0, M1, M2 where the images hold them), judged by G3 and along the line by G4 |
 | `judge` | Judges curves already there (G3, G4), picking nothing |
 | `inversion_settings` | The inversion's parameters |
 | `invert` | Inverts the curves that passed into Vs models, in the background (G5, G6), and draws the line's velocity section |

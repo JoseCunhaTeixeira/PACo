@@ -1490,7 +1490,7 @@
     "open_world_hint": false,
     "read_only_hint": false
    },
-   "description": "Pick each window's M0, checked by G3 (picked again if a change fixes it) and by G4 over\nthe line (outliers picked again). G4's verdict on the line decides if invert can run.\nCurves already there, or picked by hand, give options first.",
+   "description": "Pick the line's modes together (M0, and M1, M2 where the images hold them), checked by\nG3 on each M0 and by G4 over the line. G4's verdict on the line decides if invert can run.\nCurves already there, or picked by hand, give options first.",
    "input_schema": {
     "properties": {
      "changes": {
@@ -2010,7 +2010,7 @@
     "open_world_hint": false,
     "read_only_hint": false
    },
-   "description": "Process a profile into one dispersion image per window, checked by stage: records (G1:\ntrigger delays corrected, bad traces left out), window length and band from the data\nunless given, images (G2, retried when a change fixes them). Takes seconds to minutes.\nReturns the run_id and the gates' summary; with runs there, options first: a new run or\none to work on.",
+   "description": "Process a profile into one dispersion image per window, checked by stage: records (G1:\ntrigger delays corrected, bad traces left out), windows fit to each wavelength and band from\nthe data unless given, images (G2). Takes seconds to minutes.\nReturns the run_id and the gates' summary; with runs there, options first: a new run or\none to work on.",
    "input_schema": {
     "properties": {
      "again": {
@@ -2209,5 +2209,5 @@
    }
   }
  },
- "version": "tools-79682eb8"
+ "version": "tools-d7915bad"
 }
