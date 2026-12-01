@@ -10,7 +10,7 @@ from importlib.resources import files
 from typing import Any
 
 # Every prompt, by file name (without .md).
-NAMES = ("role", "scope", "answer", "instructions", "review")
+NAMES = ("role", "scope", "answer", "instructions", "review", "stretch")
 # The pages of PAC the role sends the user to: PAC's tests check each is one of its pages.
 PAC_PAGES = (
     "Active",

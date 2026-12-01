@@ -13,6 +13,7 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
+from pydantic import ValidationError
 from sigpipe.algorithms.picking.dispersion.lasso import pick_lasso
 from sigpipe.algorithms.picking.dispersion.tracking import PickingParameters
 from sigpipe.base.dispersion_curve import DispersionCurve, Mode
@@ -41,7 +42,9 @@ from sigpipe.masw.runs.origin import JUDGED
 from paco.llm.chat import chat_model
 from paco.llm.protocol import ChatModel
 from paco.llm.settings import ModelSettings
+from paco.modes import ModeSettings
 from paco.qc.attempts import invalidate, set_aside
+from paco.qc.bounded import Chooser, improve_line, prices_of
 from paco.qc.budgets import refused, was_refused
 from paco.qc.coherence import nearest_offset
 from paco.qc.config import QCConfig, load_qc_config, run_qc_config, snapshot_qc_config
@@ -111,11 +114,16 @@ def pick_line(
                 continue  # a person's curve, kept as it is
             set_aside(run_folder / unit, "picking")
         asked.append(unit)
+    bounded = _bounded()
     if asked:
-        review = _reviewer(manifest) if settings.review_picks else None
+        review = _reviewer(manifest) if bounded else None
         pick_modes(run_folder, ready, asked, attempts, config, changes, triggered_by, review)
     # The curves picked together along the line: no window's pick is done again by a gate.
     judge_line(run_folder, manifest, config)
+    if bounded:
+        # The autonomous mode: the bounded agent on the line's flagged stretches, then G4 again.
+        improve_line(run_id, settings, config, _chooser(manifest))
+        judge_line(run_folder, manifest, config)
     # The picks along the line as PAC shows them, before any inversion: best effort.
     try:
         save_picks_figures(run_folder, window_folders(run_folder))
@@ -243,6 +251,29 @@ class Reviewer:
     facts: str
     chat: Callable[[], ChatModel]
     model: str
+
+
+def _bounded() -> bool:
+    """Whether PACo runs its autonomous mode, the bounded agent: every pick reviewed by the
+    user's model, the flagged stretches worked on after (PACO_AGENT_MODE)."""
+    try:
+        return ModeSettings().agent_mode == "autonomous"
+    except ValidationError:
+        return False
+
+
+def _chooser(manifest: RunManifest) -> Chooser:
+    """The bounded agent's model, the review's (PACO_LLM_*), its budget a line PACo's
+    (PACO_AGENT_BUDGET)."""
+    model_settings = ModelSettings()  # pyright: ignore[reportCallIssue]  # fields from .env
+    review = _reviewer(manifest)
+    return Chooser(
+        chat=review.chat,
+        model=review.model,
+        facts=review.facts,
+        prices=prices_of(model_settings.llm_provider, model_settings.llm_model),
+        dollars=ModeSettings().agent_budget,
+    )
 
 
 def _reviewer(manifest: RunManifest) -> Reviewer:

@@ -14,7 +14,7 @@ from collections.abc import Callable, Mapping, Sequence
 from dataclasses import asdict, dataclass
 from datetime import UTC, datetime
 from pathlib import Path
-from typing import Any, Literal
+from typing import TYPE_CHECKING, Any, Literal
 
 import anyio
 import numpy as np
@@ -26,6 +26,9 @@ from sigpipe.masw.runs.writing import write_atomic
 
 from paco import prompts
 from paco.llm.protocol import ChatModel, Filled
+
+if TYPE_CHECKING:
+    from matplotlib.axes import Axes
 
 REVIEW_FILE = "review.json"
 # The picks as PAC's figures draw them: M0 white, M1 cyan, M2 magenta.
@@ -195,18 +198,7 @@ def strip(
     shown = list(order[max(0, at - side) : at + side + 1])
     figure, axes = plt.subplots(1, len(shown), figsize=(3.1 * len(shown), 3.1), dpi=100)
     for ax, name in zip(np.atleast_1d(axes), shown, strict=True):
-        image = load_image(run_folder / name)
-        fs, vs = np.asarray(image.fs, float), np.asarray(image.vs, float)
-        values = np.asarray(image.fv_map, float)
-        low = values.min(axis=1, keepdims=True)
-        span = values.max(axis=1, keepdims=True) - low
-        scaled = np.divide(values - low, span, out=np.zeros_like(values), where=span > 0)
-        ax.pcolormesh(fs, vs, scaled.T, cmap="gist_stern_r", shading="auto", vmin=0, vmax=1)
-        for number, (f, v) in mode_points(labels[name]).items():
-            ax.scatter(f, v, s=10, c=COLOURS.get(number, "red"), marker=MARKERS.get(number, "o"),
-                       edgecolors="black", linewidths=0.4, zorder=3)  # fmt: skip
-        ax.set_xlim(float(fs.min()), min(float(fs.max()), 100.0))
-        ax.set_ylim(max(float(vs.min()), 30.0), float(vs.max()))
+        draw(ax, run_folder / name, mode_points(labels[name]))
         ax.tick_params(labelsize=7)
         reviewed = name == unit
         ax.set_title(f"xmid {xmid_of(name):g} m" + (" (reviewed)" if reviewed else ""),
@@ -228,6 +220,29 @@ def strip(
     figure.savefig(buffer, format="png")
     plt.close(figure)
     return buffer.getvalue()
+
+
+def draw(
+    ax: Axes,
+    folder: Path,
+    picks: Mapping[int, tuple[np.ndarray, np.ndarray]],
+    fmax: float = 100.0,
+) -> None:
+    """Window `folder`'s image on matplotlib's `ax` as PAC draws it (each frequency scaled from
+    its least value to its largest), up to `fmax` Hz, and `picks`, each mode's points by its
+    number."""
+    image = load_image(folder)
+    fs, vs = np.asarray(image.fs, float), np.asarray(image.vs, float)
+    values = np.asarray(image.fv_map, float)
+    low = values.min(axis=1, keepdims=True)
+    span = values.max(axis=1, keepdims=True) - low
+    scaled = np.divide(values - low, span, out=np.zeros_like(values), where=span > 0)
+    ax.pcolormesh(fs, vs, scaled.T, cmap="gist_stern_r", shading="auto", vmin=0, vmax=1)
+    for number, (f, v) in picks.items():
+        ax.scatter(f, v, s=10, c=COLOURS.get(number, "red"), marker=MARKERS.get(number, "o"),
+                   edgecolors="black", linewidths=0.4, zorder=3)  # fmt: skip
+    ax.set_xlim(float(fs.min()), min(float(fs.max()), fmax))
+    ax.set_ylim(max(float(vs.min()), 30.0), float(vs.max()))
 
 
 def verdicts_of(pieces: Sequence[Piece], form: ReviewForm) -> list[Verdict]:

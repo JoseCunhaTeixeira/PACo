@@ -11,6 +11,7 @@ from sigpipe.masw.composite import CompositeRules
 from sigpipe.masw.inversion.priors import PriorRules
 from sigpipe.masw.runs.writing import write_atomic
 
+from paco.qc.bounded import BoundedRules
 from paco.qc.coherence import CoherenceRules
 from paco.qc.g1_signal import SignalThresholds
 from paco.qc.g2_image import ImageThresholds
@@ -75,6 +76,8 @@ class QCConfig(BaseModel):
     modes: ModeRules = Field(default_factory=ModeRules)
     # The open labels reviewed by the model's eye after a pick (Settings.review_picks).
     review: ReviewRules = Field(default_factory=ReviewRules)
+    # The bounded agent's stretches and its referee (the autonomous mode, after the workflow).
+    bounded: BoundedRules = Field(default_factory=BoundedRules)
     signal: SignalThresholds = Field(default_factory=SignalThresholds)  # G1
     image: ImageThresholds = Field(default_factory=ImageThresholds)  # G2
     curve: CurveThresholds = Field(default_factory=CurveThresholds)  # G3

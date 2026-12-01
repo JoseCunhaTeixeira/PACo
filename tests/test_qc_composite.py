@@ -286,6 +286,11 @@ class _Reviewing:
         return Filled(content=json.dumps(form), prompt_tokens=1000, completion_tokens=100)
 
 
+def _not_improved(*args: object) -> list[object]:
+    del args
+    return []
+
+
 def test_a_review_checks_every_pick_and_is_taken_again(
     composed: str, line_settings: Settings, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -296,7 +301,11 @@ def test_a_review_checks_every_pick_and_is_taken_again(
         return Reviewer("a line", lambda: model, "fake")
 
     monkeypatch.setattr(curves_module, "_reviewer", reviewer)
-    reviewing = line_settings.model_copy(update={"review_picks": True})
+    monkeypatch.setattr(curves_module, "_bounded", lambda: True)  # the autonomous mode
+    # The review alone: the bounded agent after it is tested on its own (test_qc_bounded).
+    monkeypatch.setattr(curves_module, "improve_line", _not_improved)
+    monkeypatch.setattr(curves_module, "_chooser", _not_improved)
+    reviewing = line_settings
     run_folder = line_settings.output_dir / "line" / composed
 
     pick_line(composed, reviewing)
