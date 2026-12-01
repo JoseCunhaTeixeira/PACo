@@ -150,7 +150,8 @@ def pick_modes(
     review); the windows `asked` each given their automatic curves within the band `changes`
     gives (M0 from the review's low end), G3 judging each one's M0 as it is (the labels are the
     line's: no window's pick is done again on its own), each pick an attempt of its own,
-    how="modes", saying its labels and its review."""
+    how="modes", saying its labels and its review. A window's reviewed pick is kept only when G3
+    finds it no worse than the window's own: else its own is kept, the review said set aside."""
     picking = PickingParameters.model_validate(
         deep_merge(config.picking.model_dump(), changes or {})
     )
@@ -160,6 +161,7 @@ def pick_modes(
     }
     folders = [run_folder / unit for unit in order]
     labels = label_run(folders, config.modes, anchors)
+    own = labels
     reviewed = None
     if review is not None:
         reviewed = review_line(
@@ -173,6 +175,7 @@ def pick_modes(
         previous = len(attempts_of(attempts, unit, "picking"))
         if previous:
             invalidate(folder, "picking", previous)
+        hand = set(anchors[unit])
         curves = mode_curves(
             folder,
             labels[unit],
@@ -181,7 +184,19 @@ def pick_modes(
             reviewed.low_ends.get(unit) if reviewed is not None else None,
         )
         if reviewed is not None and reviewed.lassos.get(unit):
-            curves = _lassoed(folder, curves, reviewed.lassos[unit], set(anchors[unit]))
+            curves = _lassoed(folder, curves, reviewed.lassos[unit], hand)
+        window_labels, said = labels[unit], reviewed.said.get(unit) if reviewed else None
+        if said is not None:
+            # The review's referee: its pick kept only when G3 finds it no worse.
+            plain = mode_curves(
+                folder, own[unit], picking.wavelength_step, (picking.fmin, picking.fmax)
+            )
+            judged, as_own = (
+                _g3_of(unit, folder, one, ready[unit], config, picking) for one in (curves, plain)
+            )
+            if RANK[judged] < RANK[as_own]:
+                curves, window_labels = plain, own[unit]
+                said = {**said, "set_aside": f"G3 {judged} where the window's own pick {as_own}"}
         save_modes(folder, curves, {Mode(WAVE, number) for number in anchors[unit]})
         image = load_image(folder)
         m0 = saved_m0(folder / CURVES_FILE)
@@ -210,14 +225,41 @@ def pick_modes(
             status="succeeded",
             results={g3.gate: g3},
             how=MODES,
-            inputs={
-                **labels_said(labels[unit]),
-                **({"review": reviewed.said[unit]} if reviewed and unit in reviewed.said else {}),
-            },
+            inputs={**labels_said(window_labels), **({"review": said} if said else {})},
         )
         append_attempt(
             run_folder, afresh(run_folder, attempt) if starts_afresh(triggered_by) else attempt
         )
+
+
+# G3's verdicts, the better the higher: what the review's referee compares.
+RANK = {"reject": 0, "retry": 1, "pass": 2}
+
+
+def _g3_of(
+    unit: str,
+    folder: Path,
+    curves: Sequence[DispersionCurve],
+    g2: GateResult | None,
+    config: QCConfig,
+    picking: PickingParameters,
+) -> str:
+    """G3's verdict on the M0 of `curves`, as the pick judges a window's saved one."""
+    image = load_image(folder)
+    m0 = next((one for one in curves if one.mode.number == 0), None)
+    return unretried(
+        judge_curve(
+            unit,
+            image,
+            pick_of(m0, image) if m0 is not None else None,
+            config.curve,
+            g2.kept.band_hz if g2 is not None else None,
+            picking,
+            nearest_offset(folder),
+            mutable=False,
+            labelled=True,
+        )
+    ).verdict
 
 
 def _lassoed(

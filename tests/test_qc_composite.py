@@ -319,3 +319,30 @@ def test_a_review_checks_every_pick_and_is_taken_again(
     # Picked again, the same pieces: the reviews kept in the run, the model not asked again.
     pick_line(composed, reviewing)
     assert model.calls == len(windows)
+
+
+def test_a_review_that_makes_a_pick_worse_is_set_aside(
+    composed: str, line_settings: Settings, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # A review cutting M0 past the image's top: no M0 left, which G3 rejects.
+    model = _Reviewing(low=1000.0)
+
+    def reviewer(manifest: object) -> Reviewer:
+        del manifest
+        return Reviewer("a line", lambda: model, "fake")
+
+    monkeypatch.setattr(curves_module, "_reviewer", reviewer)
+    monkeypatch.setattr(curves_module, "_bounded", lambda: True)
+    monkeypatch.setattr(curves_module, "improve_line", _not_improved)
+    monkeypatch.setattr(curves_module, "_chooser", _not_improved)
+    run_folder = line_settings.output_dir / "line" / composed
+
+    pick_line(composed, line_settings)
+
+    # Every window keeps its own pick, the review said set aside: nothing made worse.
+    windows = window_folders(run_folder)
+    assert all(_m0(run_folder / unit) is not None for unit in windows)
+    picks = [a for a in read_attempts(run_folder) if a.stage == "picking" and a.unit != "line"]
+    latest = {one.unit: one for one in picks}
+    assert all("set_aside" in one.inputs["review"] for one in latest.values())
+    assert all(one.results["G3"].verdict != "reject" for one in latest.values())
