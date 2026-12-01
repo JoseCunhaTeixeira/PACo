@@ -20,7 +20,7 @@ from sigpipe.masw.runs import load_image, load_manifest, window_folders
 from sigpipe.masw.runs.origin import curve_origin, mark_auto, mark_edited
 
 from paco.qc.coherence import COHERENCE_FILE
-from paco.qc.config import QCConfig
+from paco.qc.config import QCConfig, read_qc_config, snapshot_qc_config
 from paco.qc.curves import pick_line
 from paco.qc.line import process_line
 from paco.qc.log import read_attempts
@@ -181,6 +181,25 @@ def test_the_lines_modes_are_picked_together_in_every_window(
         if a.stage == "picking" and a.unit != "line"  # the line's is G4's
     ]
     assert picks and all(one.how == "modes" and "G3" in one.results for one in picks)
+
+
+def test_an_older_runs_pick_follows_the_current_rules(
+    composed: str, line_settings: Settings
+) -> None:
+    # A run processed under older rules (picks down to one spacing, none past three window
+    # lengths): picked again, labelled with the current ones, its record updated, as PAC's
+    # Auto-pick labels.
+    run_folder = line_settings.output_dir / "line" / composed
+    older = QCConfig().model_copy(
+        update={
+            "modes": QCConfig().modes.model_copy(update={"min_spacings": 1.0, "max_lengths": 3.0})
+        }
+    )
+    snapshot_qc_config(older, run_folder)
+
+    pick_line(composed, line_settings)
+
+    assert read_qc_config(run_folder).modes == QCConfig().modes
 
 
 def test_a_curve_picked_by_hand_stays_as_it_is(composed: str, line_settings: Settings) -> None:

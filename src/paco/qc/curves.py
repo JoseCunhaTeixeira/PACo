@@ -39,7 +39,7 @@ from sigpipe.masw.runs.origin import JUDGED
 from paco.qc.attempts import invalidate, set_aside
 from paco.qc.budgets import refused, was_refused
 from paco.qc.coherence import nearest_offset
-from paco.qc.config import QCConfig, run_qc_config
+from paco.qc.config import QCConfig, load_qc_config, run_qc_config, snapshot_qc_config
 from paco.qc.g3_curve import judge_curve, unretried
 from paco.qc.g4_profile import LINE
 from paco.qc.given import locked
@@ -77,13 +77,19 @@ def pick_line(
     """Pick the windows `units` of run `run_id` (every window whose image passed G2 when None;
     in a run processed in PAC's pages, every window with an image) from the line's modes, every
     window with an image labelled together (sigpipe.masw.modes), within the band `changes`
-    gives (its fmin and fmax); then G3 on each window's M0 and G4 over the line. A curve a person
+    gives (its fmin and fmax); then G3 on each window's M0 and G4 over the line. The labels follow
+    the current rules, as PAC's Auto-pick does (the same on every run: from λmin up, no cap at
+    three window lengths), the run's record of its configuration updated to them. A curve a person
     picked is left as it is and anchors the labels, unless the user chose to have its window
     picked again (`replace_hand`). `fresh` is kept for the callers: every pick is afresh."""
     del fresh
     run_folder = find_run(run_id, settings)
     manifest = load_manifest(run_id, settings)
     config = run_qc_config(run_folder, settings.qc_config)
+    current = load_qc_config(settings.qc_config).modes
+    if config.modes != current:
+        config = config.model_copy(update={"modes": current})
+        snapshot_qc_config(config, run_folder)
     attempts = read_attempts(run_folder)
     ready = imaged_windows(run_folder, manifest)
     if units is not None and (unknown := [unit for unit in units if unit not in ready]):
