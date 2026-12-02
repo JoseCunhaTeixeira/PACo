@@ -223,7 +223,12 @@ ledger, rulings R1 to R56, in `sigpipe/.superpowers/sdd/2026-12-01-step0-synthet
   - Reported: the share of values that differ by more than 0.5 %, the largest differences,
     plotted examples, and the time per curve.
 - **Inversions.** PAC's default inversion (sigpipe.masw.inversion: the transdimensional chains,
-  then DREAM), old against new, with the same seeds, chains and cores.
+  then DREAM), old against new, with the same chains and cores. Each window runs three times:
+  the old search with two seeds, and the new search with the first of them.
+  - The new search's roots differ from the old ones by about a millionth even where the old
+    search is right, so chains with the same seed drift apart by chance.
+  - The two old runs measure that chance, in the models, the misfits and the times.
+  - The new search's effect counts only beyond that spread.
   - About 10 P2 windows from run `20261201-123632-f14a` in `PAC/data/output/active_p2`.
     These are the active run's composite windows, the ones holding M0 and M1. Each window is
     inverted with every mode picked there (M0, M1, and M2 where picked), since higher modes are
