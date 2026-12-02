@@ -265,7 +265,8 @@ skip one. Rayleigh waves only (R14).
   - inputs as `mode_curves`' (km, km/s, g/cm³, the last layer the half-space; periods positive,
     in any order);
   - shape (max_mode + 1, periods.size), in km/s, NaN where the method does not resolve the
-    mode: at or above 0.98 times the half-space's Vs;
+    mode: at or above `VS_FRACTION` times the half-space's Vs, a module constant of 0.98, or
+    closer to 1 where the method stays within its error there;
   - a layer with Vs = 0 raises ValueError.
   - Task 3 times it; Task 4 compares both searches with it.
 
@@ -283,7 +284,7 @@ skip one. Rayleigh waves only (R14).
 - [ ] **Step 3: Implement `thin_layer_curves`.**
   - At each period, cut each layer into sublayers thin enough for the shortest wavelength
     there. Continue the half-space by sublayers thickening with depth, down to where a mode at
-    0.98 times its Vs has decayed, over a fixed base.
+    `VS_FRACTION` times its Vs has decayed, over a fixed base.
   - Solve the Rayleigh eigenproblem in k², of size 2N, with the vertical displacements scaled
     by k (Kausel's thin-layer method). Use LAPACK (`scipy.linalg`) for small problems, and
     ARPACK's shift-invert (`scipy.sparse.linalg`) about the slowest velocities for large ones.
@@ -298,9 +299,14 @@ skip one. Rayleigh waves only (R14).
   - Compare `mode_curves(…, 5)` with `thin_layer_curves(…, 5)`.
   - The error `err` is 1e-4 relative, as Step 1 bounds it, unless the implementer measures a
     larger one on these grounds and says so.
-  - Where the method's modes n − 1, n and n + 1 lie more than 4·err apart, the count's mode n
-    is within 2·err of the method's.
-  - At least nine values in ten are compared, so that the check checks something.
+  - **Counts in every gap:** wherever the method's modes leave a gap wider than 4·err, the
+    count has as many roots below the gap as the method has modes. A crowded cluster is judged
+    as a whole, so a pair skipped inside it still shows.
+  - **Velocities where isolated:** where the method's mode n lies more than 4·err from its
+    neighbours, the count's mode n is within 2·err of it.
+  - **Nothing hidden:** the report lists, with their places (ground, period, mode, velocity),
+    the count's values judged for order only (inside a cluster) and those not judged at all
+    (at or above the method's limit). Task 4 writes the same lists for its grounds.
   - Check the check on f535054's core (Task 1's first commit, installed from
     `git archive f535054 core` in `~/tmp`, the current core reinstalled after). It must fail on
     the review's cases: x74 at 63, 63.5, 64 and 71.5 Hz; x75 at 68 Hz; x90 at 59.5 Hz; x70 at
