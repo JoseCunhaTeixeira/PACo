@@ -20,9 +20,9 @@ ledger, rulings R1 to R56, in `sigpipe/.superpowers/sdd/2026-12-01-step0-synthet
 
 ## Goals
 
-1. One root count in sigpipe's core, used by every caller, right for any Rayleigh mode on any
-   frequency axis. MASW uses Rayleigh waves; Love waves keep today's search, which no caller
-   uses (the user's, 2026-12-02).
+1. One root count in sigpipe's core, used by every caller, right for any mode (Rayleigh and
+   Love) on any frequency axis. The user works with Rayleigh waves; Love waves come along, since
+   the core computes both (the user's, 2026-12-02).
 2. Fast enough for inversion: the target is an inversion within 1.5 times today's time.
 3. Synthetic lines whose ground varies along them and that are shot along them, in varied
    geometries. The library is redrawn once and re-pinned.
@@ -120,14 +120,15 @@ ledger, rulings R1 to R56, in `sigpipe/.superpowers/sdd/2026-12-01-step0-synthet
 - **The synthetic modes' workaround goes:** `modes._computed`'s retry period by period.
 
 **Requirements, each a test:**
-- **Root order.** Every Rayleigh mode up to at least M5, at every period, equals a
+- **Root order.** Every mode up to at least M5, at every period, Rayleigh and Love, equals a
   reference scan at the fine step (0.2 m/s) everywhere. This holds on grounds where modes
   crowd: every family, the grounds of step 0's library lines 121, 178 and 205, and velocity
   inversions and stiff crusts drawn widely.
 - **Any axis.** A mode's velocity at a period is the same, to the refinement's tolerance,
   whichever other periods are asked with it.
 - **Close roots.** A built case with two roots closer than the coarse step finds both.
-- **Poles.** A sign change across a pole of the period equation is not a root.
+- **Poles.** A sign change across a pole of the period equation is not a root. Love waves'
+  normalized equation can have one (`surf96.rs`, line 57).
 - **Speed.** Each curve is timed against today's search at the inversions' step (5 m/s) and at
   0.2 m/s. Target: the inversion within 1.5 times today's time (my call). If the target is
   missed, the comparison says by how much and where the time goes. disba (surf96's tracked
@@ -136,13 +137,14 @@ ledger, rulings R1 to R56, in `sigpipe/.superpowers/sdd/2026-12-01-step0-synthet
   once, as the eigenvalues of a matrix, with no root search, so it cannot skip one.
   - sigpipe's own, in the core's Rust, optimised so that its speed compares with the count's
     (the user's), and sharing no code with surf96. Solid layers only.
-  - Checked first against exact answers: a half-space's Rayleigh velocity, and M0's limits at
-    low and high frequency.
-  - The count then agrees with it mode by mode, on the fixture's grounds and grounds of every
-    family, wherever it resolves the mode: below the half-space's Vs, and apart from its
+  - Checked first against answers that owe nothing to the core: a half-space's Rayleigh
+    velocity, M0's limit at high frequency, disba's reference curves, and Love waves in a layer
+    over a half-space.
+  - The count then agrees with it mode by mode, Rayleigh and Love, on the fixture's grounds and
+    grounds of every family, wherever it resolves the mode: below the half-space's Vs, and apart from its
     neighbours by more than its error. (My calls: its own module, no code shared with surf96;
-    pure Rust, no system LAPACK, so the wheels build as today; Rayleigh waves and solid layers
-    only, since no family has a water layer.)
+    pure Rust, no system LAPACK, so the wheels build as today; solid layers only, since no
+    family has a water layer.)
 
 **Left to the builder:**
 - the steps' values (absolute, or relative to c);

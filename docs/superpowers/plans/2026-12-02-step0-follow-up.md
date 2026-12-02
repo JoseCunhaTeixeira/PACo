@@ -17,8 +17,8 @@ that are shot along them. A comparison of results and inversion time, old search
   - modes are damped by their group velocity, in the causal form;
   - Q is drawn per line;
   - the library is redrawn and re-pinned.
-- **The thin-layer method** (`sigpipe/core/src/thin_layers.rs`, Task 11): every Rayleigh mode
-  at once, with no root search, in optimised Rust sharing no code with surf96. The count is
+- **The thin-layer method** (`sigpipe/core/src/thin_layers.rs`, Task 11): every mode at once,
+  Rayleigh and Love, with no root search, in optimised Rust sharing no code with surf96. The count is
   checked against it, and it is timed beside the count and disba.
 - **`sigpipe/scripts/compare_search.py`:** the comparison (speed, curves, inversions). The
   controller publishes its page.
@@ -41,8 +41,7 @@ only. The core may take a pure-Rust linear-algebra crate for the thin-layer meth
     a fluid layer) to today's top (the fastest Vs).
   - Each sign change through zero is a root; a sign change across a pole is not. Root n
     (counted from 0) is mode n.
-  - This holds for any Rayleigh mode on any frequency axis. Love waves keep today's tracked
-    search, untouched, whatever the switch says (no caller computes them; ruling R14).
+  - This holds for any mode, Rayleigh and Love, on any frequency axis.
   - The coarse step is the caller's `dc`. The fine step, `FINE_DC_KM_S = 0.0002` km/s, is used
     only where the equation dips toward zero without changing sign.
   - One Rust loop, with no Python call per period and no threads.
@@ -253,7 +252,7 @@ The user's requests (2026-12-02):
   the eigenvalues of a matrix, with no root search, so it cannot skip one;
 - that method in full, optimised Rust, so that its speed compares with the count's.
 
-Rayleigh waves only (R14).
+Rayleigh and Love waves.
 
 **Files:**
 - Create: `sigpipe/core/src/thin_layers.rs` (the method, and its Rust tests).
@@ -264,19 +263,19 @@ Rayleigh waves only (R14).
 
 **Interfaces:**
 - Consumes:
-  - `sigpipe_core.mode_curves(periods, thickness, vp, vs, rho, max_mode, dc=0.005)` (Task 1,
-    Rayleigh);
+  - `sigpipe_core.mode_curves(periods, thickness, vp, vs, rho, max_mode, wave="rayleigh", dc=0.005)`
+    (Task 1);
   - the fixture `tests/algorithms/data/crowded_grounds.json`;
   - `tests/algorithms/surf96_reference.json` (disba's curves);
   - `sigpipe.synthetic.grounds.draw_ground` and its families.
 - Produces (Rust, `thin_layers`):
   - `pub const VS_FRACTION: f64`: 0.98, or closer to 1 where the method stays within its
     accuracy there;
-  - `pub fn thin_layer_curves(t: &[f64], d: &[f64], a: &[f64], b: &[f64], rho: &[f64], max_mode: usize, accuracy: f64) -> Vec<Vec<f64>>`:
+  - `pub fn thin_layer_curves(t: &[f64], d: &[f64], a: &[f64], b: &[f64], rho: &[f64], max_mode: usize, wave: Wave, accuracy: f64) -> Vec<Vec<f64>>`:
     modes 0..=max_mode (outer), periods in t's order (inner), in km/s, 0.0 where the method
     does not resolve the mode, at or above `VS_FRACTION` times the half-space's Vs.
 - Produces (Python, `sigpipe_core`):
-  - `thin_layer_curves(periods, thickness, vp, vs, rho, max_mode, accuracy=1e-4) -> numpy.ndarray`:
+  - `thin_layer_curves(periods, thickness, vp, vs, rho, max_mode, wave="rayleigh", accuracy=1e-4) -> numpy.ndarray`:
     - inputs as `mode_curves`';
     - shape (max_mode + 1, periods.size), in km/s, NaN where not resolved;
     - a layer with Vs = 0, or an accuracy outside (0, 0.01], raises ValueError;
@@ -295,6 +294,10 @@ Rayleigh waves only (R14).
     1e-4 relative.
   - `test_the_reference_curves`: the Rayleigh curves of `surf96_reference.json` (disba's),
     within 1e-4 relative wherever the method resolves them.
+  - `test_love_waves_in_a_layer_over_a_half_space_match_their_equation`: 10 m of Vs 0.2, ρ 1.8
+    over Vs 0.5, ρ 2.2. Love M0 to M5 at 10 to 100 Hz equal the roots of
+    tan(ωh·√(1/β₁² − 1/c²)) = μ₂·√(1/c² − 1/β₂²) / (μ₁·√(1/β₁² − 1/c²)), one on each branch of
+    the tangent, found by bisection in the test, within 1e-4 relative; NaN where cut off.
   - `test_the_accuracy_asked_is_met`: the first two cases at accuracy 1e-3 and 1e-4, each
     within the accuracy asked.
 - [ ] **Step 2: Run them** → FAIL (`thin_layer_curves` not defined).
@@ -302,8 +305,8 @@ Rayleigh waves only (R14).
   - **Sublayers:** at each period, cut each layer into sublayers as thin as the accuracy asks
     for the shortest wavelength there. Continue the half-space by sublayers thickening with
     depth, down to where a mode at `VS_FRACTION` times its Vs has decayed, over a fixed base.
-  - **Matrices:** Kausel's thin-layer matrices, made real and symmetric by scaling the vertical
-    displacements.
+  - **Matrices:** Kausel's thin-layer matrices: for Rayleigh waves, made real and symmetric by
+    scaling the vertical displacements; for Love waves, the SH problem's, symmetric already.
   - **Modes, every one:** take either
     - the eigenvalues of the problem linearised in k², or
     - the exact count of the discrete modes below a velocity, by the inertia (Sylvester's law)
@@ -330,7 +333,8 @@ Rayleigh waves only (R14).
       (`draw_ground(family, np.random.default_rng(i))`, i = 0 and 1);
     - every fourth GRID period, or as many as fit about 10 s a case, plus the periods of the
       review's cases below.
-  - **Compared:** `mode_curves(…, 5)` with `thin_layer_curves(…, 5)`.
+  - **Compared:** `mode_curves(…, 5, wave)` with `thin_layer_curves(…, 5, wave)`, Rayleigh and
+    Love.
   - **The error `err`:** 1e-4 relative, as Step 1 bounds it, unless the implementer measures a
     larger one on these grounds and says so.
   - **Counts in every gap:** wherever the method's modes leave a gap wider than 4·err, the
@@ -344,7 +348,7 @@ Rayleigh waves only (R14).
   - **Check the check** on f535054's core (Task 1's first commit, installed from
     `git archive f535054 core` in `~/tmp`, the current core reinstalled after). It must fail on
     the review's cases: x74 at 63, 63.5, 64 and 71.5 Hz; x75 at 68 Hz; x90 at 59.5 Hz; x70 at
-    96 and 96.5 Hz. That core has no `thin_layer_curves`, so the method's values for these
+    96 and 96.5 Hz; Love x70 at 49 Hz and x62 at 109 Hz. That core has no `thin_layer_curves`, so the method's values for these
     cases are computed first with the current core and kept in `~/tmp`.
 - [ ] **Step 6: Run it** on the current core → PASS. If the count fails anywhere, stop with
   DONE_WITH_CONCERNS and list every mismatch (ground, period, mode, both values). The count is
