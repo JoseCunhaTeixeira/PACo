@@ -364,6 +364,9 @@ Rayleigh and Love waves.
   - the curves come from `sigpipe_core.mode_curves`, one call per ground and frequencies,
     caching modes 0 to 2;
   - `_computed`'s retry period by period, and `_DC`, go;
+  - every value at or above the half-space's Vs is dropped (NaN): those roots are surf96's
+    continuation, not waves trapped near the surface (the user's choice, 2026-12-02; the core
+    keeps them for the inversions);
   - the module's and `phase_velocities`' docstrings change to match.
 - Modify: `sigpipe/tests/synthetic_lines/test_synthetic_modes.py`, replacing the retry's tests.
 - Modify, only with evidence that the fine scan agrees with the new value, each named in the
@@ -372,11 +375,16 @@ Rayleigh and Love waves.
 **Interfaces:**
 - Consumes: `sigpipe_core.mode_curves`, `sigpipe_core.FINE_DC` (Task 1).
 - Produces: `modes.phase_velocities(ground, mode, fs) -> np.ndarray`, with an unchanged
-  signature (m/s, NaN where the mode is missing). Modes above 2 call `mode_curves(max_mode=mode)`.
+  signature (m/s, NaN where the mode is missing or at or above the half-space's Vs). Modes
+  above 2 call `mode_curves(max_mode=mode)`.
 
 - [ ] **Step 1: Write the failing tests** in `test_synthetic_modes.py`:
   - `test_the_curves_are_the_cores_count`: `phase_velocities(ground, m, GRID)` equals
-    `1000 · mode_curves(…)[m]` for m 0 to 2, NaN alike. Use a stiff crust and the fixture's
+    `1000 · mode_curves(…)[m]` for m 0 to 2 below the half-space's Vs, NaN alike, and is NaN
+    where the core's value is at or above it.
+  - `test_no_mode_reaches_the_half_spaces_vs`: on a ground with a layer faster than the
+    half-space, where the core returns modes above the half-space's Vs, `phase_velocities` is
+    below it or NaN for every mode and frequency. Use a stiff crust and the fixture's
     line-121 grounds, read from `Path(__file__).parents[1] / "algorithms" / "data" / "crowded_grounds.json"`.
   - `test_one_call_gives_a_grounds_three_modes`: after `phase_velocities(ground, 0, fs)`,
     asking modes 1 and 2 at the same fs is answered from the cache, so the misses grow by one

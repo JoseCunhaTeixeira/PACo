@@ -111,6 +111,12 @@ ledger, rulings R1 to R56, in `sigpipe/.superpowers/sdd/2026-12-01-step0-synthet
 - **Per-period results.** A period where a mode is missing says so, and the synthetic modes
   read that. The callers' APIs keep their meaning: `DispersionError` where they raise today,
   and 0 where a higher mode does not exist.
+- **Above the half-space's Vs** (the user's, 2026-12-02). Where a layer is faster than the
+  half-space, the count returns roots up to the fastest Vs, as today: surf96's continuation,
+  partly leaky waves, which the thin-layer method cannot judge. The core keeps them, so the
+  inversions see what they see today. The synthetic modes drop every value at or above the
+  half-space's Vs, so the gathers and the true curves carry only waves trapped near the
+  surface.
 - **No parallel frequencies.** The inversions already occupy every core with one thread per
   process, and threads inside the core would compete for those cores. Revisit this only if
   the comparison shows that a caller computing curves one at a time is too slow. (My call: the
