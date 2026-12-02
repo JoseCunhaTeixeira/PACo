@@ -134,13 +134,15 @@ ledger, rulings R1 to R56, in `sigpipe/.superpowers/sdd/2026-12-01-step0-synthet
   search in numba) and the thin-layer method are timed beside them (the user's, 2026-12-02).
 - **An independent check** (the user's, 2026-12-02). The thin-layer method gets every mode at
   once, as the eigenvalues of a matrix, with no root search, so it cannot skip one.
-  - sigpipe's own, in Python (numpy, scipy), sharing no code with the core. Solid layers only.
+  - sigpipe's own, in the core's Rust, optimised so that its speed compares with the count's
+    (the user's), and sharing no code with surf96. Solid layers only.
   - Checked first against exact answers: a half-space's Rayleigh velocity, and M0's limits at
     low and high frequency.
   - The count then agrees with it mode by mode, on the fixture's grounds and grounds of every
     family, wherever it resolves the mode: below the half-space's Vs, and apart from its
-    neighbours by more than its error. (My calls: Python with LAPACK, not the core, for
-    independence; Rayleigh waves and solid layers only, since no family has a water layer.)
+    neighbours by more than its error. (My calls: its own module, no code shared with surf96;
+    pure Rust, no system LAPACK, so the wheels build as today; Rayleigh waves and solid layers
+    only, since no family has a water layer.)
 
 **Left to the builder:**
 - the steps' values (absolute, or relative to c);

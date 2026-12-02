@@ -17,16 +17,17 @@ that are shot along them. A comparison of results and inversion time, old search
   - modes are damped by their group velocity, in the causal form;
   - Q is drawn per line;
   - the library is redrawn and re-pinned.
-- **The thin-layer check** (`sigpipe.algorithms.inversion.rayleigh.seismic.thin_layers`, Task
-  11): every Rayleigh mode at once, as eigenvalues, with no root search and no code shared with
-  the core. The count is checked against it, and it is timed beside disba.
+- **The thin-layer method** (`sigpipe/core/src/thin_layers.rs`, Task 11): every Rayleigh mode
+  at once, with no root search, in optimised Rust sharing no code with surf96. The count is
+  checked against it, and it is timed beside the count and disba.
 - **`sigpipe/scripts/compare_search.py`:** the comparison (speed, curves, inversions). The
   controller publishes its page.
 
 **Order:** Task 1, then Task 11 (added at the user's request on 2026-12-02), then Tasks 2 to 10.
 
 **Tech Stack:** Rust stable (rustup), PyO3 and maturin (the core's), Python 3.14, numpy, scipy,
-matplotlib (scripts). No new dependency: disba runs through `uv run --with`, for the speed only.
+matplotlib (scripts). No new Python dependency: disba runs through `uv run --with`, for the speed
+only. The core may take a pure-Rust linear-algebra crate for the thin-layer method.
 
 **Spec:** `PACo/docs/superpowers/specs/2026-12-02-step0-follow-up-design.md`. It builds on step
 0's section "The synthetic lines (step 0)" in
@@ -245,59 +246,92 @@ The machine has none.
   core counts every mode's roots from the bottom, and that the tracked search stays behind
   `SIGPIPE_CORE_SEARCH=tracked`.
 
-### Task 11: The thin-layer check (after Task 1, before Task 2)
+### Task 11: The thin-layer method in the core, and the check (after Task 1, before Task 2)
 
-The user's request (2026-12-02): a fully independent check of the forward model, by a method
-that gets every mode at once as the eigenvalues of a matrix, with no root search, so it cannot
-skip one. Rayleigh waves only (R14).
+The user's requests (2026-12-02):
+- a fully independent check of the forward model, by a method that gets every mode at once as
+  the eigenvalues of a matrix, with no root search, so it cannot skip one;
+- that method in full, optimised Rust, so that its speed compares with the count's.
+
+Rayleigh waves only (R14).
 
 **Files:**
-- Create: `sigpipe/src/sigpipe/algorithms/inversion/rayleigh/seismic/thin_layers.py`
-- Create: `sigpipe/tests/algorithms/test_thin_layers.py`
+- Create: `sigpipe/core/src/thin_layers.rs` (the method, and its Rust tests).
+- Modify: `sigpipe/core/src/lib.rs` (the binding), `sigpipe/core/sigpipe_core.pyi`,
+  `sigpipe/core/README.md` (a line), and `sigpipe/core/Cargo.toml` only if a pure-Rust
+  linear-algebra crate is used.
+- Create: `sigpipe/tests/algorithms/test_thin_layers.py`.
 
 **Interfaces:**
-- Consumes: `sigpipe_core.mode_curves(periods, thickness, vp, vs, rho, max_mode, dc=0.005)`
-  (Task 1, Rayleigh); the fixture `tests/algorithms/data/crowded_grounds.json`;
-  `tests/algorithms/surf96_reference.json` (disba's curves); `sigpipe.synthetic.grounds.draw_ground`
-  and its families.
-- Produces: `thin_layer_curves(periods, thickness, vp, vs, rho, max_mode) -> numpy.ndarray`,
-  Rayleigh waves:
-  - inputs as `mode_curves`' (km, km/s, g/cm³, the last layer the half-space; periods positive,
-    in any order);
-  - shape (max_mode + 1, periods.size), in km/s, NaN where the method does not resolve the
-    mode: at or above `VS_FRACTION` times the half-space's Vs, a module constant of 0.98, or
-    closer to 1 where the method stays within its error there;
-  - a layer with Vs = 0 raises ValueError.
-  - Task 3 times it; Task 4 compares both searches with it.
+- Consumes:
+  - `sigpipe_core.mode_curves(periods, thickness, vp, vs, rho, max_mode, dc=0.005)` (Task 1,
+    Rayleigh);
+  - the fixture `tests/algorithms/data/crowded_grounds.json`;
+  - `tests/algorithms/surf96_reference.json` (disba's curves);
+  - `sigpipe.synthetic.grounds.draw_ground` and its families.
+- Produces (Rust, `thin_layers`):
+  - `pub const VS_FRACTION: f64`: 0.98, or closer to 1 where the method stays within its
+    accuracy there;
+  - `pub fn thin_layer_curves(t: &[f64], d: &[f64], a: &[f64], b: &[f64], rho: &[f64], max_mode: usize, accuracy: f64) -> Vec<Vec<f64>>`:
+    modes 0..=max_mode (outer), periods in t's order (inner), in km/s, 0.0 where the method
+    does not resolve the mode, at or above `VS_FRACTION` times the half-space's Vs.
+- Produces (Python, `sigpipe_core`):
+  - `thin_layer_curves(periods, thickness, vp, vs, rho, max_mode, accuracy=1e-4) -> numpy.ndarray`:
+    - inputs as `mode_curves`';
+    - shape (max_mode + 1, periods.size), in km/s, NaN where not resolved;
+    - a layer with Vs = 0, or an accuracy outside (0, 0.01], raises ValueError;
+  - `THIN_LAYER_VS_FRACTION: float`.
+- It shares no code with `surf96.rs`.
+- Task 3 times it at accuracy 1e-4 and 1e-3. Task 4 compares both searches with it.
 
 - [ ] **Step 1: Write its own tests** in `test_thin_layers.py`, against answers that owe nothing
   to the core:
   - `test_a_half_space_gives_its_rayleigh_velocity`: 10 m over a half-space of the same rock
-    (Vs 0.3, Vp 0.6, ρ 2.0). At 10, 50 and 100 Hz, M0 equals the Rayleigh velocity (found in the
-    test by bisection on the Rayleigh function) within 1e-4 relative, and M1 is NaN.
+    (Vs 0.3, Vp 0.6, ρ 2.0). At 10, 50 and 100 Hz, M0 equals the Rayleigh velocity within 1e-4
+    relative, and M1 is NaN. The test finds the Rayleigh velocity by bisection on the Rayleigh
+    function.
   - `test_m0_tends_to_the_top_layers_rayleigh_velocity`: 5 m of Vs 0.15, Vp 0.3, ρ 1.8 over
     Vs 0.6, Vp 1.2, ρ 2.2. At 150 and 200 Hz, M0 equals the top layer's Rayleigh velocity within
     1e-4 relative.
   - `test_the_reference_curves`: the Rayleigh curves of `surf96_reference.json` (disba's),
     within 1e-4 relative wherever the method resolves them.
-- [ ] **Step 2: Run them** → FAIL (no module).
-- [ ] **Step 3: Implement `thin_layer_curves`.**
-  - At each period, cut each layer into sublayers thin enough for the shortest wavelength
-    there. Continue the half-space by sublayers thickening with depth, down to where a mode at
-    `VS_FRACTION` times its Vs has decayed, over a fixed base.
-  - Solve the Rayleigh eigenproblem in k², of size 2N, with the vertical displacements scaled
-    by k (Kausel's thin-layer method). Use LAPACK (`scipy.linalg`) for small problems, and
-    ARPACK's shift-invert (`scipy.sparse.linalg`) about the slowest velocities for large ones.
-  - Mode n is the n-th slowest velocity among the real positive k².
-  - The element order, the sublayers' rule and the solver's switch are the implementer's,
-    within Step 1's tests.
-- [ ] **Step 4: Run Step 1's tests** → PASS, each case under about 10 s.
-- [ ] **Step 5: Write the check**, `test_the_count_matches_the_thin_layer_method`. Parametrize it
-  over the fixture's 16 grounds and two grounds of each family
-  (`draw_ground(family, np.random.default_rng(i))`, i = 0 and 1). Use every fourth GRID period,
-  or as many as fit about 10 s a case, plus the periods of the review's cases below.
-  - Compare `mode_curves(…, 5)` with `thin_layer_curves(…, 5)`.
-  - The error `err` is 1e-4 relative, as Step 1 bounds it, unless the implementer measures a
+  - `test_the_accuracy_asked_is_met`: the first two cases at accuracy 1e-3 and 1e-4, each
+    within the accuracy asked.
+- [ ] **Step 2: Run them** → FAIL (`thin_layer_curves` not defined).
+- [ ] **Step 3: Implement `thin_layer_curves` in `thin_layers.rs`.**
+  - **Sublayers:** at each period, cut each layer into sublayers as thin as the accuracy asks
+    for the shortest wavelength there. Continue the half-space by sublayers thickening with
+    depth, down to where a mode at `VS_FRACTION` times its Vs has decayed, over a fixed base.
+  - **Matrices:** Kausel's thin-layer matrices, made real and symmetric by scaling the vertical
+    displacements.
+  - **Modes, every one:** take either
+    - the eigenvalues of the problem linearised in k², or
+    - the exact count of the discrete modes below a velocity, by the inertia (Sylvester's law)
+      of the banded symmetric matrix, each mode located by that count.
+
+    Either way none can be skipped. The choice is the implementer's, measured, with the reasons
+    in the report.
+  - **Optimised:**
+    - banded storage;
+    - no allocation per period after the first;
+    - one Rust loop over the periods, with no Python call per period and no threads, as the
+      count.
+  - **Pure Rust:** no system LAPACK, so the wheels build as today. A pure-Rust crate (faer or
+    nalgebra) only if one is needed.
+  - The element order and the sublayers' rule are the implementer's, within Step 1's tests.
+- [ ] **Step 4: Run the checks.**
+  - In core: `cargo test --release`, `cargo fmt --check` and
+    `cargo clippy --release -- -D warnings`.
+  - In sigpipe: `uv pip install ./core`, then `test_thin_layers.py` → PASS, each case under
+    about 10 s.
+- [ ] **Step 5: Write the check**, `test_the_count_matches_the_thin_layer_method`.
+  - **Grounds and periods:**
+    - the fixture's 16 grounds, and two grounds of each family
+      (`draw_ground(family, np.random.default_rng(i))`, i = 0 and 1);
+    - every fourth GRID period, or as many as fit about 10 s a case, plus the periods of the
+      review's cases below.
+  - **Compared:** `mode_curves(…, 5)` with `thin_layer_curves(…, 5)`.
+  - **The error `err`:** 1e-4 relative, as Step 1 bounds it, unless the implementer measures a
     larger one on these grounds and says so.
   - **Counts in every gap:** wherever the method's modes leave a gap wider than 4·err, the
     count has as many roots below the gap as the method has modes. A crowded cluster is judged
@@ -305,17 +339,19 @@ skip one. Rayleigh waves only (R14).
   - **Velocities where isolated:** where the method's mode n lies more than 4·err from its
     neighbours, the count's mode n is within 2·err of it.
   - **Nothing hidden:** the report lists, with their places (ground, period, mode, velocity),
-    the count's values judged for order only (inside a cluster) and those not judged at all
-    (at or above the method's limit). Task 4 writes the same lists for its grounds.
-  - Check the check on f535054's core (Task 1's first commit, installed from
+    the count's values judged for order only (inside a cluster) and those not judged at all (at
+    or above the method's limit). Task 4 writes the same lists for its grounds.
+  - **Check the check** on f535054's core (Task 1's first commit, installed from
     `git archive f535054 core` in `~/tmp`, the current core reinstalled after). It must fail on
     the review's cases: x74 at 63, 63.5, 64 and 71.5 Hz; x75 at 68 Hz; x90 at 59.5 Hz; x70 at
-    96 and 96.5 Hz.
+    96 and 96.5 Hz. That core has no `thin_layer_curves`, so the method's values for these
+    cases are computed first with the current core and kept in `~/tmp`.
 - [ ] **Step 6: Run it** on the current core → PASS. If the count fails anywhere, stop with
   DONE_WITH_CONCERNS and list every mismatch (ground, period, mode, both values). The count is
   fixed before the check is committed.
-- [ ] **Step 7: Check.** ruff and pyright (strict) on the module and the test → clean.
-- [ ] **Step 8: Commit** in sigpipe: the module and its test.
+- [ ] **Step 7: Check.** ruff and pyright (strict) on the test → clean.
+- [ ] **Step 8: Commit** in sigpipe: the core's files and the test, with a message saying the
+  core gains the thin-layer method and the count is checked against it.
 
 ### Task 2: Every caller on the count
 
@@ -377,7 +413,8 @@ skip one. Rayleigh waves only (R14).
     - disba's `PhaseDispersion(…, dc=0.005)` (surf96's tracked search in numba), compiled before
       timing, in a subprocess under `uv run --no-sync --with disba`; if disba cannot run on
       Python 3.14, under `uv run --python 3.13 --with disba`, and the report says so;
-    - the thin-layer method (Task 11), every mode at once.
+    - the thin-layer method (Task 11), every mode at once, at accuracy 1e-4 (the check's) and
+      1e-3.
 - [ ] **Step 2: Run it.** `uv run --no-sync python scripts/compare_search.py speed --out COMPARISON`.
   Record the ratios in the report.
 - [ ] **Step 3: Optimize only if the target is missed.** If the count at 0.005 is more than 1.5
