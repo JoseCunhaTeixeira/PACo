@@ -200,8 +200,10 @@ ledger, rulings R1 to R56, in `sigpipe/.superpowers/sdd/2026-12-01-step0-synthet
   shifted frequency:
   - k(f) = k_el(f_s) − i·ω_s·tan(πγ/2) / U(f_s), where f_s = f·(f/f_ref)^−γ, ω_s = 2πf_s,
     and U is the elastic group velocity at f_s.
-  - This is exact in the real part and first order in 1/Q. The decay goes by the group
-    velocity, about exp(−ωr/2QU), and the dispersion matches it.
+  - This is the constant-Q wavenumber k_el(f_s·(1 − i·tan(πγ/2))) to first order in 1/Q, in
+    its real part too (Task 7's review: up to 3.3 % of Re k off at Q 10 near an Airy phase,
+    the records and the truth alike). The decay goes by the group velocity, about
+    exp(−ωr/2QU), and the dispersion matches it.
   - Along a path, it takes the integrals of 1/c and of 1/U at f_s.
   - The shots, the passive field and the vehicle all use it (R22). Where U is not defined, use
     c.
@@ -259,6 +261,15 @@ ledger, rulings R1 to R56, in `sigpipe/.superpowers/sdd/2026-12-01-step0-synthet
     the depth informed, and the wall time.
 - **Delivered as a private page for the user.**
 
+## Part 4: the thin-layer method as a forward option (the user's request, 2026-12-02)
+
+- sigpipe's seismic forward model (`fwd_seismic_phase`, `fwd_seismic_all_modes`) and the
+  Forward transformer take an optional method: the count, the default, or the thin-layer method
+  (`sigpipe_core.thin_layer_curves`), for a sigpipe pipeline that wants it. FORWARD_METHODS
+  keeps one entry a model type; the method is a keyword the transformer passes on.
+- It replaces nothing: the default stays the count everywhere, the samplers are unchanged, and
+  nothing outside sigpipe names it.
+
 ## Order
 
 1. Part 1 and its tests, then the thin-layer check, every caller switched. sigpipe's, PAC's and
@@ -269,7 +280,8 @@ ledger, rulings R1 to R56, in `sigpipe/.superpowers/sdd/2026-12-01-step0-synthet
 4. The library redrawn, then the sheets and the page.
 5. The comparison's inversions, the new library's grounds added to its curves, and the
    comparison page.
-6. The core's release, which is the user's step.
+6. The thin-layer method as a forward option (Part 4).
+7. The core's release, which is the user's step.
 
 ## Left to the builder
 

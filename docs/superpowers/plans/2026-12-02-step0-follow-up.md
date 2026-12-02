@@ -770,3 +770,42 @@ Rayleigh and Love waves.
   - each window where old and new differ beyond that spread.
 
   The controller then publishes the comparison page from `COMPARISON`.
+
+### Task 12: The thin-layer method as an option of the seismic forward model (the user's request, R25)
+
+**Files:**
+- Modify: `sigpipe/src/sigpipe/algorithms/inversion/rayleigh/seismic/forward.py`
+  (`fwd_seismic_phase`, `fwd_seismic_all_modes`).
+- Modify: `sigpipe/src/sigpipe/algorithms/inversion/registry.py` (`_fwd_rayleigh`, the
+  VelocityModel's entry of FORWARD_METHODS) and `sigpipe/src/sigpipe/transformers/forward.py`
+  (its docstring: the keywords it passes on).
+- Test: `sigpipe/tests/algorithms/test_inversion_surf96.py`, and the Forward transformer's test.
+
+**Interfaces:**
+- Consumes: `sigpipe_core.thin_layer_curves` (Task 11).
+- Produces:
+  - `fwd_seismic_phase(..., method: Literal["count", "thin_layers"] = "count")` and
+    `fwd_seismic_all_modes(..., method=...)`. "count" is today's (`phase_dispersion`);
+    "thin_layers" takes the modes from `thin_layer_curves` at its default accuracy. Both raise
+    `DispersionError` where M0 is missing at a frequency asked, and give NaN where a higher mode
+    is missing. Where a layer is faster than the half-space, the thin-layer method holds no mode
+    at or above 0.995 times the half-space's Vs (the count continues past it). Any other method:
+    ValueError.
+  - FORWARD_METHODS keeps one entry a model type: `_fwd_rayleigh` takes `method` and passes it
+    on, so `Forward(mode=..., fs=..., method="thin_layers")` uses it for a VelocityModel (a
+    keyword for VelocityModels only, as Vp_Vs_ratio is).
+- Nothing else changes: the default stays the count everywhere, the samplers and the petro
+  forward are untouched, and nothing outside sigpipe names the option.
+
+- [ ] **Step 1: Write the failing tests:**
+  - `test_the_thin_layer_method_gives_the_counts_modes`: on a layered model, M0 and M1 within
+    1e-3 of the count's where both exist;
+  - `test_the_count_stays_the_default`: no method given is "count", to the bit;
+  - `test_the_thin_layer_method_refuses_a_model_without_m0` (DispersionError) and an unknown
+    method (ValueError);
+  - `test_every_mode_with_the_thin_layer_method_is_the_counts`: `fwd_seismic_all_modes`;
+  - `test_the_forward_transformer_takes_the_method`.
+- [ ] **Step 2: Run them.** → FAIL.
+- [ ] **Step 3: Implement it.**
+- [ ] **Step 4: sigpipe's full suite** → PASS. Ruff and pyright → clean.
+- [ ] **Step 5: Commit.**
