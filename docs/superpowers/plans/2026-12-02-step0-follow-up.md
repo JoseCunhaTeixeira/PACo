@@ -17,11 +17,16 @@ that are shot along them. A comparison of results and inversion time, old search
   - modes are damped by their group velocity, in the causal form;
   - Q is drawn per line;
   - the library is redrawn and re-pinned.
+- **The thin-layer check** (`sigpipe.algorithms.inversion.rayleigh.seismic.thin_layers`, Task
+  11): every Rayleigh mode at once, as eigenvalues, with no root search and no code shared with
+  the core. The count is checked against it, and it is timed beside disba.
 - **`sigpipe/scripts/compare_search.py`:** the comparison (speed, curves, inversions). The
   controller publishes its page.
 
+**Order:** Task 1, then Task 11 (added at the user's request on 2026-12-02), then Tasks 2 to 10.
+
 **Tech Stack:** Rust stable (rustup), PyO3 and maturin (the core's), Python 3.14, numpy, scipy,
-matplotlib (scripts). No new dependency.
+matplotlib (scripts). No new dependency: disba runs through `uv run --with`, for the speed only.
 
 **Spec:** `PACo/docs/superpowers/specs/2026-12-02-step0-follow-up-design.md`. It builds on step
 0's section "The synthetic lines (step 0)" in
@@ -35,7 +40,8 @@ matplotlib (scripts). No new dependency.
     a fluid layer) to today's top (the fastest Vs).
   - Each sign change through zero is a root; a sign change across a pole is not. Root n
     (counted from 0) is mode n.
-  - This holds for any mode, Rayleigh and Love, on any frequency axis.
+  - This holds for any Rayleigh mode on any frequency axis. Love waves keep today's tracked
+    search, untouched, whatever the switch says (no caller computes them; ruling R14).
   - The coarse step is the caller's `dc`. The fine step, `FINE_DC_KM_S = 0.0002` km/s, is used
     only where the equation dips toward zero without changing sign.
   - One Rust loop, with no Python call per period and no threads.
@@ -239,6 +245,72 @@ The machine has none.
   core counts every mode's roots from the bottom, and that the tracked search stays behind
   `SIGPIPE_CORE_SEARCH=tracked`.
 
+### Task 11: The thin-layer check (after Task 1, before Task 2)
+
+The user's request (2026-12-02): a fully independent check of the forward model, by a method
+that gets every mode at once as the eigenvalues of a matrix, with no root search, so it cannot
+skip one. Rayleigh waves only (R14).
+
+**Files:**
+- Create: `sigpipe/src/sigpipe/algorithms/inversion/rayleigh/seismic/thin_layers.py`
+- Create: `sigpipe/tests/algorithms/test_thin_layers.py`
+
+**Interfaces:**
+- Consumes: `sigpipe_core.mode_curves(periods, thickness, vp, vs, rho, max_mode, dc=0.005)`
+  (Task 1, Rayleigh); the fixture `tests/algorithms/data/crowded_grounds.json`;
+  `tests/algorithms/surf96_reference.json` (disba's curves); `sigpipe.synthetic.grounds.draw_ground`
+  and its families.
+- Produces: `thin_layer_curves(periods, thickness, vp, vs, rho, max_mode) -> numpy.ndarray`,
+  Rayleigh waves:
+  - inputs as `mode_curves`' (km, km/s, g/cm³, the last layer the half-space; periods positive,
+    in any order);
+  - shape (max_mode + 1, periods.size), in km/s, NaN where the method does not resolve the
+    mode: at or above 0.98 times the half-space's Vs;
+  - a layer with Vs = 0 raises ValueError.
+  - Task 3 times it; Task 4 compares both searches with it.
+
+- [ ] **Step 1: Write its own tests** in `test_thin_layers.py`, against answers that owe nothing
+  to the core:
+  - `test_a_half_space_gives_its_rayleigh_velocity`: 10 m over a half-space of the same rock
+    (Vs 0.3, Vp 0.6, ρ 2.0). At 10, 50 and 100 Hz, M0 equals the Rayleigh velocity (found in the
+    test by bisection on the Rayleigh function) within 1e-4 relative, and M1 is NaN.
+  - `test_m0_tends_to_the_top_layers_rayleigh_velocity`: 5 m of Vs 0.15, Vp 0.3, ρ 1.8 over
+    Vs 0.6, Vp 1.2, ρ 2.2. At 150 and 200 Hz, M0 equals the top layer's Rayleigh velocity within
+    1e-4 relative.
+  - `test_the_reference_curves`: the Rayleigh curves of `surf96_reference.json` (disba's),
+    within 1e-4 relative wherever the method resolves them.
+- [ ] **Step 2: Run them** → FAIL (no module).
+- [ ] **Step 3: Implement `thin_layer_curves`.**
+  - At each period, cut each layer into sublayers thin enough for the shortest wavelength
+    there. Continue the half-space by sublayers thickening with depth, down to where a mode at
+    0.98 times its Vs has decayed, over a fixed base.
+  - Solve the Rayleigh eigenproblem in k², of size 2N, with the vertical displacements scaled
+    by k (Kausel's thin-layer method). Use LAPACK (`scipy.linalg`) for small problems, and
+    ARPACK's shift-invert (`scipy.sparse.linalg`) about the slowest velocities for large ones.
+  - Mode n is the n-th slowest velocity among the real positive k².
+  - The element order, the sublayers' rule and the solver's switch are the implementer's,
+    within Step 1's tests.
+- [ ] **Step 4: Run Step 1's tests** → PASS, each case under about 10 s.
+- [ ] **Step 5: Write the check**, `test_the_count_matches_the_thin_layer_method`. Parametrize it
+  over the fixture's 16 grounds and two grounds of each family
+  (`draw_ground(family, np.random.default_rng(i))`, i = 0 and 1). Use every fourth GRID period,
+  or as many as fit about 10 s a case, plus the periods of the review's cases below.
+  - Compare `mode_curves(…, 5)` with `thin_layer_curves(…, 5)`.
+  - The error `err` is 1e-4 relative, as Step 1 bounds it, unless the implementer measures a
+    larger one on these grounds and says so.
+  - Where the method's modes n − 1, n and n + 1 lie more than 4·err apart, the count's mode n
+    is within 2·err of the method's.
+  - At least nine values in ten are compared, so that the check checks something.
+  - Check the check on f535054's core (Task 1's first commit, installed from
+    `git archive f535054 core` in `~/tmp`, the current core reinstalled after). It must fail on
+    the review's cases: x74 at 63, 63.5, 64 and 71.5 Hz; x75 at 68 Hz; x90 at 59.5 Hz; x70 at
+    96 and 96.5 Hz.
+- [ ] **Step 6: Run it** on the current core → PASS. If the count fails anywhere, stop with
+  DONE_WITH_CONCERNS and list every mismatch (ground, period, mode, both values). The count is
+  fixed before the check is committed.
+- [ ] **Step 7: Check.** ruff and pyright (strict) on the module and the test → clean.
+- [ ] **Step 8: Commit** in sigpipe: the module and its test.
+
 ### Task 2: Every caller on the count
 
 **Files:**
@@ -278,12 +350,13 @@ The machine has none.
 - Modify: `sigpipe/core/src/surf96.rs`, only where the target is missed.
 
 **Interfaces:**
-- Consumes: `mode_curves` and `search()` (Task 1).
+- Consumes: `mode_curves` and `search()` (Task 1); `thin_layer_curves` (Task 11).
 - Produces: `compare_search.py speed --out COMPARISON` writes `speed.json`:
-  - for each ground set, mode, search and `dc`: the median time per curve (µs);
-  - the ratios count / tracked.
+  - for each ground set, mode, method and `dc`: the median time per curve (µs);
+  - the ratios count / tracked, and each other method's time against the count's.
 - Each search is measured in a subprocess that runs the script itself with
-  `SIGPIPE_CORE_SEARCH` set, since the switch is read once per process.
+  `SIGPIPE_CORE_SEARCH` set, since the switch is read once per process. The tracked curves come
+  from `phase_dispersion`, since `mode_curves` always counts.
 
 - [ ] **Step 1: Write `speed`.**
   - The grounds: 50 drawn with `grounds.draw_ground(family, np.random.default_rng(i))` over
@@ -294,18 +367,24 @@ The machine has none.
   - Measured:
     - tracked at 0.005, today's samplers' setting;
     - tracked at 0.0002, today's synthetic setting;
-    - the count at 0.005, the new setting everywhere.
+    - the count at 0.005, the new setting everywhere;
+    - disba's `PhaseDispersion(…, dc=0.005)` (surf96's tracked search in numba), compiled before
+      timing, in a subprocess under `uv run --no-sync --with disba`; if disba cannot run on
+      Python 3.14, under `uv run --python 3.13 --with disba`, and the report says so;
+    - the thin-layer method (Task 11), every mode at once.
 - [ ] **Step 2: Run it.** `uv run --no-sync python scripts/compare_search.py speed --out COMPARISON`.
   Record the ratios in the report.
 - [ ] **Step 3: Optimize only if the target is missed.** If the count at 0.005 is more than 1.5
   times tracked at 0.005 for M0 or M1 (median over the grounds), optimize `surf96.rs` without
-  weakening Task 1's tests. For example:
+  weakening Task 1's tests or Task 11's check. For example:
   - no allocation per period;
   - Δ evaluated once per sample;
   - one scan for every mode asked;
   - a coarse step growing with c, so the dip test catches what a wider step hides.
-  Rebuild, then re-run Task 1's Rust and Python tests and Step 2 after each change.
-- [ ] **Step 4: Check.** Task 1's tests pass, and ruff and pyright are clean on the script.
+  Rebuild, then re-run Task 1's Rust and Python tests, Task 11's check, and Step 2 after each
+  change.
+- [ ] **Step 4: Check.** Task 1's tests and Task 11's check pass, and ruff and pyright are clean
+  on the script.
 - [ ] **Step 5: Commit** the script (and surf96.rs where changed). The report gives the ratios
   and, if the target is still missed, where the time goes.
 
@@ -321,10 +400,15 @@ The machine has none.
     fixture), and frequency axis (GRID; 0.1 Hz from 10 to 60 Hz; 0.25 Hz from 5 to 60 Hz):
     - the share of values where old and new differ by more than 0.5 %;
     - the largest difference and where it falls.
-  - Two pairs are compared:
+  - Compared:
     - tracked at 0.005 against the count (the samplers');
-    - tracked at 0.0002 against the count (the synthetic lines').
-  - `curves_worst_*.png`: the six worst cases, each showing old, new and the fine scan.
+    - tracked at 0.0002 against the count (the synthetic lines');
+    - each of the three against the thin-layer method (Task 11), on GRID, mode by mode where it
+      resolves the mode, as Task 11's check compares them.
+  - The tracked curves come from `phase_dispersion` under `SIGPIPE_CORE_SEARCH=tracked`, since
+    `mode_curves` always counts.
+  - `curves_worst_*.png`: the six worst cases, each showing old, new, the fine scan and the
+    thin-layer method.
 - The `--library` flag comes in Task 10.
 
 - [ ] **Step 1: Write `curves`,** with the family grounds as in Task 3 (100 of them) and the
