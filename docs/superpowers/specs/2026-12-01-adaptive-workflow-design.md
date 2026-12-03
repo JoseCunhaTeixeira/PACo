@@ -22,7 +22,7 @@ and nothing else.
   four outcomes: tuned by code, done by the model, fixed, or left out. Each outcome has its
   reason.
 - Settings adapted along the line: each shot gets its own trigger and mute, each position its own
-  window length, shot distances and band.
+  shot distances and band; one window length for the whole line. (Changed 2026-12-03: one window length for the whole line, the same at every xmid, as in PAC; `2026-12-03-step1-windows-design.md`.)
 - Code's accuracy measured against known answers on synthetic lines before any real line is
   used. The model takes a parameter only where code falls short of the bar.
 - Every gate reviewed: each one kept, changed, merged or removed, and every gate left in code
@@ -75,10 +75,10 @@ the code it replaces goes at once.
 
 ## Decisions you made
 
-- Settings are free along the line (B): each shot its own mute, each position its own window
-  length.
-- One window length per position on every kind of line (a), chosen by code as the clearest image
-  there. The composite (each frequency its own window) is removed.
+- Settings are free along the line (B): each shot its own mute, each position its own shot
+  distances and band. (Changed 2026-12-03: one window length for the whole line, the same at every xmid, as in PAC; `2026-12-03-step1-windows-design.md`.)
+- One window length per line on every kind of line, chosen by code from the clearest images along
+  it. The composite (each frequency its own window) is removed. (Changed 2026-12-03: one window length for the whole line, the same at every xmid, as in PAC; `2026-12-03-step1-windows-design.md`.)
 - PAC's hand pages are unchanged. The per-shot and per-position values are shown on the run's
   card in Visualization, not edited in the hand forms.
 - Filtering is left out. Stacking is fixed at the earlier workflow's methods: linear image
@@ -169,8 +169,8 @@ None come from p2.
 **The bars** (your call, starting values; a step can only tighten them):
 - the mute keeps at least 95 % of the true surface-wave energy and removes at least 90 % of the
   body-wave and air-wave energy outside the surface waves' velocities, on 95 % of shots;
-- the window length gives an M0 error at most 1.2 times the best length's at 90 % of
-  positions;
+- the window length gives an M0 error at most 1.2 times the best single length's on 90 % of
+  lines; (Changed 2026-12-03: one window length for the whole line, the same at every xmid, as in PAC; `2026-12-03-step1-windows-design.md`.)
 - M0 is within 5 % of truth in 95 % of the windows that hold it.
 
 **Where the adapted settings live** (your call): in the run itself (run.json). Each record keeps
@@ -186,7 +186,7 @@ at every position is too high.
 
 1. **Length** (receivers). Today: the composite on active lines, the ladder's single length on
    passive ones, and the agent's stretches.
-   - Decision: tuned by code, per position.
+   - Decision: tuned by code, one per line. (Changed 2026-12-03: one window length for the whole line, the same at every xmid, as in PAC; `2026-12-03-step1-windows-design.md`.)
    - How: at each position, image the window at each ladder length up to half the line's
      receivers. Keep the clearest image, judged on the image itself as you define clear: the
      slowest ridge continuous at every frequency and rising into its lobe at the low ones. A
@@ -391,7 +391,7 @@ has been run as the final check, and the code it replaces is gone.
 
 - On the synthetic library: every tuned parameter meets its bar, set and recorded at its step.
   The mute keeps nearly all surface-wave energy and removes nearly all body-wave and air-wave
-  energy. The window length is close to the best possible length at each position. M0 is within
+  energy. The window length is close to the best single length for each line. M0 is within
   5 % of truth in nearly every window that holds it.
 - On p2, run once at the end: M0 continuous along the line, with fewer flips where resolved than
   today's workflow, and no gate passing fewer windows. Nothing tuned to it.
