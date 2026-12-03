@@ -169,8 +169,8 @@ None come from p2.
 **The bars** (your call, starting values; a step can only tighten them):
 - the mute keeps at least 95 % of the true surface-wave energy and removes at least 90 % of the
   body-wave and air-wave energy outside the surface waves' velocities, on 95 % of shots;
-- the window length gives an M0 error at most 1.2 times the best single length's on 90 % of
-  lines; (Changed 2026-12-03: one window length for the whole line, the same at every xmid, as in PAC; `2026-12-03-step1-windows-design.md`.)
+- the window length gives an M0 error at most 1.2 times the best single length's, or within 2
+  points of it, on 90 % of lines (the 2 points the user's, 2026-12-03, step 1's design); (Changed 2026-12-03: one window length for the whole line, the same at every xmid, as in PAC; `2026-12-03-step1-windows-design.md`.)
 - M0 is within 5 % of truth in 95 % of the windows that hold it.
 
 **Where the adapted settings live** (your call): in the run itself (run.json). Each record keeps

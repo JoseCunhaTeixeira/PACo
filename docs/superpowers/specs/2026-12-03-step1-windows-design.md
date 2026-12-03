@@ -47,6 +47,11 @@ step 1 builds that yardstick.
      velocities within ×/÷1.6. The deeper layers are the half of a ground's layers above the
      half-space nearest to it, at least one. The shallow layers and the half-space keep today's
      bounds.
+   - A gradual trend on the varying lines (the user's choice, 2026-12-03, after the first
+     measure showed the widening alone left plain varying lines changing about 1.13 times): the
+     deeper layers' thickness changing log-linearly from one end of the line to the other, by a
+     total factor drawn log-uniformly from 1 to 4, deepening or shallowing, as a dipping bedrock.
+     Thickness alone, so no layer's Vs changes order with its neighbour's.
    - The target: M0 at 15 Hz changing along a line by anything from about 1.1× to 3× or more,
      measured as the largest over the smallest true M0 at 15 Hz under windows along the line
      (the sheets' window length).
@@ -93,10 +98,12 @@ step 1 builds that yardstick.
    - **Passive and passive-active lines:** only the length applies; their virtual shots are
      step 4's.
 5. **The bars.**
-   - The length: the chosen length's error at most 1.2 times the best single length's, on 90 %
-     of lines.
+   - The length: the chosen length's error at most 1.2 times the best single length's, or within
+     2 points of it, on 90 % of lines.
    - The shot distances: the chosen range's error at most 1.2 times the best range's at that
-     length, at 90 % of xmids. This is a starting value; the builder may only tighten it.
+     length, or within 2 points of it, at 90 % of xmids. These are starting values; the builder
+     may only tighten them. The 2 points are the user's (2026-12-03): with an error that is a
+     share of frequencies, a near-perfect length (2 % against 3 %) would fail a ratio alone.
    - Each is reported on the library and on its clean twins.
 6. **The model, only if code misses a bar.** The model chooses among code's three best lengths,
    shown the line's images at those lengths, neighbouring xmids together. It is measured on a
