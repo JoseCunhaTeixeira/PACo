@@ -7,8 +7,7 @@ picked mostly past its window's reach. The flagged windows are grouped into stre
 person's work breaking them, a long one split. Each tool makes a candidate and never writes into
 the run: a stretch imaged again in a scratch folder with the ladder's lengths nearest its own,
 one shorter and the next longer (the run's records, its settings but the length), labelled with
-the line; a composite's stretch never imaged with one length (each of its frequencies has its
-own window). A deterministic referee decides which candidates are better: G2, G3 and G4 no
+the line. A deterministic referee decides which candidates are better: G2, G3 and G4 no
 worse; M0 no farther from the neighbour at either of the stretch's edges than a neighbour may
 lie; its band and depth shrunk no more than set; M0 closer to its neighbours, or fewer problems
 with M0 as close. M0 is compared and measured where each
@@ -84,7 +83,6 @@ AGENT_FILE = "agent.json"
 SCRATCH = "agent_candidates"  # in the run folder, while a stretch is tried
 AGENT = "agent"  # an agent's attempt: its trigger and its way
 IMAGE_FILES = ("DispersionImage_0000.hdf5", "DispersionImage_0000.png", "window.json")
-COMPOSITE = "composite.json"  # a composite window's rungs, in its folder
 # G3's verdicts, the better the higher: what a referee of a window's pick compares.
 RANK = {"reject": 0, "retry": 1, "pass": 2}
 REVIEWED = "the review relabelled a piece"
@@ -370,19 +368,9 @@ def stretches_of(
     ]
 
 
-def menu(
-    run_folder: Path,
-    manifest: RunManifest,
-    stretch: Stretch,
-    rules: BoundedRules,
-    ladder: Sequence[int],
-) -> list[int]:
+def menu(manifest: RunManifest, rules: BoundedRules, ladder: Sequence[int]) -> list[int]:
     """The window lengths a stretch is tried with: the ladder's nearest its own, the next
-    shorter and the next longer ones, `menu` in all, within half the line's receivers; none for
-    a composite's stretch, whose every frequency has its own window (one length would undo
-    it)."""
-    if any((run_folder / unit / COMPOSITE).exists() for unit in stretch.units):
-        return []
+    shorter and the next longer ones, `menu` in all, within half the line's receivers."""
     own = int(manifest.preset.masw.length)
     most = max(5, manifest.profile.n_receivers // 2)
     lengths = sorted({length for length in ladder if length <= most})
@@ -720,10 +708,9 @@ class _Agent:
                         rules)  # fmt: skip
         record["current"] = line.measures(stretch.units).said()
         finalists: list[dict[str, Any]] = []
-        lengths = menu(self.run_folder, self.manifest, stretch, rules,
-                       self.config.coherence.lengths)  # fmt: skip
+        lengths = menu(self.manifest, rules, self.config.coherence.lengths)
         if not lengths:
-            record["why"] = "no window length to try: a composite keeps each frequency's window"
+            record["why"] = "no other window length to try"
             return record
         for length in lengths:
             scratch = self.run_folder / SCRATCH / f"s{k}_{length}"
@@ -1107,7 +1094,6 @@ def _apply(
         for name in IMAGE_FILES:
             if (source / name).exists():
                 shutil.copy2(source / name, folder / name)
-        (folder / COMPOSITE).unlink(missing_ok=True)
         hand = {Mode(WAVE, n) for n in hand_curves(folder, None)}
         save_modes(folder, curves, hand)
         g2, g3 = results

@@ -13,7 +13,7 @@ import numpy as np
 import pytest
 from openai.types.chat import ChatCompletionFunctionToolParam, ChatCompletionMessageParam
 from sigpipe.masw.runs import RunManifest
-from test_qc_composite import _write_line  # pyright: ignore[reportPrivateUsage]
+from test_qc_line_picking import _write_line  # pyright: ignore[reportPrivateUsage]
 
 from paco.llm.protocol import Filled, Reply
 from paco.qc import bounded
@@ -81,9 +81,7 @@ def test_the_referee_keeps_only_a_candidate_better_and_no_worse() -> None:
     assert not referee(now, replace(now, edges={"left": 0.2}), rules)[0]  # an edge not compared
 
 
-def test_the_menu_is_the_ladders_nearest_lengths_and_none_for_a_composite(
-    tmp_path: Path,
-) -> None:
+def test_the_menu_is_the_ladders_nearest_lengths() -> None:
     ladder = (5, 7, 9, 11, 13, 15, 17, 21, 25, 33, 41, 47)
 
     def manifest(length: int, receivers: int) -> RunManifest:
@@ -91,16 +89,10 @@ def test_the_menu_is_the_ladders_nearest_lengths_and_none_for_a_composite(
             preset=SimpleNamespace(masw=SimpleNamespace(length=length)),
             profile=SimpleNamespace(n_receivers=receivers)))  # fmt: skip
 
-    stretch = Stretch(units=(ORDER[2], ORDER[3]), reasons={})
-    for unit in stretch.units:
-        (tmp_path / unit).mkdir()
     # One shorter, the next longer, within half the line's receivers.
-    assert bounded.menu(tmp_path, manifest(7, 96), stretch, BoundedRules(), ladder) == [5, 9, 11]
-    assert bounded.menu(tmp_path, manifest(15, 96), stretch, BoundedRules(), ladder) == [13, 17, 21]
-    assert bounded.menu(tmp_path, manifest(15, 34), stretch, BoundedRules(), ladder) == [13, 17]
-    # A composite's stretch: each frequency has its own window, never one length for all.
-    (tmp_path / ORDER[3] / bounded.COMPOSITE).write_text("{}", encoding="utf-8")
-    assert bounded.menu(tmp_path, manifest(33, 96), stretch, BoundedRules(), ladder) == []
+    assert bounded.menu(manifest(7, 96), BoundedRules(), ladder) == [5, 9, 11]
+    assert bounded.menu(manifest(15, 96), BoundedRules(), ladder) == [13, 17, 21]
+    assert bounded.menu(manifest(15, 34), BoundedRules(), ladder) == [13, 17]
 
 
 class _Choosing:

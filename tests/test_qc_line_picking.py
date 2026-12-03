@@ -1,6 +1,6 @@
-"""A line processed with no window length given: one composite image at every receiver
-(sigpipe.masw.composite), its windows' lengths matched to each wavelength, nothing tried to
-choose one length."""
+"""A short synthetic line processed and picked: its windows (a step or a length given), its
+records muted to the cone its gathers show, its modes picked together in every window, the curves
+a person picked kept, a band typed bounding the automatic curves, and the picks reviewed."""
 
 import json
 from pathlib import Path
@@ -15,7 +15,6 @@ from openai.types.chat import ChatCompletionFunctionToolParam, ChatCompletionMes
 from sigpipe.base import Coordinate, LinearAcquisition
 from sigpipe.base.dispersion_curve import DispersionCurve, DispersionCurvesImage, Mode
 from sigpipe.dataio.dispersion.saving import save_dispersion_curves
-from sigpipe.masw.composite import COMPOSITE_FILE
 from sigpipe.masw.picks import load_curves, save_curves
 from sigpipe.masw.pipelines.common import stage_kwargs
 from sigpipe.masw.runs import load_image, load_manifest, window_folders
@@ -100,20 +99,15 @@ def test_a_passive_active_line_keeps_one_window_length(line_settings: Settings) 
     )
     run_folder = line_settings.output_dir / "line" / report.run_id
 
-    # No composite: the halves of a short window of correlations are too noisy for its test.
-    assert not (run_folder / COMPOSITE_FILE).exists()
     assert (run_folder / COHERENCE_FILE).exists()
 
 
 def test_a_given_length_keeps_one_window_length_for_the_line(line_settings: Settings) -> None:
     report = process_line("line", {"masw": {"length": 9}}, line_settings, QCConfig())
-    run_folder = line_settings.output_dir / "line" / report.run_id
-
-    assert not (run_folder / COMPOSITE_FILE).exists()
     assert load_manifest(report.run_id, line_settings).preset.masw.length == 9
 
 
-def test_the_composite_mutes_the_records_to_the_cone_the_gathers_show(
+def test_the_records_are_muted_to_the_cone_the_gathers_show(
     line_settings: Settings,
 ) -> None:
     report = process_line("line", None, line_settings, QCConfig())
@@ -126,7 +120,7 @@ def test_the_composite_mutes_the_records_to_the_cone_the_gathers_show(
 
 
 @pytest.fixture
-def composed(line_settings: Settings) -> str:
+def processed(line_settings: Settings) -> str:
     # The line's M0 does not rise (one velocity at every frequency): no length reads clean on it,
     # so the picking is tested at a length given.
     return process_line("line", {"masw": {"length": 25}}, line_settings, QCConfig()).run_id
@@ -139,15 +133,14 @@ def _m0(folder: Path) -> tuple[np.ndarray, np.ndarray] | None:
 
 
 def test_the_lines_modes_are_picked_together_in_every_window(
-    composed: str, line_settings: Settings
+    processed: str, line_settings: Settings
 ) -> None:
-    report = pick_line(composed, line_settings)
-    run_folder = line_settings.output_dir / "line" / composed
+    report = pick_line(processed, line_settings)
+    run_folder = line_settings.output_dir / "line" / processed
 
     assert set(report.counts) >= {"G3", "G4"}
     # Each window's M0 picked automatically. (Its accuracy on this line, whose M0 does not rise,
-    # held on the composite's processing; the mute that shapes it is step 2's, scored on the
-    # synthetic library.)
+    # depends on the mute that shapes its images: step 2's, scored on the synthetic library.)
     for folder in (run_folder / name for name in window_folders(run_folder)):
         assert _m0(folder) is not None, folder.name
         assert curve_origin(folder, M0, None) == "auto"
@@ -160,12 +153,12 @@ def test_the_lines_modes_are_picked_together_in_every_window(
 
 
 def test_an_older_runs_pick_follows_the_current_rules(
-    composed: str, line_settings: Settings
+    processed: str, line_settings: Settings
 ) -> None:
     # A run processed under older rules (picks down to one spacing, none past three window
     # lengths): picked again, labelled with the current ones, its record updated, as PAC's
     # Auto-pick labels.
-    run_folder = line_settings.output_dir / "line" / composed
+    run_folder = line_settings.output_dir / "line" / processed
     older = QCConfig().model_copy(
         update={
             "modes": QCConfig().modes.model_copy(update={"min_spacings": 1.0, "max_lengths": 3.0})
@@ -173,14 +166,14 @@ def test_an_older_runs_pick_follows_the_current_rules(
     )
     snapshot_qc_config(older, run_folder)
 
-    pick_line(composed, line_settings)
+    pick_line(processed, line_settings)
 
     assert read_qc_config(run_folder).modes == QCConfig().modes
 
 
-def test_a_curve_picked_by_hand_stays_as_it_is(composed: str, line_settings: Settings) -> None:
-    run_folder = line_settings.output_dir / "line" / composed
-    pick_line(composed, line_settings)
+def test_a_curve_picked_by_hand_stays_as_it_is(processed: str, line_settings: Settings) -> None:
+    run_folder = line_settings.output_dir / "line" / processed
+    pick_line(processed, line_settings)
     folder = run_folder / "xmid_20.00"
     image = load_image(folder)
     fs = np.arange(25.0, 45.0, 1.0)
@@ -190,15 +183,15 @@ def test_a_curve_picked_by_hand_stays_as_it_is(composed: str, line_settings: Set
     save_curves(folder, image, DispersionCurvesImage(dispersion_curves=(hand,)))
     mark_edited(folder, M0)
 
-    pick_line(composed, line_settings)
+    pick_line(processed, line_settings)
 
     kept = _m0(folder)
     assert kept is not None and np.allclose(kept[0], fs) and np.allclose(kept[1], 205.0)
 
 
-def test_a_band_typed_bounds_every_automatic_curve(composed: str, line_settings: Settings) -> None:
-    pick_line(composed, line_settings, changes={"fmin": 20.0, "fmax": 50.0})
-    run_folder = line_settings.output_dir / "line" / composed
+def test_a_band_typed_bounds_every_automatic_curve(processed: str, line_settings: Settings) -> None:
+    pick_line(processed, line_settings, changes={"fmin": 20.0, "fmax": 50.0})
+    run_folder = line_settings.output_dir / "line" / processed
     for folder in (run_folder / name for name in window_folders(run_folder)):
         found = _m0(folder)
         assert found is not None
@@ -264,7 +257,7 @@ def _not_improved(*args: object) -> list[object]:
 
 
 def test_a_review_checks_every_pick_and_is_taken_again(
-    composed: str, line_settings: Settings, monkeypatch: pytest.MonkeyPatch
+    processed: str, line_settings: Settings, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     model = _Reviewing(low=30.0)
 
@@ -278,9 +271,9 @@ def test_a_review_checks_every_pick_and_is_taken_again(
     monkeypatch.setattr(curves_module, "improve_line", _not_improved)
     monkeypatch.setattr(curves_module, "_chooser", _not_improved)
     reviewing = line_settings
-    run_folder = line_settings.output_dir / "line" / composed
+    run_folder = line_settings.output_dir / "line" / processed
 
-    pick_line(composed, reviewing)
+    pick_line(processed, reviewing)
 
     windows = window_folders(run_folder)
     assert model.calls == len(windows)  # every pick checked
@@ -289,12 +282,12 @@ def test_a_review_checks_every_pick_and_is_taken_again(
     picks = [a for a in read_attempts(run_folder) if a.stage == "picking" and a.unit != "line"]
     assert all(one.inputs["review"]["m0_from_hz"] == 30.0 for one in picks)
     # Picked again, the same pieces: the reviews kept in the run, the model not asked again.
-    pick_line(composed, reviewing)
+    pick_line(processed, reviewing)
     assert model.calls == len(windows)
 
 
 def test_a_review_that_makes_a_pick_worse_is_set_aside(
-    composed: str, line_settings: Settings, monkeypatch: pytest.MonkeyPatch
+    processed: str, line_settings: Settings, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     # A review cutting M0 past the image's top: no M0 left, which G3 rejects.
     model = _Reviewing(low=1000.0)
@@ -307,9 +300,9 @@ def test_a_review_that_makes_a_pick_worse_is_set_aside(
     monkeypatch.setattr(curves_module, "_bounded", lambda: True)
     monkeypatch.setattr(curves_module, "improve_line", _not_improved)
     monkeypatch.setattr(curves_module, "_chooser", _not_improved)
-    run_folder = line_settings.output_dir / "line" / composed
+    run_folder = line_settings.output_dir / "line" / processed
 
-    pick_line(composed, line_settings)
+    pick_line(processed, line_settings)
 
     # Every window keeps its own pick, the review said set aside: nothing made worse.
     windows = window_folders(run_folder)

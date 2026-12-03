@@ -81,7 +81,7 @@ from paco.qc.g3_curve import CurveThresholds
 from paco.qc.log import ASKED, LINE_CHANGE
 from paco.qc.loops import RetryBudget, deep_merge, next_try, unchanged
 from paco.qc.report import merged
-from paco.qc.used import picking_used
+from paco.qc.used import picking_used, processing_used
 from paco.settings import Settings
 
 SMALL_WINDOWS = {"masw": {"length": 24, "step": 24}}
@@ -1183,3 +1183,27 @@ def test_judge_run_puts_the_four_gates_in_the_log_and_the_report(
         rerun_picking(run_id, ["xmid_1.00"], {}, settings)
     with pytest.raises(RunError, match="Unknown picking parameter"):
         rerun_picking(run_id, ["xmid_17.25"], {"coridor": 0.1}, settings)
+
+
+def test_the_window_length_is_said_with_how_its_images_read() -> None:
+    manifest = _manifest([2.5, 3.5])
+    chosen = (
+        "masw length 5 for the whole line, the images read clean at the most positions: images "
+        "read clean, each beside the other lengths' there, at the 2 positions every length holds, "
+        "2/2 at 5, 0/2 at 9."
+    )
+    given = "masw length 5 for the whole line, as given: its images read clean at 2/2 at 5."
+
+    def windows(overrides: dict[str, object] | None, note: str) -> str:
+        return next(
+            one for one in processing_used(manifest, overrides, [note]) if one.startswith("MASW")
+        )
+
+    assert windows(None, chosen).endswith(
+        ": the ladder's choice, the images read clean at the most positions; images read clean: "
+        "2/2 at 5 receivers, 0/2 at 9 receivers"
+    )
+    assert windows({"masw": {"length": 5}}, given).endswith(
+        ": given (in your request, or chosen by the agent); its images read clean: 2/2 at 5 "
+        "receivers"
+    )

@@ -16,11 +16,10 @@ from sigpipe.masw.runs import RunManifest
 from paco.qc.models import Attempt
 
 GIVEN = "given (in your request, or chosen by the agent)"
-# The ladder's note (coherence.choose_length): why its length, and each length's trials.
-_LADDER = re.compile(r"masw length \d+ for the whole line, (.*?): trial windows G3 passed ")
-_TRIAL = re.compile(r"(\d+/\d+) at (\d+)(?: \(([^)]*)\))?")
-# A composite line's note (qc.composite.composite_note): its windows' shortest and longest.
-_COMPOSITE = re.compile(r"masw length (\d+) to (\d+): ")
+# The ladder's note (coherence.choose_length): why its length, and how many of each length's
+# windows read clean.
+_LADDER = re.compile(r"masw length \d+ for the whole line, (.*?): (?:its )?images read clean")
+_TRIAL = re.compile(r"(\d+/\d+) at (\d+)")
 DEFAULT = "the preset's default"
 # The stages the passive segments' trial sets (qc.segments).
 _SEGMENTS = ("slicing", "selection")
@@ -61,16 +60,12 @@ def processing_used(
     length = masw["length"]
     ladder = next((note for note in notes if _LADDER.match(note)), None)
     if asked("masw", "length"):
-        length_why = GIVEN + (f"; its trial windows: {_tried(ladder)}" if ladder else "")
+        length_why = GIVEN + (f"; its images read clean: {_tried(ladder)}" if ladder else "")
     elif ladder:
-        length_why = f"{_ladder_rule(ladder)}; trial windows G3 passed: {_tried(ladder)}"
+        length_why = f"{_ladder_rule(ladder)}; images read clean: {_tried(ladder)}"
     else:
         length_why = rule("masw length") or kept("masw", ["length"])
     sizes = f"{length} receivers ({(length - 1) * spacing:g} m)"
-    composite = next((found for note in notes if (found := _COMPOSITE.match(note))), None)
-    if composite is not None and not asked("masw", "length"):
-        low, high = int(composite.group(1)), int(composite.group(2))
-        sizes = f"{low} to {high} receivers ({(low - 1) * spacing:g} to {(high - 1) * spacing:g} m)"
     mode = preset.pop("mode")
     used = [
         f"mode {mode}: "
@@ -337,22 +332,17 @@ def _shots_why(near: str | None, far: str | None) -> str:
 
 def _ladder_rule(note: str) -> str:
     """Why the ladder kept its length, from its note ("masw length 11 for the whole line, the
-    most precise that passed (none within 20%): ...")."""
+    images read clean at the most positions: ...")."""
     found = _LADDER.match(note)
     return f"the ladder's choice, {found.group(1)}" if found else "the ladder's choice"
 
 
 def _tried(note: str) -> str:
-    """The trials of the length note ("...: trial windows G3 passed 25/27 at 5 (picks 40%),
-    14/27 at 16 (compared)"), said per length."""
-    said: list[str] = []
-    for passed, length, extra in _TRIAL.findall(note.rpartition(" G3 passed ")[2]):
-        parts = [
-            "tried for comparison" if part == "compared" else part
-            for part in (extra.split("; ") if extra else [])
-        ]
-        said.append(f"{passed} at {length} receivers" + (f" ({', '.join(parts)})" if parts else ""))
-    return ", ".join(said)
+    """Each length's windows whose images read clean, from the length note ("...: images read
+    clean, each beside the other lengths' there, at the 27 positions every length holds, 25/27
+    at 5, 14/27 at 16"), said per length."""
+    counts = note.rpartition("every length holds, ")[2] or note
+    return ", ".join(f"{passed} at {length} receivers" for passed, length in _TRIAL.findall(counts))
 
 
 def _span(values: Iterable[float]) -> str:

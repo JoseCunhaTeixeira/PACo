@@ -7,7 +7,6 @@ from typing import Any
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 from sigpipe.algorithms.picking.dispersion.lines import LineRules as ModeRules
 from sigpipe.algorithms.picking.dispersion.tracking import PickingParameters
-from sigpipe.masw.composite import CompositeRules
 from sigpipe.masw.inversion.priors import PriorRules
 from sigpipe.masw.runs.writing import write_atomic
 
@@ -70,9 +69,7 @@ class QCConfig(BaseModel):
     segments: SegmentRules = Field(default_factory=SegmentRules)  # S2's, a passive line
     mute: MuteRules = Field(default_factory=MuteRules)  # the mute trial, before S1
     line: LineRules = Field(default_factory=LineRules)  # the line loop, after S2
-    # S2 with no window length given: the composite images (windows matched to each
-    # wavelength); S3: the line's mode labels.
-    composite: CompositeRules = Field(default_factory=CompositeRules)
+    # S3: the line's mode labels.
     modes: ModeRules = Field(default_factory=ModeRules)
     # The open labels reviewed by the model's eye after a pick (Settings.review_picks).
     review: ReviewRules = Field(default_factory=ReviewRules)

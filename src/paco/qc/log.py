@@ -82,11 +82,8 @@ MUTE_TRIAL = "mute trial"
 # line loop kept, qc.line_loop, or a redo of the line's): every record and window alike, the
 # change logged on the line; outside the retry budgets.
 LINE_CHANGE = "line change"
-# The trigger of the records preprocessed again with the mute a composite line takes, the
-# surface waves' cone (qc.composite): a rule of the processing, outside the retry budgets.
-COMPOSITE_MUTE = "composite mute"
 # The processing's own rules: a choice of the line's settings, no unit's retry.
-RULES = (MUTE_TRIAL, LINE_CHANGE, COMPOSITE_MUTE)
+RULES = (MUTE_TRIAL, LINE_CHANGE)
 
 
 def starts_afresh(triggered_by: str) -> bool:

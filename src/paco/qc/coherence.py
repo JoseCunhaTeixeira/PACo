@@ -86,16 +86,12 @@ class LengthTrial(BaseModel):
     length: int
     xmids: tuple[float, ...]
     verdicts: tuple[str, ...]  # the reader's, in the order of xmids
-    flags: tuple[str, ...]  # kept empty: no curve is picked
     passed: int
     metres: float = 0.0  # the window's span
     windows: int = 0  # windows the line gets at this length, at the run's step
     # The median shortest and longest wavelengths of the ridges read clean, m: the depth the
     # length reaches is about half the longest.
     wavelengths_m: tuple[float, float] | None = None
-    # The median velocity uncertainty (G3's) of the curves G3 passed: the array's precision.
-    uncertainty: float | None = None
-    compared: bool = False  # tried past the kept length, for the agent to compare
     segment_s: float | None = None  # a passive line's segments for this length, s
     # Each window's reading, by xmid; not saved (coherence.json keeps the verdicts).
     readings: tuple[RidgeReading, ...] = Field(default=(), exclude=True)
@@ -292,12 +288,8 @@ def _readings_at(trial: LengthTrial, positions: Sequence[float]) -> list[RidgeRe
 
 
 def _tried(trial: LengthTrial) -> str:
-    """A trial in the length note: "25/27 at 5 (picks 40%)", "14/27 at 16 (compared)"."""
-    said = [f"picks {trial.uncertainty:.0%}"] if trial.uncertainty is not None else []
-    said += ["compared"] if trial.compared else []
-    return f"{trial.passed}/{len(trial.xmids)} at {trial.length}" + (
-        f" ({'; '.join(said)})" if said else ""
-    )
+    """A trial in the length note: "25/27 at 5", its windows whose images read clean."""
+    return f"{trial.passed}/{len(trial.xmids)} at {trial.length}"
 
 
 def read_length_choice(run_folder: Path) -> LengthChoice | None:
@@ -329,8 +321,6 @@ def describe_lengths(choice: LengthChoice) -> tuple[str, ...]:
                 f", wavelengths {trial.wavelengths_m[0]:.1f}-{trial.wavelengths_m[1]:.1f} m "
                 f"(models down to about {trial.wavelengths_m[1] / 2:.1f} m)"
             )
-        if trial.uncertainty is not None:
-            text += f", picks within {trial.uncertainty:.0%}"
         text += f", {trial.windows} windows on the line"
         if trial.length == choice.length:
             text += " (proposed)"
@@ -398,7 +388,6 @@ def _try_length(
         verdicts=tuple(
             "clean" if r.clean else ("unclean" if r.vs.size else "failed") for r in readings
         ),
-        flags=(),
         passed=len(clean),
         metres=round((length - 1) * receiver_spacing(profile), 2),
         windows=len(windows),

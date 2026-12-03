@@ -13,7 +13,6 @@ from sigpipe.algorithms.picking.dispersion.tracking import PickingParameters
 from sigpipe.base.acquisition import UNKNOWN_ACQUISITION
 from sigpipe.base.dispersion_curve import VelocityType
 from sigpipe.base.dispersion_image import DispersionImage
-from sigpipe.masw.composite import COMPOSITE_FILE
 from sigpipe.masw.pipelines.common import stage_kwargs
 from sigpipe.masw.presets import make_preset
 from sigpipe.masw.profiles import Profile, load_profile
@@ -111,10 +110,9 @@ def _line(
 @pytest.mark.slow
 def test_an_active_line_gets_one_length_too(demo_input_dir: Path, tmp_path: Path) -> None:
     # No window length given: one for the whole line, as on a passive line, chosen from every
-    # window's image at each length; no composite.
+    # window's image at each length.
     run_folder, report = _line(demo_input_dir, tmp_path, {"masw": {"step": 24}}, QUICK)
 
-    assert not (run_folder / COMPOSITE_FILE).exists()
     choice = json.loads((run_folder / COHERENCE_FILE).read_text(encoding="utf-8"))
     settings = Settings(input_dir=demo_input_dir, output_dir=run_folder.parents[1])
     manifest = load_manifest(report.run_id, settings)
@@ -258,7 +256,6 @@ def test_the_length_is_the_one_clean_at_most_xmids(
             length=length,
             xmids=(1.0, 2.0, 3.0),
             verdicts=tuple("clean" if r.clean else "unclean" for r in readings),
-            flags=(),
             passed=clean[length],
             readings=readings,
         )
@@ -342,7 +339,7 @@ def test_a_range_that_would_leave_no_shot_keeps_the_windows_shots(demo_input_dir
     windows = build_windows(profile, MASWParameters(length=11, step=24))
     far = RidgeReading(RIDGE_FS, 2000.0 * RIDGE_FS / RIDGE_FS.min(), 1.0, 0, False, False)
     trial = LengthTrial(
-        length=11, xmids=tuple(w.xmid for w in windows), verdicts=(), flags=(), passed=0,
+        length=11, xmids=tuple(w.xmid for w in windows), verdicts=(), passed=0,
         readings=tuple(far for _ in windows),
     )  # fmt: skip
     choice = LengthChoice(length=11, trials=(trial,), notes=())
@@ -361,7 +358,6 @@ def test_the_hint_keeps_the_ladders_length_whatever_the_request() -> None:
             length=length,
             xmids=tuple(float(x) for x in range(27)),
             verdicts=("pass",) * passed + ("reject",) * (27 - passed),
-            flags=(),
             passed=passed,
             wavelengths_m=(5.0, longest) if longest is not None else None,
         )
@@ -392,12 +388,10 @@ def test_the_lengths_tried_are_said_for_the_agent_to_choose() -> None:
             length=length,
             xmids=(1.0, 2.0, 3.0),
             verdicts=("pass",) * passed + ("retry",) * (3 - passed),
-            flags=(),
             passed=passed,
             metres=(length - 1) * 0.25,
             windows=97 - length,
             wavelengths_m=wavelengths,
-            compared=length == 24,
         )
 
     choice = LengthChoice(
@@ -429,7 +423,7 @@ def test_the_ladder_keeps_the_most_passing_and_keeps_what_is_given(
         passed = passes[length]
         verdicts = ("clean",) * passed + ("unclean",) * (3 - passed)
         return LengthTrial(
-            length=length, xmids=(1.0, 2.0, 3.0), verdicts=verdicts, flags=(), passed=passed,
+            length=length, xmids=(1.0, 2.0, 3.0), verdicts=verdicts, passed=passed,
             readings=_readings(passed),
         )  # fmt: skip
 
@@ -464,7 +458,7 @@ def test_a_passive_ladder_slices_each_length_as_asked(
     def tried(*args: Any) -> LengthTrial:  # noqa: ANN401
         length = cast(int, args[6])
         sliced[length] = args[8]
-        return LengthTrial(length=length, xmids=(1.0,), verdicts=("retry",), flags=(), passed=0)
+        return LengthTrial(length=length, xmids=(1.0,), verdicts=("retry",), passed=0)
 
     monkeypatch.setattr(coherence, "_try_length", tried)
     line = cast(
@@ -496,7 +490,7 @@ def test_a_short_line_tries_the_lengths_shorter_than_it(
     def attempt(*args: Any) -> LengthTrial:  # noqa: ANN401
         length = cast(int, args[6])
         tried.append(length)
-        return LengthTrial(length=length, xmids=(1.0,), verdicts=("pass",), flags=(), passed=1)
+        return LengthTrial(length=length, xmids=(1.0,), verdicts=("pass",), passed=1)
 
     monkeypatch.setattr(coherence, "_try_length", attempt)
     line = cast(Profile, SimpleNamespace(receivers=[SimpleNamespace(x=1.0 * k) for k in range(12)]))

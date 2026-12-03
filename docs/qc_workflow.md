@@ -18,7 +18,7 @@ Artifacts in [ ], gates in < >.
       S1 preprocessing, per record (trace editing, filtering, muting, normalisation...)
     [preprocessed record per source position]
       <G1 signal QC, per record>
-      S2 phase shift, per xmid: an active line with no length given, the composite (sigpipe.masw.composite)
+      S2 phase shift, per xmid: the line's length chosen from every window's image at each length (paco.qc.reading), each window's own shot range
     [dispersion image per xmid]
       <G2 dispersion image QC, per xmid>
       S3 the line's modes labelled together (M0, M1, M2 where the images hold them), a person's curves anchors
@@ -123,9 +123,9 @@ Three steps, the range, the fit and the line (`docs/gates/G7.md`, `G8.md`):
 ## Coherence rules for S2 (checked before running)
 In the order of PAC's page for each method: the windows, the preprocessing, the interferometry
 (passive and passive-active lines), the dispersion image.
-- Window length: none given on an active line, the composite: windows of every rung of the ladder centred on each receiver, each frequency taking those about 6 wavelengths long, up to the longest whose two halves agree; on a passive or passive-active line (the halves of a short window of correlations agree too little: noise, not the ground) or given, one value for the whole profile (`docs/gates/S2_rules.md`).
+- Window length: one for the whole line, given or chosen from every window's image at each length of the ladder: the length whose images read M0 clean at the most positions, each beside the other lengths' (paco.qc.reading).
 - Step: 1 receiver by default (every xmid). The records' and the images' settings are the line's, the same for every xmid, as in PAC's pages; the picking and the inversion change per xmid.
-- Offsets: the farthest shot within the reach G1 found; the nearest at least half the trial curves' longest wavelength from the window, against near-field effects, where the window has a farther one.
+- Offsets: each window its own: its nearest shot past half the longest wavelength its image resolves (against near-field effects), its farthest where its own traces' SNR falls under G1's limit; a window whose range would leave it no shot keeps its shots.
 - Muting: tried at the line's length on active and passive-active lines (`qc/muting.py`), unless the user gave one; a mute kept only where the images gain (below). First the shots' trigger, where their first breaks put them, when G1 finds the files' off by more than its limit (the trigger is the muting's); each muted candidate's records judged by G1 as the line's are once a mute is kept (those it left out before staying out), so that its trial windows count as the line's will.
 - Segments (passive lines): their length and FK selection (its threshold, its band open or 80 to 1500 m/s) tried at the line's length (`docs/gates/S2_rules.md`).
 - Frequency range: fmin >= the records' median fmin_usable from G1; fmax <= min(their median fmax_usable, Nyquist), never widened.
