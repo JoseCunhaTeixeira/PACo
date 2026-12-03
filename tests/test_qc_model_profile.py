@@ -2,9 +2,9 @@
 do not show (non-uniqueness), one they show, a step in the ground, gaps and uneven depths."""
 
 import numpy as np
-from sigpipe.masw.quality.line import Series
 
 from paco.qc.g6_models import LINE, ModelProfileThresholds, judge_model_profile
+from paco.qc.lateral import Series
 from paco.qc.models import Flag, GateResult, Keep
 
 THRESHOLDS = ModelProfileThresholds()

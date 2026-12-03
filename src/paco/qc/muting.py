@@ -27,7 +27,6 @@ from pydantic import BaseModel, ConfigDict, Field
 from sigpipe.masw.pipelines.preprocessing import shot_time_s, unmuted_record
 from sigpipe.masw.presets import ActivePreset, PassivePreset, apply_overrides, resolve_preset
 from sigpipe.masw.profiles import Profile
-from sigpipe.masw.quality.cone import Cone, peak_velocities, surface_wave_cone
 from sigpipe.masw.runs import RecordOutcome
 from sigpipe.masw.runs.processing import RECORDS_FOLDER, preprocess_records
 from sigpipe.masw.runs.writing import write_atomic
@@ -35,6 +34,7 @@ from sigpipe.masw.windows import Exclusions, build_windows
 
 from paco import stopping
 from paco.qc.coherence import TrialJudge, receiver_spacing, trial_indices, try_windows
+from paco.qc.cone import Cone, peak_velocities, surface_wave_cone
 from paco.qc.models import GateResult
 
 TRIALS_FOLDER = "mute_trials"  # inside the run folder: each candidate's records and windows

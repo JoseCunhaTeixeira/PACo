@@ -16,7 +16,6 @@ import yaml
 from mcp import Client
 from mcp.types import CallToolResult, ImageContent
 from sigpipe.masw.profiles import load_profile
-from sigpipe.masw.quality.cone import Cone
 
 from paco.autonomous import server
 from paco.autonomous.host import budgets
@@ -26,6 +25,7 @@ from paco.autonomous.tools.given import Given, give
 from paco.autonomous.tools.search import Row
 from paco.autonomous.tools.trials import new_study
 from paco.call import shown
+from paco.qc.cone import Cone
 from paco.qc.config import QCConfig
 from paco.qc.loops import deep_merge
 from paco.settings import Settings

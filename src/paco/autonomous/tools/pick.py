@@ -27,7 +27,6 @@ from sigpipe.algorithms.picking.dispersion.lasso import pick_lasso
 from sigpipe.algorithms.picking.dispersion.tracking import PickingParameters
 from sigpipe.base.dispersion_curve import Mode
 from sigpipe.masw.picks import CURVES_FILE, save_picks_figures
-from sigpipe.masw.quality.line import Series
 from sigpipe.masw.runs import RunManifest, load_image, window_folders
 
 from paco.autonomous.sensors.flags import FlagClass, flag_class
@@ -37,6 +36,7 @@ from paco.qc.config import QCConfig
 from paco.qc.curves import imaged_windows
 from paco.qc.g4_profile import LINE, ProfileThresholds, median_guide
 from paco.qc.judging import HowPicked, judge_line, pick_windows, saved_m0
+from paco.qc.lateral import Series
 from paco.qc.log import afresh, append_attempt, attempts_of, latest, read_attempts
 from paco.qc.loops import deep_merge, stage_changes
 from paco.qc.models import Attempt, Flag, GateResult, Override

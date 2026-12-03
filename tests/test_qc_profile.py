@@ -2,9 +2,9 @@
 step in the ground, a run of changed windows, and gaps."""
 
 import numpy as np
-from sigpipe.masw.quality.line import Series
 
 from paco.qc.g4_profile import LINE, ProfileThresholds, judge_profile
+from paco.qc.lateral import Series
 from paco.qc.models import GateResult
 
 THRESHOLDS = ProfileThresholds()

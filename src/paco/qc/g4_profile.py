@@ -9,8 +9,8 @@ from collections.abc import Sequence
 import numpy as np
 from pydantic import BaseModel, ConfigDict, Field
 from scipy.stats import rankdata
-from sigpipe.masw.quality.line import Series, median_series, neighbourhoods, spread
 
+from paco.qc.lateral import Series, median_series, neighbourhoods, spread
 from paco.qc.models import Flag, GateResult, Keep, Kept, Metric, Override
 from paco.qc.report import line_step, stretches
 

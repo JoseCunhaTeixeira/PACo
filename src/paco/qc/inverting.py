@@ -46,7 +46,6 @@ from sigpipe.masw.inversion.section import save_comparison, save_section, save_s
 from sigpipe.masw.inversion.summary import save_line_summary
 from sigpipe.masw.inversion.window import M0
 from sigpipe.masw.picks import CURVES_FILE, load_curves
-from sigpipe.masw.quality.line import Series
 from sigpipe.masw.runs import (
     RunError,
     RunManifest,
@@ -77,6 +76,7 @@ from paco.qc.g5_model import ModelThresholds, judge_model, significant
 from paco.qc.g6_models import LINE, judge_model_profile
 from paco.qc.given import locked
 from paco.qc.judging import saved_m0
+from paco.qc.lateral import Series
 from paco.qc.log import (
     afresh,
     append_attempt,

@@ -23,7 +23,6 @@ from typing import Literal
 
 from pydantic import BaseModel, ConfigDict
 from sigpipe.masw.picks import CURVES_FILE
-from sigpipe.masw.quality.line import Series
 from sigpipe.masw.runs import RunManifest
 
 from paco.autonomous.sensors.flags import flag_class
@@ -34,6 +33,7 @@ from paco.qc.budgets import REFUSALS
 from paco.qc.config import QCConfig
 from paco.qc.g3_curve import unretried
 from paco.qc.judging import saved_m0
+from paco.qc.lateral import Series
 from paco.qc.log import latest, read_attempts
 from paco.qc.models import Attempt, Flag, GateResult
 from paco.qc.report import stretches, xmid_of

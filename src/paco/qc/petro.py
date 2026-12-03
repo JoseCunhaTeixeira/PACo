@@ -27,7 +27,6 @@ from sigpipe.algorithms.inversion.rayleigh.petro.silex_catalog import (
 )
 from sigpipe.base import DispersionCurve
 from sigpipe.masw.picks import CURVES_FILE
-from sigpipe.masw.quality.line import Series
 from sigpipe.masw.runs import RunError, RunManifest, find_run, load_manifest, window_length
 from sigpipe.masw.runs.stopping import Stopped
 from sigpipe.masw.runs.writing import write_atomic
@@ -39,6 +38,7 @@ from paco.qc.g7_petro import judge_petro
 from paco.qc.g8_petro_line import LINE, judge_petro_line
 from paco.qc.inverting import invertible, investigation_depth, line_depths
 from paco.qc.judging import saved_m0
+from paco.qc.lateral import Series
 from paco.qc.log import (
     afresh,
     append_attempt,

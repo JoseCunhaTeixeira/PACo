@@ -10,9 +10,10 @@ from pathlib import Path
 import numpy as np
 import pytest
 from local_lines import ACTIVE, PROFILE_SHOTS, link_active, present
-from sigpipe.masw.quality.line import Series
 from sigpipe.masw.runs import RunError, find_run, run_processing
 from sigpipe.masw.runs.history import forget
+
+from paco.qc.lateral import Series
 
 if not all(importlib.util.find_spec(name) for name in ("santiludo", "keras", "keras_nlp")):
     pytest.skip("needs PACo's petro extra", allow_module_level=True)

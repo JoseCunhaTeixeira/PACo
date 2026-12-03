@@ -19,12 +19,12 @@ from typing import Any
 import numpy as np
 from pydantic import ConfigDict, Field
 from sigpipe.base import Stream
-from sigpipe.masw.quality.cone import fast_share
 from sigpipe.masw.quality.measures import (
     SignalLimits,
     measure_signal,
 )
 
+from paco.qc.cone import fast_share
 from paco.qc.models import (
     ExcludeRecord,
     ExcludeTraces,

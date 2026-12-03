@@ -32,12 +32,12 @@ from typing import Any, cast
 import yaml
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 from sigpipe.masw.profiles import MODES, Profile, load_profile
-from sigpipe.masw.quality.cone import Cone
 from sigpipe.masw.runs.writing import write_atomic
 
 from paco.autonomous.tools import grid, trials
 from paco.autonomous.tools import survey as surveying
 from paco.autonomous.tools.given import Given, check_line, given_of, with_line
+from paco.qc.cone import Cone
 from paco.qc.config import QCConfig
 from paco.qc.loops import deep_merge
 from paco.settings import Settings, get_settings

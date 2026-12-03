@@ -29,7 +29,6 @@ from sigpipe.masw.presets import (
     resolve_preset,
 )
 from sigpipe.masw.profiles import Profile, ProfileError, load_profile
-from sigpipe.masw.quality.line import Series
 from sigpipe.masw.quality.measures import measure_signal, selection_measures
 from sigpipe.masw.quality.signal import snr_reach, trace_snrs
 from sigpipe.masw.quality.spectra import save_record_spectra
@@ -54,6 +53,7 @@ from paco.qc.g1_signal import SPECTRA_MODES, judge_signal
 from paco.qc.g2_image import judge_image, more_data
 from paco.qc.g3_curve import CurveThresholds, judge_curve
 from paco.qc.g4_profile import LINE, judge_profile
+from paco.qc.lateral import Series
 from paco.qc.log import (
     afresh,
     append_attempt,

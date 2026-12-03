@@ -11,7 +11,6 @@ import numpy as np
 import pytest
 from sigpipe.base.dispersion_curve import DispersionCurve, Mode
 from sigpipe.masw.picks import load_curves, save_pick
-from sigpipe.masw.quality.line import Series
 from sigpipe.masw.runs import RunError, find_run, load_image, load_manifest, run_processing
 from sigpipe.masw.runs.origin import JUDGED, mark_auto, mark_edited
 
@@ -40,6 +39,7 @@ from paco.qc import (
 from paco.qc.curves import imaged_windows, judge_curves
 from paco.qc.inverting import window_modes
 from paco.qc.judging import judge_line
+from paco.qc.lateral import Series
 from paco.qc.origin import run_work
 from paco.qc.positions import at_positions, in_receivers
 from paco.settings import Settings

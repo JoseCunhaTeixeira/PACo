@@ -13,13 +13,13 @@ from typing import Any
 from sigpipe.masw.composite import Composed, compose_line
 from sigpipe.masw.presets import ActivePreset, PassivePreset, apply_overrides, resolve_preset
 from sigpipe.masw.profiles import Profile
-from sigpipe.masw.quality.cone import Cone
 from sigpipe.masw.runs import RecordOutcome
 from sigpipe.masw.runs.processing import RECORDS_FOLDER, ProgressCallback, write_manifest
 from sigpipe.masw.windows import Exclusions
 
 from paco import stopping
 from paco.qc.coherence import cap_band, receiver_spacing
+from paco.qc.cone import Cone
 from paco.qc.config import QCConfig
 from paco.qc.line import (
     first_g1,

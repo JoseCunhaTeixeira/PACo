@@ -472,10 +472,9 @@ def _g4(
 ) -> dict[str, str]:
     """G4's verdicts over the line as judge_line gives them, the windows of `replaced` with
     their M0 and G3 verdict there: what a candidate would make of the line."""
-    from sigpipe.masw.quality.line import Series
-
     from paco.qc.g4_profile import LINE, judge_profile
     from paco.qc.judging import saved_m0
+    from paco.qc.lateral import Series
 
     work = run_work(run_folder, manifest, attempts)
     curves: list[Series] = []
