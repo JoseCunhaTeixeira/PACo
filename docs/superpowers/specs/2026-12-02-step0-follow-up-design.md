@@ -278,10 +278,12 @@ ledger, rulings R1 to R56, in `sigpipe/.superpowers/sdd/2026-12-01-step0-synthet
   measures call) takes the shortcut back, about 1.2 times the old search's inversion time
   against the scan's 6: each Rayleigh root located from the roots at the period before by the
   modes below a velocity, the period scanned where that count cannot vouch for them, by
-  increasing period. It errs only where a branch folds back among the roots wanted, which takes
-  high Vp/Vs: with Vp = 1.77 Vs, as the inversion takes it, none in 18,000 sampled models and
-  one in 10,000 of its prior (M2). The limit is written where the inversion fixes Vp/Vs, and a
-  test on the inversion's own ratio pins it. The synthetic truth and the seismic and petro
+  increasing period. Below the half-space's Vs it errs only where a branch folds back among the
+  roots wanted, which took a high Vp/Vs with a deep Vs drop: none was seen with Vp = 1.77 Vs, as
+  the inversion takes it. At or above a slower half-space's Vs a higher mode may differ, as the
+  scan's own may (M1 and M2, about one model in 12,000 at the inversion's ratio and drop). The
+  limit is written where the inversion fixes Vp/Vs, and tests on the inversion's own ratio, drop
+  and forward model pin it, with one of its speed. The synthetic truth and the seismic and petro
   forward models (`mode_curves`, `phase_dispersion`) keep the scan.
 
 ## Order
