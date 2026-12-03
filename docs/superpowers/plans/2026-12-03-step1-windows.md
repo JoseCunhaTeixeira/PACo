@@ -226,7 +226,10 @@
 - [ ] **Step 2:** The report: each line's chosen length and why (the clean trial windows by length), the shot ranges along it, the images at a few xmids beside the original run's; nothing tuned to them.
 - [ ] **Step 3:** Ledger, TASKS.md, the user told (a push).
 
-### Task 14: The installs and dependencies (the user's request, before the core's release)
+### Task 14: The installs and dependencies (the user's request): not in step 1, after the work is finished and merged into main
+
+The user (2026-12-03): "to verify after we finish and replace the master". Kept here as the record of what it holds; it runs once the branch has replaced main.
+
 
 - [ ] **Step 1:** The user's call: where the core's wheels live (PyPI, or the index declared by each project).
 - [ ] **Step 2:** sigpipe, PAC, PACo, santiludo and silex (cloned) declare the core as it then comes, their extras made the same across them, optional only where there is a reason (a heavy or rare dependency), each reason in a comment.
@@ -235,4 +238,4 @@
 
 ## Order
 
-Tasks 1 and 2 (one commit), 3, 4, 5, 6, 7, 8, then 9 only if needed, 10, 11, 12, 13, and 14 last.
+Tasks 1 and 2 (one commit), 3, 4, 5, 6, 7, 8, then 9 only if needed, 10, 11, 12 and 13. Task 14 after the merge into main.
