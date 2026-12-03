@@ -305,48 +305,61 @@ def _mean_error(line: _Line, length: int, xmids: Sequence[float]) -> float:
 
 def code_score(spec: LineSpec, stick: LineYardstick, scratch: Path) -> CodeScore:
     """Code's choices on the line `spec` makes, scored against its yardstick `stick`, and again
-    on the line's other noise draw (the module says how)."""
+    on the line's other noise draw (the module says how). The first draw is let go before the
+    other is made: one line's records at a time."""
     line = _prepared(spec, scratch)
-    # A clean line draws no noise: its other draw is itself.
-    other = line if spec.clean else _prepared(replace(spec, noise_draw=1), scratch)
     length = choose_line_length(stick.code_readings)
     means = {n: float(np.mean(stick.errors[n])) for n in stick.lengths}
     ratio = scoring.length_ratio(means, length)
     length_errors = (means[length], means[stick.best_length])
+    ratios: list[float] = []
+    errors: list[tuple[float, float]] = []
+    # Each xmid's two ranges, code's and the best's at code's length, to score on the other draw.
+    chosen: list[tuple[float, tuple[float | None, float | None], tuple[float | None, float | None]]]
+    chosen = []
+    if not line.passive:
+        windows = _windows(line, length)
+        span = float(line.line.receiver_x[-1] - line.line.receiver_x[0])
+        fixed = ACTIVE_STACKINGS[0]
+        for i, x in enumerate(stick.xmids):
+            window = windows[x]
+            near = nearest_shot(stick.code_readings[length][i])
+            reach = SignalLimits().reach_snr_db
+            far = farthest_shot(_window_measured(line, window), reach, span / 15)
+            ranged = with_shot_range(window, line.profile, near, far)
+            error = _error(line, ranged, _image(line, ranged))
+            best = (
+                stick.ranges[fixed][i]
+                if length == stick.best_length
+                else _best_range(line, window, length, fixed)
+            )
+            ratios.append(_ratio(error, best.error))
+            errors.append((error, best.error))
+            chosen.append((x, (near, far), (best.distance_min, best.distance_max)))
+    # A clean line draws no noise: its other draw is itself.
+    if spec.clean:
+        other = line
+    else:
+        del line
+        _prepared.cache_clear()
+        other = _prepared(replace(spec, noise_draw=1), scratch)
     heldout_lengths = (
         _mean_error(other, length, stick.xmids),
         _mean_error(other, stick.best_length, stick.xmids),
     )
-    if line.passive:
-        return CodeScore(length, ratio, [], length_errors, [], heldout_lengths, [])
-    windows, others = _windows(line, length), _windows(other, length)
-    span = float(line.line.receiver_x[-1] - line.line.receiver_x[0])
-    fixed = ACTIVE_STACKINGS[0]
-    ratios: list[float] = []
-    errors: list[tuple[float, float]] = []
     heldout: list[tuple[float, float]] = []
-    for i, x in enumerate(stick.xmids):
-        window = windows[x]
-        near = nearest_shot(stick.code_readings[length][i])
-        far = farthest_shot(_window_measured(line, window), SignalLimits().reach_snr_db, span / 15)
-        ranged = with_shot_range(window, line.profile, near, far)
-        error = _error(line, ranged, _image(line, ranged))
-        best = (
-            stick.ranges[fixed][i]
-            if length == stick.best_length
-            else _best_range(line, window, length, fixed)
-        )
-        ratios.append(_ratio(error, best.error))
-        errors.append((error, best.error))
-        # Both choices, made on this draw, on the other.
-        code_there = with_shot_range(others[x], other.profile, near, far)
-        best_there = with_shot_range(others[x], other.profile, best.distance_min, best.distance_max)
+    others = _windows(other, length) if chosen else {}
+    for x, code_range, best_range in chosen:
+        code_there = with_shot_range(others[x], other.profile, *code_range)
+        best_there = with_shot_range(others[x], other.profile, *best_range)
         heldout.append(
             (
                 _error(other, code_there, _image(other, code_there)),
                 _error(other, best_there, _image(other, best_there)),
             )
         )
+    if not spec.clean:
+        _prepared.cache_clear()  # the other draw too: the next line made alone
     return CodeScore(length, ratio, ratios, length_errors, errors, heldout_lengths, heldout)
 
 
