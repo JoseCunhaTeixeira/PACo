@@ -809,3 +809,62 @@ Rayleigh and Love waves.
 - [ ] **Step 3: Implement it.**
 - [ ] **Step 4: sigpipe's full suite** → PASS. Ruff and pyright → clean.
 - [ ] **Step 5: Commit.**
+
+### Task 13: The old tracked search removed (the user's ruling, 2026-12-03, spec Part 5)
+
+**Files:**
+- Modify: `sigpipe/core/src/surf96.rs` (the module's doc; `Search`, `search`, `getsol` and
+  `phase_velocities_tracked` go; `phase_velocities` without the switch), `sigpipe/core/src/lib.rs`
+  (`search` goes), `sigpipe/core/sigpipe_core.pyi`, `sigpipe/core/README.md`.
+- Delete: `sigpipe/scripts/compare_search.py` (it can only run where the old search exists).
+- Test: `sigpipe/tests/algorithms/test_core_count.py` (the switch's test goes; `_run` takes no
+  search).
+
+**Interfaces:**
+- Produces: `sigpipe_core` without `search()`, `SIGPIPE_CORE_SEARCH` read nowhere;
+  `phase_velocities` and `phase_dispersion` row `mode` of `mode_curves`, as without the switch.
+
+- [ ] **Step 1: Write the failing test** `test_the_core_has_one_search`: `sigpipe_core` has no
+  `search`, and in a process under `SIGPIPE_CORE_SEARCH=tracked` `phase_dispersion` gives the
+  count's curve on a fixture ground where the old search's differs.
+- [ ] **Step 2: Run it.** → FAIL.
+- [ ] **Step 3: Remove them.**
+- [ ] **Step 4: `cargo test --release`, fmt and clippy; sigpipe's full suite** → PASS. Ruff and
+  pyright → clean.
+- [ ] **Step 5: Commit.**
+
+### Task 14: The samplers' forward model locates its roots from the period before (the user's ruling, 2026-12-03, spec Part 5)
+
+**Files:**
+- Modify: `sigpipe/core/src/surf96.rs` (`rayleigh_phase`; `Isolated`, `Located`, `BRACKET`,
+  `WIDEST` and the located curves back from 5f76ce7^, Rayleigh waves alone, by increasing
+  period), `sigpipe/core/src/lib.rs` (`rayleigh_phase`: its doc, the periods checked increasing),
+  `sigpipe/core/src/data.rs` and `sigpipe/src/sigpipe/algorithms/inversion/rayleigh/seismic/data.py`
+  (their docs), `sigpipe/src/sigpipe/masw/inversion/window.py` (VP_VS_RATIO's comment: the
+  limit), `sigpipe/core/README.md`, `sigpipe/core/sigpipe_core.pyi`.
+- Test: `sigpipe/tests/algorithms/test_core_count.py`, and a Rust test in `surf96.rs`.
+
+**Interfaces:**
+- Produces: `rayleigh_phase(t, d, a, b, rho, mode, dc)`, the same signature in Rust and Python:
+  the periods increasing (the binding's ValueError otherwise, as `phase_dispersion`'s), each
+  Rayleigh root located from those at the period before by `modes_below`, the period scanned
+  where that count cannot vouch for them; Err (None in Python) where M0 is missing.
+  `mode_curves`, `phase_velocities` and `phase_dispersion` keep the scan.
+
+- [ ] **Step 1: Write the tests:**
+  - `test_the_samplers_curves_are_the_counts_where_vp_follows_vs`: 1,000 sampler-like stacks
+    (2 to 8 layers, interfaces 0.5 to 50 m, Vs 80 to 2,500 m/s, each layer at least 0.8 of the
+    one above, Vp = VP_VS_RATIO × Vs, Gardner's density), the samplers' 30 periods from 5 to
+    60 Hz: `rayleigh_phase`'s M0 to M2 are `mode_curves`' to 4 × TOLERANCE, 0 alike (a guard:
+    it passes on the scan);
+  - `test_the_samplers_shortcut_can_skip_a_folded_pair_where_vp_vs_is_high`: 5.6, 0.9 and
+    7.3 m of Vs 755, 394 and 113 m/s (Vp 1345, 1253, 385) over 1058 m/s (Vp 2337), ρ 1.9, at
+    5.4 Hz alone: `rayleigh_phase`'s M0 is not the slowest root `mode_curves` gives
+    (328.7 m/s); the same Vs with Vp = 1.77 Vs and Gardner's density, the two agree;
+  - `test_the_samplers_periods_must_increase`: ValueError;
+  - Rust `located_roots_are_the_scans_where_vp_follows_vs`: 200 stacks as the first test.
+- [ ] **Step 2: Run them.** → the skip and the periods tests FAIL.
+- [ ] **Step 3: Implement it;** the shortcut's time per curve measured on the samplers' setting.
+- [ ] **Step 4: `cargo test --release`, fmt and clippy; sigpipe's, PAC's and PACo's suites** →
+  PASS. Ruff and pyright → clean.
+- [ ] **Step 5: Commit.**

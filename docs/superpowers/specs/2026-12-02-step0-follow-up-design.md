@@ -270,6 +270,20 @@ ledger, rulings R1 to R56, in `sigpipe/.superpowers/sdd/2026-12-01-step0-synthet
 - It replaces nothing: the default stays the count everywhere, the samplers are unchanged, and
   nothing outside sigpipe names it.
 
+## Part 5: after the comparison (the user's rulings, 2026-12-03)
+
+- The old tracked search goes, with its switch (`SIGPIPE_CORE_SEARCH`), its tests and the
+  comparison's script, which needs it: the comparison stays on its page and in git (2852934).
+- The samplers' forward model (`rayleigh_phase`, which the seismic inversion's chains and its
+  measures call) takes the shortcut back, about 1.2 times the old search's inversion time
+  against the scan's 6: each Rayleigh root located from the roots at the period before by the
+  modes below a velocity, the period scanned where that count cannot vouch for them, by
+  increasing period. It errs only where a branch folds back among the roots wanted, which takes
+  high Vp/Vs: with Vp = 1.77 Vs, as the inversion takes it, none in 18,000 sampled models and
+  one in 10,000 of its prior (M2). The limit is written where the inversion fixes Vp/Vs, and a
+  test on the inversion's own ratio pins it. The synthetic truth and the seismic and petro
+  forward models (`mode_curves`, `phase_dispersion`) keep the scan.
+
 ## Order
 
 1. Part 1 and its tests, then the thin-layer check, every caller switched. sigpipe's, PAC's and
@@ -281,7 +295,8 @@ ledger, rulings R1 to R56, in `sigpipe/.superpowers/sdd/2026-12-01-step0-synthet
 5. The comparison's inversions, the new library's grounds added to its curves, and the
    comparison page.
 6. The thin-layer method as a forward option (Part 4).
-7. The core's release, which is the user's step.
+7. Part 5, after the comparison.
+8. The core's release, which is the user's step.
 
 ## Left to the builder
 
