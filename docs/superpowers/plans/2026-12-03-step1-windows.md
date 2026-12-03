@@ -170,7 +170,7 @@
   - `LineYardstick` (frozen): `spec`, `lengths`, `errors: dict[int, list[float]]` (each length's `ridge_error` at each xmid, every shot off the window out to the line's reach), `best_length`, `ranges: list[ShotChoice]` (each xmid's best nearest and farthest shot and stacking at the best length, and its error), `sampled: int` (1, 2 or 4).
   - `yardstick(spec: LineSpec, sample: int = 1) -> LineYardstick`.
   - `CodeScore` (frozen): `length`, `length_ratio` (scoring.length_ratio over the mean errors), `range_ratios: list[float]` (each xmid's chosen range's error over its best's).
-  - `code_score(spec: LineSpec, yardstick: LineYardstick) -> CodeScore`: the length `choose_line_length` takes from the readings at 27 xmids spread along the line (as PACo's trials), then each xmid's `nearest_shot` and `farthest_shot`, scored on the yardstick's images.
+  - `code_score(spec: LineSpec, yardstick: LineYardstick) -> CodeScore`: the length `choose_line_length` takes from the readings at every xmid (the yardstick's images at each length), then each xmid's `nearest_shot` and `farthest_shot`, scored on the yardstick's images.
 - [ ] **Step 1: Write the failing tests** on one light smoke line: `test_the_best_length_is_the_least_mean_error`, `test_a_short_line_takes_only_the_lengths_it_has`, `test_a_passive_line_has_no_shot_range`, `test_the_best_score_is_1`, `test_the_clean_twin_is_scored_too` (its own yardstick).
 - [ ] **Step 2: Run them** → FAIL. **Step 3: Implement them.** **Step 4: Run them** → PASS.
 - [ ] **Step 5: Measure the cost** on four lines of different weights, and choose `sample` so the library and its twins fit about 12 hours on 12 cores.
@@ -191,9 +191,9 @@
 
 **Interfaces:**
 - Consumes: `read_ridge`, `choose_line_length`, `nearest_shot`, `farthest_shot`, `with_shot_range` (Tasks 4, 6, 7).
-- Produces: `choose_length(...) -> LengthChoice` with the same arguments, its trial windows imaged at each ladder length and judged by the reader (the note: each length's clean xmids); every line, active or passive, given one length, the step 1 receiver; each window's shot range set from its own reading and G1's reach, written in the run's windows (run.json) by `with_shot_range`.
+- Produces: `choose_length(...) -> LengthChoice` with the same arguments, every window of the line imaged at each ladder length, not a sample of trial windows, and judged by the reader (the note: each length's clean xmids); every line, active or passive, given one length, the step 1 receiver; each window's shot range set from its own reading and G1's reach, written in the run's windows (run.json) by `with_shot_range`.
 
-- [ ] **Step 1: Write the failing tests:** `test_the_length_is_the_one_clean_at_most_trial_windows` (fake trial images), `test_no_pick_is_made_to_choose_a_length` (G3 and picking never called), `test_an_active_line_gets_one_length_too` (no composite), `test_each_window_keeps_its_own_shot_range` (run.json's windows hold their bounds and only their shots).
+- [ ] **Step 1: Write the failing tests:** `test_the_length_is_the_one_clean_at_most_xmids` (fake images at every xmid), `test_no_pick_is_made_to_choose_a_length` (G3 and picking never called), `test_an_active_line_gets_one_length_too` (no composite), `test_each_window_keeps_its_own_shot_range` (run.json's windows hold their bounds and only their shots).
 - [ ] **Step 2: Run them** → FAIL. **Step 3: Implement them.** **Step 4: Run** PACo's fast suite → PASS.
 - [ ] **Step 5: Commit** (PACo).
 
@@ -230,7 +230,7 @@
 
 - [ ] **Step 1:** The user's call: where the core's wheels live (PyPI, or the index declared by each project).
 - [ ] **Step 2:** sigpipe, PAC, PACo, santiludo and silex (cloned) declare the core as it then comes, their extras made the same across them, optional only where there is a reason (a heavy or rare dependency), each reason in a comment.
-- [ ] **Step 3:** Each installed fresh in its own venv under `~/tmp`, its tests run with the new core; the venvs removed.
+- [ ] **Step 3:** Each of the repos the user named (sigpipe, PAC, PACo, santiludo, silex, synthetics and seismic-hydro-ml, under `/home/josty/Documents/Work/code/`) installed fresh in its own venv under `~/tmp`, its tests run with the new core; the venvs removed.
 - [ ] **Step 4:** Commit each repo; the user told what to push.
 
 ## Order
