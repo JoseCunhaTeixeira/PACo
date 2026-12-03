@@ -142,7 +142,10 @@ class LineSpec:
     - shots_between: False for shots at receivers, True for every shot half a spacing off them,
       the end shots included (with a default).
     - clean: True for a line's clean twin (`clean_twin`): its ground and shots without what the
-      line adds to its waves (the last field, with a default).
+      line adds to its waves (with a default).
+    - noise_draw: 0 for the line as its seed draws it; another number for the same line, its
+      ground, shots, trigger errors, traffic and bad traces as they are, with the noise, bursts
+      and spikes added to its records drawn anew (the last field, with a default).
     - bad_traces: (kind, receiver) of each bad trace; kinds are BAD_KINDS.
     - trigger_error_s: (least, most) of the range a shot's time is drawn in (0, 0: none; the two
       equal: a constant error).
@@ -178,6 +181,7 @@ class LineSpec:
     noise_band_hz: tuple[float, float] | None = None
     shots_between: bool = False
     clean: bool = False
+    noise_draw: int = 0
 
     def __post_init__(self) -> None:
         _need(self.mode in _MODES, f"mode must be one of {', '.join(_MODES)}", self.mode)
@@ -188,6 +192,7 @@ class LineSpec:
             self.field,
         )
         _count("receivers", self.receivers, 2)
+        _need(self.noise_draw >= 0, "noise_draw must be 0 or more", self.noise_draw)
         _need(_positive(self.spacing_m), "spacing_m must be finite and > 0", self.spacing_m)
         span = (self.receivers - 1) * self.spacing_m
         _need(
@@ -384,6 +389,8 @@ def make_line(spec: LineSpec) -> SyntheticLine:
     its speed lets pass, a noise band holding no frequency of the records, M0 missing at a
     frequency of a shot's record along its paths)."""
     rng = np.random.default_rng(spec.seed)
+    # What is added to the records, last, from the line's own draws or from another draw's.
+    noise = rng if spec.noise_draw == 0 else np.random.default_rng((spec.seed, spec.noise_draw))
     receiver_x = np.arange(spec.receivers) * spec.spacing_m
     step_m = path_step(spec.spacing_m, spec.shots_between)
     ground = draw_line_ground(
@@ -422,7 +429,7 @@ def make_line(spec: LineSpec) -> SyntheticLine:
                 ground,
                 receiver_x,
                 defects,
-                rng,
+                noise,
                 with_traffic=spec.moving_source > 0,
                 step_m=step_m,
             )
@@ -469,7 +476,7 @@ def make_line(spec: LineSpec) -> SyntheticLine:
                     ground,
                     receiver_x,
                     defects,
-                    rng,
+                    noise,
                     with_traffic=i in heard,
                     step_m=step_m,
                 )

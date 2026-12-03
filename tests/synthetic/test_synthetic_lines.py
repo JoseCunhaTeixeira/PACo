@@ -1093,3 +1093,24 @@ def test_a_clean_twin_holds_only_its_waves() -> None:
         for db, b, k, bad in ((60.0, 0, 0, ()), (10.0, 2, 3, (("dead", 5),)))
     )
     np.testing.assert_array_equal(quiet.records["1.mseed"], loud.records["1.mseed"])
+
+
+def test_a_noise_draw_keeps_the_line_and_draws_what_is_added_again() -> None:
+    # The same ground, shots, trigger errors, traffic and bad traces; the noise, bursts and
+    # spikes added to the records drawn anew.
+    for line_spec in (NOISY, spec(PASSIVE, bursts=1, spikes=2)):
+        line = built(line_spec)
+        again = built(dataclasses.replace(line_spec, noise_draw=1))
+        assert again.truth.line_ground == line.truth.line_ground
+        assert again.sources == line.sources and again.truth.traffic == line.truth.traffic
+        assert all(
+            again.truth.shot_time(name) == line.truth.shot_time(name) for name in line.sources
+        )
+        for name, xt in line.records.items():
+            assert not np.array_equal(again.records[name], xt), name
+            if name in line.sources:  # a shot's waves alike under either draw
+                np.testing.assert_array_equal(clean(again, name), clean(line, name))
+    assert (
+        built(dataclasses.replace(NOISY, noise_draw=0)).records.keys()
+        == built(NOISY).records.keys()
+    )

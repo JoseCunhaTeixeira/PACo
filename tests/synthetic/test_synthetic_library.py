@@ -108,7 +108,7 @@ def test_every_spec_is_a_line_of_its_own_made_of_python_values() -> None:
 # generator, must fail here and be pinned anew on purpose. Pinned under numpy PINNED_NUMPY, last
 # when the library was redrawn with lines varying along them, shots between receivers on half
 # of them and Q drawn per line.
-FINGERPRINT = "98d8eae7c35888afa1e9096b2b5151495ef974b83af643228de00d9e13bf9b4e"
+FINGERPRINT = "f9a745cedb5e4392c81a05794a9b8c1e145453cede8177722da76d93a23accd6"
 PINNED_NUMPY = "2.4.6"
 
 
