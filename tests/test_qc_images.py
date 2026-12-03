@@ -121,6 +121,7 @@ def test_the_image_of_one_mode_peaks_on_its_velocity(stacking: str) -> None:
     image = window_image(records, x, window, 1000.0, (15.0, 50.0), (100.0, 400.0, 301), stacking)  # pyright: ignore[reportArgumentType]
 
     assert image is not None and image.traces == 12
+    assert (image.spacing_m, image.span_m) == (2.0, 22.0)  # the wavelengths it resolves
     peaks = image.vs[np.argmax(image.values, axis=1)]
     assert np.all(np.abs(peaks - 200.0) <= 1.0), peaks
     assert image.noise_floor == pytest.approx(2 / np.sqrt(12))
@@ -164,7 +165,8 @@ def test_a_saved_image_reads_as_the_window_image_it_is() -> None:
         fv_map=values, fs=fs, vs=vs, type=VelocityType.PHASE, acquisition=UNKNOWN_ACQUISITION
     )
 
-    image = from_dispersion_image(saved, 12)
+    image = from_dispersion_image(saved, 12, 1.5, 16.5)
 
     np.testing.assert_array_equal(image.values, values)
     assert image.values.shape == (fs.size, vs.size) and image.traces == 12
+    assert (image.spacing_m, image.span_m) == (1.5, 16.5)

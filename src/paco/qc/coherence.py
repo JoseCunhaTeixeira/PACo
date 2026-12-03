@@ -1,7 +1,9 @@
 """The coherence rules for S2 (docs/qc_workflow.md), checked before the phase shift runs: the
 image's band within what G1 found usable in the records, and one window length for the whole
-line, the one at which most trial windows give a curve G3 passes, the deepest curves on a
-tie."""
+line, the one whose images read clean at the most positions (paco.qc.reading: the slowest
+ridge continuous and rising into its low-frequency lobe), the most consistent between
+neighbouring positions on a tie, then the shorter; no curve is picked to choose it. Each window
+then gets its own shot range (shot_ranges), unless the user gave one."""
 
 import json
 import shutil
@@ -26,8 +28,18 @@ from sigpipe.masw.windows import nearest_offset as window_nearest_offset
 from paco import stopping
 from paco.qc.g2_image import ImageThresholds, judge_image
 from paco.qc.g3_curve import CurveThresholds, judge_curve
+from paco.qc.images import from_dispersion_image
 from paco.qc.loops import deep_merge
 from paco.qc.models import GateResult, Override
+from paco.qc.reading import (
+    RidgeReading,
+    choose_line_length,
+    farthest_shot,
+    line_verdicts,
+    nearest_shot,
+    read_ridge,
+)
+from paco.qc.windows import with_shot_range
 
 TRIALS_FOLDER = "coherence"  # inside the run folder: the ladder's trial windows, by length
 COHERENCE_FILE = "coherence.json"
@@ -41,16 +53,16 @@ class CoherenceRules(BaseModel):
     lengths: tuple[int, ...] = Field(
         default=(5, 7, 9, 11, 13, 15, 17, 21, 25, 33, 41, 47),
         description="Window lengths tried, in receivers, shortest first (the autonomous search's), "
-        "those shorter than the line: the one whose trial windows G3 passes most is kept, the "
-        "deepest curves on a tie.",
+        "those shorter than the line: every window of each imaged, and the one whose images read "
+        "clean at the most positions kept, the most consistent on a tie, then the shorter.",
     )
     trials: int = Field(
         default=27,
         ge=1,
-        description="Sample windows every trial is made on (each length of the ladder, each "
-        "mute of the mute trial, each change of the line loop, each FK selection of a passive "
-        "line's segments), spread evenly along the whole line, its ends included: enough that "
-        "their share passing G3 is the line's.",
+        description="Sample windows every trial is made on (each mute of the mute trial, each "
+        "change of the line loop, each FK selection of a passive line's segments), spread evenly "
+        "along the whole line, its ends included: enough that their share passing G3 is the "
+        "line's. The window length's images are every window's.",
     )
 
 
@@ -66,24 +78,27 @@ class TrialJudge:
 
 
 class LengthTrial(BaseModel):
-    """One length of the ladder, tried on a few windows."""
+    """One length of the ladder: every window of the line at it imaged and read (`verdicts`, by
+    xmid: clean, unclean, or failed where no image was made; `passed`: how many read clean)."""
 
-    model_config = ConfigDict(frozen=True)
+    model_config = ConfigDict(frozen=True, arbitrary_types_allowed=True)
 
     length: int
     xmids: tuple[float, ...]
-    verdicts: tuple[str, ...]  # G3's, in the order of xmids
-    flags: tuple[str, ...]  # G3's flags over the trials, most frequent first
+    verdicts: tuple[str, ...]  # the reader's, in the order of xmids
+    flags: tuple[str, ...]  # kept empty: no curve is picked
     passed: int
     metres: float = 0.0  # the window's span
     windows: int = 0  # windows the line gets at this length, at the run's step
-    # The median shortest and longest wavelengths of the curves G3 passed, m: the depth the
+    # The median shortest and longest wavelengths of the ridges read clean, m: the depth the
     # length reaches is about half the longest.
     wavelengths_m: tuple[float, float] | None = None
     # The median velocity uncertainty (G3's) of the curves G3 passed: the array's precision.
     uncertainty: float | None = None
     compared: bool = False  # tried past the kept length, for the agent to compare
     segment_s: float | None = None  # a passive line's segments for this length, s
+    # Each window's reading, by xmid; not saved (coherence.json keeps the verdicts).
+    readings: tuple[RidgeReading, ...] = Field(default=(), exclude=True)
 
 
 class LengthChoice(BaseModel):
@@ -164,13 +179,14 @@ def choose_length(
     exclusions: Exclusions | None = None,
     slicing: Callable[[int], Mapping[str, Any]] | None = None,
 ) -> LengthChoice:
-    """The window length, from trial windows spread along the line: every length of the ladder
-    shorter than the line tried, the one whose trial windows G3 passes most kept, the deepest
-    curves on a tie (the longest median wavelength), then the shorter; or `first`, a length
-    given (by the user or the agent), kept as it is with its trial windows' result (the ladder
-    proposes, a length given decides). `slicing`: a passive line's segments for each length, as
-    long as the window asks. Trial windows go to <run_folder>/coherence/<length>/, on the run's
-    records."""
+    """The window length, one for the whole line: every length of the ladder shorter than the line
+    tried, each of its windows imaged and read (_try_length), and the one whose images read clean
+    at the most positions kept (paco.qc.reading.choose_line_length, at the positions the
+    longest length holds, each length's nearest window there), the most consistent on a tie,
+    then the shorter; or `first`, a length given (by the user or the agent), kept as it is with
+    its images' reading (the ladder proposes, a length given decides). `slicing`: a passive
+    line's segments for each length, as long as the window asks. The images go to
+    <run_folder>/coherence/<length>/, on the run's records."""
     rules = judge.rules
     # The lengths shorter than the line, as many as it holds: a short spread's longest too.
     count = len(profile.receivers)
@@ -184,11 +200,6 @@ def choose_length(
             profile, preset, records, run_folder, judge, workers, length, exclusions, sliced
         )
 
-    def rank(trial: LengthTrial) -> tuple[float, float, int]:
-        share = trial.passed / len(trial.xmids) if trial.xmids else 0.0
-        deepest = trial.wavelengths_m[1] if trial.wavelengths_m is not None else 0.0
-        return share, deepest, -trial.length
-
     trials: list[LengthTrial] = []
     why = "as given"
     if first is not None:
@@ -199,17 +210,26 @@ def choose_length(
             )
         trials.append(given)
         kept = given
+        note = f"masw length {kept.length} for the whole line, {why}: its images read clean at {_tried(kept)}."
     else:
         trials = [trial for length in rungs if (trial := attempt(length)) is not None]
         if not trials:
             raise RunError("No window length gives a window with a shot: check masw's distances.")
-        kept = max(trials, key=rank)
-        tied = [trial for trial in trials if rank(trial)[0] == rank(kept)[0]]
-        why = "the most trial windows G3 passed" + (
-            ", the deepest curves of those tied" if len(tied) > 1 else ""
+        positions = trials[-1].xmids  # the longest length's: every length holds them
+        compared = {trial.length: _readings_at(trial, positions) for trial in trials}
+        kept_length = choose_line_length(compared)
+        kept = next(trial for trial in trials if trial.length == kept_length)
+        clean = {length: sum(found) for length, found in line_verdicts(compared).items()}
+        tied = [length for length in clean if clean[length] == clean[kept_length]]
+        why = "the images read clean at the most positions" + (
+            ", the most consistent of those tied" if len(tied) > 1 else ""
         )
-    tried = ", ".join(_tried(trial) for trial in trials)
-    note = f"masw length {kept.length} for the whole line, {why}: trial windows G3 passed {tried}."
+        note_counts = ", ".join(f"{clean[t.length]}/{len(positions)} at {t.length}" for t in trials)
+        note = (
+            f"masw length {kept.length} for the whole line, {why}: images read clean, each beside "
+            f"the other lengths' there, at the {len(positions)} positions every length holds, "
+            f"{note_counts}."
+        )
     receivers = profile.receivers
     choice = LengthChoice(
         length=kept.length,
@@ -221,6 +241,54 @@ def choose_length(
     )
     write_atomic(run_folder / COHERENCE_FILE, choice.model_dump_json(indent=2))
     return choice
+
+
+def shot_ranges(
+    windows: list[MASWWindow],
+    profile: Profile,
+    choice: LengthChoice,
+    measured: Mapping[str, tuple[np.ndarray, np.ndarray]],
+    threshold_db: float,
+    line_far: float | None,
+) -> list[MASWWindow]:
+    """Each of the run's `windows` (of the line's length) with its own shot range
+    (with_shot_range): its nearest shot from its image's reading at that length (nearest_shot),
+    its farthest how far its own traces still carry the wave (farthest_shot, G1's rule on
+    `measured`, each record's offsets and SNRs at every receiver, binned every fifteenth of the
+    line), `line_far` where they never fall under `threshold_db`. A window whose image was not
+    read, or whose range would leave it no shot, keeps its shots. For a line whose shot distances
+    the user did not give."""
+    kept = next((trial for trial in choice.trials if trial.length == choice.length), None)
+    if kept is None or not kept.readings:
+        return windows
+    xmids = np.asarray(kept.xmids, dtype=np.float64)
+    positions = [receiver.x for receiver in profile.receivers]
+    bin_m = (max(positions) - min(positions)) / 15
+    ranged: list[MASWWindow] = []
+    for window in windows:
+        at = int(np.argmin(np.abs(xmids - window.xmid)))
+        if abs(xmids[at] - window.xmid) > 1e-6:
+            ranged.append(window)
+            continue
+        indices = np.asarray(window.receiver_indices)
+        own = [
+            (measured[path.name][0][indices], measured[path.name][1][indices])
+            for path in window.selected_files
+            if path.name in measured
+        ]
+        far = farthest_shot(own, threshold_db, bin_m) if own else None
+        near = nearest_shot(kept.readings[at])
+        own_range = with_shot_range(window, profile, near, far if far is not None else line_far)
+        ranged.append(own_range if own_range.selected_files else window)
+    return ranged
+
+
+def _readings_at(trial: LengthTrial, positions: Sequence[float]) -> list[RidgeReading]:
+    """The trial's readings at `positions` (m), each its window's whose xmid is the nearest."""
+    xmids = np.asarray(trial.xmids, dtype=np.float64)
+    if not trial.readings or xmids.size == 0:
+        return [read_ridge(None) for _ in positions]
+    return [trial.readings[int(np.argmin(np.abs(xmids - x)))] for x in positions]
 
 
 def _tried(trial: LengthTrial) -> str:
@@ -253,7 +321,7 @@ def describe_lengths(choice: LengthChoice) -> tuple[str, ...]:
     for trial in choice.trials:
         text = (
             f"{trial.length} receivers ({trial.metres:.2f} m): {trial.passed}/{len(trial.xmids)} "
-            "trial windows passed G3"
+            "images read clean"
         )
         if trial.wavelengths_m is not None:
             # MASW's depth of investigation: about half the longest wavelength.
@@ -276,13 +344,13 @@ def length_hint(choice: LengthChoice, then: str) -> str:
     asks: the curves first."""
     kept = next((trial for trial in choice.trials if trial.length == choice.length), None)
     depth = (
-        f", its trial curves reaching about {kept.wavelengths_m[1] / 2:.1f} m deep"
+        f", its images' ridges reaching about {kept.wavelengths_m[1] / 2:.1f} m deep"
         if kept is not None and kept.wavelengths_m is not None
         else ""
     )
     return (
-        f"The window length is the ladder's ({choice.length} receivers), the best curves of the "
-        f"lengths tried{depth}: kept, whatever depth or detail the request asks. {then}"
+        f"The window length is the ladder's ({choice.length} receivers), the clearest images of "
+        f"the lengths tried{depth}: kept, whatever depth or detail the request asks. {then}"
     )
 
 
@@ -303,19 +371,18 @@ def _try_length(
     exclusions: Exclusions | None = None,
     slicing: Mapping[str, Any] | None = None,
 ) -> LengthTrial | None:
-    """S2, the picking and G3 on `trials` windows of `length` receivers spread along the line
-    (`slicing`, a passive line's segments for them); None when no window of that length has a
+    """Every window of `length` receivers at the run's step imaged (S2, `slicing`: a passive
+    line's segments for them) and read (read_windows); None when no window of that length has a
     shot."""
-    changes = deep_merge({"masw": {"length": length, "step": 1}}, dict(slicing or {}))
+    changes = deep_merge({"masw": {"length": length}}, dict(slicing or {}))
     trial_preset = resolve_preset(apply_overrides(preset, changes), profile)
     windows = build_windows(profile, trial_preset.masw)
     if not windows:
         return None
-    chosen = [windows[index] for index in trial_indices(len(windows), judge.rules.trials)]
-    tried = try_windows(
+    readings = read_windows(
         trial_preset,
         profile,
-        chosen,
+        windows,
         records,
         run_folder / RECORDS_FOLDER,
         run_folder / TRIALS_FOLDER / f"{length}",
@@ -323,21 +390,102 @@ def _try_length(
         workers,
         exclusions,
     )
-    on_line = resolve_preset(apply_overrides(preset, {"masw": {"length": length}}), profile)
+    clean = [reading for reading in readings if reading.clean]
+    spans = [_wavelengths(reading) for reading in clean]
     return LengthTrial(
         length=length,
-        xmids=tried.xmids,
-        verdicts=tried.verdicts,
-        flags=tried.flags,
-        passed=tried.passed,
+        xmids=tuple(window.xmid for window in windows),
+        verdicts=tuple(
+            "clean" if r.clean else ("unclean" if r.vs.size else "failed") for r in readings
+        ),
+        flags=(),
+        passed=len(clean),
         metres=round((length - 1) * receiver_spacing(profile), 2),
-        windows=len(build_windows(profile, on_line.masw)),
-        wavelengths_m=tried.wavelengths_m,
-        uncertainty=tried.uncertainty,
+        windows=len(windows),
+        wavelengths_m=(
+            (
+                round(float(np.median([a for a, _ in spans])), 2),
+                round(float(np.median([b for _, b in spans])), 2),
+            )
+            if spans
+            else None
+        ),
         segment_s=stage_kwargs(trial_preset, "slicing")["segment_duration"]
         if slicing is not None
         else None,
+        readings=tuple(readings),
     )
+
+
+def _wavelengths(reading: RidgeReading) -> tuple[float, float]:
+    """The shortest and longest wavelengths (m) of a reading's ridge."""
+    found = np.isfinite(reading.vs)
+    lambdas = reading.vs[found] / reading.fs[found]
+    return float(lambdas.min()), float(lambdas.max())
+
+
+def _traces(window: MASWWindow, passive: bool) -> int:
+    """The traces each of a window's images is made of: its receivers (the fewest a record gives
+    it), less a passive window's first, its virtual shot's source."""
+    count = (
+        min(len(kept) for kept in window.record_receivers)
+        if window.record_receivers
+        else len(window.receiver_indices)
+    )
+    return max(1, count - 1 if passive else count)
+
+
+def read_windows(
+    trial_preset: ActivePreset | PassivePreset,
+    profile: Profile,
+    windows: list[MASWWindow],
+    records: tuple[RecordOutcome, ...],
+    records_folder: Path,
+    folder: Path,
+    judge: TrialJudge,
+    workers: int,
+    exclusions: Exclusions | None = None,
+) -> list[RidgeReading]:
+    """S2 on `windows` from the preprocessed records in `records_folder`, into `folder` (made
+    afresh), their grids fixed as G2 asks, and each image read (paco.qc.reading), in the
+    windows' order; a window whose image failed reads no ridge. No curve is picked."""
+    shutil.rmtree(folder, ignore_errors=True)
+    folder.mkdir(parents=True)
+    outcomes = process_windows(
+        trial_preset,
+        windows,
+        records,
+        folder,
+        workers,
+        records_folder=records_folder,
+        exclusions=exclusions,
+        stop=stopping.current(),
+    )
+    outcomes = _fix_grids(
+        trial_preset, profile, windows, outcomes, records, records_folder, folder, judge, workers,
+        exclusions,
+    )  # fmt: skip
+    passive = isinstance(trial_preset, PassivePreset)
+    return [
+        read_ridge(
+            from_dispersion_image(
+                load_image(folder / outcome.folder),
+                _traces(window, passive),
+                *_geometry(window, profile),
+            )
+            if outcome.status == "succeeded"
+            else None
+        )
+        for outcome, window in zip(outcomes, windows, strict=True)
+    ]
+
+
+def _geometry(window: MASWWindow, profile: Profile) -> tuple[float, float]:
+    """A window's receiver spacing and span (m), which bound the wavelengths its image resolves."""
+    x = np.array([profile.receivers[i].x for i in window.receiver_indices], dtype=np.float64)
+    if x.size < 2:
+        return 0.0, 0.0
+    return float(np.median(np.abs(np.diff(x)))), float(abs(x[-1] - x[0]))
 
 
 @dataclass(frozen=True)

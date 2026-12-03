@@ -27,12 +27,16 @@ SEGMENT_S = 2.0
 @dataclass(frozen=True, slots=True)
 class WindowImage:
     """A window's image: its frequencies `fs` (Hz), velocities `vs` (m/s) and `values`
-    (frequencies by velocities), made of `traces` traces a shot (the fewest of its shots)."""
+    (frequencies by velocities), made of `traces` traces a shot (the fewest of its shots); the
+    window's receiver spacing `spacing_m` and span `span_m` (m, its first receiver to its
+    last), which bound the wavelengths it resolves (0: not known)."""
 
     fs: np.ndarray
     vs: np.ndarray
     values: np.ndarray
     traces: int
+    spacing_m: float = 0.0
+    span_m: float = 0.0
 
     @property
     def noise_floor(self) -> float:
@@ -40,15 +44,19 @@ class WindowImage:
         return 2.0 / math.sqrt(self.traces)
 
 
-def from_dispersion_image(image: DispersionImage, traces: int) -> WindowImage:
+def from_dispersion_image(
+    image: DispersionImage, traces: int, spacing_m: float = 0.0, span_m: float = 0.0
+) -> WindowImage:
     """A window's image as PAC's pipeline saved it (`image`, its fv_map frequencies by velocities,
     the phase shift's scale: each shot's image over its traces, stacked as their mean), made of
-    `traces` traces a shot."""
+    `traces` traces a shot, over receivers `spacing_m` apart spanning `span_m` (m)."""
     return WindowImage(
         np.asarray(image.fs, dtype=np.float64),
         np.asarray(image.vs, dtype=np.float64),
         np.asarray(image.fv_map, dtype=np.float64),
         traces,
+        spacing_m,
+        span_m,
     )
 
 
@@ -125,4 +133,7 @@ def window_image(
         images.append(image)
     cube = np.stack(images)
     values = np.mean(np.sqrt(cube), axis=0) ** 2 if method == "root" else cube.mean(axis=0)
-    return WindowImage(np.asarray(fs), np.asarray(vs), values, traces)
+    spacing = float(np.median(np.abs(np.diff(x)))) if x.size > 1 else 0.0
+    return WindowImage(
+        np.asarray(fs), np.asarray(vs), values, traces, spacing, float(abs(x[-1] - x[0]))
+    )

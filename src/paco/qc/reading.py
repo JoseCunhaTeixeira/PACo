@@ -4,9 +4,13 @@ thinning at the high ones), and whether it reads clean: covering most of the ban
 its lobe at the low frequencies, with no break, that is, neither a big jump (a leap its
 neighbouring frequencies do not share: onto another mode or a blob of noise, and back) nor a gap
 inside the band. A small smooth bump (a velocity inversion) is kept, a smooth or wide ridge reads
-as clean as a sharp one, and nothing rewards sharpness, depth or a setting. The line's window
-length is the one whose images read clean at the most xmids, the most consistent between
-neighbouring xmids on a tie, then the shorter. The yardstick's reading against the truth
+as clean as a sharp one, and nothing rewards sharpness, depth or a setting. Only what the
+window resolves is read: wavelengths from twice its receiver spacing (shorter ones alias) to its
+span (longer ones it does not resolve), and only peaks on a ridge (a lone peak above the floor is
+noise); the band is where the image holds a ridge, up to where M0 would alias. The line's window
+length is the one whose images read clean at the most xmids, an image clean where it also reads
+most of what the other lengths read there, the most consistent between neighbouring xmids on a
+tie, then the shorter. The yardstick's reading against the truth
 (paco.synthetic.scoring.ridge_error) shares nothing with this one. The shares below are set
 once, for every line: none is fitted to a line or to the truth."""
 
@@ -30,6 +34,9 @@ BIG_TIMES = 4.0
 GAP_STEPS = 2
 # ...and its lowest third of frequencies lies at least RISE above its highest third.
 RISE = 0.02
+# A peak lies on a ridge where it is on a run of RIDGE_ROWS frequencies or more, each peak
+# within BIG_JUMP of one at the frequency before: a lone peak above the floor is noise.
+RIDGE_ROWS = GAP_STEPS + 1
 
 
 @dataclass(frozen=True, slots=True)
@@ -48,10 +55,44 @@ class RidgeReading:
 
 def _peaks(image: WindowImage) -> list[np.ndarray]:
     """Each frequency's interior peaks along velocity above the image's noise floor (m/s,
-    slowest first)."""
+    slowest first), at the wavelengths the window resolves."""
     v = image.values
     peak = (v[:, 1:-1] > v[:, :-2]) & (v[:, 1:-1] >= v[:, 2:]) & (v[:, 1:-1] > image.noise_floor)
-    return [image.vs[np.flatnonzero(row) + 1] for row in peak]
+    inner = image.vs[1:-1]
+    with np.errstate(divide="ignore"):
+        wavelengths = inner[None, :] / image.fs[:, None]
+    peak &= (image.fs > 0)[:, None]
+    if image.spacing_m > 0:
+        peak &= wavelengths >= 2 * image.spacing_m
+    if image.span_m > 0:
+        peak &= wavelengths <= image.span_m
+    return [inner[np.flatnonzero(row)] for row in peak]
+
+
+def _nearest(row: np.ndarray, velocity: float) -> float:
+    """The peak of `row` nearest to `velocity`, in the logarithm."""
+    return float(row[np.argmin(np.abs(np.log(row / velocity)))])
+
+
+def _on_ridges(peaks: Sequence[np.ndarray]) -> list[np.ndarray]:
+    """Each frequency's peaks that lie on a ridge: on a run of RIDGE_ROWS frequencies or more,
+    each peak within BIG_JUMP of one at the frequency before."""
+
+    def runs(order: Sequence[np.ndarray]) -> list[np.ndarray]:
+        """The longest run ending at each peak, from the first frequency of `order` on."""
+        found = [np.ones(row.size, dtype=np.int64) for row in order]
+        for k in range(1, len(order)):
+            before, row = order[k - 1], order[k]
+            if before.size and row.size:
+                near = np.abs(np.log(row[:, None] / before[None, :])) <= BIG_JUMP
+                found[k] = 1 + np.where(near, found[k - 1][None, :], 0).max(axis=1)
+        return found
+
+    upward, downward = runs(peaks), runs(peaks[::-1])[::-1]
+    return [
+        row[up + down - 1 >= RIDGE_ROWS]
+        for row, up, down in zip(peaks, upward, downward, strict=True)
+    ]
 
 
 def _breaks(vs: np.ndarray) -> int:
@@ -70,31 +111,36 @@ def _breaks(vs: np.ndarray) -> int:
 
 
 def read_ridge(image: WindowImage | None) -> RidgeReading:
-    """The slowest ridge of `image`: from the slowest peak at the lowest frequency with energy,
-    then at each higher frequency the peak nearest to the last one read (none: the ridge missing
-    there); with its share of the band, its breaks, its rise and whether it reads clean. An image
-    with nothing above its floor, or none, reads no ridge and is not clean."""
+    """The slowest ridge of `image`: from the slowest peak on a ridge at the lowest frequency
+    holding one, then at each higher frequency the peak on a ridge nearest to the last one read
+    (none: the ridge missing there), up to where the last one read would alias; with its share
+    of the frequencies holding a ridge up to there, its breaks, its rise and whether it reads
+    clean. An image with no ridge, or none, reads no ridge and is not clean."""
     if image is None:
         empty = np.empty(0)
         return RidgeReading(empty, empty, 0.0, 0, False, False)
-    peaks = _peaks(image)
+    peaks = _on_ridges(_peaks(image))
+    held = np.array([row.size > 0 for row in peaks], dtype=bool)
     vs = np.full(image.fs.size, np.nan)
-    start = next((k for k, row in enumerate(peaks) if row.size), None)
-    if start is not None:
+    band = held.copy()
+    if held.any():
+        start = int(np.flatnonzero(held)[0])
         last = float(peaks[start][0])
         vs[start] = last
         for k in range(start + 1, image.fs.size):
-            row = peaks[k]
-            if row.size:
-                last = float(row[np.argmin(np.abs(np.log(row / last)))])
+            if image.spacing_m > 0 and last / image.fs[k] < 2 * image.spacing_m:
+                band[k:] = False  # M0 aliases from here: nothing it can be read in
+                break
+            if peaks[k].size:
+                last = _nearest(peaks[k], last)
                 vs[k] = last
     found = np.isfinite(vs)
-    covered = float(found.mean()) if vs.size else 0.0
+    covered = float(found.sum() / band.sum()) if band.any() else 0.0
     jumps = _breaks(vs)
-    held = vs[found]
-    third = max(1, held.size // 3)
-    rises = held.size >= 3 and float(np.median(held[:third])) > (1 + RISE) * float(
-        np.median(held[-third:])
+    kept = vs[found]
+    third = max(1, kept.size // 3)
+    rises = kept.size >= 3 and float(np.median(kept[:third])) > (1 + RISE) * float(
+        np.median(kept[-third:])
     )
     clean = covered >= CLEAN_COVER and jumps == 0 and rises
     return RidgeReading(image.fs, vs, covered, jumps, bool(rises), bool(clean))
@@ -113,16 +159,44 @@ def _inconsistency(readings: Sequence[RidgeReading]) -> float:
     return float(np.median(changes)) if changes else math.inf
 
 
+def line_verdicts(readings: Mapping[int, Sequence[RidgeReading]]) -> dict[int, list[bool]]:
+    """Each length's verdict at each xmid (`readings`, each length's by xmid along the line, the
+    same xmids): clean where its image reads clean and reads CLEAN_COVER at least of the
+    frequencies any length reads there, the band the line's images show M0 in at that xmid (a
+    window too short for M0's longest wavelengths there is not clean beside a longer one)."""
+    counts = {len(found) for found in readings.values()}
+    if len(counts) != 1:
+        raise ValueError("every length is read at the same xmids")
+    verdicts: dict[int, list[bool]] = {length: [] for length in readings}
+    for at in range(counts.pop()):
+        here = {length: found[at] for length, found in readings.items()}
+        shapes = {reading.vs.shape for reading in here.values()}
+        union = (
+            np.logical_or.reduce([np.isfinite(reading.vs) for reading in here.values()])
+            if len(shapes) == 1
+            else None
+        )
+        for length, reading in here.items():
+            share = (
+                np.isfinite(reading.vs)[union].mean()
+                if union is not None and union.any()
+                else reading.covered
+            )
+            verdicts[length].append(bool(reading.clean and share >= CLEAN_COVER))
+    return verdicts
+
+
 def choose_line_length(readings: Mapping[int, Sequence[RidgeReading]]) -> int:
     """The line's window length among `readings` (each length's readings, by xmid along the
-    line): the one whose images read clean at the most xmids; on a tie, the one whose ridges change
-    least between neighbouring xmids; then the shorter."""
+    line, the same xmids): the one clean at the most xmids (line_verdicts); on a tie, the one
+    whose ridges change least between neighbouring xmids; then the shorter."""
     if not readings:
         raise ValueError("a window length is chosen among at least one length")
+    verdicts = line_verdicts(readings)
     return min(
         readings,
         key=lambda length: (
-            -sum(r.clean for r in readings[length]),
+            -sum(verdicts[length]),
             _inconsistency(readings[length]),
             length,
         ),

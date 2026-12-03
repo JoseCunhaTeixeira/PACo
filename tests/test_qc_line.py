@@ -7,13 +7,20 @@ from pathlib import Path
 from types import SimpleNamespace
 from typing import Any, cast
 
+import numpy as np
 import pytest
 from sigpipe.algorithms.picking.dispersion.tracking import PickingParameters
+from sigpipe.base.acquisition import UNKNOWN_ACQUISITION
+from sigpipe.base.dispersion_curve import VelocityType
+from sigpipe.base.dispersion_image import DispersionImage
 from sigpipe.masw.composite import COMPOSITE_FILE
 from sigpipe.masw.pipelines.common import stage_kwargs
 from sigpipe.masw.presets import make_preset
-from sigpipe.masw.profiles import Profile
+from sigpipe.masw.profiles import Profile, load_profile
 from sigpipe.masw.runs import find_run, load_manifest
+from sigpipe.masw.windows.building import build_windows
+from sigpipe.masw.windows.models import MASWParameters, MASWWindow
+from sigpipe.masw.workspace import Folders
 
 from paco.qc import QCConfig, coherence, latest, read_attempts, summarize_report
 from paco.qc.coherence import (
@@ -27,10 +34,12 @@ from paco.qc.coherence import (
     describe_lengths,
     given_length,
     length_hint,
+    shot_ranges,
     trial_indices,
 )
 from paco.qc.g3_curve import CurveThresholds
 from paco.qc.line import process_line
+from paco.qc.reading import RidgeReading
 from paco.qc.report import QCReport
 from paco.qc.segments import SEGMENTS_FILE
 from paco.settings import Settings
@@ -100,53 +109,74 @@ def _line(
 
 
 @pytest.mark.slow
-def test_no_length_given_composes_the_line_at_its_step(
-    demo_input_dir: Path, tmp_path: Path
-) -> None:
-    # The step keeps the line to four positions; no length to choose: each position's image is
-    # the composite of the ladder's windows centred on it (qc.composite), no trial made.
+def test_an_active_line_gets_one_length_too(demo_input_dir: Path, tmp_path: Path) -> None:
+    # No window length given: one for the whole line, as on a passive line, chosen from every
+    # window's image at each length; no composite.
     run_folder, report = _line(demo_input_dir, tmp_path, {"masw": {"step": 24}}, QUICK)
 
-    assert not (run_folder / COHERENCE_FILE).exists()
-    composite = json.loads((run_folder / COMPOSITE_FILE).read_text(encoding="utf-8"))
-    assert composite["ladder"] == [5, 9, 17, 33]
+    assert not (run_folder / COMPOSITE_FILE).exists()
+    choice = json.loads((run_folder / COHERENCE_FILE).read_text(encoding="utf-8"))
     settings = Settings(input_dir=demo_input_dir, output_dir=run_folder.parents[1])
     manifest = load_manifest(report.run_id, settings)
-    assert manifest.preset.masw.step == 24
-    # Every 24 receivers (1.5 m apart) from the first position a window with a shot has.
-    assert [window.xmid for window in manifest.windows] == [13.5, 49.5, 85.5, 121.5]
+    assert manifest.preset.masw.length == choice["length"]
+    assert [trial["length"] for trial in choice["trials"]] == [5, 24, 32]
     line = latest(read_attempts(run_folder), "line", "phase_shift")
     assert line is not None
-    assert any(note.startswith("masw distance_max ") for note in line.notes)
-    assert any(note.startswith("masw length 5 to ") for note in line.notes)
-    # The gates of the processing ran on it (the picking's are pick's).
+    assert any(
+        note.startswith(f"masw length {choice['length']} for the whole line, the images read clean")
+        for note in line.notes
+    )
     assert set(report.counts) == {"G1", "G2"}
 
 
 @pytest.mark.slow
+def test_each_window_keeps_its_own_shot_range(demo_input_dir: Path, tmp_path: Path) -> None:
+    run_folder, report = _line(demo_input_dir, tmp_path, {"masw": {"step": 24}}, QUICK)
+
+    settings = Settings(input_dir=demo_input_dir, output_dir=run_folder.parents[1])
+    outcomes = load_manifest(report.run_id, settings).windows
+    assert outcomes
+    # Windows have their own range (a window whose range would leave it no shot keeps its own).
+    assert any(o.distance_min is not None or o.distance_max is not None for o in outcomes)
+    for outcome in outcomes:
+        # run.json keeps each window's range, its window.json the shots it took.
+        saved = (run_folder / outcome.folder / "window.json").read_text(encoding="utf-8")
+        window = MASWWindow.model_validate_json(saved)
+        assert (window.distance_min, window.distance_max) == (
+            outcome.distance_min,
+            outcome.distance_max,
+        )
+        for acquisition in window.acquisitions:
+            distance = abs(acquisition.source.x - window.xmid)
+            assert window.distance_min is None or distance > window.distance_min
+            assert window.distance_max is None or distance < window.distance_max
+
+
+@pytest.mark.slow
 def test_a_given_length_is_kept_as_it_is(demo_input_dir: Path, tmp_path: Path) -> None:
-    # Given, the length stays whatever its trial windows give (the ladder proposes, a length
-    # given decides), with nothing to compare: 32 receivers, where the 3 trial windows the rules
-    # ask pass, a length the ladder never tries.
+    # Given, the length stays whatever its images read (the ladder proposes, a length given
+    # decides), with nothing to compare: 32 receivers, a length the ladder never tries.
     strict = QCConfig(coherence=CoherenceRules(lengths=(5, 24), trials=3))
     run_folder, report = _line(
         demo_input_dir, tmp_path, {"masw": {"length": 32, "step": 24}}, strict
     )
 
     choice = json.loads((run_folder / COHERENCE_FILE).read_text(encoding="utf-8"))
-    assert [(trial["length"], trial["passed"]) for trial in choice["trials"]] == [(32, 3)]
+    assert [trial["length"] for trial in choice["trials"]] == [32]
     assert choice["length"] == 32
     settings = Settings(input_dir=demo_input_dir, output_dir=run_folder.parents[1])
     assert load_manifest(report.run_id, settings).preset.masw.length == 32
     line = latest(read_attempts(run_folder), "line", "phase_shift")
     assert line is not None
     assert line.notes[1].startswith(
-        "masw length 32 for the whole line, as given: trial windows G3 passed 3/3 at 32 (picks "
+        "masw length 32 for the whole line, as given: its images read clean at "
     )
     # At 32 receivers, the mute trial keeps a mute, the shots' trigger before it, after the
-    # windows' notes in the order of PAC's page; the line loop's tries after them.
-    assert line.notes[2].startswith("trigger t0 ")
-    assert line.notes[3].startswith("muting mute ")
+    # windows' notes (the length, each window's shot range) in the order of PAC's page; the line
+    # loop's tries after them.
+    assert line.notes[2].startswith("masw distance_min and distance_max window by window")
+    assert line.notes[3].startswith("trigger t0 ")
+    assert line.notes[4].startswith("muting mute ")
 
 
 @pytest.mark.slow
@@ -200,21 +230,37 @@ def test_an_active_profile_is_processed_passive_active(
         assert (folder / "DispersionImage_0000.hdf5").exists()
 
 
-def test_the_ladder_keeps_the_length_most_windows_pass_the_deepest_on_a_tie(
+RIDGE_FS = np.linspace(5.0, 50.0, 10)
+
+
+def _readings(clean: int, count: int = 3, wander: int | None = None) -> tuple[RidgeReading, ...]:
+    """`count` readings, the first `clean` of them clean, on one ridge; the one at `wander` 30 %
+    faster (its ridges then change from one position to the next)."""
+    return tuple(
+        RidgeReading(
+            RIDGE_FS, (1.3 if i == wander else 1.0) * (200.0 + 1000.0 / RIDGE_FS), 1.0, 0, True,
+            i < clean,
+        )
+        for i in range(count)
+    )  # fmt: skip
+
+
+def test_the_length_is_the_one_clean_at_most_xmids(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    passes = {5: 1, 7: 3, 9: 3, 16: 3, 48: 1}
-    deepest = {5: 6.0, 7: 9.0, 9: 12.0, 16: 10.0, 48: 30.0}
+    clean = {5: 1, 7: 3, 9: 3, 16: 3, 48: 1}
+    wander = {7: 1}
 
     def tried(*args: Any) -> LengthTrial:  # noqa: ANN401
         length = cast(int, args[6])
+        readings = _readings(clean[length], wander=wander.get(length))
         return LengthTrial(
             length=length,
             xmids=(1.0, 2.0, 3.0),
-            verdicts=("pass",) * passes[length] + ("retry",) * (3 - passes[length]),
+            verdicts=tuple("clean" if r.clean else "unclean" for r in readings),
             flags=(),
-            passed=passes[length],
-            wavelengths_m=(3.0, deepest[length]),
+            passed=clean[length],
+            readings=readings,
         )
 
     monkeypatch.setattr(coherence, "_try_length", tried)
@@ -229,14 +275,82 @@ def test_the_ladder_keeps_the_length_most_windows_pass_the_deepest_on_a_tie(
         choice = choose_length(line, make_preset("active", None), (), tmp_path, judge, 1)
         return choice.length, [trial.length for trial in choice.trials]
 
-    # Every length tried; 7, 9 and 16 pass 3 of 3, and of those 9's curves reach deepest.
+    # Every length tried; 7, 9 and 16 read clean at 3 of 3, 7's ridges change from one position
+    # to the next: 9, the shorter of the two consistent ones.
     assert choose() == (9, [5, 7, 9, 16, 48])
-    # As deep as 9: the shorter of the two.
-    deepest[16] = 12.0
+    # 48 clean at 3 too, as consistent: still the shorter.
+    clean[48] = 3
     assert choose() == (9, [5, 7, 9, 16, 48])
-    # 48 passing as many and deeper: 48.
-    passes[48] = 3
+    # 9 and 16 wander too: 48.
+    wander.update({9: 1, 16: 1})
     assert choose() == (48, [5, 7, 9, 16, 48])
+
+
+def test_no_pick_is_made_to_choose_a_length(
+    demo_input_dir: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # Every window of each length imaged and read: neither the picking nor G3 runs.
+    vs = np.linspace(100.0, 800.0, 141)
+    ridge = 200.0 + 1000.0 / RIDGE_FS
+    values = np.maximum(0.05, 0.97 * np.exp(-(((vs[None, :] - ridge[:, None]) / 15.0) ** 2)))
+    image = DispersionImage(
+        fv_map=values, fs=RIDGE_FS, vs=vs, type=VelocityType.PHASE, acquisition=UNKNOWN_ACQUISITION
+    )
+    imaged: dict[int, int] = {}
+
+    def processed(preset: Any, windows: list[Any], *_args: Any, **_kwargs: Any) -> list[Any]:  # noqa: ANN401
+        imaged[preset.masw.length] = len(windows)
+        return [SimpleNamespace(status="succeeded", folder=f"w{k}") for k in range(len(windows))]
+
+    def picked(*_args: Any) -> None:  # noqa: ANN401
+        raise AssertionError("a curve was picked to choose the length")
+
+    def fixed(*args: Any) -> Any:  # noqa: ANN401
+        return args[3]  # the outcomes, as they are
+
+    def loaded(_folder: Path) -> DispersionImage:
+        return image
+
+    monkeypatch.setattr(coherence, "process_windows", processed)
+    monkeypatch.setattr(coherence, "_fix_grids", fixed)
+    monkeypatch.setattr(coherence, "load_image", loaded)
+    monkeypatch.setattr(coherence, "trial_pick", picked)
+    profile = load_profile(
+        "active_test_profile",
+        Folders(input_dir=demo_input_dir, output_dir=tmp_path / "outputs", workers=1),
+    )
+    judge = TrialJudge(CoherenceRules(lengths=(5, 24, 32)), CurveThresholds(), PickingParameters())
+
+    choice = choose_length(profile, make_preset("active", None), (), tmp_path, judge, 1)
+
+    # Every window, at the run's step: as many as the line holds at each length.
+    assert {t.length: len(t.xmids) for t in choice.trials} == imaged
+    # The same image at every length, read as each window resolves it (receivers 1.5 m apart):
+    # 5 receivers span 6 m, the ridge's top frequencies alone, 24 and 32 all but its 5 Hz. Each
+    # image reads clean on its own; beside the longer ones, the 5's do not: 24, the shorter.
+    assert all(t.passed == len(t.xmids) for t in choice.trials)
+    assert choice.length == 24
+    compared = len(choice.trials[-1].xmids)
+    assert f"0/{compared} at 5, {compared}/{compared} at 24" in choice.notes[0]
+
+
+def test_a_range_that_would_leave_no_shot_keeps_the_windows_shots(demo_input_dir: Path) -> None:
+    # Ridges as long as 2 km: a nearest shot of 1 km, past every shot of the test line.
+    profile = load_profile(
+        "active_test_profile", Folders(input_dir=demo_input_dir, output_dir=demo_input_dir)
+    )
+    windows = build_windows(profile, MASWParameters(length=11, step=24))
+    far = RidgeReading(RIDGE_FS, 2000.0 * RIDGE_FS / RIDGE_FS.min(), 1.0, 0, False, False)
+    trial = LengthTrial(
+        length=11, xmids=tuple(w.xmid for w in windows), verdicts=(), flags=(), passed=0,
+        readings=tuple(far for _ in windows),
+    )  # fmt: skip
+    choice = LengthChoice(length=11, trials=(trial,), notes=())
+
+    ranged = shot_ranges(windows, profile, choice, {}, 10.0, None)
+
+    assert [w.selected_files for w in ranged] == [w.selected_files for w in windows]
+    assert all(w.selected_files for w in ranged)
 
 
 def test_the_hint_keeps_the_ladders_length_whatever_the_request() -> None:
@@ -260,15 +374,15 @@ def test_the_hint_keeps_the_ladders_length_whatever_the_request() -> None:
     then = "pick comes next for run_id 20260926-050000-abcd."
 
     assert length_hint(choice, then) == (
-        "The window length is the ladder's (11 receivers), the best curves of the lengths tried, "
-        "its trial curves reaching about 8.2 m deep: kept, whatever depth or detail the request "
-        "asks. pick comes next for run_id 20260926-050000-abcd."
+        "The window length is the ladder's (11 receivers), the clearest images of the lengths "
+        "tried, its images' ridges reaching about 8.2 m deep: kept, whatever depth or detail the "
+        "request asks. pick comes next for run_id 20260926-050000-abcd."
     )
     # No wavelength known: the depth left out.
     alone = choice.model_copy(update={"length": 5, "trials": (trial(5, 27),)})
     assert length_hint(alone, then).startswith(
-        "The window length is the ladder's (5 receivers), the best curves of the lengths tried: "
-        "kept"
+        "The window length is the ladder's (5 receivers), the clearest images of the lengths "
+        "tried: kept"
     )
 
 
@@ -297,10 +411,10 @@ def test_the_lengths_tried_are_said_for_the_agent_to_choose() -> None:
 
     assert describe_lengths(choice) == (
         "line: 96 receivers 0.25 m apart (23.75 m); windows of up to 48 receivers",
-        "5 receivers (1.00 m): 0/3 trial windows passed G3, 92 windows on the line",
-        "16 receivers (3.75 m): 3/3 trial windows passed G3, wavelengths 5.0-22.0 m (models down to about 11.0 m), 81 windows "
+        "5 receivers (1.00 m): 0/3 images read clean, 92 windows on the line",
+        "16 receivers (3.75 m): 3/3 images read clean, wavelengths 5.0-22.0 m (models down to about 11.0 m), 81 windows "
         "on the line (proposed)",
-        "24 receivers (5.75 m): 3/3 trial windows passed G3, wavelengths 5.0-26.0 m (models down to about 13.0 m), 73 windows "
+        "24 receivers (5.75 m): 3/3 images read clean, wavelengths 5.0-26.0 m (models down to about 13.0 m), 73 windows "
         "on the line",
     )
 
@@ -313,10 +427,11 @@ def test_the_ladder_keeps_the_most_passing_and_keeps_what_is_given(
     def tried(*args: Any) -> LengthTrial:  # noqa: ANN401
         length = cast(int, args[6])
         passed = passes[length]
-        verdicts = ("pass",) * passed + ("retry",) * (3 - passed)
+        verdicts = ("clean",) * passed + ("unclean",) * (3 - passed)
         return LengthTrial(
-            length=length, xmids=(1.0, 2.0, 3.0), verdicts=verdicts, flags=(), passed=passed
-        )
+            length=length, xmids=(1.0, 2.0, 3.0), verdicts=verdicts, flags=(), passed=passed,
+            readings=_readings(passed),
+        )  # fmt: skip
 
     monkeypatch.setattr(coherence, "_try_length", tried)
     line = cast(
@@ -329,8 +444,8 @@ def test_the_ladder_keeps_the_most_passing_and_keeps_what_is_given(
         )
         return choose_length(line, make_preset("active", None), (), tmp_path, judge, 1, first)
 
-    # The one that passed most, every length tried; with no curves to compare their depth, the
-    # shortest on a tie.
+    # The one read clean at the most positions, every length tried; as consistent, the shortest
+    # on a tie.
     assert [trial.length for trial in choose((5, 7, 24)).trials] == [5, 7, 24]
     assert choose((5, 7, 24)).length == 24
     assert choose((5, 7)).length == 5

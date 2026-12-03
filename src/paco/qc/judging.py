@@ -9,6 +9,7 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any, NamedTuple
 
+import numpy as np
 from sigpipe.algorithms.picking.dispersion.tracking import PickingParameters, pick_modes
 from sigpipe.base import DispersionCurve, DispersionImage, Stream
 from sigpipe.dataio.dispersion.loading import load_dispersion_curves
@@ -29,8 +30,8 @@ from sigpipe.masw.presets import (
 )
 from sigpipe.masw.profiles import Profile, ProfileError, load_profile
 from sigpipe.masw.quality.line import Series
-from sigpipe.masw.quality.measures import line_reach as sigpipe_line_reach
 from sigpipe.masw.quality.measures import measure_signal, selection_measures
+from sigpipe.masw.quality.signal import snr_reach, trace_snrs
 from sigpipe.masw.quality.spectra import save_record_spectra
 from sigpipe.masw.runs import (
     RecordOutcome,
@@ -156,6 +157,40 @@ def judge_records(
     return usable
 
 
+def record_snrs(
+    run_folder: Path,
+    profile: Profile,
+    records: tuple[RecordOutcome, ...],
+    config: QCConfig,
+    preset: ActivePreset | PassivePreset,
+) -> dict[str, tuple[np.ndarray, np.ndarray]]:
+    """Each active record's traces, their distance from its shot and their SNR as G1 measures
+    them (its noise before its muting, its times from its shot where its latest preprocessing,
+    over the run's `preset`, and its file's trigger put it), by record name; empty on a passive
+    line. What the line's reach (line_reach) and each window's (coherence.shot_ranges) bin."""
+    if profile.kind != "active":
+        return {}
+    triggers = file_triggers(profile)
+    attempts = read_attempts(run_folder)
+    limits = config.signal
+    measured: dict[str, tuple[np.ndarray, np.ndarray]] = {}
+    for record in records:
+        if record.status != "succeeded":
+            continue
+        # Its noise as G1 measures it, before its muting; its times from its shot.
+        attempt = latest(attempts, record.name, "preprocessing")
+        values = preprocessing_values(preset, attempt)
+        shot_s = trigger_context(values, triggers.get(record.name))[0]
+        stream, shot_s = before_muting(preset, profile, record.name, attempt, shot_s) or (
+            stream_of(run_folder / record.folder / PREPROCESSED),
+            shot_s,
+        )
+        found = trace_snrs(stream, limits.vg_min, limits.vg_max, limits.pad_s, shot_s)
+        if found is not None:
+            measured[record.name] = found
+    return measured
+
+
 def line_reach(
     run_folder: Path,
     profile: Profile,
@@ -163,32 +198,15 @@ def line_reach(
     config: QCConfig,
     preset: ActivePreset | PassivePreset,
 ) -> float | None:
-    """How far from the shots the line's traces still carry the wave (G1's per-trace SNR over
-    every active record, its noise before its muting as G1 measures it, `snr_reach`, in bins of
-    a fifteenth of the line, each record's times from its shot where its latest preprocessing,
-    over the run's `preset`, and its file's trigger put it); None on a passive line, or when no
-    distance falls below G1's SNR limit."""
-    if profile.kind != "active":
-        return None
-    triggers = file_triggers(profile)
-    attempts = read_attempts(run_folder)
-
-    def unmuted(record: RecordOutcome) -> tuple[Stream, float]:
-        # Its noise as G1 measures it, before its muting; its times from its shot.
-        attempt = latest(attempts, record.name, "preprocessing")
-        values = preprocessing_values(preset, attempt)
-        shot_s = trigger_context(values, triggers.get(record.name))[0]
-        return before_muting(preset, profile, record.name, attempt, shot_s) or (
-            stream_of(run_folder / record.folder / PREPROCESSED),
-            shot_s,
-        )
-
+    """How far from the shots the line's traces still carry the wave: their SNR (record_snrs)
+    binned every fifteenth of the line, where its median falls under G1's limit (snr_reach); None
+    on a passive line, or when no distance falls below it."""
+    measured = record_snrs(run_folder, profile, records, config, preset)
     positions = [receiver.x for receiver in profile.receivers]
-    return sigpipe_line_reach(
-        (unmuted(record) for record in records if record.status == "succeeded"),
-        config.signal,
-        max(positions) - min(positions),
-    )
+    span = max(positions) - min(positions)
+    if not measured or span <= 0:
+        return None
+    return snr_reach(list(measured.values()), config.signal.reach_snr_db, span / 15)
 
 
 def before_muting(

@@ -52,6 +52,7 @@ from paco.qc.coherence import (
     choose_length,
     given_length,
     receiver_spacing,
+    shot_ranges,
 )
 from paco.qc.config import QCConfig, snapshot_qc_config
 from paco.qc.g1_signal import (
@@ -71,6 +72,7 @@ from paco.qc.judging import (
     draw_spectra,
     image_band,
     line_reach,
+    record_snrs,
     shared_band,
     stream_of,
 )
@@ -196,24 +198,11 @@ def _process(
     # The band the records G1 kept share, as first preprocessed: a rejected record constrains
     # nothing, and a mute, narrowing a record's spectrum, would cut the long wavelengths.
     kept = [band for name, band in usable.items() if name not in exclusions.records]
-    # The settings in the order of PAC's page: the windows (the farthest shot, the length), the
-    # preprocessing (the mute), the interferometry (a passive line's segments), then the
-    # dispersion image (its band). A window stacks its nearest shots too: no near field unless
-    # the user gives masw.distance_min.
+    # The settings in the order of PAC's page: the windows (the farthest shot, the length; then
+    # each window's shot range, unless the user gave the distances), the preprocessing (the
+    # mute), the interferometry (a passive line's segments), then the dispersion image (its
+    # band). One length for the whole line, on every kind of line, as a person sets it.
     far, far_notes = far_limit(overrides, reach, config.signal.reach_snr_db)
-    if given_length(overrides) is None and str(mode) == "active":
-        # An active line with no window length given: one composite image at every receiver,
-        # its windows matched to each wavelength (qc.composite); nothing tried to choose one
-        # length. A passive or passive-active line keeps one length, the ladder's: the halves of
-        # a short window of correlations agree too little for the composite's test (noise, not
-        # the ground), which would keep its images to the shortest windows.
-        # Imported here: qc.composite imports this module.
-        from paco.qc.composite import compose_run
-
-        return compose_run(
-            run_id, run_folder, overrides, settings, config, on_progress, loaded, preset,
-            records, exclusions, usable, kept, reach, cone, started_at, far, far_notes,
-        )  # fmt: skip
     # A passive line's lengths each tried with segments as long as its windows ask, the user's
     # left as they are: longer windows need longer segments.
     sized = (
@@ -318,6 +307,23 @@ def _process(
             f"No window of {choice.length} receivers of profile '{profile}' has a valid shot: "
             "widen masw.distance_min and masw.distance_max."
         )
+    masw_given = (overrides or {}).get("masw")
+    given_distances = isinstance(masw_given, Mapping) and bool(
+        {"distance_min", "distance_max"} & set(masw_given)
+    )
+    range_notes: tuple[str, ...] = ()
+    if str(mode) == "active" and not given_distances:
+        # Each window's own shot range: its nearest shot past the near field of its image's
+        # longest wavelength, its farthest where its own traces still carry the wave.
+        measured = record_snrs(run_folder, loaded, records, config, preset)
+        windows = shot_ranges(
+            windows, loaded, choice, measured, config.signal.reach_snr_db, preset.masw.distance_max
+        )
+        range_notes = (
+            "masw distance_min and distance_max window by window: each its nearest shot past half "
+            "the longest wavelength its image's ridge resolves, its farthest where its own traces' "
+            "SNR falls under G1's limit (run.json's windows)",
+        )
     imaged_at = datetime.now(UTC)
     outcomes = process_windows(
         preset,
@@ -355,7 +361,7 @@ def _process(
                 error=outcome.error,
             ),
         )
-    notes = far_notes + choice.notes + mute_notes + segment_notes + band_notes
+    notes = far_notes + choice.notes + range_notes + mute_notes + segment_notes + band_notes
     line_settings(run_folder, changes, notes, started_at)
     judge_images(run_folder, manifest, config, settings, usable)
     settled = settle_line(
