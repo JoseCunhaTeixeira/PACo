@@ -90,3 +90,27 @@ def test_the_clean_twin_is_scored_too(tmp_path: Path) -> None:
     twin = measured(clean_twin(SHOTS), tmp_path)
     line = measured(SHOTS, tmp_path)
     assert twin.lengths == line.lengths and twin.xmids == line.xmids
+
+
+def test_code_reads_images_as_the_workflow_makes_them(tmp_path: Path) -> None:
+    # PAC's grid (the preset's band to the records' Nyquist, its velocities), not the harness's.
+    stick = measured(SHOTS, tmp_path)
+    assert set(stick.code_readings) == set(stick.lengths)
+    for readings in stick.code_readings.values():
+        assert len(readings) == len(stick.xmids)
+        for reading in readings:
+            assert reading.fs.min() == 0.0
+            assert reading.fs.max() <= min(100.0, SHOTS.sampling_hz / 2)
+
+
+def test_the_choices_are_scored_on_another_noise_draw(tmp_path: Path) -> None:
+    stick = measured(SHOTS, tmp_path)
+    score = code_score(SHOTS, stick, tmp_path)
+    assert all(0.0 <= e <= 1.0 for e in score.heldout_length_errors)
+    assert len(score.heldout_range_errors) == len(stick.xmids)
+    assert all(0.0 <= e <= 1.0 for pair in score.heldout_range_errors for e in pair)
+    # A clean twin draws nothing: its other draw is itself, scored alike.
+    twin = clean_twin(SHOTS)
+    twin_score = code_score(twin, measured(twin, tmp_path), tmp_path)
+    assert twin_score.heldout_range_errors == twin_score.range_errors
+    assert twin_score.heldout_length_errors == twin_score.length_errors

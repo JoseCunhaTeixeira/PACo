@@ -5,7 +5,9 @@ code's choices scored against them, and the bars' summary.
 
 writes OUT/lines/<index>.json (the line's yardstick and code's score, its twin's beside) and
 OUT/summary.json: the shares of lines whose length, and of xmids whose shot range, meet the bars
-(1.2 times the best's error; and the same or within 2 points), on the lines and on their twins.
+(1.2 times the best's error; and the same or within 2 points), on the lines and on their twins,
+on the draw the choices were made on and on the line's other noise draw (heldout), with the luck:
+how much the best's and code's errors move from one draw to the other.
 The lines are made in scratch folders under OUT, each removed when its line is done.
 """
 
@@ -68,9 +70,31 @@ def _scores(results: list[dict[str, Any]], name: str) -> list[CodeScore]:
         return CodeScore(
             score["length"], score["length_ratio"], ratios, tuple(score["length_errors"]),
             [tuple(pair) for pair in score["range_errors"]],
+            tuple(score["heldout_length_errors"]),
+            [tuple(pair) for pair in score["heldout_range_errors"]],
         )  # fmt: skip
 
     return [back(r[name]["code"]) for r in results]
+
+
+def _luck(scores: list[CodeScore]) -> dict[str, float]:
+    """How much the errors move from the draw the choices were made on to the other, means over
+    lines (the lengths) and xmids (the ranges): the best's, its luck where positive, and code's."""
+
+    def mean(values: list[float]) -> float:
+        return sum(values) / len(values) if values else math.nan
+
+    pairs = [
+        (one, other)
+        for s in scores
+        for one, other in zip(s.range_errors, s.heldout_range_errors, strict=True)
+    ]
+    return {
+        "length_best": mean([s.heldout_length_errors[1] - s.length_errors[1] for s in scores]),
+        "length_code": mean([s.heldout_length_errors[0] - s.length_errors[0] for s in scores]),
+        "range_best": mean([other[1] - one[1] for one, other in pairs]),
+        "range_code": mean([other[0] - one[0] for one, other in pairs]),
+    }
 
 
 def main() -> None:
@@ -101,7 +125,15 @@ def main() -> None:
     }
     for name in ("line", "twin"):
         scores = _scores(results, name)
-        report[name] = {"ratio": summary(scores), "ratio_or_points": summary(scores, points=POINTS)}
+        report[name] = {
+            "ratio": summary(scores),
+            "ratio_or_points": summary(scores, points=POINTS),
+            "heldout": {
+                "ratio": summary(scores, heldout=True),
+                "ratio_or_points": summary(scores, points=POINTS, heldout=True),
+            },
+            "luck": _luck(scores),
+        }
     (args.out / "summary.json").write_text(json.dumps(report, indent=1))
     print(json.dumps(report, indent=1))
 

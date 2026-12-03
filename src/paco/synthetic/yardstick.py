@@ -10,18 +10,22 @@ length), so that no length is favoured by the number of its windows, every `samp
   length (NEARER, FARTHER), with PAC's stacking and with the other (images.ACTIVE_STACKINGS): each
   xmid's best range for each stacking. A passive line has no shot: its lengths alone.
 
-Code's choices (code_score): the length choose_line_length takes from the same images' readings,
-then at each xmid the range nearest_shot and farthest_shot set; scored against the best length
-(scoring.length_ratio) and against each xmid's best range at that length, PAC's stacking.
+Code's choices (code_score) are made as the workflow makes them, on images on PAC's grid (the
+preset's band to the records' Nyquist, its velocities; paco.qc.images, the window's geometry
+read): the length choose_line_length takes from their readings, then at each xmid the range
+nearest_shot and farthest_shot set. They are scored against the best length (scoring.length_ratio)
+and each xmid's best range at that length, PAC's stacking; and, so that the best is not flattered
+by its own noise (the least of many tries is partly the luckiest), both are scored again on the
+line drawn with other noise (LineSpec.noise_draw), the choices made on the first draw.
 
-The images' band is the wavelet's (a passive line's, its field's) and their velocities cover the
-true M0 under the line's windows with room: the harness's grid, the same for every image of a
-line and for both readings, not a setting a step chooses (step 5 chooses the band and the grid)."""
+The yardstick's images' band is the wavelet's (a passive line's, its field's) and their
+velocities cover the true M0 under the line's windows with room: the harness's grid, the same
+for every image it scores, not a setting a step chooses (step 5 chooses the band and the grid)."""
 
 import hashlib
 import math
 from collections.abc import Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from functools import lru_cache
 from pathlib import Path
 
@@ -29,6 +33,7 @@ import numpy as np
 from sigpipe.base.acquisition import LinearAcquisition
 from sigpipe.base.coordinate import Coordinate
 from sigpipe.base.stream import Stream
+from sigpipe.masw.presets import make_preset
 from sigpipe.masw.profiles import Profile, load_profile
 from sigpipe.masw.quality.measures import SignalLimits
 from sigpipe.masw.quality.signal import snr_reach, trace_snrs
@@ -74,7 +79,8 @@ class LineYardstick:
     """A line's yardstick: its `lengths`, the `xmids` compared (every `sampled`-th of those every
     length holds), each length's `errors` and `readings` there (every shot to the line's reach,
     PAC's stacking), the `best_length`, and at it each xmid's best `ranges` for each stacking
-    (empty for a passive line)."""
+    (empty for a passive line); and each length's `code_readings` there, of the images the
+    workflow makes, which code chooses from."""
 
     spec: LineSpec
     lengths: tuple[int, ...]
@@ -84,6 +90,7 @@ class LineYardstick:
     best_length: int
     ranges: dict[str, list[ShotChoice]]
     sampled: int
+    code_readings: dict[int, list[RidgeReading]]
 
 
 @dataclass(frozen=True, slots=True)
@@ -91,13 +98,17 @@ class CodeScore:
     """Code's choices on a line: its `length`, its error over the best length's
     (`length_ratio`), and at each xmid its range's error over the best range's at that length
     (`range_ratios`, PAC's stacking; empty for a passive line); the errors themselves beside,
-    code's and the best's (`length_errors`, `range_errors`), for a bar that allows points too."""
+    code's and the best's (`length_errors`, `range_errors`), for a bar that allows points too;
+    and the same errors on the line's other noise draw (`heldout_length_errors`,
+    `heldout_range_errors`), the choices made on the first."""
 
     length: int
     length_ratio: float
     range_ratios: list[float]
     length_errors: tuple[float, float]
     range_errors: list[tuple[float, float]]
+    heldout_length_errors: tuple[float, float]
+    heldout_range_errors: list[tuple[float, float]]
 
 
 @dataclass(frozen=True)
@@ -111,6 +122,8 @@ class _Line:
     velocities: tuple[float, float, int]
     reach: float | None
     measured: dict[str, tuple[np.ndarray, np.ndarray]]  # each record's offsets and SNRs
+    workflow_band: tuple[float, float]  # PAC's preset's, to the records' Nyquist
+    workflow_velocities: tuple[float, float, int]
 
 
 def _streams(line: SyntheticLine) -> dict[str, Stream]:
@@ -161,7 +174,13 @@ def _prepared(spec: LineSpec, scratch: Path) -> _Line:
     )
     found = under[np.isfinite(under)]
     velocities = (ROOM[0] * float(found.min()), ROOM[1] * float(found.max()), VELOCITIES)
-    return _Line(line, profile, passive, band, velocities, reach, measured)
+    grid = make_preset(spec.mode, None).model_dump()["dispersion"]  # PAC's, as cap_band reads it
+    workflow_band = (float(grid["fmin"]), min(float(grid["fmax"]), spec.sampling_hz / 2))
+    workflow_velocities = (float(grid["vmin"]), float(grid["vmax"]), int(grid["nv"]))
+    return _Line(
+        line, profile, passive, band, velocities, reach, measured, workflow_band,
+        workflow_velocities,
+    )  # fmt: skip
 
 
 def _key(xmid: float) -> float:
@@ -186,6 +205,19 @@ def _image(line: _Line, window: MASWWindow, stacking: Stacking | None = None) ->
         line.band,
         line.velocities,
         stacking,
+        passive=line.passive,
+    )
+
+
+def _workflow_image(line: _Line, window: MASWWindow) -> WindowImage | None:
+    """The window's image as the workflow makes it: PAC's grid, PAC's stacking."""
+    return window_image(
+        line.line.records,
+        line.line.receiver_x,
+        window,
+        line.line.spec.sampling_hz,
+        line.workflow_band,
+        line.workflow_velocities,
         passive=line.passive,
     )
 
@@ -232,12 +264,16 @@ def yardstick(spec: LineSpec, scratch: Path, sample: int = 1) -> LineYardstick:
     xmids = tuple(sorted(by_length[lengths[-1]]))[::sample]
     errors: dict[int, list[float]] = {}
     readings: dict[int, list[RidgeReading]] = {}
+    code_readings: dict[int, list[RidgeReading]] = {}
     for length in lengths:
         images = [_image(line, by_length[length][x]) for x in xmids]
         errors[length] = [
             _error(line, by_length[length][x], im) for x, im in zip(xmids, images, strict=True)
         ]
         readings[length] = [read_ridge(im) for im in images]
+        code_readings[length] = [
+            read_ridge(_workflow_image(line, by_length[length][x])) for x in xmids
+        ]
     means = {length: float(np.mean(errors[length])) for length in lengths}
     best = min(lengths, key=lambda length: (means[length], length))
     ranges: dict[str, list[ShotChoice]] = {}
@@ -246,7 +282,9 @@ def yardstick(spec: LineSpec, scratch: Path, sample: int = 1) -> LineYardstick:
             ranges[stacking] = [
                 _best_range(line, by_length[best][x], best, stacking) for x in xmids
             ]
-    return LineYardstick(spec, lengths, xmids, errors, readings, best, ranges, sample)
+    return LineYardstick(
+        spec, lengths, xmids, errors, readings, best, ranges, sample, code_readings
+    )
 
 
 def _window_measured(line: _Line, window: MASWWindow) -> list[tuple[np.ndarray, np.ndarray]]:
@@ -259,35 +297,57 @@ def _window_measured(line: _Line, window: MASWWindow) -> list[tuple[np.ndarray, 
     ]
 
 
+def _mean_error(line: _Line, length: int, xmids: Sequence[float]) -> float:
+    """The mean error at `xmids` of the line's windows of `length`, every shot to its reach."""
+    windows = _windows(line, length)
+    return float(np.mean([_error(line, windows[x], _image(line, windows[x])) for x in xmids]))
+
+
 def code_score(spec: LineSpec, stick: LineYardstick, scratch: Path) -> CodeScore:
-    """Code's choices on the line `spec` makes, scored against its yardstick `stick` (the module
-    says how)."""
+    """Code's choices on the line `spec` makes, scored against its yardstick `stick`, and again
+    on the line's other noise draw (the module says how)."""
     line = _prepared(spec, scratch)
-    length = choose_line_length(stick.readings)
+    # A clean line draws no noise: its other draw is itself.
+    other = line if spec.clean else _prepared(replace(spec, noise_draw=1), scratch)
+    length = choose_line_length(stick.code_readings)
     means = {n: float(np.mean(stick.errors[n])) for n in stick.lengths}
     ratio = scoring.length_ratio(means, length)
     length_errors = (means[length], means[stick.best_length])
+    heldout_lengths = (
+        _mean_error(other, length, stick.xmids),
+        _mean_error(other, stick.best_length, stick.xmids),
+    )
     if line.passive:
-        return CodeScore(length, ratio, [], length_errors, [])
-    windows = _windows(line, length)
+        return CodeScore(length, ratio, [], length_errors, [], heldout_lengths, [])
+    windows, others = _windows(line, length), _windows(other, length)
     span = float(line.line.receiver_x[-1] - line.line.receiver_x[0])
     fixed = ACTIVE_STACKINGS[0]
     ratios: list[float] = []
     errors: list[tuple[float, float]] = []
+    heldout: list[tuple[float, float]] = []
     for i, x in enumerate(stick.xmids):
         window = windows[x]
-        reading = stick.readings[length][i]
+        near = nearest_shot(stick.code_readings[length][i])
         far = farthest_shot(_window_measured(line, window), SignalLimits().reach_snr_db, span / 15)
-        ranged = with_shot_range(window, line.profile, nearest_shot(reading), far)
+        ranged = with_shot_range(window, line.profile, near, far)
         error = _error(line, ranged, _image(line, ranged))
         best = (
-            stick.ranges[fixed][i].error
+            stick.ranges[fixed][i]
             if length == stick.best_length
-            else _best_range(line, window, length, fixed).error
+            else _best_range(line, window, length, fixed)
         )
-        ratios.append(_ratio(error, best))
-        errors.append((error, best))
-    return CodeScore(length, ratio, ratios, length_errors, errors)
+        ratios.append(_ratio(error, best.error))
+        errors.append((error, best.error))
+        # Both choices, made on this draw, on the other.
+        code_there = with_shot_range(others[x], other.profile, near, far)
+        best_there = with_shot_range(others[x], other.profile, best.distance_min, best.distance_max)
+        heldout.append(
+            (
+                _error(other, code_there, _image(other, code_there)),
+                _error(other, best_there, _image(other, best_there)),
+            )
+        )
+    return CodeScore(length, ratio, ratios, length_errors, errors, heldout_lengths, heldout)
 
 
 def _ratio(error: float, best: float) -> float:
@@ -298,17 +358,26 @@ def _ratio(error: float, best: float) -> float:
 
 
 def summary(
-    scores: Sequence[CodeScore], within: float = 1.2, points: float | None = None
+    scores: Sequence[CodeScore],
+    within: float = 1.2,
+    points: float | None = None,
+    *,
+    heldout: bool = False,
 ) -> dict[str, float]:
     """The shares of lines whose length, and of xmids whose range, lie within `within` times the
-    best's error, or (`points` given) within `points` of it."""
+    best's error, or (`points` given) within `points` of it; on the lines' other noise draws
+    where `heldout`."""
 
     def kept(code: float, best: float) -> bool:
         close = points is not None and code - best <= points
         return close or _ratio(code, best) <= within
 
-    lengths = [kept(*s.length_errors) for s in scores]
-    ranges = [kept(*pair) for s in scores for pair in s.range_errors]
+    lengths = [kept(*(s.heldout_length_errors if heldout else s.length_errors)) for s in scores]
+    ranges = [
+        kept(*pair)
+        for s in scores
+        for pair in (s.heldout_range_errors if heldout else s.range_errors)
+    ]
     return {
         "lines_within": float(np.mean(lengths)) if lengths else math.nan,
         "xmids_within": float(np.mean(ranges)) if ranges else math.nan,
