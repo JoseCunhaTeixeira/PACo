@@ -59,12 +59,12 @@ step 1 builds that yardstick.
      not iterated toward P2.
    - The library, its pinned values (the fingerprint, the smoke set, the cost model) and the
      sheets are redrawn.
-2. **The image reader** (sigpipe), without the truth. It follows an image's slowest ridge up
+2. **The image reader** (PACo), without the truth. It follows an image's slowest ridge up
    from its low-frequency lobe and measures its continuity, the share of the band it covers,
    its rise into the lobe, and big jumps (mixed modes or noise). Small smooth bumps (velocity
    inversions) are not penalised. Its rules are generic: set once, checked on the library, never
    fitted to a line or to the truth.
-3. **The yardstick** (sigpipe's scoring harness), with the truth.
+3. **The yardstick** (PACo's scoring harness), with the truth.
    - An image is scored by an independent reading. At each frequency of the true M0, it takes
      the slowest ridge above the image's noise floor (G2's coherent-energy measure), with no
      tracking along the curve. The score is the share of the true M0's frequencies where that
@@ -87,7 +87,7 @@ step 1 builds that yardstick.
      length, and each xmid's best settings and error.
    - The clean twin has the same ground and shots, without noise, traffic, bad traces or trigger
      errors. Damping stays, since it is physics.
-4. **The workflow's choice** (sigpipe algorithm, PACo workflow).
+4. **The workflow's choice** (PACo).
    - **The line's length** is the one the reader finds clean at the most xmids. Its tie-breaker
      is consistency: the length whose ridges change least between neighbouring xmids.
    - **The nearest shot at each xmid** is far enough that the near field does not bend the
@@ -144,8 +144,9 @@ step 1 builds that yardstick.
 ## Constraints
 
 - Synthetic lines first; P2 only as the final check.
-- sigpipe holds the algorithms and the scoring, and PACo holds the workflow and the gates, as
-  in step 0.
+- sigpipe holds signal processing and inversion only; the reader, the window images, the
+  synthetic lines and the scoring are PACo's, with the workflow and the gates (your rule,
+  2026-12-03).
 - Commits stay local on `agent/workflow`, with no co-author line. The core is built locally.
 - The cost is measured before the full yardstick runs. Where every combination at every xmid of
   the 260 lines and their twins would not fit in about 12 hours on 12 cores, the xmids are
@@ -153,7 +154,7 @@ step 1 builds that yardstick.
 
 ## Approaches
 
-- **A) An image reader in sigpipe** (chosen, with B as its tie-breaker). Cheap and generic, with
+- **A) An image reader** (chosen, with B as its tie-breaker). Cheap and generic, with
   no picker involved. It can be fooled by a bright block or a flat streak; the bar shows whether
   it is.
 - **B) Consistency along the line.** Robust to noise, but it favours long windows that smear

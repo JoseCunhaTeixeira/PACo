@@ -56,12 +56,15 @@ and nothing else.
 - Code where an algorithm can tune a parameter almost perfectly and generally; the model only
   where it cannot, and only if it can.
 - Generic: no rule or threshold set by looking at a test line.
+- sigpipe holds signal processing and inversion only: it never imports PAC or PACo and holds
+  nothing about the workflow or the agent; what only the workflow or the agent uses is PACo's
+  (your rule, 2026-12-03).
 - Commits stay local on `agent/workflow`, with no co-author line.
 
 ## Approaches
 
 1. **Replace step by step, in PAC's order (chosen).** The synthetic generator first, then one
-   parameter step at a time: its algorithm in sigpipe scored on the synthetic lines, its PACo
+   parameter step at a time: its algorithm scored on the synthetic lines, its PACo
    step and gates, the agent's part where code cannot do it, the explaining pages, a final check
    on p2. The code it replaces is deleted in the same step. One pipeline at all times.
 2. **Build beside the old, then switch.** The old keeps working while the new is built, but two
@@ -97,7 +100,8 @@ the code it replaces goes at once.
 
 ## The synthetic lines (step 0)
 
-A generator in sigpipe (`sigpipe.synthetic`), used by the tests of all three repos. It replaces
+A generator in PACo (`paco.synthetic`, moved from sigpipe on 2026-12-03 by the rule above), with
+the library, the scores and the yardstick. It replaces
 the free agent's atlas, which held single shots on one ground.
 
 **Grounds.** Layered 1D models drawn from families, each with randomized parameters:
@@ -370,7 +374,7 @@ the whole line and stay as given; the rest adapts along the line (your call).
 Each step is done when its scores meet their bars on the synthetic library, its tests pass, p2
 has been run as the final check, and the code it replaces is gone.
 
-0. The synthetic generator and scoring harness (sigpipe).
+0. The synthetic generator and scoring harness (now PACo's).
 1. Windows: length, step, shot distances, per position. The composite and the ladder's
    line-wide choice are removed, and G2 is reviewed.
 2. Trigger and mute, per shot. The mute trial is removed and G1 reviewed.

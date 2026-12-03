@@ -359,6 +359,10 @@ sigpipe's work, which sigpipe tests itself. `uv run pytest` leaves them out; run
 `passive_test_profile` (in PAC's `data/input`, beside this folder, or the folder
 `PACO_TEST_INPUT_DIR` names); without them, the tests that read them are skipped.
 
+The workflow is scored on synthetic lines with known answers (`paco.synthetic`: the generator,
+the 260-line library, the scores and the yardstick; tested in `tests/synthetic`). `scripts/`
+holds their reports: the library's sheets, its change along a line, and the yardstick.
+
 The tools' schemas are kept in `tests/snapshots/tool_schemas.json`: a change fails
 `tests/test_server.py` until it is reviewed and written again with
 `PACO_SNAPSHOT_UPDATE=1 uv run pytest tests/test_server.py -k snapshot`.
