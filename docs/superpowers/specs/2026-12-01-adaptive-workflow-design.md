@@ -33,8 +33,6 @@ and nothing else.
 
 - PAC's hand pages: the Active, Passive, Passive-active, Dispersion picking, Seismic inversion
   and Petrophysical inversion forms stay as they are, one setting for the whole line.
-- Higher modes: M1 and M2 are not picked, saved, judged, shown or inverted by the workflow or
-  the agent.
 - Pushing or relocking the repos: that's yours, when you choose.
 
 ## Anti-goals (failure even if it works)
@@ -86,13 +84,16 @@ the code it replaces goes at once.
   card in Visualization, not edited in the hand forms.
 - Filtering is left out. Stacking is fixed at the earlier workflow's methods: linear image
   stacking for active shots, phase-weighted for correlations.
-- M0 only.
+- M0 is what every step is judged on. The higher modes stay as today (labelled with M0, inverted,
+  checked by G5) until step 7 inverts synthetic lines with and without them: kept only if the Vs
+  models are clearly better against truth and no line clearly worse, else removed (your call,
+  2026-12-04: M0 only unless they prove better).
 - Code tunes a parameter when an algorithm can do it almost perfectly and generally; the model
   does it otherwise.
 - The accuracy bars below, as starting values a step may only tighten.
 - One phase-velocity grid for the whole line.
 - Settings typed in the chat apply to the whole line and are never adapted.
-- Auto-pick on the Dispersion picking hand page picks M0 only, as the workflow does.
+- Auto-pick on the Dispersion picking hand page picks the modes the workflow picks.
 - The synthetic physics: modal summation plus arrival times, not full-waveform modelling.
 - The adapted settings stored in run.json; old composite and free-agent runs shown as plain runs;
   the chat's evaluation suite kept and rewritten.
@@ -270,8 +271,8 @@ at every position is too high.
 
 16. **M0.** Today: the line's modes M0, M1 and M2 labelled together, then the judge and the agent.
     - Decision: code, per position. The line labeller keeps M0: the slowest ridge from its lobe
-      up, continuous along the line, from λmin (two receiver spacings) up. Other ridges are only
-      used internally to tell which ridge is M0; nothing of them is saved.
+      up, continuous along the line, from λmin (two receiver spacings) up. The other ridges tell
+      which ridge is M0; their curves (M1, M2) stay as today until step 7 decides.
     - The model's part, in the autonomous mode, only where the scores show code falls short.
       Likely candidates: M0's low end where its ridge stops showing, and a big bump of mixed
       modes. Every model change is refereed: kept only when G3 is no worse.
@@ -281,7 +282,7 @@ at every position is too high.
 
 ### Inversion (Seismic inversion)
 
-17. **Curves.** M0 only.
+17. **Curves.** M0, with the higher modes until step 7's measurement decides.
 18. **Layers, bounds, deepest interface, half-space, Vs drop.** Code, per position, from the
     curve (today's checks before the inversion), reviewed against truth on synthetic lines. The
     layering is the free one, the data choosing the layers at each position, as today; the
@@ -303,10 +304,10 @@ for a line-wide change to asking for a per-shot or per-position change.
   keeps and how much early energy survives. G1's standing "no filter, no mute asks" rule is
   replaced: its mute check asks for a change of that shot's mute.
 - **G2 image** (per window). Kept: coherent energy, ridges at the grid's edges, band edges, band
-  against usable. Its "competing ridges" check is now only a note (M0 only). Its actions ask the
+  against usable. Its "competing ridges" check is now only a note (M0 is judged). Its actions ask the
   window's own length, band or the line's grid. The line loop's line-wide changes go.
 - **G3 curve** (per window). Kept on M0: sharpness, prominence, on_data, wavelength range,
-  points, mode jump, the air wave, normal dispersion. Checks about other modes are removed.
+  points, mode jump, the air wave, normal dispersion. Checks about other modes stay until step 7 decides on the higher modes.
 - **G4 profile** (whole line). Kept, and more important now that settings vary along the line:
   M0 against its neighbours. An outlier is picked again guided by its neighbours, as today.
 - **G5 model** (per window), **G6 models** (whole line). Kept; reviewed against synthetic truth.
@@ -342,8 +343,8 @@ the whole line and stay as given; the rest adapts along the line (your call).
 
 **sigpipe:**
 - the composite package;
-- the higher-mode outputs (M1 and M2 curves, their labels and records), keeping only what the
-  labeller needs internally to find M0;
+- if step 7 finds they do not help, the higher-mode outputs (M1 and M2 curves, their labels and
+  records), keeping what the labeller needs to find M0;
 - whatever only those used.
 
 **PACo:**
@@ -357,11 +358,12 @@ the whole line and stay as given; the rest adapts along the line (your call).
 
 **PAC:**
 - Visualization's explanations of the composite, the ladder, the mute trial, the free agent's
-  studies, and higher modes on the workflow's runs;
+  studies, and, if step 7 removes them, higher modes on the workflow's runs;
 - the free agent's leftovers in the chat;
 - the hand pages are not touched.
-- Auto-pick on Dispersion picking picks M0 only, like the workflow (your call): sigpipe's
-  higher-mode labelling goes. A person can still lasso and name any mode by hand.
+- Auto-pick on Dispersion picking picks what the workflow picks: M0 alone if step 7 removes the
+  higher modes, sigpipe's higher-mode labelling then going. A person can still lasso and name any
+  mode by hand.
 - Old runs made by the composite or the free agent: no compatibility code is kept, so they show
   as plain runs, with less explanation than before (your call: no legacy).
 
@@ -390,9 +392,10 @@ has been run as the final check, and the code it replaces is gone.
    removed.
 5. Dispersion image: the band per position, the grid per line, stacking fixed. The line loop is
    removed.
-6. M0 only: the labeller, G3 and G4, the higher modes removed, the model's part if the scores ask
-   for it.
-7. Inversion and petrophysics: reviewed against truth, with G5 to G8.
+6. M0: the labeller, G3 and G4, the model's part if the scores ask for it; the higher modes as
+   they are.
+7. Inversion and petrophysics: reviewed against truth, with G5 to G8; synthetic lines inverted
+   with and without the higher modes, which are kept or removed by the result.
 8. The agent: the autonomous mode's steps, referee, budget and records. The free agent and the
    old judge and stretch agent are removed.
 9. PAC: Visualization and chat explanations, the gates' cards, the removals; the docs.
