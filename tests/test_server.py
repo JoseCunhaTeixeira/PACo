@@ -479,7 +479,7 @@ def test_each_call_takes_the_cache_its_settings_give(
     get_settings.cache_clear()
     _call("inspect", {"what": "profiles"})
 
-    assert seen == [caching.Cache(paco_env.cache_folder, max_bytes=2_000_000_000), None]
+    assert seen == [caching.Cache(folder=paco_env.cache_folder, max_bytes=2_000_000_000), None]
     assert caching.CACHE.get() is None
 
 

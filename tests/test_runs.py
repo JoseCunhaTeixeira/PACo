@@ -462,7 +462,7 @@ def test_the_images_cache_is_emptied_but_a_copy_in_progress_left(tmp_path: Path)
     made = tmp_path / "made"
     made.mkdir()
     (made / "image.h5").write_bytes(b"x" * 1_000)
-    cache = Cache(settings.cache_folder, max_bytes=10**9)
+    cache = Cache(folder=settings.cache_folder, max_bytes=10**9)
     cache.keep("ab12", made, ["image.h5"])
     cache.keep("cd34", made, ["image.h5"])
     copying = settings.cache_folder / "ab" / ".ab56.0f0f"  # another process's copy, unfinished

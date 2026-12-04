@@ -7,7 +7,7 @@ models; each window's retries counted; the models decided by the rules; look and
 import json
 import shutil
 from collections.abc import Iterator
-from dataclasses import dataclass, replace
+from dataclasses import dataclass
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
@@ -344,8 +344,7 @@ def test_g5_keeps_a_model_past_the_studys_longer_runs(inverted: Inverted, tmp_pa
     curve = saved_m0(run / unit / CURVES_FILE)
     assert curve is not None
     derived = derive_inversion(curve, QCConfig().priors)
-    short = replace(
-        derived,
+    short = derived.replace(
         parameters=derived.parameters.model_copy(
             update={"n_iterations": 1_200, "n_burnin_iterations": 300, "n_chains": 2}
         ),

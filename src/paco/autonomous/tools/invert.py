@@ -19,7 +19,6 @@ import hashlib
 import json
 import logging
 from collections.abc import Callable, Mapping, Sequence
-from dataclasses import replace
 from datetime import UTC, datetime
 from itertools import pairwise
 from pathlib import Path
@@ -506,7 +505,7 @@ def _at_effort(
     iterations = update.get("n_iterations", parameters.n_iterations)
     if iterations != parameters.n_iterations:
         update["n_burnin_iterations"] = iterations // 4
-    return replace(derived, parameters=parameters.model_copy(update=update))
+    return derived.replace(parameters=parameters.model_copy(update=update))
 
 
 def _loop(own: Sequence[Inverted], iterations: int, effort: Effort) -> Loop:

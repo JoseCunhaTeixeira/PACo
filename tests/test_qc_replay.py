@@ -101,7 +101,7 @@ def test_a_replay_images_each_window_with_its_own_shot_range(run: tuple[Settings
 @pytest.mark.slow
 def test_a_replay_makes_every_image_again(run: tuple[Settings, str], tmp_path: Path) -> None:
     settings, run_id = run
-    cache = Cache(tmp_path / "cache", max_bytes=1 << 30)
+    cache = Cache(folder=tmp_path / "cache", max_bytes=1 << 30)
 
     with using(cache):
         replay = replay_run(run_id, settings)

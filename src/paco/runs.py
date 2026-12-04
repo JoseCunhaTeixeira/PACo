@@ -17,7 +17,7 @@ def image_cache(settings: Settings) -> Cache | None:
     """The images' cache the settings give; None for none."""
     if settings.cache_gb <= 0:
         return None
-    return Cache(settings.cache_folder, max_bytes=int(settings.cache_gb * 1e9))
+    return Cache(folder=settings.cache_folder, max_bytes=int(settings.cache_gb * 1e9))
 
 
 def clear_image_cache(settings: Settings) -> int:
@@ -28,7 +28,7 @@ def clear_image_cache(settings: Settings) -> int:
     if not folder.is_dir():
         return 0
     before = _bytes(folder)
-    Cache(folder, max_bytes=0).trim()
+    Cache(folder=folder, max_bytes=0).trim()
     return before - _bytes(folder)
 
 

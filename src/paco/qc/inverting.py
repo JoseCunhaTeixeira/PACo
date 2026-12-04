@@ -12,7 +12,7 @@ import math
 import traceback
 from collections.abc import Callable, Mapping, Sequence
 from concurrent.futures import Future
-from dataclasses import dataclass, replace
+from dataclasses import dataclass
 from datetime import UTC, datetime
 from functools import partial
 from itertools import pairwise
@@ -300,7 +300,7 @@ def with_effort(derived: Derived, given: Mapping[str, Any] | None, settings: Set
     if settings.inversion_effort != "quick":
         return derived
     quick = {key: value for key, value in QUICK_SAMPLER.items() if key not in (given or {})}
-    return replace(derived, parameters=derived.parameters.model_copy(update=quick))
+    return derived.replace(parameters=derived.parameters.model_copy(update=quick))
 
 
 def judge_inversions(
@@ -618,7 +618,12 @@ def retry_failed(batch: RetryBatch) -> None:
         except InversionError:
             continue  # the curve gives no parameters (_not_invertible): no retry changes that
         parameters = InversionParameters.model_validate(attempt.parameters)
-        jobs[unit] = Derived(parameters, attempt.notes, derived.reach_m, derived.max_layers)
+        jobs[unit] = Derived(
+            parameters=parameters,
+            notes=attempt.notes,
+            reach_m=derived.reach_m,
+            max_layers=derived.max_layers,
+        )
     if jobs:
         batch.invert(jobs, "S4:failed")
 

@@ -300,7 +300,7 @@ def _correlations(snr: float, coherence: float = 0.9) -> SignalReport:
             of="signal",
         ),
     )
-    return SignalReport(measures, alive, alive, alive, alive)
+    return SignalReport(measures=measures, dead=alive, clipped=alive, nan=alive, left_out=alive)
 
 
 PASSIVE = {
