@@ -20,7 +20,6 @@ LINE = {
 }
 
 
-@pytest.mark.slow
 def test_each_curves_checks_on_the_line(judged_line: JudgedLine) -> None:
     assert judged_line.length_m == 34.5
     for xmid, (shortest, longest, beyond, aliased, nearest, uncertainty, near) in LINE.items():
@@ -36,7 +35,6 @@ def test_each_curves_checks_on_the_line(judged_line: JudgedLine) -> None:
         assert check.in_near_field == near
 
 
-@pytest.mark.slow
 def test_the_lines_checks(judged_line: JudgedLine) -> None:
     checks = [window_checks(judged_line.g3[xmid], judged_line.length_m) for xmid in LINE]
 

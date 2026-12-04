@@ -197,7 +197,6 @@ def judged(tmp_path_factory: pytest.TempPathFactory) -> tuple[Settings, str, Pat
     return settings, run_id, find_run(run_id, settings)
 
 
-@pytest.mark.slow
 def test_a_model_says_how_many_curves_it_covers(judged: tuple[Settings, str, Path]) -> None:
     settings, run_id, _ = judged
 
@@ -215,7 +214,6 @@ def test_a_model_says_how_many_curves_it_covers(judged: tuple[Settings, str, Pat
     assert choice.next.startswith(f"Call invert_petro with model {GRAND_EST}")
 
 
-@pytest.mark.slow
 def test_the_covered_curves_are_inverted_and_judged(judged: tuple[Settings, str, Path]) -> None:
     settings, run_id, run_folder = judged
 
@@ -248,7 +246,6 @@ def test_the_covered_curves_are_inverted_and_judged(judged: tuple[Settings, str,
     assert [(a.attempt, a.replaced) for a in again] == [(1, {"model": GRAND_EST})] * 2
 
 
-@pytest.mark.slow
 def test_a_soil_column_made_by_hand_is_kept_or_replaced_as_the_user_chooses(
     judged: tuple[Settings, str, Path], tmp_path: Path
 ) -> None:
@@ -289,7 +286,6 @@ def test_a_soil_column_made_by_hand_is_kept_or_replaced_as_the_user_chooses(
     assert (window / MEASURES_FILE).exists()
 
 
-@pytest.mark.slow
 def test_an_unknown_model_is_refused(judged: tuple[Settings, str, Path]) -> None:
     settings, run_id, _ = judged
 

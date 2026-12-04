@@ -133,7 +133,6 @@ def test_a_run_stopped_is_removed_whole(
     assert not list((tmp_path / "outputs").glob("active_test_profile/*"))
 
 
-@pytest.mark.slow
 def test_a_redo_stopped_gives_each_window_back_what_it_had(
     processed: tuple[Settings, str],
     tmp_path: Path,

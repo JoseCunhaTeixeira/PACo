@@ -71,7 +71,6 @@ def inverted(
     return settings, run_id, find_run(run_id, settings)
 
 
-@pytest.mark.slow
 def test_the_windows_not_rejected_are_inverted_with_bounds_from_their_curves(
     inverted: tuple[Settings, str, Path],
 ) -> None:
@@ -122,7 +121,6 @@ def test_the_windows_not_rejected_are_inverted_with_bounds_from_their_curves(
         assert [depth for depth, _ in measures.vs_at_depths] == [2.0, 4.0, 6.0]
 
 
-@pytest.mark.slow
 def test_g5_finds_the_chains_too_short_and_g6_compares_the_flagged_models(
     inverted: tuple[Settings, str, Path],
 ) -> None:
@@ -149,7 +147,6 @@ def test_g5_finds_the_chains_too_short_and_g6_compares_the_flagged_models(
     assert report.counts["G5"] == {"retry": 4}
 
 
-@pytest.mark.slow
 def test_the_inversion_done_again_starts_from_the_windows_parameters(
     inverted: tuple[Settings, str, Path], tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -181,7 +178,6 @@ def test_the_inversion_done_again_starts_from_the_windows_parameters(
     assert latest(attempts, "xmid_125.25", "inversion") is not None
 
 
-@pytest.mark.slow
 def test_another_number_of_layers_spreads_the_ranges_over_the_same_depth(
     inverted: tuple[Settings, str, Path], tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -219,7 +215,6 @@ def test_another_number_of_layers_spreads_the_ranges_over_the_same_depth(
     assert attempt.parameters["vs_layers"][-1] == before.parameters["vs_layers"][-1]
 
 
-@pytest.mark.slow
 def test_what_cannot_be_inverted_is_refused(
     inverted: tuple[Settings, str, Path], demo_input_dir: Path, tmp_path: Path
 ) -> None:
@@ -436,7 +431,6 @@ def test_a_quick_inversion_samples_short_where_the_user_gave_nothing(tmp_path: P
     assert with_effort(derived, None, full) is derived
 
 
-@pytest.mark.slow
 def test_windows_named_are_inverted_quickly_too(
     demo_input_dir: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:

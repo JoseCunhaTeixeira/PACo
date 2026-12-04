@@ -1111,7 +1111,6 @@ def test_an_invented_answer_fails(tmp_path: Path) -> None:
     assert result.judge is None
 
 
-@pytest.mark.slow
 def test_the_loops_checks_read_a_real_run(paco_env: Settings, tmp_path: Path) -> None:
     result = _play("pick_active", picks_active, tmp_path)
 
@@ -1159,7 +1158,6 @@ def test_an_evaluation_writes_its_report_and_transcripts(tmp_path: Path) -> None
     assert report.judge_model is None
 
 
-@pytest.mark.slow
 @pytest.mark.usefixtures("paco_env")
 def test_an_evaluations_plays_share_one_images_cache_gone_at_its_end(tmp_path: Path) -> None:
     # The muting given: no mute trial, the plays short.

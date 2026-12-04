@@ -8,7 +8,6 @@ from paco.autonomous.sensors.scorecard import Scorecard, against, dominated, sco
 from paco.qc.models import GateResult, Metric
 
 
-@pytest.mark.slow
 def test_the_lines_scorecard(judged_line: JudgedLine) -> None:
     card = scorecard(dict(judged_line.g3), judged_line.length_m, g4=judged_line.g4.values())
 
@@ -30,7 +29,6 @@ def test_the_lines_scorecard(judged_line: JudgedLine) -> None:
     assert card.cpu_s is None
 
 
-@pytest.mark.slow
 def test_coverage_counts_the_windows_that_count(judged_line: JudgedLine) -> None:
     # On the line, the windows accepted; a window whose processing failed is not covered.
     g3 = {**judged_line.g3, 161.25: None}

@@ -258,7 +258,6 @@ def test_inversion_settings_describe_every_parameter() -> None:
             assert parameter.get("description"), name
 
 
-@pytest.mark.slow
 @pytest.mark.usefixtures("paco_env")
 def test_a_setting_the_tool_does_not_have_is_ignored_and_said() -> None:
     # As pydantic ignores the fields a model does not expect: the call runs without them, and
@@ -286,7 +285,6 @@ def test_a_setting_the_tool_does_not_have_is_ignored_and_said() -> None:
     assert refused.is_error and "corridor" in _text(refused)
 
 
-@pytest.mark.slow
 @pytest.mark.usefixtures("paco_env")
 def test_the_workflow_process_pick_redo_invert() -> None:
     progress: list[tuple[float, float | None]] = []
@@ -389,7 +387,6 @@ def test_the_workflow_process_pick_redo_invert() -> None:
     assert any(line.startswith("G5: ") for line in status["summary"].splitlines()[:2])
 
 
-@pytest.mark.slow
 def test_a_band_given_bounds_every_pick(paco_env: Settings) -> None:
     # Picked down to 12 Hz and up to 40 Hz: no point outside, whatever the gates narrow within
     # (the windows' picks span 8.9 to 42.7 Hz without it).
@@ -407,7 +404,6 @@ def test_a_band_given_bounds_every_pick(paco_env: Settings) -> None:
     assert "picking fmin 12, fmax 40: given" in " ".join(picked.structured_content["used"])
 
 
-@pytest.mark.slow
 def test_run_processing_takes_the_mode_as_an_argument(paco_env: Settings) -> None:
     # As preset_settings takes it: a model that asked preset_settings for a mode may leave
     # "mode" out of the overrides.
@@ -431,7 +427,6 @@ def test_run_processing_takes_the_mode_as_an_argument(paco_env: Settings) -> Non
     )
 
 
-@pytest.mark.slow
 def test_a_run_made_again_takes_its_images_from_the_cache(paco_env: Settings) -> None:
     # The muting given: no mute trial, the test's runs short.
     overrides = {**SMALL_WINDOWS, "muting": {"method": "none"}}
@@ -483,7 +478,6 @@ def test_each_call_takes_the_cache_its_settings_give(
     assert caching.CACHE.get() is None
 
 
-@pytest.mark.slow
 @pytest.mark.usefixtures("paco_env")
 def test_one_vs_range_stands_for_every_layer_at_invert() -> None:
     # The form invert's card offers: checked as the job reads it, not against PAC's 2 layers
@@ -503,7 +497,6 @@ def test_one_vs_range_stands_for_every_layer_at_invert() -> None:
     assert "has no curve: pick it first" in _text(result)
 
 
-@pytest.mark.slow
 def test_invert_refuses_a_run_without_a_curve(paco_env: Settings) -> None:
     processed = _call(
         "run_processing", {"profile": "active_test_profile", "overrides": SMALL_WINDOWS}
@@ -532,7 +525,6 @@ def _wait_for(job_id: str, timeout_s: float = 120) -> dict[str, Any]:
 # ---------------------------------------------------------------- errors
 
 
-@pytest.mark.slow
 def test_a_run_another_application_writes_is_refused_saying_who(
     paco_env: Settings, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -564,7 +556,6 @@ def test_a_run_another_application_writes_is_refused_saying_who(
     assert not list(run_folder.glob("xmid_*/DispersionCurves_0000.csv"))
 
 
-@pytest.mark.slow
 @pytest.mark.usefixtures("paco_env")
 def test_redo_needs_windows_that_exist() -> None:
     processed = _call(

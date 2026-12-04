@@ -482,7 +482,6 @@ def _expected(name: str) -> set[str]:
     )
 
 
-@pytest.mark.slow
 @DEMO_CASES
 def test_the_split_runs_and_gives_the_single_pipelines_results(
     profiles: dict[str, Profile],
@@ -525,7 +524,6 @@ def test_the_split_runs_and_gives_the_single_pipelines_results(
                     assert np.array_equal(split[key], single[key]), key
 
 
-@pytest.mark.slow
 def test_default_windows_agree_within_rounding(
     profiles: dict[str, Profile], tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:

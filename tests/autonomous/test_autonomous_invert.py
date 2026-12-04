@@ -184,7 +184,6 @@ def inverted(input_dir: Path, tmp_path_factory: pytest.TempPathFactory) -> Itera
     get_settings.cache_clear()
 
 
-@pytest.mark.slow
 def test_one_pass_then_one_group_rerun(inverted: Inverted) -> None:
     assert inverted.said["pass queued"].startswith("Job inv-")
     assert "11 windows, all {} at the quick effort" in inverted.said["pass queued"]
@@ -202,7 +201,6 @@ def test_one_pass_then_one_group_rerun(inverted: Inverted) -> None:
     assert {one.parameters["n_iterations"] for one in done[:11]} == {QUICK_SAMPLER["n_iterations"]}
 
 
-@pytest.mark.slow
 def test_job_status_groups_g5_by_symptom_then_g6(inverted: Inverted) -> None:
     lines = inverted.said["pass"].splitlines()
 
@@ -226,7 +224,6 @@ def test_job_status_groups_g5_by_symptom_then_g6(inverted: Inverted) -> None:
     assert any(line.startswith("G6 on the line: ") for line in lines)
 
 
-@pytest.mark.slow
 def test_g5_and_g6_are_in_the_journal_and_on_the_card(inverted: Inverted) -> None:
     entries = [entry for entry in journal.entries(inverted.study) if entry.kind == "inversion"]
 
@@ -243,7 +240,6 @@ def test_g5_and_g6_are_in_the_journal_and_on_the_card(inverted: Inverted) -> Non
     assert "Retries: 6 a window at most; used: 1 at xmid 74.25-75.75 (2)" in now
 
 
-@pytest.mark.slow
 def test_each_inversion_is_seeded_and_logged(inverted: Inverted) -> None:
     attempts = read_attempts(inverted.run)
     for one in invert.inversions_of(inverted.study)[11:]:
@@ -254,7 +250,6 @@ def test_each_inversion_is_seeded_and_logged(inverted: Inverted) -> None:
         assert attempt.triggered_by == "backtrack"
 
 
-@pytest.mark.slow
 def test_the_same_seed_makes_the_same_models(inverted: Inverted, tmp_path: Path) -> None:
     # sigpipe's Invert passes the seed on to inversion_mcmc, and its invert_window gives it.
     window = inverted.run / "xmid_74.25"
@@ -276,7 +271,6 @@ def test_the_same_seed_makes_the_same_models(inverted: Inverted, tmp_path: Path)
     assert models[0] == models[1] != models[2]
 
 
-@pytest.mark.slow
 def test_a_window_past_its_retries_is_refused(inverted: Inverted) -> None:
     assert (
         "[bad argument] The windows at xmid 74.25-75.75 (2) have spent their 1 retries"
@@ -284,7 +278,6 @@ def test_a_window_past_its_retries_is_refused(inverted: Inverted) -> None:
     )
 
 
-@pytest.mark.slow
 def test_the_models_are_decided_as_section_8_says(inverted: Inverted) -> None:
     accept, untried, reject = (inverted.said[key] for key in ("accept", "reject untried", "reject"))
     # What G5 said of 77.25's quick model: its chains' seeds change with the run's id.
@@ -307,7 +300,6 @@ def test_the_models_are_decided_as_section_8_says(inverted: Inverted) -> None:
         assert accept.startswith("Accepted") or "needs a reason" in accept
 
 
-@pytest.mark.slow
 def test_a_window_rejected_before_the_freeze_has_no_model_to_decide(inverted: Inverted) -> None:
     assert inverted.said["no model"] == (
         "Error executing tool decide: [bad argument] No frozen curve where xmids:[68.25]: no "
@@ -315,7 +307,6 @@ def test_a_window_rejected_before_the_freeze_has_no_model_to_decide(inverted: In
     )
 
 
-@pytest.mark.slow
 def test_a_group_changing_the_users_iterations_is_refused(inverted: Inverted) -> None:
     assert inverted.said["the user's"] == (
         "Error executing tool invert: [bad argument] n_iterations is the user's (3000): propose a "
@@ -323,7 +314,6 @@ def test_a_group_changing_the_users_iterations_is_refused(inverted: Inverted) ->
     )
 
 
-@pytest.mark.slow
 def test_look_and_advise_read_the_models(inverted: Inverted) -> None:
     assert inverted.said["look"].startswith(
         "xmid_74.25, its model's measures in its profile's stead (vision is off): fits: ensemble"
@@ -334,7 +324,6 @@ def test_look_and_advise_read_the_models(inverted: Inverted) -> None:
     )
 
 
-@pytest.mark.slow
 def test_g5_keeps_a_model_past_the_studys_longer_runs(inverted: Inverted, tmp_path: Path) -> None:
     # An inversion the agent asks again starts the run's log afresh: G5 weighs the study's runs
     # of the window, and keeps a model sampled longer twice already, with its warning.

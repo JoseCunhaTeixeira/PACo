@@ -511,7 +511,6 @@ def test_going_back_is_refused_once_the_runs_budget_is_spent(tmp_path: Path) -> 
     check_budget("r", tmp_path, QCConfig(), 3)  # 4 of 6: not spent
 
 
-@pytest.mark.slow
 def test_the_line_imaged_again_is_picked_again_but_the_windows_g2_rejects(
     demo_input_dir: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -981,7 +980,6 @@ def processed(
     return settings, summary.run_id
 
 
-@pytest.mark.slow
 def test_the_phase_shift_done_again_keeps_the_old_results_and_logs_the_attempt(
     processed: tuple[Settings, str], tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -1038,7 +1036,6 @@ def test_the_phase_shift_done_again_keeps_the_old_results_and_logs_the_attempt(
     assert retries_in_run(attempts) == spent + 1
 
 
-@pytest.mark.slow
 def test_windows_cannot_move_and_must_exist(processed: tuple[Settings, str]) -> None:
     settings, run_id = processed
 
@@ -1093,7 +1090,6 @@ def test_deep_merge_merges_a_stage_and_replaces_a_method() -> None:
 # ---------------------------------------------------------------- the gates on a whole run
 
 
-@pytest.mark.slow
 def test_judge_run_puts_the_four_gates_in_the_log_and_the_report(
     demo_input_dir: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:

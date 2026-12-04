@@ -179,7 +179,6 @@ def _demo(demo_input_dir: Path, root: Path) -> Settings:
     return Settings(input_dir=demo_input_dir, output_dir=root / "outputs", workers=2)
 
 
-@pytest.mark.slow
 def test_a_change_kept_is_made_on_the_whole_line(
     demo_input_dir: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -248,7 +247,6 @@ def test_a_change_kept_is_made_on_the_whole_line(
     assert len(calls) == 2
 
 
-@pytest.mark.slow
 def test_the_loop_keeps_at_most_its_changes(
     demo_input_dir: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -296,7 +294,6 @@ def test_the_loop_keeps_at_most_its_changes(
     assert len(trials["trials"]) == 2
 
 
-@pytest.mark.slow
 def test_an_ask_of_a_setting_the_user_gave_leaves_its_window_flagged(
     demo_input_dir: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:

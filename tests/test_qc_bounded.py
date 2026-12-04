@@ -166,7 +166,6 @@ def test_a_model_on_the_users_server_costs_nothing() -> None:
     assert prices_of("openai", "a-model") == bounded.UNKNOWN_PRICE
 
 
-@pytest.mark.slow
 def test_a_flagged_stretch_is_tried_and_every_candidate_recorded(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:

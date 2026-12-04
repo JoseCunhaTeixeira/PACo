@@ -108,7 +108,6 @@ def _line(
     return find_run(report.run_id, settings), report
 
 
-@pytest.mark.slow
 def test_an_active_line_gets_one_length_too(demo_input_dir: Path, tmp_path: Path) -> None:
     # No window length given: one for the whole line, as on a passive line, chosen from every
     # window's image at each length.
@@ -128,7 +127,6 @@ def test_an_active_line_gets_one_length_too(demo_input_dir: Path, tmp_path: Path
     assert set(report.counts) == {"G1", "G2"}
 
 
-@pytest.mark.slow
 def test_each_window_keeps_its_own_shot_range(demo_input_dir: Path, tmp_path: Path) -> None:
     run_folder, report = _line(demo_input_dir, tmp_path, {"masw": {"step": 24}}, QUICK)
 
@@ -151,7 +149,6 @@ def test_each_window_keeps_its_own_shot_range(demo_input_dir: Path, tmp_path: Pa
             assert window.distance_max is None or distance < window.distance_max
 
 
-@pytest.mark.slow
 def test_a_passive_active_window_keeps_its_own_shot_range_too(
     demo_input_dir: Path, tmp_path: Path
 ) -> None:
@@ -173,7 +170,6 @@ def test_a_passive_active_window_keeps_its_own_shot_range_too(
             assert window.distance_max is None or distance < window.distance_max
 
 
-@pytest.mark.slow
 def test_a_given_length_is_kept_as_it_is(demo_input_dir: Path, tmp_path: Path) -> None:
     # Given, the length stays whatever its images read (the ladder proposes, a length given
     # decides), with nothing to compare: 32 receivers, a length the ladder never tries.
@@ -200,7 +196,6 @@ def test_a_given_length_is_kept_as_it_is(demo_input_dir: Path, tmp_path: Path) -
     assert line.notes[4].startswith("muting mute ")
 
 
-@pytest.mark.slow
 def test_a_record_g1_rejects_goes_into_no_window(demo_input_dir: Path, tmp_path: Path) -> None:
     # 101.dat's median SNR is 4.6 dB, under G1's 6 dB; the traces of 117.dat, and of 133.dat and
     # 165.dat once muted by the tight cone the mute trial keeps, correlate under its 0.5: a
@@ -224,7 +219,6 @@ def test_a_record_g1_rejects_goes_into_no_window(demo_input_dir: Path, tmp_path:
     ) in summarize_report(report)
 
 
-@pytest.mark.slow
 def test_an_active_profile_is_processed_passive_active(
     demo_input_dir: Path, tmp_path: Path
 ) -> None:
@@ -560,7 +554,6 @@ def test_a_line_tries_the_lengths_up_to_half_its_receivers(
     assert chosen(8) == ([5], 5, 5)
 
 
-@pytest.mark.slow
 def test_a_passive_line_keeps_the_segments_its_length_was_tried_with(
     demo_input_dir: Path, tmp_path: Path
 ) -> None:

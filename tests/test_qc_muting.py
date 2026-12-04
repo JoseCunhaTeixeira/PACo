@@ -173,7 +173,6 @@ def test_g1_mutes_a_record_whose_arrivals_outrun_the_cone() -> None:
     assert flag.action.overrides == {"muting": CONE}
 
 
-@pytest.mark.slow
 def test_the_demo_line_is_tried_with_mutes_and_keeps_the_most_passing(
     demo_input_dir: Path, tmp_path: Path
 ) -> None:
@@ -216,7 +215,6 @@ def test_the_demo_line_is_tried_with_mutes_and_keeps_the_most_passing(
     assert read_mute_choice(find_run(given.run_id, settings)) is None
 
 
-@pytest.mark.slow
 def test_compare_tries_settings_apart_from_the_runs(demo_input_dir: Path, tmp_path: Path) -> None:
     settings = Settings(input_dir=demo_input_dir, output_dir=tmp_path, workers=2)
     variants = [{"masw": {"length_m": 16.5}}, {"masw": {"length": 24}}]
@@ -238,7 +236,6 @@ def test_compare_tries_settings_apart_from_the_runs(demo_input_dir: Path, tmp_pa
     assert not (tmp_path / "active_test_profile" / "compare").exists()
 
 
-@pytest.mark.slow
 def test_strong_refractions_are_muted_with_the_tight_cone(
     demo_input_dir: Path, tmp_path: Path
 ) -> None:

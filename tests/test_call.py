@@ -21,7 +21,6 @@ def test_a_tool_is_called_and_what_it_returns_printed(capsys: pytest.CaptureFixt
     assert "masw" in schema["properties"]
 
 
-@pytest.mark.slow
 def test_a_run_changed_from_the_command_line_says_so_in_its_trace(
     paco_env: Settings, capsys: pytest.CaptureFixture[str]
 ) -> None:

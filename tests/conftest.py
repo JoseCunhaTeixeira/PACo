@@ -25,25 +25,6 @@ NOISE_RECORDS = 2
 type CopyDemo = Callable[[str, str], Path]
 
 
-def pytest_addoption(parser: pytest.Parser) -> None:
-    parser.addoption(
-        "--slow",
-        action="store_true",
-        help="also run the slow tests: PACo's processing, picking and inversion of the test "
-        "profiles, sigpipe's work, which sigpipe tests itself",
-    )
-
-
-def pytest_collection_modifyitems(config: pytest.Config, items: list[pytest.Item]) -> None:
-    """The tests marked slow left out, unless --slow: the others test PACo's own work in minutes."""
-    if config.getoption("--slow"):
-        return
-    slow = [item for item in items if item.get_closest_marker("slow") is not None]
-    if slow:
-        config.hook.pytest_deselected(items=slow)
-        items[:] = [item for item in items if item.get_closest_marker("slow") is None]
-
-
 @pytest.fixture(autouse=True)
 def no_env_file(monkeypatch: pytest.MonkeyPatch) -> Iterator[None]:
     """The settings from the environment alone, never from a `.env` in the folder the tests run

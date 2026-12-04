@@ -174,7 +174,6 @@ def answer(played: Played, step: int) -> str:
     return played.answers[step]
 
 
-@pytest.mark.slow
 def test_the_scripted_agent_decides_every_window_and_freezes(played: Played) -> None:
     # Each call answered, or refused where the play expects it.
     assert played.refused == [refused for _, _, refused in PLAY], played.answers
@@ -201,7 +200,6 @@ def test_the_scripted_agent_decides_every_window_and_freezes(played: Played) -> 
     assert all(g3.verdict == "reject" for g3 in few)
 
 
-@pytest.mark.slow
 def test_decide_refuses_a_blocking_flag(played: Played) -> None:
     assert answer(played, 6).splitlines()[1].startswith("- 66.75: reject;")
     assert "air_wave (blocking)" in answer(played, 6)
@@ -211,7 +209,6 @@ def test_decide_refuses_a_blocking_flag(played: Played) -> None:
     )
 
 
-@pytest.mark.slow
 def test_a_curve_with_too_few_points_is_never_accepted(judged_line: JudgedLine) -> None:
     # A passing window's curve as G3 judges one of 3 points: a fixable flag, the hint the agent
     # sees; accepted, the curve is picked no more and the inversion cannot take it.
@@ -241,7 +238,6 @@ def test_a_curve_with_too_few_points_is_never_accepted(judged_line: JudgedLine) 
     )
 
 
-@pytest.mark.slow
 def test_decide_refuses_an_unjustified_note(played: Played) -> None:
     said = answer(played, 9)
 
@@ -252,7 +248,6 @@ def test_decide_refuses_an_unjustified_note(played: Played) -> None:
     )
 
 
-@pytest.mark.slow
 def test_decide_refuses_a_rejection_before_the_window_was_tried_hard(played: Played) -> None:
     rows = answer(played, 11).splitlines()[1:]
 
@@ -330,7 +325,6 @@ def test_a_pick_says_what_it_replaces_and_when_it_loses_the_deep_part() -> None:
     assert said(judged(3.0, 30.0, 20)).endswith("; replaces λ 12-34 m, 23 points (pass)")
 
 
-@pytest.mark.slow
 def test_a_commit_picks_each_window_again_with_its_recipe(played: Played) -> None:
     assert answer(played, 5).startswith(
         f"L2 changed the line's settings in run {played.run.name}. The windows' own recipes, "
@@ -341,7 +335,6 @@ def test_a_commit_picks_each_window_again_with_its_recipe(played: Played) -> Non
     assert {"xmid_29.25", "xmid_30.75", "xmid_125.25"} <= {one.unit for one in again}
 
 
-@pytest.mark.slow
 def test_a_lasso_picks_inside_its_polygon_as_pacs_lasso(played: Played) -> None:
     attempt = latest(read_attempts(played.run), "xmid_29.25", "picking")
     # The lasso's pick, as the study keeps it: the window was picked again after it.
@@ -369,7 +362,6 @@ def test_a_lasso_picks_inside_its_polygon_as_pacs_lasso(played: Played) -> None:
     assert max(v for f, v in zip(curve.fs, curve.vs, strict=True) if 15 <= f <= 30) < 300
 
 
-@pytest.mark.slow
 def test_each_pick_logs_how_it_was_made(played: Played) -> None:
     lines = [
         json.loads(line)
@@ -389,7 +381,6 @@ def test_each_pick_logs_how_it_was_made(played: Played) -> None:
     assert any(one["unit"] == "xmid_125.25" and one["how"] == "delete" for one in picks)
 
 
-@pytest.mark.slow
 def test_several_ways_of_picking_in_one_call(played: Played) -> None:
     lines = answer(played, 4).splitlines()
 
@@ -404,7 +395,6 @@ def test_several_ways_of_picking_in_one_call(played: Played) -> None:
     assert answer(played, 15).endswith("xmid 17.25 is in two ways: a window in one of them.")
 
 
-@pytest.mark.slow
 def test_the_frozen_curves_hold_what_the_inversion_needs(played: Played) -> None:
     frozen = json.loads((played.study.folder / "curves.json").read_text(encoding="utf-8"))
 
@@ -422,7 +412,6 @@ def test_the_frozen_curves_hold_what_the_inversion_needs(played: Played) -> None
     ]
 
 
-@pytest.mark.slow
 def test_nothing_is_processed_or_picked_after_the_freeze(played: Played) -> None:
     for step in (19, 21):
         assert "[precondition] The curves are frozen" in answer(played, step)
@@ -434,7 +423,6 @@ def test_nothing_is_processed_or_picked_after_the_freeze(played: Played) -> None
     )
 
 
-@pytest.mark.slow
 def test_paco_replay_makes_the_picked_line_again(played: Played) -> None:
     replay = replay_run(played.run.name, played.settings)
 
@@ -444,7 +432,6 @@ def test_paco_replay_makes_the_picked_line_again(played: Played) -> None:
     assert len(curves) == 73
 
 
-@pytest.mark.slow
 def test_the_windows_a_spec_names(judged_line: JudgedLine) -> None:
     def named(spec: str, statuses: dict[str, str] | None = None) -> list[str]:
         return [
@@ -538,7 +525,6 @@ def test_on_a_lasso_a_fix_that_steers_the_tracker_asks_a_new_lasso() -> None:
     assert flag_said(band, lasso=True) == 'on_data (fixable: picking {"fmin": 12.0})'
 
 
-@pytest.mark.slow
 def test_the_soils_come_from_the_frozen_curves(played: Played) -> None:
     # Last: it writes the run's soil columns. With PACo's petro extra only.
     if not all(importlib.util.find_spec(name) for name in ("santiludo", "keras", "keras_nlp")):

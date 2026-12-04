@@ -41,7 +41,13 @@ paco-call = "paco.call:main"
 paco-grid = "paco.autonomous.tools.search:main"
 
 [dependency-groups]
-dev = ["pytest>=8", "ruff>=0.14", "pyright>=1.1", "pre-commit>=4"]
+dev = [
+    "pytest>=8",
+    "ruff>=0.14",
+    "pyright>=1.1",
+    "pre-commit>=4",
+    "pytest-xdist>=3.8.0",
+]
 
 [tool.uv.sources]
 # torch on the CPU, on Linux, where PyPI's is the CUDA build: sigpipe's petrophysical model runs
@@ -150,6 +156,5 @@ docstring-code-format = true
 # -------------------------
 [tool.pytest.ini_options]
 testpaths = ["tests"]
-markers = [
-    "slow: runs PACo's processing, picking or inversion of the test profiles; left out unless --slow",
-]
+# One suite, run on every core (pytest-xdist); `-n 0` runs a file alone in one process.
+addopts = ["-n", "auto"]

@@ -48,7 +48,6 @@ def demo_image(
     return image
 
 
-@pytest.mark.slow
 def test_m0_of_a_demo_window(demo_image: DispersionImage) -> None:
     (mode,) = pick_modes(demo_image)
     band = (mode.frequencies >= 20) & (mode.frequencies <= 40)

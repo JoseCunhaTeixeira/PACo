@@ -57,7 +57,6 @@ def test_the_true_m0_is_green_where_its_image_holds_none_of_its_energy(
     assert np.array_equal(held, ~((fs > low) & (fs < high))), title
 
 
-@pytest.mark.slow
 def test_the_atlas_is_drawn_again_alike(tmp_path: Path) -> None:
     # A change of a case or of the drawing that moves a figure asks to draw it again, to read its
     # caption again, and a new prompts' version.

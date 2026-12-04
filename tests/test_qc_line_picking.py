@@ -96,7 +96,6 @@ def test_a_step_given_alone_keeps_every_step_th_position(line_settings: Settings
     assert manifest.preset.masw.step == 8
 
 
-@pytest.mark.slow
 def test_a_passive_active_line_keeps_one_window_length(line_settings: Settings) -> None:
     report = process_line(
         "line", {"mode": "passive-active", "masw": {"step": 8}}, line_settings, QCConfig()

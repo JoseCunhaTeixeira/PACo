@@ -74,7 +74,6 @@ def passive(passive_dir: Path, tmp_path_factory: pytest.TempPathFactory) -> Iter
         yield Passive(settings, study, found, experiment, first)
 
 
-@pytest.mark.slow
 def test_the_survey_says_a_passive_lines_records_of_noise(passive: Passive) -> None:
     found = passive.found
 
@@ -90,7 +89,6 @@ def test_the_survey_says_a_passive_lines_records_of_noise(passive: Passive) -> N
     assert lines[-1] == "- 2 records: pass, no flag"
 
 
-@pytest.mark.slow
 def test_passive_trials_are_judged_on_their_correlations(passive: Passive) -> None:
     runs = [
         TrialRun.model_validate_json(
@@ -116,7 +114,6 @@ def test_passive_trials_are_judged_on_their_correlations(passive: Passive) -> No
     assert "near field" not in describe(passive.experiment)
 
 
-@pytest.mark.slow
 def test_a_passive_line_is_committed_and_said_as_such(passive: Passive) -> None:
     assert str(load_manifest(passive.first.line.run_id, passive.settings).preset.mode) == "passive"
     lines = card(passive.study, passive.settings).splitlines()
@@ -138,7 +135,6 @@ def test_a_passive_line_is_committed_and_said_as_such(passive: Passive) -> None:
     assert not any(line.startswith("shots ") for line in used)
 
 
-@pytest.mark.slow
 def test_look_shows_a_passive_windows_correlations_and_selection(passive: Passive) -> None:
     run = passive.run
 
@@ -153,7 +149,6 @@ def test_look_shows_a_passive_windows_correlations_and_selection(passive: Passiv
     )
 
 
-@pytest.mark.slow
 def test_a_passive_experiment_shows_its_correlations_and_no_shot(passive: Passive) -> None:
     seen = look_experiment(passive.study, f"{passive.experiment.id}:current,1,2", vision=True)
     record = next(unit for unit in passive.found.g1 if unit != "line")
@@ -172,7 +167,6 @@ def test_a_passive_experiment_shows_its_correlations_and_no_shot(passive: Passiv
             looked()
 
 
-@pytest.mark.slow
 def test_g3_raises_no_near_field_note_on_a_passive_window(passive: Passive) -> None:
     attempts = read_attempts(passive.run)
     judged = [
@@ -186,7 +180,6 @@ def test_g3_raises_no_near_field_note_on_a_passive_window(passive: Passive) -> N
     assert not any(flag.name == "near_field" for result in judged for flag in result.flags)
 
 
-@pytest.mark.slow
 def test_advise_on_a_passive_line(passive: Passive) -> None:
     # One threshold, on one window: PACo's FK selection trial in seconds.
     quick = QCConfig.model_validate(
@@ -215,7 +208,6 @@ def test_advise_on_a_passive_line(passive: Passive) -> None:
 # ---------------------------------------------------------------- passive-active
 
 
-@pytest.mark.slow
 def test_passive_active_is_a_mode_of_an_active_line(input_dir: Path, tmp_path: Path) -> None:
     settings = Settings(input_dir=input_dir, output_dir=tmp_path / "output", workers=4)
     config = QCConfig()
