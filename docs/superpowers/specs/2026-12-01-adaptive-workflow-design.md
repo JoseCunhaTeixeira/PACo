@@ -85,9 +85,10 @@ the code it replaces goes at once.
 - Filtering is left out. Stacking is fixed at the earlier workflow's methods: linear image
   stacking for active shots, phase-weighted for correlations.
 - M0 is what every step is judged on. The higher modes stay as today (labelled with M0, inverted,
-  checked by G5) until step 7 inverts synthetic lines with and without them: kept only if the Vs
-  models are clearly better against truth and no line clearly worse, else removed (your call,
-  2026-12-04: M0 only unless they prove better).
+  checked by G5) until they are measured: kept only if each named mode follows its true mode at
+  step 6's bar and, at step 7, synthetic lines inverted with them give clearly better Vs models
+  against truth than M0 alone, no line clearly worse; else removed (your call, 2026-12-04: M0
+  only unless they prove better; your fear, the modes misidentified).
 - Code tunes a parameter when an algorithm can do it almost perfectly and generally; the model
   does it otherwise.
 - The accuracy bars below, as starting values a step may only tighten.
@@ -160,6 +161,8 @@ library of hundreds of lines.
   that position;
 - the band and the grid: whether the image holds the true M0;
 - M0: its error against truth, and the share of windows within 5 %;
+- the modes' identification: which true mode (M0, M1, M2) each curve the workflow or the agent
+  names follows, in every window;
 - the inversion: Vs error against truth, down to the depth informed.
 
 The library is a few hundred lines in a fixed, seeded set. Its scores are tracked in tests, so a
@@ -176,7 +179,8 @@ None come from p2.
   body-wave and air-wave energy outside the surface waves' velocities, on 95 % of shots;
 - the window length gives an M0 error at most 1.2 times the best single length's, or within 2
   points of it, on 90 % of lines (the 2 points the user's, 2026-12-03, step 1's design); (Changed 2026-12-03: one window length for the whole line, the same at every xmid, as in PAC; `2026-12-03-step1-windows-design.md`.)
-- M0 is within 5 % of truth in 95 % of the windows that hold it.
+- M0 is within 5 % of truth in 95 % of the windows that hold it;
+- a higher mode follows the true mode it is named for in 95 % of the windows where it is named.
 
 **Where the adapted settings live** (your call): in the run itself (run.json). Each record keeps
 its own trigger and mute; each window keeps its length, shot distances, band, and a passive
