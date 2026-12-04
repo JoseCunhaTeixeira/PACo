@@ -45,6 +45,7 @@ from paco.qc.g4_profile import LINE
 from paco.qc.judging import saved_m0
 from paco.qc.log import latest, read_attempts
 from paco.qc.models import Attempt, Stage
+from paco.qc.windows import own_ranges
 from paco.runs import PACKAGES
 from paco.settings import Settings, get_settings
 
@@ -202,13 +203,14 @@ def _windows(
     entries: Sequence[Mapping[str, Any]],
 ) -> tuple[list[MASWWindow], list[Skipped]]:
     """The windows to image again, as the run built them: from the preset's windows, without the
-    shots its near field left out; those a person imaged in PAC left out."""
+    shots its near field left out, each with its own shot range where the run recorded one
+    (own_ranges); those a person imaged in PAC left out."""
     windows = build_windows(profile, manifest.preset.masw)
     line = latest(attempts, LINE, "phase_shift")
     near = line.parameters.get("near_field", {}) if line is not None else {}
     if isinstance(near, Mapping) and isinstance(distance := near.get("distance_m"), int | float):
         windows, _ = near_field_windows(windows, float(distance), manifest.exclusions.records)
-    by_folder = {f"xmid_{window.xmid:.2f}": window for window in windows}
+    by_folder = own_ranges(windows, profile, manifest.windows)
     kept: list[MASWWindow] = []
     skipped: list[Skipped] = []
     for outcome in manifest.windows:

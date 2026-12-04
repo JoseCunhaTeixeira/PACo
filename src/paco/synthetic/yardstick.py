@@ -2,7 +2,8 @@
 scored by the truth (scoring.ridge_error), and code's choices scored against it.
 
 A line's windows are compared at the xmids every length of the ladder holds (those of its longest
-length), so that no length is favoured by the number of its windows, every `sample`-th of them:
+length; the lengths the workflow tries, paco.qc.windows.ladder: up to half the line's receivers),
+so that no length is favoured by the number of its windows, every `sample`-th of them:
 - each length's image at each xmid, with every shot off the window out to the line's reach (G1's
   rule, quality.snr_reach) and PAC's stacking; the best single length the one whose mean error
   is the least (the shorter on a tie);
@@ -46,7 +47,7 @@ from sigpipe.masw.workspace import Folders
 
 from paco.qc.images import ACTIVE_STACKINGS, PASSIVE_STACKINGS, Stacking, WindowImage, window_image
 from paco.qc.reading import RidgeReading, choose_line_length, read_ridge
-from paco.qc.windows import passive_active_range, window_range, with_shot_range
+from paco.qc.windows import ladder, passive_active_range, window_range, with_shot_range
 from paco.synthetic import scoring
 from paco.synthetic.lines import LineSpec, SyntheticLine, make_line, write_profile
 
@@ -164,7 +165,7 @@ def _prepared(spec: LineSpec, scratch: Path) -> _Line:
         if (found := trace_snrs(stream, limits.vg_min, limits.vg_max, limits.pad_s)) is not None
     }
     reach = None if passive else snr_reach(list(measured.values()), limits.reach_snr_db, span / 15)
-    shortest = min(length for length in LADDER if length <= spec.receivers // 2)
+    shortest = ladder(LADDER, spec.receivers)[0]
     x = line.receiver_x
     probe = np.linspace(band[0], band[1], 6)
     under = np.concatenate(
@@ -268,7 +269,7 @@ def yardstick(spec: LineSpec, scratch: Path, sample: int = 1) -> LineYardstick:
     """The yardstick of the line `spec` makes (written under `scratch`), every `sample`-th of the
     xmids every length holds (the module says how)."""
     line = _prepared(spec, scratch)
-    lengths = tuple(length for length in LADDER if length <= spec.receivers // 2)
+    lengths = ladder(LADDER, spec.receivers)
     by_length = {length: _windows(line, length) for length in lengths}
     xmids = tuple(sorted(by_length[lengths[-1]]))[::sample]
     errors: dict[int, list[float]] = {}

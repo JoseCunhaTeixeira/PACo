@@ -88,7 +88,11 @@ def test_a_step_given_alone_keeps_every_step_th_position(line_settings: Settings
     report = process_line("line", {"masw": {"step": 8}}, line_settings, QCConfig())
     manifest = load_manifest(report.run_id, line_settings)
 
-    assert [window.xmid for window in manifest.windows] == [2.0, 10.0, 18.0, 26.0, 34.0]
+    # Every 8th receiver along the line (1 m apart), at the length the line keeps.
+    length = manifest.preset.masw.length
+    assert [window.xmid for window in manifest.windows] == [
+        (length - 1) / 2 + 8 * k for k in range((RECEIVERS - length) // 8 + 1)
+    ]
     assert manifest.preset.masw.step == 8
 
 

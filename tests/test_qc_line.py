@@ -530,11 +530,11 @@ def test_a_passive_ladder_slices_each_length_as_asked(
     }
 
 
-def test_a_short_line_tries_the_lengths_shorter_than_it(
+def test_a_line_tries_the_lengths_up_to_half_its_receivers(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    # 12 receivers: the lengths shorter than the line, both passing, no curves to compare: the
-    # shorter kept.
+    # 16 receivers: the ladder's lengths up to 8, both passing, no curves to compare: the
+    # shorter kept. 8 receivers, too short for any: the shortest that fits it.
     tried: list[int] = []
 
     def attempt(*args: Any) -> LengthTrial:  # noqa: ANN401
@@ -543,14 +543,21 @@ def test_a_short_line_tries_the_lengths_shorter_than_it(
         return LengthTrial(length=length, xmids=(1.0,), verdicts=("pass",), passed=1)
 
     monkeypatch.setattr(coherence, "_try_length", attempt)
-    line = cast(Profile, SimpleNamespace(receivers=[SimpleNamespace(x=1.0 * k) for k in range(12)]))
     judge = TrialJudge(
-        CoherenceRules(lengths=(5, 7), trials=1), CurveThresholds(), PickingParameters()
+        CoherenceRules(lengths=(5, 7, 9), trials=1), CurveThresholds(), PickingParameters()
     )
 
-    choice = choose_length(line, make_preset("active", None), (), tmp_path, judge, 1)
+    def chosen(receivers: int) -> tuple[list[int], int, int]:
+        tried.clear()
+        line = cast(
+            Profile,
+            SimpleNamespace(receivers=[SimpleNamespace(x=1.0 * k) for k in range(receivers)]),
+        )
+        choice = choose_length(line, make_preset("active", None), (), tmp_path, judge, 1)
+        return list(tried), choice.length, choice.longest
 
-    assert (tried, choice.length, choice.longest) == ([5, 7], 5, 7)
+    assert chosen(16) == ([5, 7], 5, 7)
+    assert chosen(8) == ([5], 5, 5)
 
 
 @pytest.mark.slow

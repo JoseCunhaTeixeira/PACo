@@ -38,7 +38,7 @@ from paco.qc.reading import (
     line_verdicts,
     read_ridge,
 )
-from paco.qc.windows import window_range
+from paco.qc.windows import ladder, window_range
 
 TRIALS_FOLDER = "coherence"  # inside the run folder: the ladder's trial windows, by length
 COHERENCE_FILE = "coherence.json"
@@ -52,8 +52,9 @@ class CoherenceRules(BaseModel):
     lengths: tuple[int, ...] = Field(
         default=(5, 7, 9, 11, 13, 15, 17, 21, 25, 33, 41, 47),
         description="Window lengths tried, in receivers, shortest first (the autonomous search's), "
-        "those shorter than the line: every window of each imaged, and the one whose images read "
-        "clean at the most positions kept, the most consistent on a tie, then the shorter.",
+        "those up to half the line's receivers (paco.qc.windows.ladder): every window of each "
+        "imaged, and the one whose images read clean at the most positions kept, the most "
+        "consistent on a tie, then the shorter.",
     )
     trials: int = Field(
         default=27,
@@ -174,8 +175,9 @@ def choose_length(
     exclusions: Exclusions | None = None,
     slicing: Callable[[int], Mapping[str, Any]] | None = None,
 ) -> LengthChoice:
-    """The window length, one for the whole line: every length of the ladder shorter than the line
-    tried, each of its windows imaged and read (_try_length), and the one whose images read clean
+    """The window length, one for the whole line: every length of the ladder up to half the line's
+    receivers tried (ladder), each of its windows imaged and read (_try_length), and the one whose
+    images read clean
     at the most positions kept (paco.qc.reading.choose_line_length, at the positions the
     longest length holds, each length's nearest window there), the most consistent on a tie,
     then the shorter; or `first`, a length given (by the user or the agent), kept as it is with
@@ -183,11 +185,8 @@ def choose_length(
     line's segments for each length, as long as the window asks. The images go to
     <run_folder>/coherence/<length>/, on the run's records."""
     rules = judge.rules
-    # The lengths shorter than the line, as many as it holds: a short spread's longest too.
     count = len(profile.receivers)
-    rungs = [length for length in rules.lengths if length < count] or [
-        length for length in rules.lengths if length == count
-    ]
+    rungs = list(ladder(rules.lengths, count))
 
     def attempt(length: int) -> LengthTrial | None:
         sliced = slicing(length) if slicing is not None else None

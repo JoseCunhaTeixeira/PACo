@@ -1,5 +1,6 @@
-"""A window's own shot range as the workflow sets it (paco.qc.windows: window_range, an active
-window's; passive_active_range, a passive-active one's), the rules the yardstick's code takes too."""
+"""A line's windows as the workflow sets them (paco.qc.windows): the lengths a line tries
+(ladder), and each window's own shot range (window_range, an active window's; passive_active_range,
+a passive-active one's), the rules the yardstick's code takes too."""
 
 from pathlib import Path
 
@@ -14,10 +15,21 @@ from sigpipe.masw.workspace import Folders
 
 from paco.qc.reading import RidgeReading
 from paco.qc.rerun import line_windows
-from paco.qc.windows import passive_active_range, window_range, with_shot_range
+from paco.qc.windows import ladder, passive_active_range, window_range, with_shot_range
 
 # A ridge whose longest wavelength is 60 m (300 m/s at 5 Hz): a nearest shot 30 m from the middle.
 READ = RidgeReading(np.array([5.0, 10.0]), np.array([300.0, 250.0]), 1.0, 0, True, True)
+
+
+def test_a_line_tries_the_ladders_lengths_up_to_half_its_receivers() -> None:
+    # Longer windows lose the lateral detail the line was shot for; a line too short for any
+    # takes the shortest that fits it.
+    lengths = (5, 7, 9, 11, 13, 15, 17, 21, 25, 33, 41, 47)
+    assert ladder(lengths, 96) == lengths
+    assert ladder(lengths, 48) == (5, 7, 9, 11, 13, 15, 17, 21)
+    assert ladder(lengths, 24) == (5, 7, 9, 11)
+    assert ladder(lengths, 8) == (5,)
+    assert ladder(lengths, 4) == ()
 
 
 def _window(demo_input_dir: Path) -> tuple[Profile, MASWWindow]:

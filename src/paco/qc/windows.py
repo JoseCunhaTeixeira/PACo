@@ -1,14 +1,43 @@
-"""A window's own shot range: the workflow sets each window's nearest and farthest shot."""
+"""A line's windows as the workflow sets them: the lengths a line tries, and each window's own
+shot range, its nearest and farthest shot."""
 
-from collections.abc import Sequence
+from collections.abc import Iterable, Sequence
 
 import numpy as np
 from sigpipe.masw.profiles import Profile
+from sigpipe.masw.runs import WindowOutcome
 from sigpipe.masw.windows import Exclusions, apply_exclusions
 from sigpipe.masw.windows.building import Geometry, window_shots
 from sigpipe.masw.windows.models import MASWWindow
 
 from paco.qc.reading import RidgeReading, farthest_shot, nearest_shot
+
+
+def ladder(lengths: Sequence[int], receivers: int) -> tuple[int, ...]:
+    """The window lengths of `lengths` (receivers) a line of `receivers` receivers tries, shortest
+    first: those up to half its receivers, longer ones losing the lateral detail the line was shot
+    for; a line too short for any, the shortest that fits it."""
+    fits = sorted(length for length in lengths if length <= receivers)
+    return tuple(length for length in fits if length <= receivers // 2) or tuple(fits[:1])
+
+
+def own_ranges(
+    windows: Iterable[MASWWindow], profile: Profile, outcomes: Iterable[WindowOutcome]
+) -> dict[str, MASWWindow]:
+    """`windows` by folder (xmid_<x>), each whose outcome in the run (`outcomes`, run.json's
+    windows) records its own shot range with that range (with_shot_range)."""
+    own = {
+        outcome.folder: (outcome.distance_min, outcome.distance_max)
+        for outcome in outcomes
+        if outcome.distance_min is not None or outcome.distance_max is not None
+    }
+    by_folder: dict[str, MASWWindow] = {}
+    for window in windows:
+        folder = f"xmid_{window.xmid:.2f}"
+        by_folder[folder] = (
+            with_shot_range(window, profile, *own[folder]) if folder in own else window
+        )
+    return by_folder
 
 
 def with_shot_range(

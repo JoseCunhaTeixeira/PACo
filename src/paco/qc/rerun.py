@@ -32,7 +32,7 @@ from paco.qc.log import (
     starts_afresh,
 )
 from paco.qc.models import Attempt, GateResult
-from paco.qc.windows import with_shot_range
+from paco.qc.windows import own_ranges
 from paco.settings import Settings
 
 
@@ -122,25 +122,14 @@ def line_windows(
     """The run's windows as `preset` builds them, by folder (xmid_<x>), the shots out of the near
     field as the line kept them, given the records G1 left out (`excluded`), each window whose
     outcome in the run (`outcomes`, run.json's windows) records its own shot range with that
-    range (with_shot_range): what the phase shift stacks, before the traces and records G1 left
+    range (own_ranges): what the phase shift stacks, before the traces and records G1 left
     out."""
     windows = build_windows(profile, preset.masw)
     line = latest(read_attempts(run_folder), LINE, "phase_shift")
     near = line.parameters.get("near_field", {}) if line is not None else {}
     if isinstance(near, Mapping) and isinstance(distance := near.get("distance_m"), int | float):
         windows, _ = near_field_windows(windows, float(distance), excluded)
-    own = {
-        outcome.folder: (outcome.distance_min, outcome.distance_max)
-        for outcome in outcomes
-        if outcome.distance_min is not None or outcome.distance_max is not None
-    }
-    by_folder: dict[str, MASWWindow] = {}
-    for window in windows:
-        folder = f"xmid_{window.xmid:.2f}"
-        by_folder[folder] = (
-            with_shot_range(window, profile, *own[folder]) if folder in own else window
-        )
-    return by_folder
+    return own_ranges(windows, profile, outcomes)
 
 
 def rerun_picking(

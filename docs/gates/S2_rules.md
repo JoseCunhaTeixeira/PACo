@@ -9,8 +9,8 @@ the phase shift's parameters come from the data and the geometry. Code:
 `src/paco/qc/coherence.py` (the rules), `src/paco/qc/line.py` (`process_line`: S1, G1, the
 rules, S2, then G2 to G4); rules: `coherence` in `qc_config.json` (`CoherenceRules`); tests:
 `tests/test_qc_line.py`. What they changed is logged as notes of the line's phase shift, and
-the agent reads them first in the summary; the ladder's trials are kept in the run's
-`coherence.json`, their windows in `coherence/<length>/`.
+the agent reads them first in the summary; the lengths tried are kept in the run's
+`coherence.json`, their images in `coherence/<length>/`.
 
 ## What they set
 
@@ -18,8 +18,8 @@ the agent reads them first in the summary; the ladder's trials are kept in the r
 |---|---|---|
 | The band | fmax capped at the smaller of the median usable fmax of the records G1 kept and Nyquist; fmin raised to their median usable fmin. Never widened: PAC's 100 Hz stays when the records go higher | Widening the band makes G3 worse at every window length on the demo (below): above 100 Hz a second ridge competes and the picker jumps. The median, not the worst record: on `active_p2` the worst records' limits (24 to 86 Hz) would cut the whole line's long wavelengths, where the median record is usable from 2.3 to 298 Hz |
 | The far limit | `masw.distance_max` at the line's reach, where the traces' median SNR falls under 2 dB (sigpipe's `line_reach`, G1's `reach_snr_db`), unless the user gave one | A window stacks no shot whose traces there are mostly noise: PAC's 100 m takes `active_p2`'s traces beyond about 60 m, which are noise |
-| The near limit | none: a window stacks its nearest shots too, G3 reporting its nearest shot (`near_offset`), unless the user gives `masw.distance_min` | A near field gives `active_p2` no cleaner image and breaks its passive-active images; on the demo it costs curves (below) |
-| The window length | one length for the whole line. Given none: a ladder of the autonomous search's lengths shorter than the line (5, 7, 9, 11, 13, 15, 17, 21, 25, 33, 41 and 47 receivers), each tried on the same 27 sample windows spread evenly along the line, its ends included (S2, the picking and G3; a passive line's each with segments as long as its window asks, below), the mute trial and the line loop on as many. The length whose sample windows G3 passes most is kept; on a tie, the one whose curves reach deepest (the longest median wavelength), then the shorter. A length given (by the user or the agent) is kept, its trial windows tried for the record | The length whose images give the most curves along the line, as its sample windows show it, and of those the deepest. No share of the line caps it: a 24-geophone spread may need most of its length, and `active_p1`'s windows pass best at 47 or 48 receivers, half its line (below) |
+| The near and far limits per window | unless the user gives `masw.distance_min` or `distance_max`: an active window's nearest shot past half the longest wavelength its image resolves, its farthest where its own traces' SNR falls under G1's limit (the line's reach where they never do); a passive-active window's shots one to two window lengths from its middle; a window this would leave no shot keeps its shots | The near field bends an image's longest wavelengths; a window stacks no shot its own traces hear as noise. On the step-1 library, passive-active images were best with shots one to two window lengths away (`qc_workflow.md`) |
+| The window length | one length for the whole line. Given none: the autonomous search's lengths (5, 7, 9, 11, 13, 15, 17, 21, 25, 33, 41 and 47 receivers) up to half the line's receivers (a line too short for any, the shortest that fits), every window of each imaged (a passive line's with segments as long as its window asks, below) and read; kept, the length whose images read clean at the most positions every length holds, each beside the other lengths' there; on a tie the one whose ridges change least between neighbours, then the shorter. A length given (by the user or the agent) is kept, its images read for the record | The clearest images along the line, judged on the images alone: the slowest ridge continuous and rising into its low-frequency lobe. Longer windows than half the line lose the lateral detail it was shot for |
 | The frequency step | 1/T by construction: no padding before the phase shift, so the image's step follows the record length | A finer step only interpolates |
 | The velocity range | left to G2, which flags a ridge on the grid's edges per window | The trial images could set it; not needed on the demo (1 to 1000 m/s) |
 
@@ -28,11 +28,12 @@ the agent reads them first in the summary; the ladder's trials are kept in the r
 `run_processing` returns the lengths tried as `lengths`, for the agent to choose from, for the
 line's length and the depth or detail the request needs. After a line stating the receivers,
 their spacing and the longest length it may try, each length tried gets one line:
-its span in metres, how many of its trial windows passed G3, the passed curves' median
-shortest and longest wavelengths (a model reaches about half the longest), the picks' median
-precision, the windows the line gets at that length, and which length is proposed.
+its span in metres, how many of its windows' images read clean, their ridges' median shortest
+and longest wavelengths (a model reaches about half the longest), the windows the line gets at
+that length, and which length is proposed.
 
-The trials' shares follow the whole line's. On `active_p1`, picked past the windows' reach,
+Before step 1 the ladder chose by G3 on 27 sample windows, whose shares followed the whole
+line's. On `active_p1`, picked past the windows' reach,
 the 27 trials pass 17 at 5 receivers, 20 at 7 and 9 and 23 at 11; processed and picked with the
 gates' retries, the line gives curves on 65 % of its windows at 5 receivers, 68 % at 7, 77 % at 9
 and 85 % at 11, the failures mostly the windows at the line's ends (1 or 2 points next to the
@@ -43,7 +44,7 @@ request needs more depth or lateral detail, saying why; the ideal scripted agent
 receivers for "as deep as this line allows" and 7 for "as much lateral detail as the data
 allow". A length given is kept, whatever the ladder would choose.
 
-## The most sample windows passing
+## The former ladder: the most sample windows passing
 
 Every length tried on PAC's lines, the trial windows G3 passed of 27 (the picks stopping at
 three window lengths, a passive line's segments sized to each length):
@@ -55,7 +56,7 @@ three window lengths, a passive line's segments sized to each length):
 | `active_p2` passive-active | 18 | 17 | 15 | 22 | 21 | 21 | 21 | 20 | 16 | 17 | 14 | 6 |
 | `passive_p2` | 10 | 9 | 21 | 14 | 27 | 25 | 16 | 24 | 20 | 13 | 17 | 17 |
 
-The ladder keeps 47 receivers on `active_p1` (27 of 27, as 21 and 41, its curves the deepest, to
+It kept 47 receivers on `active_p1` (27 of 27, as 21 and 41, its curves the deepest, to
 30 m), 9 on `active_p2` (25 of 27, as 7, its curves to 29 m against 22 m), 11 in passive-active
 (22 of 27) and 13 on `passive_p2` (27 of 27). On `active_p1` the picks' median uncertainty grows
 with the length (19 % at 13 receivers, 27 % at 47) as its curves reach deeper (8 m, 30 m): a
@@ -98,7 +99,7 @@ G3 reports each window's nearest shot (`near_offset`), never flagging it: on a l
 windows stack the shots next to them, every window's nearest is within half its longest
 wavelength.
 
-## The trials on longer lines
+## The former ladder's trials on longer lines
 
 On `active_p2` (142.5 m), 25 of 27 trials pass at 5 receivers (93 %) and the line gives curves
 on 88 % of its windows; on `passive_p2`, 19 of 27 at 11 receivers (70 %), against 65 % of the

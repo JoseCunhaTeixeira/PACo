@@ -40,7 +40,7 @@ RETIRED = {
     # The segment trials keep G2's floor on the fk selection's share (min_fk_kept_share); a
     # passive line's segments take one length, sized to its windows (segment_crossings).
     "segments": ("min_kept_share", "crossings", "trial_windows"),
-    # The ladder keeps the length whose trial windows G3 passes most.
+    # The ladder keeps the length whose images read clean at the most positions.
     "coherence": ("min_precision_gain", "max_line_share", "max_uncertainty", "min_pass_share"),
     # Every trial is made on the ladder's sample windows (coherence.trials), the most passing
     # kept, the deepest curves on a tie.

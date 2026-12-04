@@ -75,11 +75,12 @@ phase velocity v and frequency f.
   first, since short windows pass with loose picks. On active_p2 (dx 1.5 m), trial windows
   passing of 27 and their median uncertainty: 5 receivers 25 at 40 %, 7 receivers 24 at 30 %, 11
   receivers 23 at 26 %, 16 receivers 13 at 18 %, 24 receivers 13 at 9 %, 48 receivers 15 at 5 %.
-- PACo's ladder (advise window_length) tries the search's lengths shorter than the line on 27
-  windows spread along the line, a passive line's with segments of 10 crossings of each window at
-  80 m/s: it keeps the length G3 passes most of the 27, the deepest
-  curves on a tie (9 receivers on active_p2, 11 in passive-active, 13 on passive_p2, 47 on
-  active_p1). Its mute trial and its line loop use as many trial windows.
+- PACo's ladder (advise window_length) images every window of the line at each of the search's
+  lengths up to half the line's receivers, a passive line's with segments of 10 crossings of each
+  window at 80 m/s, and keeps the length whose images read clean (one ridge unbroken, rising into
+  its lobe) at the most positions, each beside the other lengths' there; the most consistent
+  between neighbours on a tie, then the shorter. Its mute trial and its line loop use 27 trial
+  windows.
 - Choose the length by the images: the one whose images are cleanest (by eye, one ridge unbroken
   over the widest band; lateral coherence near 1), its curves serving the objective. A target
   depth z needs λmax near 2·z, so L of at least 2·z/3 (λmax within 3·L), but only as far as the
@@ -368,8 +369,8 @@ phase velocity v and frequency f.
 - Its scores count G3's passes alone, on the same 27 sample windows in every trial. On active_p2
   in passive-active it covers 86 of 86 windows at 11 receivers, its picks at a median uncertainty
   of 23 %.
-- Where you can do better: a length whose images are cleaner than its ladder's (the one G3 passes
-  most of its 27 trial windows: 9 receivers on active_p2); on a tie, the mute whose curves reach
+- Where you can do better: a length whose images are cleaner than its ladder's (the one whose
+  images read clean at the most positions); on a tie, the mute whose curves reach
   deeper within reach (it keeps the tightest); a mute cutting one side only; nearer shots for the
   high frequencies (its distance_max is the reach); on a passive line, segment lengths other than
   its 10 crossings, and FK bands between its candidates; on a passive or passive-active line, the

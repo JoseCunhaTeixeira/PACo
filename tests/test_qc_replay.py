@@ -9,18 +9,27 @@ import numpy as np
 import pytest
 from sigpipe.base.dispersion_curve import DispersionCurve
 from sigpipe.masw.picks import save_pick
-from sigpipe.masw.profiles import Profile
-from sigpipe.masw.runs import RunError, find_run, load_image, run_processing, window_folders
+from sigpipe.masw.profiles import Profile, load_profile
+from sigpipe.masw.runs import (
+    RunError,
+    find_run,
+    load_image,
+    load_manifest,
+    run_processing,
+    window_folders,
+)
 from sigpipe.masw.runs.caching import Cache, using
-from sigpipe.masw.runs.history import forget
+from sigpipe.masw.runs.history import forget, log_entries
 from sigpipe.masw.runs.models import InputFile
 from sigpipe.masw.runs.origin import M0, mark_edited
+from sigpipe.masw.windows import build_windows
 
-from paco.qc import LINE, Attempt, QCConfig, judge_run
+from paco.qc import LINE, Attempt, QCConfig, judge_run, read_attempts
 from paco.qc import replay as replaying
 from paco.qc.judging import saved_m0
 from paco.qc.models import Stage
 from paco.qc.replay import REPLAYS, replay_run
+from paco.qc.windows import with_shot_range
 from paco.settings import Settings
 
 SMALL_WINDOWS = {"masw": {"length": 24, "step": 24}}
@@ -59,6 +68,34 @@ def test_a_run_replays_to_the_same_records_images_and_curves(run: tuple[Settings
     assert replay.lines()[-1] == f"Run {run_id} replayed: the same."
     # Its outputs gone, unless kept: the run's folder holds nothing of it.
     assert replay.folder is None and not any((settings.output_dir / REPLAYS).iterdir())
+
+
+@pytest.mark.slow
+def test_a_replay_images_each_window_with_its_own_shot_range(run: tuple[Settings, str]) -> None:
+    # A window whose outcome in run.json records its own shot range (the workflow's, window by
+    # window) is imaged again with that range, not the line's.
+    settings, run_id = run
+    run_folder = find_run(run_id, settings)
+    manifest = load_manifest(run_id, settings)
+    profile = load_profile(manifest.profile.name, settings)
+    first = manifest.windows[0]
+    ranged = manifest.model_copy(
+        update={"windows": [first.model_copy(update={"distance_max": 40.0}), *manifest.windows[1:]]}
+    )
+    built = {f"xmid_{w.xmid:.2f}": w for w in build_windows(profile, manifest.preset.masw)}
+    own = with_shot_range(built[first.folder], profile, None, 40.0)
+    assert 0 < len(own.selected_files) < len(built[first.folder].selected_files)
+
+    windows, _ = replaying._windows(  # pyright: ignore[reportPrivateUsage]
+        ranged, profile, read_attempts(run_folder), log_entries(run_folder)
+    )
+
+    again = {f"xmid_{w.xmid:.2f}": w for w in windows}
+    assert again[first.folder].selected_files == own.selected_files
+    assert all(
+        again[w.folder].selected_files == built[w.folder].selected_files
+        for w in manifest.windows[1:]
+    )
 
 
 @pytest.mark.slow
