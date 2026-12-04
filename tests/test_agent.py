@@ -411,12 +411,12 @@ def test_the_host_lists_the_parameters_used_and_the_settings_the_gates_changed()
     assert said.startswith(_scoped("3 curves passed G3 and G4.\n\nDone:\n- Processed run "))
     assert "\n- Picked run " in said
     # The window length and the band first, then the picker's settings.
-    # Each with why: the window length as given, with what its trial windows gave.
+    # Each with why: the window length as given, with how its images read.
     assert used.splitlines()[1].startswith(
         "- MASW windows of 24 receivers (34.5 m), 4 windows, xmid 17.25 to 125.25 m: given (in "
         "your request, or chosen by the agent)"
     )
-    assert used.splitlines()[-1].startswith("- picking: M0 tracked along its ridge")
+    assert used.splitlines()[-1].startswith("- picking: the line's modes labelled together")
     # The shots' trigger where their first breaks put them: the files say the shot comes 20 ms
     # in, G1 puts the shots' first breaks 18 ms earlier.
     # First the records G1 left out of every window, then the line's rules: the shots' reach, the

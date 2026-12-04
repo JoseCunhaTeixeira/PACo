@@ -323,9 +323,13 @@ def test_the_workflow_process_pick_redo_invert() -> None:
     assert changed[1].startswith(
         "line: masw distance_max 57.79 m: beyond it from the shot, the traces' median SNR falls "
         "under 2 dB (G1), so the windows stack no farther shot. masw length 24 for the whole "
-        "line, as given: trial windows G3 passed 16/27 at 24 (picks "
+        "line, as given: its images read clean at 2/4 at 24. masw distance_min and distance_max "
+        "window by window: "
     )
-    assert "%). trigger t0 0.0016 s: where the first breaks put the shots, " in changed[1]
+    assert (
+        "(run.json's windows). trigger t0 0.0016 s: where the first breaks put the shots, "
+        in (changed[1])
+    )
     assert "cuts around the shot. muting mute 80 to 1500 m/s: the mute trial " in changed[1]
     assert "near_field" not in changed[1]
     assert changed[1].endswith("the tight cone 134.5 to 302.7 m/s 23.")
@@ -335,8 +339,8 @@ def test_the_workflow_process_pick_redo_invert() -> None:
     # The lengths the ladder tried, for the agent to choose from: the user's only, here.
     assert done["lengths"] == [
         "line: 96 receivers 1.5 m apart (142.50 m); windows of up to 47 receivers",
-        "24 receivers (34.50 m): 16/27 trial windows passed G3, wavelengths 5.0-17.5 m (models "
-        "down to about 8.8 m), picks within 7%, 4 windows on the line (proposed)",
+        "24 receivers (34.50 m): 2/4 images read clean, wavelengths 4.6-17.4 m (models down to "
+        "about 8.7 m), 4 windows on the line (proposed)",
     ]
     assert picked.structured_content is not None
     # Every window keeps its traces (none is off the decay in most records) and stacks its

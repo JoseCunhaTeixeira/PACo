@@ -331,6 +331,11 @@ def test_a_run_with_curves_is_picked_as_the_user_chooses(run: tuple[Settings, st
 
 
 @pytest.mark.slow
+def _replaced(curve: DispersionCurve, hand: DispersionCurve) -> bool:
+    """Whether `curve` is no longer the hand curve: other points, or other velocities."""
+    return curve.vs.shape != hand.vs.shape or not np.allclose(curve.vs, hand.vs, rtol=1e-3)
+
+
 def test_a_curve_picked_by_hand_is_replaced_only_once_the_user_could_reply(
     run: tuple[Settings, str, str],
 ) -> None:
@@ -359,7 +364,7 @@ def test_a_curve_picked_by_hand_is_replaced_only_once_the_user_could_reply(
     _call("pick", {**every, "hand": "replace"}, new, turn=4)
 
     saved = load_curves(window)
-    assert saved is not None and not np.allclose(saved.dispersion_curves[0].vs[:3], hand.vs[:3])
+    assert saved is not None and _replaced(saved.dispersion_curves[0], hand)
     (aside,) = (window / "by_hand").iterdir()
     assert aside.name.startswith("picking_") and (aside / "DispersionCurves_0000.csv").exists()
 
@@ -553,7 +558,7 @@ def test_hand_work_is_replaced_when_the_message_asks_it_or_chose_it(
     _call("pick", {**every, "hand": "replace"}, new, 6, _scope("pick", chosen=chosen))
 
     saved = load_curves(window)
-    assert saved is not None and not np.allclose(saved.dispersion_curves[0].vs[:3], hand.vs[:3])
+    assert saved is not None and _replaced(saved.dispersion_curves[0], hand)
     # The message's own words, in its first turn: replaced too.
     _hand_curve(window)
     _call("pick", every, new, 7, _scope("pick", redo=True, hand="replace"))

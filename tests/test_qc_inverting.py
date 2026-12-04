@@ -94,7 +94,8 @@ def test_the_windows_not_rejected_are_inverted_with_bounds_from_their_curves(
             "succeeded",
             "initial",
         )
-        assert attempt.notes == ()  # nothing was given but the iterations
+        # Nothing was given but the iterations: its notes say the window's seed alone.
+        assert len(attempt.notes) == 1 and attempt.notes[0].startswith("seed ")
         parameters = attempt.parameters
         assert parameters["n_iterations"] == 1_500 and parameters["n_burnin_iterations"] == 375
         (curve,) = load_dispersion_curves([run_folder / attempt.unit / CURVES_FILE])[0]

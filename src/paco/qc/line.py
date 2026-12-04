@@ -322,7 +322,7 @@ def _process(
         range_notes = (
             "masw distance_min and distance_max window by window: each its nearest shot past half "
             "the longest wavelength its image's ridge resolves, its farthest where its own traces' "
-            "SNR falls under G1's limit (run.json's windows)",
+            "SNR falls under G1's limit (run.json's windows).",
         )
     imaged_at = datetime.now(UTC)
     outcomes = process_windows(
