@@ -46,7 +46,7 @@ PICKS = "picks.jsonl"  # in the study's folder
 # The trigger of a window the model redoes, as PAC knows it.
 BACKTRACK = "backtrack"
 NEIGHBOURS = "neighbours"
-M0 = Mode("M", 0)
+M0 = Mode(wave="M", number=0)
 # The most rows an answer lists; past it, the windows that do not pass.
 ROWS = 30
 # The picking parameters a lasso takes: the search's bounds and the curve's resampling. The

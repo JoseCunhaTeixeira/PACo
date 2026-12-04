@@ -131,8 +131,8 @@ class Shot:
 
     def acquisition(self) -> LinearAcquisition:
         return LinearAcquisition(
-            source=Coordinate(self.source, 0.0, 0.0),
-            receivers=tuple(Coordinate(float(x), 0.0, 0.0) for x in self.positions()),
+            source=Coordinate(x=self.source, y=0.0, z=0.0),
+            receivers=tuple(Coordinate(x=float(x), y=0.0, z=0.0) for x in self.positions()),
         )
 
     def energy(self, number: int) -> np.ndarray:

@@ -25,8 +25,8 @@ M0 = 150 + 250 * np.exp(-FREQUENCIES / 15)
 CONSTANT_WAVELENGTH = 6.0 * FREQUENCIES  # a 6 m wavelength at every frequency
 WINDOW_LENGTH = 47.0
 ACQUISITION = LinearAcquisition(
-    source=Coordinate(0.0, 0.0, 0.0),
-    receivers=tuple(Coordinate(2.0 + k, 0.0, 0.0) for k in range(48)),
+    source=Coordinate(x=0.0, y=0.0, z=0.0),
+    receivers=tuple(Coordinate(x=2.0 + k, y=0.0, z=0.0) for k in range(48)),
 )
 NOISE_FLOOR = 1 / math.sqrt(48)
 THRESHOLDS = CurveThresholds()
@@ -90,7 +90,7 @@ def _picked(
     curve = DispersionCurve(
         fs=fs,
         vs=mode.velocities if vs is None else vs,
-        mode=Mode("M", 0),
+        mode=Mode(wave="M", number=0),
         acquisition=ACQUISITION,
         vs_err=vs_err,
         type=VelocityType.PHASE,

@@ -13,8 +13,8 @@ from paco.quality import Flag, ImageQuality, QualityParameters, Verdict, measure
 def _line(n_receivers: int) -> LinearAcquisition:
     """Receivers 1 m apart, the first 2 m from the source."""
     return LinearAcquisition(
-        source=Coordinate(0.0, 0.0, 0.0),
-        receivers=tuple(Coordinate(2.0 + k, 0.0, 0.0) for k in range(n_receivers)),
+        source=Coordinate(x=0.0, y=0.0, z=0.0),
+        receivers=tuple(Coordinate(x=2.0 + k, y=0.0, z=0.0) for k in range(n_receivers)),
     )
 
 

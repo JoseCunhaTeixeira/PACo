@@ -2,8 +2,6 @@
 with defects planted one at a time. The measures themselves are sigpipe's, tested there
 (sigpipe.masw.quality.signal)."""
 
-from dataclasses import replace
-
 import numpy as np
 import pytest
 from sigpipe.base import Coordinate, LinearAcquisition, Stream
@@ -37,8 +35,8 @@ def _shot(
     noise of RMS `noise`; it peaks at 1 on the nearest trace."""
     rng = np.random.default_rng(seed)
     ts = np.arange(int(duration_s * SAMPLING)) / SAMPLING
-    receivers = tuple(Coordinate(2.0 + i * DX, 0.0, 0.0) for i in range(N_TRACES))
-    acquisition = LinearAcquisition(source=Coordinate(0.0, 0.0, 0.0), receivers=receivers)
+    receivers = tuple(Coordinate(x=2.0 + i * DX, y=0.0, z=0.0) for i in range(N_TRACES))
+    acquisition = LinearAcquisition(source=Coordinate(x=0.0, y=0.0, z=0.0), receivers=receivers)
     xt = rng.standard_normal((N_TRACES, ts.size)) * noise
     for i, offset in enumerate(acquisition.offsets):
         tau = ts - (t0 + offset / VELOCITY)
@@ -57,7 +55,7 @@ def _shot(
 def _with_trace(stream: Stream, index: int, trace: np.ndarray) -> Stream:
     xt = stream.xt.copy()
     xt[index] = trace
-    return replace(stream, xt=xt)
+    return stream.replace(xt=xt)
 
 
 THRESHOLDS = SignalThresholds()
@@ -228,7 +226,7 @@ def test_a_trigger_that_differs_from_trace_to_trace_rejects_the_record() -> None
     xt = np.stack(
         [np.roll(trace, int(rng.integers(-150, 151))) for trace in stream.xt]
     )  # each trace shifted by its own -150 to 150 ms: no line through the first breaks
-    jittered = replace(stream, xt=xt)
+    jittered = stream.replace(xt=xt)
 
     result = judge_signal("1.dat", jittered, THRESHOLDS)
 
@@ -263,8 +261,8 @@ def test_a_muted_records_noise_is_measured_before_its_muting() -> None:
         offsets, np.asarray(noisy.ts), THRESHOLDS.vg_min, THRESHOLDS.vg_max, THRESHOLDS.pad_s
     )
     assert windows is not None
-    muted = replace(noisy, xt=np.where(windows.noise, 0.0, noisy.xt).astype(np.float32))
-    later = replace(noisy, ts=(np.asarray(noisy.ts) + 0.1).astype(np.float32))
+    muted = noisy.replace(xt=np.where(windows.noise, 0.0, noisy.xt).astype(np.float32))
+    later = noisy.replace(ts=(np.asarray(noisy.ts) + 0.1).astype(np.float32))
 
     zeroed = judge_signal("1.dat", muted, THRESHOLDS)
     before = judge_signal("1.dat", muted, THRESHOLDS, before_muting=(later, 0.1))
@@ -302,7 +300,7 @@ def test_a_record_is_judged_within_the_reach() -> None:
     rng = np.random.default_rng(1)
     xt = shot.xt.copy()
     xt[8:] = (rng.standard_normal(xt[8:].shape) * 0.02).astype(np.float32)
-    far_noise = replace(shot, xt=xt)
+    far_noise = shot.replace(xt=xt)
     offsets = np.asarray(far_noise.acquisition.offsets)
 
     whole = judge_signal("1.dat", far_noise, THRESHOLDS)
@@ -321,7 +319,7 @@ def test_the_decay_is_fitted_within_the_reach() -> None:
     rng = np.random.default_rng(1)
     xt = shot.xt.copy()
     xt[6:] = (rng.standard_normal(xt[6:].shape) * 0.02).astype(np.float32)
-    far_noise = replace(shot, xt=xt)
+    far_noise = shot.replace(xt=xt)
     offsets = np.asarray(far_noise.acquisition.offsets)
 
     whole, _ = decay_outliers(far_noise, THRESHOLDS)
@@ -374,7 +372,7 @@ def _noise(notched: int | None = None) -> Stream:
         fs = np.fft.rfftfreq(xt.shape[1], d=1 / SAMPLING)
         spectrum[(fs >= 20) & (fs <= 120)] = 0
         xt[notched] = np.fft.irfft(spectrum, n=xt.shape[1])
-    receivers = tuple(Coordinate(i * DX, 0.0, 0.0) for i in range(N_TRACES))
+    receivers = tuple(Coordinate(x=i * DX, y=0.0, z=0.0) for i in range(N_TRACES))
     acquisition = LinearAcquisition(source=receivers[0], receivers=receivers)
     ts = np.arange(xt.shape[1]) / SAMPLING
     return Stream(xt=xt.astype(np.float32), ts=ts.astype(np.float32),

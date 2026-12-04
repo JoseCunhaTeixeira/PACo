@@ -36,8 +36,8 @@ def _known_image() -> DispersionImage:
     fv[:, -1] = EDGE.strength
     fv[:, VS == 800] = 0.15
     fv[np.flatnonzero(FS == 30.0)[0], np.flatnonzero(VS == 5.0)[0]] = 0.95
-    origin = Coordinate(0.0, 0.0, 0.0)
-    receivers = tuple(Coordinate(SPACING * index, 0.0, 0.0) for index in range(RECEIVERS))
+    origin = Coordinate(x=0.0, y=0.0, z=0.0)
+    receivers = tuple(Coordinate(x=SPACING * index, y=0.0, z=0.0) for index in range(RECEIVERS))
     return DispersionImage(
         fv_map=fv,
         fs=FS,

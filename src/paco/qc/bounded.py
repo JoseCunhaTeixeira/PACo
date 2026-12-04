@@ -1094,7 +1094,7 @@ def _apply(
         for name in IMAGE_FILES:
             if (source / name).exists():
                 shutil.copy2(source / name, folder / name)
-        hand = {Mode(WAVE, n) for n in hand_curves(folder, None)}
+        hand = {Mode(wave=WAVE, number=n) for n in hand_curves(folder, None)}  # pyright: ignore[reportUnhashable]
         save_modes(folder, curves, hand)
         g2, g3 = results
         inputs = {**best["labels"][unit], "agent": {**decision, **given}}

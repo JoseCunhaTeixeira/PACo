@@ -31,8 +31,8 @@ THRESHOLDS = ImageThresholds()
 
 def _line(n_receivers: int, spacing: float = 1.0) -> LinearAcquisition:
     return LinearAcquisition(
-        source=Coordinate(0.0, 0.0, 0.0),
-        receivers=tuple(Coordinate(2.0 + k * spacing, 0.0, 0.0) for k in range(n_receivers)),
+        source=Coordinate(x=0.0, y=0.0, z=0.0),
+        receivers=tuple(Coordinate(x=2.0 + k * spacing, y=0.0, z=0.0) for k in range(n_receivers)),
     )
 
 

@@ -65,7 +65,7 @@ def _shot(seed: int | None) -> Stream:
     """A virtual shot, 12 traces 1 m apart: a wavelet arriving at 200 m/s, with noise drawn from
     `seed` (None: none)."""
     ts = np.arange(int(SAMPLING)) / SAMPLING
-    receivers = tuple(Coordinate(float(i), 0.0, 0.0) for i in range(12))
+    receivers = tuple(Coordinate(x=float(i), y=0.0, z=0.0) for i in range(12))
     acquisition = LinearAcquisition(source=receivers[0], receivers=receivers)
     xt = np.zeros((12, ts.size))
     for i, offset in enumerate(acquisition.offsets):

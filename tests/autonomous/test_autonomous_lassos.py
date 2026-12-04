@@ -13,8 +13,8 @@ from paco.autonomous.sensors.lassos import WindowPick, describe_pick
 
 # 24 receivers 1 m apart, a ridge from 400 m/s at low frequencies down to 150, 15 % wide.
 ACQUISITION = LinearAcquisition(
-    source=Coordinate(0.0, 0.0, 0.0),
-    receivers=tuple(Coordinate(2.0 + k, 0.0, 0.0) for k in range(24)),
+    source=Coordinate(x=0.0, y=0.0, z=0.0),
+    receivers=tuple(Coordinate(x=2.0 + k, y=0.0, z=0.0) for k in range(24)),
 )
 FS = np.arange(5.0, 60.25, 0.25)
 VS = np.arange(1.0, 801.0)

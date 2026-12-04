@@ -45,7 +45,7 @@ from paco.qc.positions import at_positions, in_receivers
 from paco.settings import Settings
 
 SMALL_WINDOWS = {"masw": {"length": 24, "step": 24}}
-M0, M1 = Mode("M", 0), Mode("M", 1)
+M0, M1 = Mode(wave="M", number=0), Mode(wave="M", number=1)
 
 
 @pytest.fixture(scope="module")

@@ -33,7 +33,7 @@ from paco.settings import Settings, get_settings
 SMALL_WINDOWS = {"masw": {"length": 24, "step": 24}}
 # A short sampler: every step of an inversion, in about a second per window.
 SHORT = {"n_iterations": 500, "n_burnin_iterations": 50, "n_chains": 2}
-M0 = Mode("M", 0)
+M0 = Mode(wave="M", number=0)
 
 
 def _call(

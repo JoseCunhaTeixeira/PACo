@@ -197,7 +197,7 @@ def pick_modes(
             if RANK[judged] < RANK[as_own]:
                 curves, window_labels = plain, own[unit]
                 said = {**said, "set_aside": f"G3 {judged} where the window's own pick {as_own}"}
-        save_modes(folder, curves, {Mode(WAVE, number) for number in anchors[unit]})
+        save_modes(folder, curves, {Mode(wave=WAVE, number=number) for number in anchors[unit]})  # pyright: ignore[reportUnhashable]
         image = load_image(folder)
         m0 = saved_m0(folder / CURVES_FILE)
         g2 = ready[unit]

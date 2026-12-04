@@ -625,7 +625,10 @@ def test_a_window_inverts_every_mode_picked_in_it(
     from paco.qc import inverting
 
     # PACo picks M0 alone; a person picks higher modes in PAC, and the inversion uses them.
-    picked = [SimpleNamespace(mode=Mode("M", 1)), SimpleNamespace(mode=Mode("M", 0))]
+    picked = [
+        SimpleNamespace(mode=Mode(wave="M", number=1)),
+        SimpleNamespace(mode=Mode(wave="M", number=0)),
+    ]
 
     def saved(_: Path) -> list[SimpleNamespace]:
         return picked
@@ -634,6 +637,6 @@ def test_a_window_inverts_every_mode_picked_in_it(
         return None
 
     monkeypatch.setattr(inverting, "load_curves", saved)
-    assert inverting.window_modes(tmp_path) == (Mode("M", 0), Mode("M", 1))
+    assert inverting.window_modes(tmp_path) == (Mode(wave="M", number=0), Mode(wave="M", number=1))
     monkeypatch.setattr(inverting, "load_curves", none)
-    assert inverting.window_modes(tmp_path) == (Mode("M", 0),)
+    assert inverting.window_modes(tmp_path) == (Mode(wave="M", number=0),)

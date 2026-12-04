@@ -271,7 +271,7 @@ def test_a_failed_inversion_is_tried_once_more_with_the_same_parameters(
     curve = DispersionCurve(
         fs=np.array([5.0, 12.0, 24.0, 43.0, 100.0]),
         vs=np.array([150.0, 180.0, 220.0, 260.0, 300.0]),
-        mode=Mode("M", 0),
+        mode=Mode(wave="M", number=0),
         type=VelocityType.PHASE,
         acquisition=UNKNOWN_ACQUISITION,
     )
@@ -338,11 +338,11 @@ def test_only_the_points_within_reach_set_the_lines_depths() -> None:
     fs = np.array([2.3, 5.0, 10.0, 20.0, 50.0])
     vs = np.array([200.1, 180.0, 160.0, 150.0, 140.0])
     window = LinearAcquisition(
-        source=Coordinate(0.0, 0.0, 0.0),
-        receivers=tuple(Coordinate(1.5 * k, 0.0, 0.0) for k in range(11)),
+        source=Coordinate(x=0.0, y=0.0, z=0.0),
+        receivers=tuple(Coordinate(x=1.5 * k, y=0.0, z=0.0) for k in range(11)),
     )
     curve = DispersionCurve(
-        fs=fs, vs=vs, mode=Mode("M", 0), type=VelocityType.PHASE, acquisition=window
+        fs=fs, vs=vs, mode=Mode(wave="M", number=0), type=VelocityType.PHASE, acquisition=window
     )
     assert inverting.longest_within_reach(curve) == pytest.approx(45.0)
     # Compared down to half the reach, 5 to 20 m, not to half the 87 m (10 to 40 m).
@@ -350,7 +350,11 @@ def test_only_the_points_within_reach_set_the_lines_depths() -> None:
     assert inverting.line_depths(ready) == (5.0, 10.0, 15.0, 20.0)
     # Without the array's geometry, the whole pick counts.
     unknown = DispersionCurve(
-        fs=fs, vs=vs, mode=Mode("M", 0), type=VelocityType.PHASE, acquisition=UNKNOWN_ACQUISITION
+        fs=fs,
+        vs=vs,
+        mode=Mode(wave="M", number=0),
+        type=VelocityType.PHASE,
+        acquisition=UNKNOWN_ACQUISITION,
     )
     assert inverting.longest_within_reach(unknown) == pytest.approx(87.0, abs=0.01)
 
@@ -399,7 +403,7 @@ def test_a_retry_keeps_the_bounds_the_user_gave_for_every_window(
     curve = DispersionCurve(
         fs=np.array([5.0, 12.0, 24.0, 43.0, 100.0]),
         vs=np.array([150.0, 180.0, 220.0, 260.0, 300.0]),
-        mode=Mode("M", 0),
+        mode=Mode(wave="M", number=0),
         type=VelocityType.PHASE,
         acquisition=UNKNOWN_ACQUISITION,
     )

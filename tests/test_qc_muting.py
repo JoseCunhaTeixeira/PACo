@@ -145,8 +145,8 @@ def _shot(refraction: float) -> Stream:
     and with `refraction`, a head wave at 1200 m/s of that amplitude relative to it."""
     rng = np.random.default_rng(0)
     ts = np.arange(1_000) / 1_000.0
-    receivers = tuple(Coordinate(2.0 + i, 0.0, 0.0) for i in range(24))
-    acquisition = LinearAcquisition(source=Coordinate(0.0, 0.0, 0.0), receivers=receivers)
+    receivers = tuple(Coordinate(x=2.0 + i, y=0.0, z=0.0) for i in range(24))
+    acquisition = LinearAcquisition(source=Coordinate(x=0.0, y=0.0, z=0.0), receivers=receivers)
     xt = rng.standard_normal((24, ts.size)) * 0.01
 
     def wavelet(tau: np.ndarray) -> np.ndarray:

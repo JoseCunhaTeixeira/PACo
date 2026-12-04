@@ -33,7 +33,7 @@ from paco.settings import Settings
 SAMPLING = 1_000.0
 RECEIVERS = 40
 SOURCES = {"1.mseed": -3.0, "2.mseed": 42.0}
-M0 = Mode("M", 0)
+M0 = Mode(wave="M", number=0)
 
 
 def _write_line(root: Path, name: str) -> None:
@@ -208,22 +208,22 @@ def test_a_higher_mode_picked_automatically_is_no_persons_work(tmp_path: Path) -
     image_like = DispersionCurve(fs=np.array([10.0, 20.0]), vs=np.array([300.0, 250.0]), mode=M0,
                                  acquisition=_acquisition())  # fmt: skip
     m1 = DispersionCurve(fs=np.array([20.0, 30.0]), vs=np.array([450.0, 400.0]),
-                         mode=Mode("M", 1), acquisition=_acquisition())  # fmt: skip
+                         mode=Mode(wave="M", number=1), acquisition=_acquisition())  # fmt: skip
     save_dispersion_curves(
         DispersionCurvesImage(dispersion_curves=(image_like, m1)),
         path=window / "DispersionCurves_0000.csv",
     )
-    mark_auto(window, (M0, Mode("M", 1)))
+    mark_auto(window, (M0, Mode(wave="M", number=1)))
 
     assert window_work(tmp_path, "xmid_5.00", []).by_hand == ()
-    mark_edited(window, Mode("M", 1))
+    mark_edited(window, Mode(wave="M", number=1))
     assert window_work(tmp_path, "xmid_5.00", []).by_hand == ("M1",)
 
 
 def _acquisition() -> LinearAcquisition:
     return LinearAcquisition(
-        source=Coordinate(0.0, 0.0, 0.0),
-        receivers=tuple(Coordinate(float(k), 0.0, 0.0) for k in range(5)),
+        source=Coordinate(x=0.0, y=0.0, z=0.0),
+        receivers=tuple(Coordinate(x=float(k), y=0.0, z=0.0) for k in range(5)),
     )
 
 

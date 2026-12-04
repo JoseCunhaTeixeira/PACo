@@ -1036,4 +1036,4 @@ def window_modes(folder: Path) -> tuple[Mode, ...]:
     """The modes a window's inversion inverts: every one picked in it, as PAC inverts them by
     default, M0 always: the line's modes PACo labels together (sigpipe.masw.modes) and those a
     person picked in PAC. G5 checks each curve against the model's modes (mode_mismatch)."""
-    return tuple(sorted({curve.mode for curve in load_curves(folder) or ()} | {M0}))
+    return tuple(sorted({curve.mode for curve in load_curves(folder) or ()} | {M0}))  # pyright: ignore[reportUnhashable]

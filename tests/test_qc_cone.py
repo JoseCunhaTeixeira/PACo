@@ -30,8 +30,8 @@ def _shot(refraction: float = 0.0, shot_s: float = 0.0) -> Stream:
     to the surface wave, at REFRACTION."""
     rng = np.random.default_rng(0)
     ts = np.arange(int(1.0 * SAMPLING)) / SAMPLING
-    receivers = tuple(Coordinate(2.0 + i * DX, 0.0, 0.0) for i in range(N_TRACES))
-    acquisition = LinearAcquisition(source=Coordinate(0.0, 0.0, 0.0), receivers=receivers)
+    receivers = tuple(Coordinate(x=2.0 + i * DX, y=0.0, z=0.0) for i in range(N_TRACES))
+    acquisition = LinearAcquisition(source=Coordinate(x=0.0, y=0.0, z=0.0), receivers=receivers)
     xt = rng.standard_normal((N_TRACES, ts.size)) * 0.01
     for i, offset in enumerate(acquisition.offsets):
         decay = 1 / np.sqrt(offset / 2.0)
