@@ -120,6 +120,7 @@ from paco.qc.shots import (
     window_muted,
 )
 from paco.qc.stuck import Stuck
+from paco.qc.windows import passive_active_range
 from paco.runs import PACKAGES
 from paco.settings import Settings
 
@@ -313,10 +314,22 @@ def _process(
         {"distance_min", "distance_max"} & set(masw_given)
     )
     range_notes: tuple[str, ...] = ()
-    if str(mode) in ("active", "passive-active") and not given_distances:
-        # Each window's own shot range (a line of shots, its shots imaged or correlated): its
-        # nearest shot past the near field of its image's longest wavelength, its farthest where
-        # its own traces still carry the wave.
+    if str(mode) == "passive-active" and not given_distances:
+        # Each window's own shot range, its shots correlated: those one to two window lengths
+        # from its middle.
+        windows = [
+            passive_active_range(
+                window, loaded, exclusions=exclusions, geometry=GEOMETRIES[str(mode)]
+            )
+            for window in windows
+        ]
+        range_notes = (
+            "masw distance_min and distance_max window by window: each its shots one to two "
+            "window lengths from its middle (run.json's windows).",
+        )
+    elif str(mode) == "active" and not given_distances:
+        # Each window's own shot range, its shots imaged: its nearest shot past the near field of
+        # its image's longest wavelength, its farthest where its own traces still carry the wave.
         measured = record_snrs(run_folder, loaded, records, config, preset)
         windows = shot_ranges(
             windows, loaded, choice, measured, config.signal.reach_snr_db,

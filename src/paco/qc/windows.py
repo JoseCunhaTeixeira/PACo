@@ -56,6 +56,30 @@ def window_range(
     ranged = with_shot_range(
         window, profile, nearest_shot(reading), far if far is not None else line_far
     )
+    return _kept(ranged, window, exclusions, geometry)
+
+
+def passive_active_range(
+    window: MASWWindow,
+    profile: Profile,
+    *,
+    exclusions: Exclusions | None = None,
+    geometry: Geometry = "shared",
+) -> MASWWindow:
+    """A passive-active `window` (its shots imaged through their correlations) with its own shot
+    range (with_shot_range): its shots one to two window lengths from its middle, the best range
+    on the step-1 library (its image worse there with nearer or farther shots). A range that
+    would leave it no shot the run's `exclusions` keep (its records shared as `geometry` shares
+    them) leaves `window` as it is."""
+    x = [profile.receivers[i].x for i in window.receiver_indices]
+    span = max(x) - min(x)
+    return _kept(with_shot_range(window, profile, span, 2 * span), window, exclusions, geometry)
+
+
+def _kept(
+    ranged: MASWWindow, window: MASWWindow, exclusions: Exclusions | None, geometry: Geometry
+) -> MASWWindow:
+    """`ranged`, or `window` as it is where `ranged` holds no shot the run's `exclusions` keep."""
     usable = bool(ranged.selected_files) and (
         exclusions is None or apply_exclusions(ranged, exclusions, geometry) is not None
     )

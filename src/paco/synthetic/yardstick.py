@@ -14,11 +14,12 @@ length), so that no length is favoured by the number of its windows, every `samp
 Code's choices (code_score) are made as the workflow makes them, on images on PAC's grid (the
 preset's band to the records' Nyquist, its velocities; paco.qc.images, the window's geometry
 read): the length choose_line_length takes from their readings, then at each xmid the range
-the workflow sets (paco.qc.windows.window_range; the line's reach where the window's own traces
-carry the wave throughout). They are scored against the best length (scoring.length_ratio)
-and each xmid's best range at that length, PAC's stacking; and, so that the best is not flattered
-by its own noise (the least of many tries is partly the luckiest), both are scored again on the
-line drawn with other noise (LineSpec.noise_draw), the choices made on the first draw.
+the workflow sets (paco.qc.windows: window_range, the line's reach where the window's own traces
+carry the wave throughout; a passive-active window's passive_active_range). They are scored
+against the best length (scoring.length_ratio) and each xmid's best range at that length, PAC's
+stacking; and, so that the best is not flattered by its own noise (the least of many tries is
+partly the luckiest), both are scored again on the line drawn with other noise
+(LineSpec.noise_draw), the choices made on the first draw.
 
 The yardstick's images' band is the wavelet's (a passive line's, its field's) and their
 velocities cover the true M0 under the line's windows with room: the harness's grid, the same
@@ -45,7 +46,7 @@ from sigpipe.masw.workspace import Folders
 
 from paco.qc.images import ACTIVE_STACKINGS, PASSIVE_STACKINGS, Stacking, WindowImage, window_image
 from paco.qc.reading import RidgeReading, choose_line_length, read_ridge
-from paco.qc.windows import window_range, with_shot_range
+from paco.qc.windows import passive_active_range, window_range, with_shot_range
 from paco.synthetic import scoring
 from paco.synthetic.lines import LineSpec, SyntheticLine, make_line, write_profile
 
@@ -331,9 +332,14 @@ def code_score(spec: LineSpec, stick: LineYardstick, scratch: Path) -> CodeScore
         fixed = _stackings(line)[0]
         for i, x in enumerate(stick.xmids):
             window = windows[x]
-            ranged = window_range(
-                window, line.profile, stick.code_readings[length][i],
-                _window_measured(line, window), SignalLimits().reach_snr_db, span / 15, line.reach,
+            ranged = (
+                passive_active_range(window, line.profile)
+                if line.passive_active
+                else window_range(
+                    window, line.profile, stick.code_readings[length][i],
+                    _window_measured(line, window), SignalLimits().reach_snr_db, span / 15,
+                    line.reach,
+                )
             )  # fmt: skip
             error = _error(line, ranged, _image(line, ranged))
             best = (

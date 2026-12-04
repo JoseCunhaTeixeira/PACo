@@ -102,6 +102,19 @@ def test_code_s_range_takes_the_lines_reach_where_a_windows_traces_never_fade(
     assert None not in fars and stick.reach in fars
 
 
+def test_code_s_range_on_a_passive_active_line_is_one_to_two_window_lengths_away(
+    tmp_path: Path,
+) -> None:
+    # As the workflow sets it (paco.qc.windows.passive_active_range): each window's shots one to
+    # two window lengths from its middle, a window with none there keeping its shots.
+    line = dataclasses.replace(SHOTS, mode="passive-active")
+    stick = measured(line, tmp_path)
+    score = code_score(line, stick, tmp_path)
+    span = (score.length - 1) * line.spacing_m
+    assert (span, 2 * span) in score.ranges
+    assert all(near in (span, None) for near, _ in score.ranges)
+
+
 def test_code_is_scored_against_the_best(tmp_path: Path) -> None:
     stick = measured(SHOTS, tmp_path)
     score = code_score(SHOTS, stick, tmp_path)
