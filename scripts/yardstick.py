@@ -1,7 +1,7 @@
 """Step 1's yardstick on the library: each line and its clean twin (paco.synthetic.yardstick),
 code's choices scored against them, and the bars' summary.
 
-    uv run --no-sync python scripts/yardstick.py OUT [--lines 0,5,12] [--sample N] [--workers W]
+    uv run --no-sync python scripts/yardstick.py OUT [--lines 0,5,12] [--sample N] [--workers W] [--resume]
 
 writes OUT/lines/<index>.json (the line's yardstick and code's score, its twin's beside) and
 OUT/summary.json: the shares of lines whose length, and of xmids whose shot range, meet the bars
@@ -103,13 +103,22 @@ def main() -> None:
     parser.add_argument("--lines", type=lambda s: [int(i) for i in s.split(",")], default=None)
     parser.add_argument("--sample", type=int, default=1)
     parser.add_argument("--workers", type=int, default=4)
+    parser.add_argument(
+        "--resume", action="store_true", help="keep the lines OUT/lines already holds, run the rest"
+    )
     args = parser.parse_args()
     specs = library()
     chosen = args.lines if args.lines is not None else list(range(len(specs)))
     (args.out / "lines").mkdir(parents=True, exist_ok=True)
+    results: list[dict[str, Any]] = []
+    if args.resume:
+        done = [i for i in chosen if (args.out / "lines" / f"{i}.json").exists()]
+        results = [json.loads((args.out / "lines" / f"{i}.json").read_text()) for i in done]
+        chosen = [i for i in chosen if i not in set(done)]
+        shutil.rmtree(args.out / "scratch", ignore_errors=True)  # an interrupted run's lines
+        print(f"{len(done)} lines kept, {len(chosen)} to run", flush=True)
     with ProcessPoolExecutor(args.workers) as pool:
         futures = [pool.submit(run_line, i, specs[i], args.out, args.sample) for i in chosen]
-        results = []
         for future in futures:
             result = future.result()
             results.append(result)
