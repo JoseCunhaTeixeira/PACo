@@ -37,6 +37,7 @@ SHOTS = LineSpec(
     seed=4,
 )
 SHORT = dataclasses.replace(SHOTS, receivers=16)
+NOISY = dataclasses.replace(SHOTS, noise_snr_db=3.0)  # its wave fades within the line: a reach
 PASSIVE = dataclasses.replace(
     SHOTS,
     mode="passive",
@@ -87,6 +88,18 @@ def test_a_passive_active_line_is_scored_through_its_shots_correlations(tmp_path
     assert all(len(choices) == len(stick.xmids) for choices in stick.ranges.values())
     score = code_score(line, stick, tmp_path)
     assert len(score.range_errors) == len(stick.xmids) == len(score.heldout_range_errors)
+
+
+def test_code_s_range_takes_the_lines_reach_where_a_windows_traces_never_fade(
+    tmp_path: Path,
+) -> None:
+    # Code's range as the workflow sets it (paco.qc.windows.window_range): never every shot of a
+    # line whose wave fades within it, the line's reach where a window's own traces never fade.
+    stick = measured(NOISY, tmp_path)
+    score = code_score(NOISY, stick, tmp_path)
+    fars = [far for _, far in score.ranges]
+    assert stick.reach is not None and len(fars) == len(stick.xmids)
+    assert None not in fars and stick.reach in fars
 
 
 def test_code_is_scored_against_the_best(tmp_path: Path) -> None:

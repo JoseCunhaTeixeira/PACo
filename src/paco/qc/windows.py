@@ -1,8 +1,14 @@
 """A window's own shot range: the workflow sets each window's nearest and farthest shot."""
 
+from collections.abc import Sequence
+
+import numpy as np
 from sigpipe.masw.profiles import Profile
-from sigpipe.masw.windows.building import window_shots
+from sigpipe.masw.windows import Exclusions, apply_exclusions
+from sigpipe.masw.windows.building import Geometry, window_shots
 from sigpipe.masw.windows.models import MASWWindow
+
+from paco.qc.reading import RidgeReading, farthest_shot, nearest_shot
 
 
 def with_shot_range(
@@ -26,3 +32,31 @@ def with_shot_range(
             "distance_max": distance_max,
         }
     )
+
+
+def window_range(
+    window: MASWWindow,
+    profile: Profile,
+    reading: RidgeReading,
+    own: Sequence[tuple[np.ndarray, np.ndarray]],
+    threshold_db: float,
+    bin_m: float,
+    line_far: float | None,
+    *,
+    exclusions: Exclusions | None = None,
+    geometry: Geometry = "per_record",
+) -> MASWWindow:
+    """`window` with its own shot range (with_shot_range): its nearest shot from its image's
+    `reading` (nearest_shot), its farthest how far its own traces still carry the wave
+    (farthest_shot, G1's rule on `own`, each of its records' offsets and SNRs at its receivers,
+    binned every `bin_m` m), `line_far` where they never fall under `threshold_db`. A range that
+    would leave it no shot the run's `exclusions` keep (its records shared as `geometry` shares
+    them) leaves `window` as it is."""
+    far = farthest_shot(own, threshold_db, bin_m) if own else None
+    ranged = with_shot_range(
+        window, profile, nearest_shot(reading), far if far is not None else line_far
+    )
+    usable = bool(ranged.selected_files) and (
+        exclusions is None or apply_exclusions(ranged, exclusions, geometry) is not None
+    )
+    return ranged if usable else window

@@ -37,6 +37,7 @@ def _stick(stick: LineYardstick) -> dict[str, Any]:
         "best_length": stick.best_length,
         "ranges": {k: [asdict(c) for c in v] for k, v in stick.ranges.items()},
         "sampled": stick.sampled,
+        "reach": stick.reach,
     }
 
 

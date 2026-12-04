@@ -14,7 +14,8 @@ length), so that no length is favoured by the number of its windows, every `samp
 Code's choices (code_score) are made as the workflow makes them, on images on PAC's grid (the
 preset's band to the records' Nyquist, its velocities; paco.qc.images, the window's geometry
 read): the length choose_line_length takes from their readings, then at each xmid the range
-nearest_shot and farthest_shot set. They are scored against the best length (scoring.length_ratio)
+the workflow sets (paco.qc.windows.window_range; the line's reach where the window's own traces
+carry the wave throughout). They are scored against the best length (scoring.length_ratio)
 and each xmid's best range at that length, PAC's stacking; and, so that the best is not flattered
 by its own noise (the least of many tries is partly the luckiest), both are scored again on the
 line drawn with other noise (LineSpec.noise_draw), the choices made on the first draw.
@@ -26,7 +27,7 @@ for every image it scores, not a setting a step chooses (step 5 chooses the band
 import hashlib
 import math
 from collections.abc import Sequence
-from dataclasses import dataclass, replace
+from dataclasses import dataclass, field, replace
 from functools import lru_cache
 from pathlib import Path
 
@@ -43,14 +44,8 @@ from sigpipe.masw.windows.models import MASWParameters, MASWWindow
 from sigpipe.masw.workspace import Folders
 
 from paco.qc.images import ACTIVE_STACKINGS, PASSIVE_STACKINGS, Stacking, WindowImage, window_image
-from paco.qc.reading import (
-    RidgeReading,
-    choose_line_length,
-    farthest_shot,
-    nearest_shot,
-    read_ridge,
-)
-from paco.qc.windows import with_shot_range
+from paco.qc.reading import RidgeReading, choose_line_length, read_ridge
+from paco.qc.windows import window_range, with_shot_range
 from paco.synthetic import scoring
 from paco.synthetic.lines import LineSpec, SyntheticLine, make_line, write_profile
 
@@ -80,8 +75,8 @@ class LineYardstick:
     """A line's yardstick: its `lengths`, the `xmids` compared (every `sampled`-th of those every
     length holds), each length's `errors` and `readings` there (every shot to the line's reach,
     PAC's stacking), the `best_length`, and at it each xmid's best `ranges` for each stacking
-    (empty for a passive line); and each length's `code_readings` there, of the images the
-    workflow makes, which code chooses from."""
+    (empty for a passive line); each length's `code_readings` there, of the images the
+    workflow makes, which code chooses from; and the line's `reach` (None: passive)."""
 
     spec: LineSpec
     lengths: tuple[int, ...]
@@ -92,6 +87,7 @@ class LineYardstick:
     ranges: dict[str, list[ShotChoice]]
     sampled: int
     code_readings: dict[int, list[RidgeReading]]
+    reach: float | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -101,7 +97,8 @@ class CodeScore:
     (`range_ratios`, PAC's stacking; empty for a passive line); the errors themselves beside,
     code's and the best's (`length_errors`, `range_errors`), for a bar that allows points too;
     and the same errors on the line's other noise draw (`heldout_length_errors`,
-    `heldout_range_errors`), the choices made on the first."""
+    `heldout_range_errors`), the choices made on the first; and code's `ranges` (m from each
+    xmid, nearest and farthest; None: no bound)."""
 
     length: int
     length_ratio: float
@@ -110,6 +107,7 @@ class CodeScore:
     range_errors: list[tuple[float, float]]
     heldout_length_errors: tuple[float, float]
     heldout_range_errors: list[tuple[float, float]]
+    ranges: list[tuple[float | None, float | None]] = field(default_factory=list)
 
 
 @dataclass(frozen=True)
@@ -293,7 +291,7 @@ def yardstick(spec: LineSpec, scratch: Path, sample: int = 1) -> LineYardstick:
                 _best_range(line, by_length[best][x], best, stacking) for x in xmids
             ]
     return LineYardstick(
-        spec, lengths, xmids, errors, readings, best, ranges, sample, code_readings
+        spec, lengths, xmids, errors, readings, best, ranges, sample, code_readings, line.reach
     )
 
 
@@ -333,10 +331,10 @@ def code_score(spec: LineSpec, stick: LineYardstick, scratch: Path) -> CodeScore
         fixed = _stackings(line)[0]
         for i, x in enumerate(stick.xmids):
             window = windows[x]
-            near = nearest_shot(stick.code_readings[length][i])
-            reach = SignalLimits().reach_snr_db
-            far = farthest_shot(_window_measured(line, window), reach, span / 15)
-            ranged = with_shot_range(window, line.profile, near, far)
+            ranged = window_range(
+                window, line.profile, stick.code_readings[length][i],
+                _window_measured(line, window), SignalLimits().reach_snr_db, span / 15, line.reach,
+            )  # fmt: skip
             error = _error(line, ranged, _image(line, ranged))
             best = (
                 stick.ranges[fixed][i]
@@ -345,7 +343,13 @@ def code_score(spec: LineSpec, stick: LineYardstick, scratch: Path) -> CodeScore
             )
             ratios.append(_ratio(error, best.error))
             errors.append((error, best.error))
-            chosen.append((x, (near, far), (best.distance_min, best.distance_max)))
+            chosen.append(
+                (
+                    x,
+                    (ranged.distance_min, ranged.distance_max),
+                    (best.distance_min, best.distance_max),
+                )
+            )
     # A clean line draws no noise: its other draw is itself.
     if spec.clean:
         other = line
@@ -370,7 +374,10 @@ def code_score(spec: LineSpec, stick: LineYardstick, scratch: Path) -> CodeScore
         )
     if not spec.clean:
         _prepared.cache_clear()  # the other draw too: the next line made alone
-    return CodeScore(length, ratio, ratios, length_errors, errors, heldout_lengths, heldout)
+    return CodeScore(
+        length, ratio, ratios, length_errors, errors, heldout_lengths, heldout,
+        [code for _, code, _ in chosen],
+    )  # fmt: skip
 
 
 def _ratio(error: float, best: float) -> float:

@@ -22,7 +22,7 @@ from sigpipe.masw.profiles import Profile
 from sigpipe.masw.runs import RecordOutcome, RunError, WindowOutcome, load_image
 from sigpipe.masw.runs.processing import RECORDS_FOLDER, process_windows
 from sigpipe.masw.runs.writing import write_atomic
-from sigpipe.masw.windows import Exclusions, MASWWindow, apply_exclusions, build_windows
+from sigpipe.masw.windows import Exclusions, MASWWindow, build_windows
 from sigpipe.masw.windows import nearest_offset as window_nearest_offset
 from sigpipe.masw.windows.building import Geometry
 
@@ -35,12 +35,10 @@ from paco.qc.models import GateResult, Override
 from paco.qc.reading import (
     RidgeReading,
     choose_line_length,
-    farthest_shot,
     line_verdicts,
-    nearest_shot,
     read_ridge,
 )
-from paco.qc.windows import with_shot_range
+from paco.qc.windows import window_range
 
 TRIALS_FOLDER = "coherence"  # inside the run folder: the ladder's trial windows, by length
 COHERENCE_FILE = "coherence.json"
@@ -251,10 +249,9 @@ def shot_ranges(
     exclusions: Exclusions | None = None,
     geometry: Geometry = "per_record",
 ) -> list[MASWWindow]:
-    """Each of the run's `windows` (of the line's length) with its own shot range
-    (with_shot_range): its nearest shot from its image's reading at that length (nearest_shot),
-    its farthest how far its own traces still carry the wave (farthest_shot, G1's rule on
-    `measured`, each record's offsets and SNRs at every receiver, binned every fifteenth of the
+    """Each of the run's `windows` (of the line's length) with its own shot range (window_range):
+    its nearest shot from its image's reading at that length, its farthest from its own traces
+    (`measured`, each record's offsets and SNRs at every receiver, binned every fifteenth of the
     line), `line_far` where they never fall under `threshold_db`. A window whose image was not
     read, or whose range would leave it no shot the run's `exclusions` keep (its records shared
     as `geometry` shares them), keeps its shots. For a line whose shot distances the user did not
@@ -277,13 +274,12 @@ def shot_ranges(
             for path in window.selected_files
             if path.name in measured
         ]
-        far = farthest_shot(own, threshold_db, bin_m) if own else None
-        near = nearest_shot(kept.readings[at])
-        own_range = with_shot_range(window, profile, near, far if far is not None else line_far)
-        usable = bool(own_range.selected_files) and (
-            exclusions is None or apply_exclusions(own_range, exclusions, geometry) is not None
-        )
-        ranged.append(own_range if usable else window)
+        ranged.append(
+            window_range(
+                window, profile, kept.readings[at], own, threshold_db, bin_m, line_far,
+                exclusions=exclusions, geometry=geometry,
+            )
+        )  # fmt: skip
     return ranged
 
 
