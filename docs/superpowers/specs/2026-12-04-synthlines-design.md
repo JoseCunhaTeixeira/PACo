@@ -1,6 +1,6 @@
 # synthlines: modelling seismic lines on sigpipe
 
-2026-12-04. Design, waiting for the user's approval; one plan per phase follows it.
+2026-12-04. Design, approved by the user the same day; one plan per phase follows it.
 
 ## Why
 
@@ -59,22 +59,20 @@ The rewrite's risk is met by recording the old code's outputs as references and 
 
 ### What sigpipe gains
 
-Each addition is generic and holds no workflow.
+Only what more than one repo uses, sigpipe included, goes into sigpipe; each addition is generic and holds no workflow. The grid and the profile writer are used by synthlines alone, so they stay there, and move to sigpipe once a second repo needs them (the user, 2026-12-04).
 
-- **`StrictModel`** (pydantic, frozen, unknown keys refused) moves from `masw.presets.generation` to `base`. The old import keeps working.
-- **A grid ground in `base`**, named by the builder (for example `VelocityGrid`):
-  - x and depth axes (m), with vs, vp and rho on the grid;
-  - made from a VelocityModel (the same at every x) or from a VelocityModelsSection, replacing the six bare arrays `to_grid` returns;
-  - gives its column at any x as a VelocityModel;
-  - saved and loaded by `dataio` in HDF5, as sections are.
-- **The forward model of a VelocityModel** can use the model's own Vp and density, as an option: today's callers keep the fixed Vp/Vs ratio, and their results don't change. It gives several modes in one call, with their group velocities: what the modal generator takes from sigpipe-core directly today.
-- **A profile writer in `masw.profiles`**, the reverse of its loader: records with their receiver and source positions, laid out the way PAC reads them.
+- **`StrictModel`** (pydantic, frozen, unknown keys refused) moves from `masw.presets.generation` to `base`. sigpipe's presets use it too, and synthlines' config shouldn't import from the MASW layer. The old import keeps working.
+- **The forward model of a VelocityModel** can use the model's own Vp and density, as an option: today's callers keep the fixed Vp/Vs ratio, and their results don't change. It gives several modes in one call, with their group velocities: what the modal generator takes from sigpipe-core directly today. The forward model is already sigpipe's physics.
 
 ### synthlines' layout, after sigpipe's
 
 - **`grounds`**: a ground gives its exact column under any x (a VelocityModel) and renders onto a grid. There are four kinds:
   - 1D layers;
-  - a grid;
+  - a grid, synthlines' own object (named by the builder):
+    - x and depth axes (m), with vs, vp and rho on the grid;
+    - made from a VelocityModel (the same at every x) or a VelocityModelsSection;
+    - gives its column at any x as a VelocityModel;
+    - saved in HDF5, as sigpipe saves sections;
   - a section, for instance one PAC inverted;
   - a drawn line ground: today's families, water table and lateral changes (varying, fault, channel).
 
@@ -89,7 +87,7 @@ Each addition is generic and holds no workflow.
   - modellers take Acquisitions (a shot's source and receivers) and give Streams: modal shots, SPECFEM2D shots and passive records. The ground and the physics are their parameters;
   - perturbations take Streams and give Streams: white or band-limited noise, bursts, spikes, bad traces, trigger errors.
 - **`config`**: the file's pydantic models (on sigpipe's `StrictModel`), their defaults, and loading the YAML.
-- **`dataio`**: writes a run, that is, the PAC profile (through sigpipe's writer) and its truth.
+- **`dataio`**: writes a run, that is, the PAC profile and its truth. The profile writer uses sigpipe's profile file names, and a test reads what it writes back with sigpipe's loader.
 - **`cli`**: `synthlines make line.yaml out/` and `synthlines draw [shapes]`.
 - **`app`**: the drawing app.
 
