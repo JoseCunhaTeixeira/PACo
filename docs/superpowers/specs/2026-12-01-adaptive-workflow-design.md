@@ -283,7 +283,11 @@ at every position is too high.
 
 17. **Curves.** M0 only.
 18. **Layers, bounds, deepest interface, half-space, Vs drop.** Code, per position, from the
-    curve (today's checks before the inversion), reviewed against truth on synthetic lines.
+    curve (today's checks before the inversion), reviewed against truth on synthetic lines. The
+    layering is the free one, the data choosing the layers at each position, as today; the
+    model may run a position with the fixed layering, in the autonomous mode, where step 7's
+    scores show the free one falls short there, kept only when G5 finds it no worse (your call,
+    2026-12-04).
 19. **Sampling** (iterations, burn-in, chains). Code, per position (G5's convergence retries,
     as today).
 20. **Petrophysics.** Silex model choice by code (the range check, the most curves covered), as
