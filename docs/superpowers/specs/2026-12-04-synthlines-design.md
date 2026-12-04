@@ -1,6 +1,6 @@
 # synthlines: modelling seismic lines on sigpipe
 
-2026-12-04. Design, approved by the user the same day; one plan per phase follows it.
+2026-12-04. Design, approved by the user the same day, and revised after sigpipe's homogeneity design (`sigpipe/docs/superpowers/specs/2026-12-04-homogeneous-sigpipe-design.md`, approved): its `Model` and its `VelocityGrid`. One plan per phase follows it.
 
 ## Why
 
@@ -59,17 +59,16 @@ The rewrite's risk is met by recording the old code's outputs as references and 
 
 ### What sigpipe gains
 
-Only what more than one repo uses, sigpipe included, goes into sigpipe; each addition is generic and holds no workflow. The grid and the profile writer are used by synthlines alone, so they stay there, and move to sigpipe once a second repo needs them (the user, 2026-12-04).
+Only what more than one repo uses, sigpipe included, goes into sigpipe; each addition is generic and holds no workflow. The profile writer is used by synthlines alone, so it stays there, and moves to sigpipe once a second repo needs it (the user, 2026-12-04). The grid is sigpipe's own `VelocityGrid`: sigpipe already has one for its sections, and keeps one class per concept.
 
-- **`StrictModel`** (pydantic, frozen, unknown keys refused) moves from `masw.presets.generation` to `base`. sigpipe's presets use it too, and synthlines' config shouldn't import from the MASW layer. The old import keeps working.
+- **`Model`**, the one base of every data class, comes with sigpipe's homogeneity plans, built before synthlines: synthlines' classes and its config derive from it.
 - **The forward model of a VelocityModel** can use the model's own Vp and density, as an option: today's callers keep the fixed Vp/Vs ratio, and their results don't change. It gives several modes in one call, with their group velocities: what the modal generator takes from sigpipe-core directly today. The forward model is already sigpipe's physics.
 
 ### synthlines' layout, after sigpipe's
 
 - **`grounds`**: a ground gives its exact column under any x (a VelocityModel) and renders onto a grid. There are four kinds:
   - 1D layers;
-  - a grid, synthlines' own object (named by the builder):
-    - x and depth axes (m), with vs, vp and rho on the grid;
+  - a grid, on sigpipe's `VelocityGrid` (positions and elevations, vs, and the optional vp and rho the homogeneity design adds):
     - made from a VelocityModel (the same at every x) or a VelocityModelsSection;
     - gives its column at any x as a VelocityModel;
     - saved in HDF5, as sigpipe saves sections;
@@ -86,7 +85,7 @@ Only what more than one repo uses, sigpipe included, goes into sigpipe; each add
 - **`transformers`**: sigpipe Transformers, composed with `>>`. There are two kinds:
   - modellers take Acquisitions (a shot's source and receivers) and give Streams: modal shots, SPECFEM2D shots and passive records. The ground and the physics are their parameters;
   - perturbations take Streams and give Streams: white or band-limited noise, bursts, spikes, bad traces, trigger errors.
-- **`config`**: the file's pydantic models (on sigpipe's `StrictModel`), their defaults, and loading the YAML.
+- **`config`**: the file's models (on sigpipe's `Model`), their defaults, and loading the YAML with sigpipe's config machinery, its errors explained the same way.
 - **`dataio`**: writes a run, that is, the PAC profile and its truth. The profile writer uses sigpipe's profile file names, and a test reads what it writes back with sigpipe's loader.
 - **`cli`**: `synthlines make line.yaml out/` and `synthlines draw [shapes]`.
 - **`app`**: the drawing app.
@@ -171,14 +170,13 @@ From Python, the same run returns all of this as sigpipe objects in memory.
 
 ## Phases, one plan each
 
-1. **The modal generator.** sigpipe's additions, the modal generator, the file, `synthlines make`, and PACo ported. This phase starts once the SPECFEM2D agent is done and the user has ruled on sigpipe's unstaged forward change.
+1. **The modal generator.** sigpipe's addition (the forward model's option), the modal generator, the file, `synthlines make`, and PACo ported. This phase starts once sigpipe's two homogeneity plans are done, and the user has ruled on sigpipe's unstaged forward change.
 2. **SPECFEM2D on the grid:** both modes, their settings and their validation.
 3. **The app.**
 
 ## Left to the builder
 
 - names: modules, classes, the file's keys;
-- the grid object's name and its file layout;
 - the tolerances;
 - the mesher's internals;
 - the form of the plane-strain correction, validated as in Checks;
