@@ -255,7 +255,7 @@ def test_the_line_done_again_leaves_a_persons_work_as_it_is(
     # The person's window keeps its image; the line's others are made with the new range.
     assert (run_folder / "xmid_53.25" / "DispersionImage_0000.hdf5").read_bytes() == image
     assert load_image(run_folder / "xmid_17.25").vs.max() == pytest.approx(900.0)
-    np.testing.assert_allclose(load_image(run_folder / "xmid_53.25").vs.max(), 1000.0)
+    np.testing.assert_allclose(load_image(run_folder / "xmid_53.25").vs.max(), 1_000.0)
     # Every window a person's: nothing left to redo.
     for window in windows:
         _picked_by_hand(run_folder / window)

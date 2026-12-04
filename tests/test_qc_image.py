@@ -24,7 +24,7 @@ from paco.qc.g2_image import ImageThresholds, judge_image, more_data
 from paco.qc.models import GateResult, Override
 
 FREQUENCIES = np.arange(10.0, 40.5, 0.5)  # Hz
-VELOCITIES = np.arange(1.0, 1000.5, 0.5)  # m/s
+VELOCITIES = np.arange(1.0, 1_000.5, 0.5)  # m/s
 M0 = 150 + 250 * np.exp(-FREQUENCIES / 15)  # m/s, the fundamental mode of sigpipe's picking tests
 THRESHOLDS = ImageThresholds()
 
@@ -97,7 +97,7 @@ def test_a_ridge_beyond_the_top_velocity_asks_for_a_wider_range() -> None:
         "ridge_at_vmax": {
             "kind": "override",
             "stage": "phase_shift",
-            "overrides": {"dispersion": {"vmax": 1500.0}},
+            "overrides": {"dispersion": {"vmax": 1_500.0}},
         }
     }
     assert result.verdict == "retry"
@@ -206,7 +206,7 @@ def test_weak_or_absent_coherence_suggests_a_mute() -> None:
         "kind": "override",
         "stage": "preprocessing",
         # No width: each record's own pulse, filled when the records are done again (shots.py).
-        "overrides": {"muting": {"method": "mute", "vmin": 80.0, "vmax": 1500.0}},
+        "overrides": {"muting": {"method": "mute", "vmin": 80.0, "vmax": 1_500.0}},
     }
 
     assert _flags(_image(_ridge(M0, 0.8, band=(15.0, 20.0)))) == {"weak_coherence": mute}
@@ -231,10 +231,10 @@ def test_an_image_mostly_noise_of_muted_records_is_flagged_and_kept() -> None:
 def test_a_ridge_at_the_grids_floor_is_kept_with_nothing_lower_to_try() -> None:
     # Under the floor (30 m/s) a peak is an artifact: a grid starting there can go no lower, and
     # lowered from 45 m/s it stops at the floor (not 1-30-20-30 m/s again and again).
-    vs = np.arange(30.0, 1000.5, 0.5)
+    vs = np.arange(30.0, 1_000.5, 0.5)
 
     def at(vmin: float) -> DispersionImage:
-        grid = np.arange(vmin, 1000.5, 0.5)
+        grid = np.arange(vmin, 1_000.5, 0.5)
         ridge = np.exp(-0.5 * ((grid[None, :] - vmin) / 2.0) ** 2) * np.ones((FREQUENCIES.size, 1))
         return DispersionImage(
             fv_map=1 / math.sqrt(48) + 0.8 * ridge,

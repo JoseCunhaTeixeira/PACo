@@ -116,7 +116,7 @@ class _Choosing:
         self.calls += 1
         form = {"why": "M0 rises from its lobe on every image.", "best": self.best,
                 "low_ends": [{"xmid": 2.0, "m0_from_hz": 12.0}]}  # fmt: skip
-        return Filled(content=json.dumps(form), prompt_tokens=2000, completion_tokens=200)
+        return Filled(content=json.dumps(form), prompt_tokens=2_000, completion_tokens=200)
 
 
 def _row(length: int) -> dict[str, Any]:

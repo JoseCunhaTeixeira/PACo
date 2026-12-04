@@ -29,20 +29,20 @@ from paco.synthetic.shots import (
 DEEP_SOIL = Ground(
     thickness=(5.0, 10.0, 10.0),
     vs=(220.0, 300.0, 450.0),
-    vp=(550.0, 700.0, 1100.0),
-    rho=(1750.0, 1850.0, 2000.0),
+    vp=(550.0, 700.0, 1_100.0),
+    rho=(1_750.0, 1_850.0, 2_000.0),
 )
 # The shots' soil: interfaces at 2 and 6 m over a stiff half-space, its M1 from 12.5 Hz, its
 # slowest waves (M0's group velocity near 20 Hz) at 98 m/s.
 SOIL = Ground(
     thickness=(2.0, 4.0, 10.0),
     vs=(150.0, 250.0, 600.0),
-    vp=(400.0, 600.0, 1400.0),
-    rho=(1700.0, 1800.0, 2000.0),
+    vp=(400.0, 600.0, 1_400.0),
+    rho=(1_700.0, 1_800.0, 2_000.0),
 )
 # A half-space: M0 at 0.9325 Vs at every frequency (vp/vs = 2), no higher mode.
 HALF_SPACE = Ground(
-    thickness=(10.0, 10.0), vs=(300.0, 300.0), vp=(600.0, 600.0), rho=(1800.0, 1800.0)
+    thickness=(10.0, 10.0), vs=(300.0, 300.0), vp=(600.0, 600.0), rho=(1_800.0, 1_800.0)
 )
 RAYLEIGH = 0.9325 * 300.0
 RECEIVERS = np.arange(24) * 2.0
@@ -92,7 +92,7 @@ def ridge(
     """The frequencies (Hz) and velocities (m/s) of the phase-shift image's maximum of `corr`."""
     fs, vs, image = phase_shift(
         corr, SAMPLING_HZ, RECEIVERS - RECEIVERS[0], fmin=fmin, fmax=fmax, vmin=50.0,
-        vmax=1000.0, nv=1901,
+        vmax=1_000.0, nv=1_901,
     )  # fmt: skip
     return fs.astype(np.float64), vs[image.argmax(axis=1)].astype(np.float64)
 
@@ -216,7 +216,7 @@ def test_a_source_among_the_receivers_is_floored_at_half_a_spacing() -> None:
 
 def test_a_record_has_an_rms_of_1_and_a_seed_gives_the_same_record() -> None:
     xt = field_record(duration_s=10.0)
-    assert xt.shape == (24, 5000) and xt.dtype == np.float64
+    assert xt.shape == (24, 5_000) and xt.dtype == np.float64
     assert np.sqrt((xt**2).mean()) == pytest.approx(1.0)
     assert np.array_equal(xt, field_record(duration_s=10.0))
     assert not np.array_equal(xt, field_record(duration_s=10.0, seed=1))
@@ -229,7 +229,7 @@ def test_each_source_s_spectrum_is_its_own() -> None:
 
     def low_over_high(seed: int) -> float:
         xt = field_record(field, duration_s=10.0, seed=seed)
-        power = (np.abs(np.fft.rfft(xt[0])) ** 2)[:2500].reshape(-1, 100).sum(axis=1)  # 10 Hz
+        power = (np.abs(np.fft.rfft(xt[0])) ** 2)[:2_500].reshape(-1, 100).sum(axis=1)  # 10 Hz
         return float(power[1] / power[3])  # 10-20 Hz over 30-40 Hz
 
     ratios = [low_over_high(seed) for seed in range(4)]
@@ -264,7 +264,7 @@ def test_the_grounds_a_path_crosses_hold_the_water_table() -> None:
     crossed = passive._grounds(line, RECEIVERS)  # pyright: ignore[reportPrivateUsage]
     assert line.left not in crossed and line.right not in crossed
     assert line.at(-1.0) in crossed and line.at(100.0) in crossed
-    assert all(ground.vp[1] >= 1500.0 for ground in crossed)  # under the table at 2 m
+    assert all(ground.vp[1] >= 1_500.0 for ground in crossed)  # under the table at 2 m
 
 
 def test_a_line_under_a_water_table_carries_its_waves_through_the_saturated_grounds() -> None:
@@ -597,7 +597,7 @@ def test_the_vehicle_s_motion_shifts_its_frequencies_by_doppler() -> None:
     # On a dispersive ground, with Q: f' solves f' = f / (1 - v / c(f')), c the attenuated M0
     # at the frequency heard (M1, weaker, aside); not the 200 m/s of a vehicle of one speed.
     f, heard = tone_heard_hz(uniform(DEEP_SOIL), 20.0, Q, 10.0)
-    candidates = np.linspace(f, 1.2 * f, 2001)
+    candidates = np.linspace(f, 1.2 * f, 2_001)
     c = attenuated_phase_velocities(DEEP_SOIL, 0, candidates, Q)
     expected = candidates[np.argmin(np.abs(candidates * (1 - 20.0 / c) - f))]
     assert heard == pytest.approx(expected, abs=0.02)
@@ -686,14 +686,14 @@ def test_every_bin_of_a_vehicle_s_band_is_heard_in_its_slice() -> None:
         )
 
     lead = track(2.0).n_emitted - round(2.0 * SAMPLING_HZ)  # a still vehicle's: any record's
-    duration_s = (2000 - lead) / SAMPLING_HZ
+    duration_s = (2_000 - lead) / SAMPLING_HZ
     rng = np.random.default_rng(0)
     xt = synthesize_vehicle(
         uniform(DEEP_SOIL), RECEIVERS, SAMPLING_HZ, duration_s, 0.0, rng, q=Q, band=band
     )
     assert np.isfinite(xt).all() and xt.std() > 0
     whole = track(duration_s)
-    assert whole.n_emitted == 2000 and whole.bin_hz[-1] == 40.25
+    assert whole.n_emitted == 2_000 and whole.bin_hz[-1] == 40.25
     assert np.all((whole.bin_slice >= 0) & (whole.bin_slice < whole.slices.size))
     apart = np.abs(whole.bin_hz[:, None] - whole.slices[None, :])
     assert np.array_equal(apart[np.arange(apart.shape[0]), whole.bin_slice], apart.min(axis=1))
@@ -704,7 +704,7 @@ def test_a_vehicle_on_any_line_makes_finite_records_and_the_same_from_a_seed() -
     for line in (uniform(SOIL), fault):
         for heading in (0.0, 90.0, 225.0):
             xt = vehicle_record(15.0, line=line, duration_s=4.0, heading_deg=heading)
-            assert np.isfinite(xt).all() and xt.std() > 0 and xt.shape == (24, 2000)
+            assert np.isfinite(xt).all() and xt.std() > 0 and xt.shape == (24, 2_000)
     xt = vehicle_record(15.0, line=fault, duration_s=4.0)
     assert np.array_equal(xt, vehicle_record(15.0, line=fault, duration_s=4.0))
     assert not np.array_equal(xt, vehicle_record(15.0, line=fault, duration_s=4.0, seed=1))

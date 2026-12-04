@@ -68,7 +68,7 @@ class AnswerForm(BaseModel):
     model_config = ConfigDict(extra="forbid", frozen=True)
 
     # Neither question mark, the ASCII one nor the full-width one (U+FF1F).
-    said: str = Field(pattern=r"^[^?\uff1f]*$", max_length=2500)
+    said: str = Field(pattern=r"^[^?\uff1f]*$", max_length=2_500)
     question: str | None = Field(pattern=r"^[^\n]*$", max_length=300)
 
 

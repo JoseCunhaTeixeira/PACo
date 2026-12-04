@@ -92,12 +92,12 @@ def call(
             }
         ],
     }
-    return message, usage(1000, 50)
+    return message, usage(1_000, 50)
 
 
 def said(text: str) -> tuple[dict[str, Any], dict[str, Any]]:
     """The model's reply without a call: its text."""
-    return {"role": "assistant", "content": text}, usage(1000, 50)
+    return {"role": "assistant", "content": text}, usage(1_000, 50)
 
 
 def form(fields: dict[str, Any]) -> tuple[dict[str, Any], dict[str, Any]]:
@@ -420,7 +420,7 @@ def test_the_context_stays_under_the_set_size(played: Played) -> None:
     # A result once read shrinks to its short form: the experiment to its journal line, with
     # each variant's figures, the evidence of what the model concludes from it.
     tool_messages = [one for one in played.host.transcript().messages if one["role"] == "tool"]
-    assert all(len(str(one["content"])) < 1200 for one in tool_messages)
+    assert all(len(str(one["content"])) < 1_200 for one in tool_messages)
     # The experiments' calls are gone after the freeze's fresh start: the model read them before.
     read = [message for body in played.model.bodies for message in body.get("messages", [])]
     tried = next(
@@ -839,7 +839,7 @@ def canned(windows: str, *, thumbs: bool = False) -> Callable[..., Any]:
             grid.write_thumbs(
                 folder / searching.IMAGES / f"{row.label}.npz",
                 [
-                    grid.Thumb(x, image, (0.0, 100.0, 1.0, 1000.0), 0.33, pick, (3.0, 54.0))
+                    grid.Thumb(x, image, (0.0, 100.0, 1.0, 1_000.0), 0.33, pick, (3.0, 54.0))
                     for x in made.places
                 ],
             )

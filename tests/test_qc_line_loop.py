@@ -28,13 +28,13 @@ from paco.qc.log import LINE_CHANGE
 from paco.qc.models import Flag, GateResult, Keep, Override
 from paco.settings import Settings
 
-MUTE = {"muting": {"method": "mute", "vmin": 80.0, "vmax": 1500.0}}
+MUTE = {"muting": {"method": "mute", "vmin": 80.0, "vmax": 1_500.0}}
 KEPT_NOTE = (
     "dispersion vmax 900 m/s: the line loop, asked by 1 window (G2:ridge_at_vmax): 2 of 2 trial "
     "windows passing G3 against 0 with the line's settings before it."
 )
-WIDER = {"dispersion": {"vmax": 1500.0}}
-CURRENT = {"muting": {"method": "none"}, "dispersion": {"vmax": 1000.0}}
+WIDER = {"dispersion": {"vmax": 1_500.0}}
+CURRENT = {"muting": {"method": "none"}, "dispersion": {"vmax": 1_000.0}}
 
 
 def _asking(gate: str, unit: str, name: str, stage: str, overrides: dict[str, Any]) -> GateResult:
@@ -138,7 +138,7 @@ def test_a_change_only_passing_windows_ask_is_not_tried() -> None:
 def test_a_change_is_worded_as_the_lines_rules_word_their_settings() -> None:
     mute = {"muting": {**MUTE["muting"], "width": 0.0485}}
     assert said(mute) == "muting mute 80 to 1500 m/s, width 0.0485 s"
-    assert said({"dispersion": {"vmax": 1500.0}}) == "dispersion vmax 1500 m/s"
+    assert said({"dispersion": {"vmax": 1_500.0}}) == "dispersion vmax 1500 m/s"
     assert said({"trigger": {"t0": 0.0029}}) == "trigger t0 0.0029 s"
     assert said({"selection": {"threshold": 0.15}}) == "selection threshold 0.15"
 
@@ -289,7 +289,7 @@ def test_the_loop_keeps_at_most_its_changes(
         "active_test_profile", {"masw": {"length": 24, "step": 24}}, settings, config
     )
 
-    assert load_manifest(report.run_id, settings).preset.model_dump()["dispersion"]["vmax"] == 1000
+    assert load_manifest(report.run_id, settings).preset.model_dump()["dispersion"]["vmax"] == 1_000
     trials = json.loads(
         (find_run(report.run_id, settings) / LINE_LOOP_FILE).read_text(encoding="utf-8")
     )

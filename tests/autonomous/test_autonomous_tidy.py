@@ -27,7 +27,7 @@ from paco.autonomous.tools.trials import (
 def _study(folder: Path, finalists: tuple[str, ...]) -> Study:
     for name in ("records/a1/b", "trials/t1/xmid_10.00", "g1/s1", "grid/b0", "survey"):
         (folder / name).mkdir(parents=True)
-        (folder / name / "data.bin").write_bytes(b"x" * 1000)
+        (folder / name / "data.bin").write_bytes(b"x" * 1_000)
     searches = folder / searching.SEARCHES
     (searches / searching.IMAGES).mkdir(parents=True)
     (searches / searching.IMAGES / "g1.npz").write_bytes(b"x" * 500)
@@ -56,7 +56,7 @@ def test_the_working_files_go_and_the_results_stay(tmp_path: Path) -> None:
     left = sorted(
         str(path.relative_to(study.folder)) for path in study.folder.rglob("*") if path.is_file()
     )
-    assert freed == 5 * 1000 + 500
+    assert freed == 5 * 1_000 + 500
     # The records, the trials, G1, the scratch, the thumbnails but the finalists' and, once
     # frozen, the survey's figures gone; the journal, the decisions, the line, the experiments,
     # the search's scores, its sheets, judgments and finalists' thumbnails kept.

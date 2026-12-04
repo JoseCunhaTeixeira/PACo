@@ -28,7 +28,7 @@ def _manifest(xmids: list[float]) -> RunManifest:
                 "n_receivers": 96,
                 "receiver_x_range_m": [0.0, 95.0],
                 "receiver_spacing_m": 1.0,
-                "sampling_rate_hz": 1000.0,
+                "sampling_rate_hz": 1_000.0,
                 "nyquist_hz": 500.0,
                 "record_duration_range_s": [1.0, 1.0],
                 "source_x_range_m": [0.0, 0.0],

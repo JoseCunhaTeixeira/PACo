@@ -15,16 +15,16 @@ from paco.synthetic.modes import GRID, phase_velocities
 
 # The thickness (m) a drawn ground gives its half-space, which the modes ignore: the 1000 m of
 # sigpipe's own forward model.
-HALF_SPACE_M = 1000.0
+HALF_SPACE_M = 1_000.0
 # Water's P velocity (m/s): below the water table Vp is at least this, Vs as it is.
-WATER_VP = 1500.0
+WATER_VP = 1_500.0
 # A line shorter (m) has no room for a change inside it.
 MIN_LINE_M = 10.0
 
 # What the families share: a layer's Vp/Vs ratio and density (kg/m³), its thickness (m) where the
 # family says nothing, and a gradient's factors from one layer's Vs to the next.
 _VP_VS = (1.7, 3.5)
-_RHO = (1600.0, 2200.0)
+_RHO = (1_600.0, 2_200.0)
 _LAYER_M = (1.0, 6.0)
 _STEP = (1.15, 1.5)
 # A channel's lens: the factors its layers' Vs and Vp take from the ground it cuts into.
@@ -104,13 +104,13 @@ class Family(StrEnum):
 
 # The half-space's Vs (m/s) of each family, lowest and highest.
 _HALF_SPACE_VS = {
-    Family.GRADIENT: (400.0, 1200.0),
-    Family.STEPS: (500.0, 1500.0),
-    Family.INVERSION: (400.0, 1000.0),
+    Family.GRADIENT: (400.0, 1_200.0),
+    Family.STEPS: (500.0, 1_500.0),
+    Family.INVERSION: (400.0, 1_000.0),
     Family.STIFF_CRUST: (400.0, 900.0),
     Family.THIN_LAYERS: (500.0, 500.0),
-    Family.SHALLOW_BEDROCK: (800.0, 2000.0),
-    Family.DEEP_BEDROCK: (800.0, 2000.0),
+    Family.SHALLOW_BEDROCK: (800.0, 2_000.0),
+    Family.DEEP_BEDROCK: (800.0, 2_000.0),
 }
 
 # The layers of each family above its half-space, fewest and most.
@@ -199,14 +199,14 @@ def _draw(family: Family, rng: np.random.Generator, n: int) -> Ground:
 def _gradient(rng: np.random.Generator, n: int) -> Ground:
     """`n` layers 1 to 6 m thick, the top's Vs 100 to 250 and each layer's, the half-space's too,
     1.15 to 1.5 times the one above's; the half-space's 400 to 1200."""
-    vs = _column(rng, (100.0, 250.0), [_STEP] * (n - 1), (400.0, 1200.0), _STEP)
+    vs = _column(rng, (100.0, 250.0), [_STEP] * (n - 1), (400.0, 1_200.0), _STEP)
     return _ground(rng.uniform(*_LAYER_M, n), vs, rng)
 
 
 def _steps(rng: np.random.Generator, n: int) -> Ground:
     """`n` layers 1 to 6 m thick, the top's Vs 100 to 300 and each layer's, the half-space's too,
     1.5 to 3 times the one above's; the half-space's 500 to 1500."""
-    vs = _column(rng, (100.0, 300.0), [(1.5, 3.0)] * (n - 1), (500.0, 1500.0), (1.5, 3.0))
+    vs = _column(rng, (100.0, 300.0), [(1.5, 3.0)] * (n - 1), (500.0, 1_500.0), (1.5, 3.0))
     return _ground(rng.uniform(*_LAYER_M, n), vs, rng)
 
 
@@ -215,7 +215,7 @@ def _inversion(rng: np.random.Generator) -> Ground:
     times the stiff one), each 1 to 6 m thick, over a half-space of 400 to 1000 stiffer than the
     softer one."""
     steps = [(1.5, 2.5), (0.5, 0.8)]
-    vs = _column(rng, (100.0, 250.0), steps, (400.0, 1000.0), (_STEP[0], math.inf))
+    vs = _column(rng, (100.0, 250.0), steps, (400.0, 1_000.0), (_STEP[0], math.inf))
     return _ground(rng.uniform(*_LAYER_M, 3), vs, rng)
 
 
@@ -237,14 +237,14 @@ def _thin_layers(rng: np.random.Generator, n: int) -> Ground:
 
 def _shallow_bedrock(rng: np.random.Generator) -> Ground:
     """Soft soil (Vs 150 to 300) over bedrock (800 to 2000) 2 to 8 m down."""
-    return _ground(rng.uniform(2.0, 8.0, 1), rng.uniform((150.0, 800.0), (300.0, 2000.0)), rng)
+    return _ground(rng.uniform(2.0, 8.0, 1), rng.uniform((150.0, 800.0), (300.0, 2_000.0)), rng)
 
 
 def _deep_bedrock(rng: np.random.Generator, n: int) -> Ground:
     """A gradient of `n` layers (the top's Vs 100 to 250, each layer's 1.15 to 1.5 times the one
     above's) over bedrock (800 to 2000, at least 1.15 times the last layer's) 15 to 40 m down,
     the depth shared among the layers at random."""
-    vs = _column(rng, (100.0, 250.0), [_STEP] * (n - 1), (800.0, 2000.0), (_STEP[0], math.inf))
+    vs = _column(rng, (100.0, 250.0), [_STEP] * (n - 1), (800.0, 2_000.0), (_STEP[0], math.inf))
     share = rng.uniform(0.5, 1.5, n)
     return _ground(rng.uniform(15.0, 40.0) * share / share.sum(), vs, rng)
 

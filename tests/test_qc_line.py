@@ -52,7 +52,7 @@ def test_the_band_is_capped_by_the_records_and_nyquist_never_widened() -> None:
     preset = make_preset("active", {"dispersion": {"fmin": 0.0, "fmax": 500.0}})
 
     # The records' median usable band, not the worst record's.
-    overrides, notes = cap_band(preset, [(0.0, 349.5), (0.0, 324.0), None], nyquist=1000.0)
+    overrides, notes = cap_band(preset, [(0.0, 349.5), (0.0, 324.0), None], nyquist=1_000.0)
     assert overrides == {"dispersion": {"fmax": 336.8}}
     assert notes == (
         "dispersion fmax 500 Hz is above the records' median usable band (up to 336.8 Hz): set "
@@ -60,14 +60,14 @@ def test_the_band_is_capped_by_the_records_and_nyquist_never_widened() -> None:
     )
     # One record usable only from 24 Hz among many from 2: the line is not cut there.
     many = [(2.0, 300.0)] * 8 + [(24.0, 86.0)]
-    assert cap_band(preset, many, 1000.0)[0] == {"dispersion": {"fmin": 2.0, "fmax": 300.0}}
+    assert cap_band(preset, many, 1_000.0)[0] == {"dispersion": {"fmin": 2.0, "fmax": 300.0}}
     # PAC's 100 Hz is within: nothing changes, though the records go higher.
-    assert cap_band(make_preset("active", None), [(0.0, 324.0)], 1000.0) == ({}, ())
+    assert cap_band(make_preset("active", None), [(0.0, 324.0)], 1_000.0) == ({}, ())
     # A usable band starting above fmin raises it; Nyquist caps when no record says more.
     overrides, _ = cap_band(preset, [(5.0, 800.0)], nyquist=400.0)
     assert overrides == {"dispersion": {"fmax": 400.0, "fmin": 5.0}}
     # A band wholly below the usable one would be empty: the one case fmax goes up.
-    overrides, notes = cap_band(make_preset("active", None), [(122.4, 480.0)], 2400.0)
+    overrides, notes = cap_band(make_preset("active", None), [(122.4, 480.0)], 2_400.0)
     assert overrides == {"dispersion": {"fmin": 122.4, "fmax": 480.0}}
     assert notes[-1] == (
         "dispersion fmax 100 Hz lies below the records' median usable band (122.4-480.0 Hz): set to "
@@ -259,7 +259,7 @@ def _readings(clean: int, count: int = 3, wander: int | None = None) -> tuple[Ri
     faster (its ridges then change from one position to the next)."""
     return tuple(
         RidgeReading(
-            RIDGE_FS, (1.3 if i == wander else 1.0) * (200.0 + 1000.0 / RIDGE_FS), 1.0, 0, True,
+            RIDGE_FS, (1.3 if i == wander else 1.0) * (200.0 + 1_000.0 / RIDGE_FS), 1.0, 0, True,
             i < clean,
         )
         for i in range(count)
@@ -311,7 +311,7 @@ def test_no_pick_is_made_to_choose_a_length(
 ) -> None:
     # Every window of each length imaged and read: neither the picking nor G3 runs.
     vs = np.linspace(100.0, 800.0, 141)
-    ridge = 200.0 + 1000.0 / RIDGE_FS
+    ridge = 200.0 + 1_000.0 / RIDGE_FS
     values = np.maximum(0.05, 0.97 * np.exp(-(((vs[None, :] - ridge[:, None]) / 15.0) ** 2)))
     image = DispersionImage(
         fv_map=values, fs=RIDGE_FS, vs=vs, type=VelocityType.PHASE, acquisition=UNKNOWN_ACQUISITION
@@ -360,7 +360,7 @@ def test_a_range_that_would_leave_no_shot_keeps_the_windows_shots(demo_input_dir
         "active_test_profile", Folders(input_dir=demo_input_dir, output_dir=demo_input_dir)
     )
     windows = build_windows(profile, MASWParameters(length=11, step=24))
-    far = RidgeReading(RIDGE_FS, 2000.0 * RIDGE_FS / RIDGE_FS.min(), 1.0, 0, False, False)
+    far = RidgeReading(RIDGE_FS, 2_000.0 * RIDGE_FS / RIDGE_FS.min(), 1.0, 0, False, False)
     trial = LengthTrial(
         length=11, xmids=tuple(w.xmid for w in windows), verdicts=(), passed=0,
         readings=tuple(far for _ in windows),

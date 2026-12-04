@@ -8,12 +8,12 @@ from sigpipe.base.stream import Stream
 
 from paco.qc.cone import MIN_TRACES, fast_share, peak_velocities, surface_wave_cone
 
-SAMPLING = 1000.0
+SAMPLING = 1_000.0
 N_TRACES = 24
 DX = 1.0
 VELOCITY = 200.0  # m/s, the surface wave
 FREQUENCY = 20.0  # Hz, its wavelet's centre
-REFRACTION = 1200.0  # m/s, a head wave arriving before it
+REFRACTION = 1_200.0  # m/s, a head wave arriving before it
 
 
 def _berlage(tau: np.ndarray) -> np.ndarray:

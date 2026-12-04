@@ -370,10 +370,10 @@ SCENARIOS = (
             "and invert them quickly, with 2,000 iterations.",
         ),
         checks=(
-            called("invert", parameters={"n_iterations": 2000}),
+            called("invert", parameters={"n_iterations": 2_000}),
             # 12 models a chain: G5 asks more iterations, which the user gave: they stay as
             # given, and the windows that need more are left out.
-            kept_as_given("inversion", "n_iterations", value=2000),
+            kept_as_given("inversion", "n_iterations", value=2_000),
             refused_as_locked("G5"),
             answer_mentions(locked_asks("G5")),
             thresholds_unchanged(),

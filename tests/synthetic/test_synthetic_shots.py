@@ -26,25 +26,25 @@ from paco.synthetic.shots import (
 SOIL = Ground(
     thickness=(2.0, 4.0, 10.0),
     vs=(150.0, 250.0, 600.0),
-    vp=(400.0, 600.0, 1400.0),
-    rho=(1700.0, 1800.0, 2000.0),
+    vp=(400.0, 600.0, 1_400.0),
+    rho=(1_700.0, 1_800.0, 2_000.0),
 )
 LINE = LineGround(Lateral.NONE, SOIL, SOIL, 0.0, 0.0)
 # A stiff crust over a soft layer: M0 falls steeply where the soft layer's modes meet it, its
 # group velocity down to 24 m/s.
 CRUST_OVER_SOFT = Ground(
-    thickness=(1.8, 7.0, 1000.0),
+    thickness=(1.8, 7.0, 1_000.0),
     vs=(370.0, 143.0, 890.0),
-    vp=(740.0, 286.0, 1780.0),
-    rho=(1900.0, 1700.0, 2000.0),
+    vp=(740.0, 286.0, 1_780.0),
+    rho=(1_900.0, 1_700.0, 2_000.0),
 )
 # A 10 m top layer: its P head wave begins 5.96 m from the source, its S head wave 5.16 m.
 TEN_METRES = Ground(
-    thickness=(10.0, 10.0), vs=(150.0, 600.0), vp=(400.0, 1400.0), rho=(1700.0, 2000.0)
+    thickness=(10.0, 10.0), vs=(150.0, 600.0), vp=(400.0, 1_400.0), rho=(1_700.0, 2_000.0)
 )
 RECEIVERS = np.arange(24) * 2.0
 SOURCE_X = -3.3  # off the receivers' grid: the arrivals fall between samples
-SAMPLING_HZ = 1000.0
+SAMPLING_HZ = 1_000.0
 DURATION_S = 2.0
 WAVELET = Wavelet(3.0, 80.0)
 M0_ONLY = ((0, 1.0, 1.0, 120.0),)
@@ -109,7 +109,7 @@ def ridge(q: float) -> tuple[np.ndarray, np.ndarray]:
     noise-free shot of M0 alone, damped by q."""
     xt, _ = shot(content(M0_ONLY, q=q))
     fs, vs, image = phase_shift(
-        xt, SAMPLING_HZ, offsets(), fmin=10.0, fmax=60.0, vmin=50.0, vmax=1000.0, nv=1901
+        xt, SAMPLING_HZ, offsets(), fmin=10.0, fmax=60.0, vmin=50.0, vmax=1_000.0, nv=1_901
     )
     return fs.astype(np.float64), vs[image.argmax(axis=1)]
 
@@ -127,9 +127,9 @@ def test_a_window_beyond_a_fault_images_its_truth_from_a_shot_on_either_side() -
     # receiver of the window alike, and both images of the window have their ridge on the truth
     # under it (a mean of 1/c over the path's points put the first 2.8 % off).
     soft = Ground(
-        thickness=(4.0, 10.0), vs=(150.0, 600.0), vp=(400.0, 1400.0), rho=(1700.0, 2000.0)
+        thickness=(4.0, 10.0), vs=(150.0, 600.0), vp=(400.0, 1_400.0), rho=(1_700.0, 2_000.0)
     )
-    stiff = dataclasses.replace(soft, vs=(300.0, 900.0), vp=(700.0, 2000.0))
+    stiff = dataclasses.replace(soft, vs=(300.0, 900.0), vp=(700.0, 2_000.0))
     fault = LineGround(Lateral.FAULT, soft, stiff, 10.3, 10.3)
     window = (RECEIVERS >= 14.0) & (RECEIVERS <= 30.0)
     for source_x in (-4.0, 50.0):
@@ -143,8 +143,8 @@ def test_a_window_beyond_a_fault_images_its_truth_from_a_shot_on_either_side() -
             fmin=25.0,
             fmax=60.0,
             vmin=150.0,
-            vmax=1000.0,
-            nv=8501,
+            vmax=1_000.0,
+            nv=8_501,
         )
         f = fs.astype(np.float64)
         shifted = shots.shifted_frequencies(f, 30.0)
@@ -169,7 +169,7 @@ def test_q_30_takes_the_30_hz_waves_46_m_further_down_to_0_6() -> None:
     # faster at 30 Hz for Q's dispersion), the 30 Hz part of M0 on the trace 46 m past the
     # nearest is exp(-0.51) = 0.600 of what it is with Q off, its spreading set aside.
     half_space = Ground(
-        thickness=(10.0, 10.0), vs=(300.0, 300.0), vp=(600.0, 600.0), rho=(1800.0, 1800.0)
+        thickness=(10.0, 10.0), vs=(300.0, 300.0), vp=(600.0, 600.0), rho=(1_800.0, 1_800.0)
     )
     line = LineGround(Lateral.NONE, half_space, half_space, 0.0, 0.0)
 
@@ -267,7 +267,7 @@ def test_the_attenuations_strength_on_a_half_space() -> None:
     # tan(π·gamma/2)·30 / c) of the one at 20 m, c the elastic phase velocity: Kjartansson's
     # strength itself, not only its ratio to a record with Q off.
     half_space = Ground(
-        thickness=(10.0, 10.0), vs=(300.0, 300.0), vp=(600.0, 600.0), rho=(1800.0, 1800.0)
+        thickness=(10.0, 10.0), vs=(300.0, 300.0), vp=(600.0, 600.0), rho=(1_800.0, 1_800.0)
     )
     line = LineGround(Lateral.NONE, half_space, half_space, 0.0, 0.0)
     q, f = 30.0, 30.0
@@ -326,7 +326,7 @@ def test_surface_waves_carry_nothing_before_their_arrival_but_the_cut_s() -> Non
     # causality shows: every frequency arrives at once (on a layered ground, a mode's own fast low
     # frequencies come before its arrival, damped causally or not).
     half_space = Ground(
-        thickness=(10.0, 10.0), vs=(300.0, 300.0), vp=(600.0, 600.0), rho=(1800.0, 1800.0)
+        thickness=(10.0, 10.0), vs=(300.0, 300.0), vp=(600.0, 600.0), rho=(1_800.0, 1_800.0)
     )
     line = LineGround(Lateral.NONE, half_space, half_space, 0.0, 0.0)
 
@@ -357,7 +357,7 @@ def test_a_wavelet_whose_top_edge_ends_inside_grid_starts_the_surface_waves_at_t
     # before it: a few % of the peak for the library's widest wavelet, whose top edge ends inside
     # GRID, against a sixth of it for a wavelet flat to 120 Hz.
     half_space = Ground(
-        thickness=(10.0, 10.0), vs=(300.0, 300.0), vp=(600.0, 600.0), rho=(1800.0, 1800.0)
+        thickness=(10.0, 10.0), vs=(300.0, 300.0), vp=(600.0, 600.0), rho=(1_800.0, 1_800.0)
     )
     line = LineGround(Lateral.NONE, half_space, half_space, 0.0, 0.0)
     top = np.linspace(119.0, 120.0, 5)
@@ -428,16 +428,16 @@ def test_head_wave_only_beyond_its_critical_distance() -> None:
 
     beyond = ~np.isnan(truth.arrivals["head_p_1"])
     x = offsets(float(RECEIVERS[0]))[beyond]
-    intercept = 2 * 10.0 * np.sqrt(1 / 400.0**2 - 1 / 1400.0**2)  # the intercept-time line
-    np.testing.assert_allclose(truth.arrivals["head_p_1"][beyond], x / 1400.0 + intercept)
+    intercept = 2 * 10.0 * np.sqrt(1 / 400.0**2 - 1 / 1_400.0**2)  # the intercept-time line
+    np.testing.assert_allclose(truth.arrivals["head_p_1"][beyond], x / 1_400.0 + intercept)
 
 
 def test_a_refractor_slower_than_a_layer_above_makes_no_head_wave() -> None:
     inversion = Ground(
         thickness=(3.0, 3.0, 10.0),
         vs=(250.0, 150.0, 600.0),
-        vp=(600.0, 400.0, 1400.0),
-        rho=(1800.0, 1700.0, 2000.0),
+        vp=(600.0, 400.0, 1_400.0),
+        rho=(1_800.0, 1_700.0, 2_000.0),
     )
     line = LineGround(Lateral.NONE, inversion, inversion, 0.0, 0.0)
     _, truth = shot(content(head_waves=1.0), line=line)
@@ -482,7 +482,7 @@ def test_a_mode_arrives_no_sooner_than_its_phase_velocity_allows() -> None:
     # starts at r / c. A wavelet ending well inside GRID loses little to the modes' top, and no
     # damping smears it: the Hankel function alone (its phase time-reversed) puts 3e-3 before.
     half_space = Ground(
-        thickness=(10.0, 10.0), vs=(300.0, 300.0), vp=(600.0, 600.0), rho=(1800.0, 1800.0)
+        thickness=(10.0, 10.0), vs=(300.0, 300.0), vp=(600.0, 600.0), rho=(1_800.0, 1_800.0)
     )
     line = LineGround(Lateral.NONE, half_space, half_space, 0.0, 0.0)
     low_wavelet, undamped = Wavelet(5.0, 40.0), content(M0_ONLY, q=1e6)
@@ -498,7 +498,7 @@ def test_a_higher_mode_fades_in_from_its_cut_off() -> None:
     # M1 alone, excited at every frequency: starting short at 12.5 Hz, it would ring through the
     # record (1e-3 of its energy after 1 s, long after it has passed).
     xt, _ = shot(content(((1, 1.0, 1.0, 120.0),)))
-    assert np.all((xt[:, 1000:] ** 2).sum(axis=1) / (xt**2).sum(axis=1) < 1e-4)
+    assert np.all((xt[:, 1_000:] ** 2).sum(axis=1) / (xt**2).sum(axis=1) < 1e-4)
 
 
 def test_a_mode_fades_in_and_out_where_it_exists() -> None:
@@ -524,7 +524,7 @@ def test_the_traces_are_their_surface_and_body_parts() -> None:
     xt, truth = shot(everything)
     assert np.array_equal(xt, truth.surface + truth.body)
     assert truth.surface.any() and truth.body.any() and xt.dtype == np.float64
-    assert xt.shape == truth.surface.shape == truth.body.shape == (24, 2000)
+    assert xt.shape == truth.surface.shape == truth.body.shape == (24, 2_000)
 
     body_only, truth = shot(content(direct_p=0.3))
     assert np.array_equal(body_only, truth.body) and not truth.surface.any()
@@ -611,7 +611,7 @@ def test_a_late_shot_delays_every_arrival_and_the_traces() -> None:
         surface.shape[1],
         axis=1,
     )
-    inside = slice(100, 1800)  # away from the record's two ends, where this delay wraps
+    inside = slice(100, 1_800)  # away from the record's two ends, where this delay wraps
     scale = np.abs(surface).max()
     np.testing.assert_allclose(late_truth.surface[:, inside], delayed[:, inside], atol=1e-3 * scale)
     assert np.allclose(first_breaks(late) - first_breaks(on_time), 0.0137, atol=1.5 / SAMPLING_HZ)

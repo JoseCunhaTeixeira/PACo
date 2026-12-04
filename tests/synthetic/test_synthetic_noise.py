@@ -17,9 +17,9 @@ from paco.synthetic.noise import (
     ringing,
 )
 
-SAMPLING_HZ = 1000.0
+SAMPLING_HZ = 1_000.0
 # 24 receivers, a 20 Hz sine of 2 s on each.
-XT = np.sin(2 * np.pi * 20 * np.arange(2000) / SAMPLING_HZ)[None, :] * np.ones((24, 1))
+XT = np.sin(2 * np.pi * 20 * np.arange(2_000) / SAMPLING_HZ)[None, :] * np.ones((24, 1))
 
 Call = Callable[[np.ndarray, np.random.Generator], np.ndarray]
 # Each function on a record and a generator (the ones that draw nothing ignore it).
@@ -98,7 +98,7 @@ def test_the_noise_added_has_exactly_the_power_the_snr_asks_for(snr: float) -> N
 
 
 def test_the_default_level_is_the_median_traces_rms() -> None:
-    hot = np.stack([a * XT[0] for a in (1.0, 2.0, 3.0, 4.0, 1000.0)])  # one trace far above
+    hot = np.stack([a * XT[0] for a in (1.0, 2.0, 3.0, 4.0, 1_000.0)])  # one trace far above
     noise = add_white(hot, 0.0, np.random.default_rng(2)) - hot
     assert rms(noise) == pytest.approx(3.0 * rms(XT[0]), rel=1e-6)
 
@@ -218,12 +218,12 @@ def test_a_burst_peaks_at_its_strength_times_the_level(
 ) -> None:
     rng = np.random.default_rng(8)
     added = add_bursts(XT, 1, rng, length=XT.shape[1], **arguments) - XT
-    middle = added[added.any(axis=1)][:, 900:1100]  # where its window is at its peak
+    middle = added[added.any(axis=1)][:, 900:1_100]  # where its window is at its peak
     assert rms(middle) == pytest.approx(scale, rel=0.2)
 
 
 def test_a_burst_is_broadband() -> None:
-    added = add_bursts(XT, 1, np.random.default_rng(9), length=1000) - XT
+    added = add_bursts(XT, 1, np.random.default_rng(9), length=1_000) - XT
     _, power = spectrum(added)
     half = power.size // 2
     assert 0.65 < power[:half].sum() / power[half:].sum() < 1.55
@@ -246,7 +246,7 @@ def test_a_record_with_fewer_traces_than_a_burst_spans_still_takes_it() -> None:
         pytest.param({"strength": -1.0}, "strength", id="negative strength"),
         pytest.param({"strength": np.nan}, "strength", id="NaN strength"),
         pytest.param({"length": 0}, "length", id="empty burst"),
-        pytest.param({"length": 2001}, "length", id="longer than the record"),
+        pytest.param({"length": 2_001}, "length", id="longer than the record"),
         pytest.param({"level": 0.0}, "signal level", id="no level"),
     ],
 )
@@ -294,7 +294,7 @@ def test_reversed_trace_is_negated() -> None:
     assert np.array_equal(np.delete(out, 7, axis=0), np.delete(XT, 7, axis=0))
 
 
-@pytest.mark.parametrize("sampling_hz", [500.0, 1000.0, 2000.0])
+@pytest.mark.parametrize("sampling_hz", [500.0, 1_000.0, 2_000.0])
 def test_ringing_adds_a_sine_at_its_frequency_along_the_whole_trace(sampling_hz: float) -> None:
     t = np.arange(int(2 * sampling_hz)) / sampling_hz
     xt = np.sin(2 * np.pi * 20 * t)[None, :] * np.ones((3, 1))

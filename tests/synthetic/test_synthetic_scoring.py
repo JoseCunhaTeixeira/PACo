@@ -334,7 +334,7 @@ def test_a_dead_trace_of_a_real_shot_is_left_out() -> None:
 # --- M0
 
 FS = np.linspace(5, 50, 46)
-TRUE = 200 + 1000 / FS
+TRUE = 200 + 1_000 / FS
 
 
 def test_m0_score_on_a_curve_5_percent_off() -> None:
@@ -518,10 +518,10 @@ def test_a_range_must_run_from_low_to_high(kept: Kept) -> None:
 
 # 2 m at 200 m/s, 3 m at 300 m/s, then 500 m/s from 5 m down.
 GROUND = Ground(
-    thickness=(2.0, 3.0, 1000.0),
+    thickness=(2.0, 3.0, 1_000.0),
     vs=(200.0, 300.0, 500.0),
-    vp=(500.0, 700.0, 1200.0),
-    rho=(1800.0, 1900.0, 2000.0),
+    vp=(500.0, 700.0, 1_200.0),
+    rho=(1_800.0, 1_900.0, 2_000.0),
 )
 DEPTHS = np.arange(0.0, 10.0, 0.1)
 
@@ -546,7 +546,7 @@ def test_vs_score_ignores_what_lies_deeper_than_the_informed_depth() -> None:
 
 
 def test_vs_score_counts_the_informed_depth_itself() -> None:
-    depths, model = np.array([1.0, 5.0]), np.array([200.0, 1000.0])  # 5 m: 500 m/s, not 1000
+    depths, model = np.array([1.0, 5.0]), np.array([200.0, 1_000.0])  # 5 m: 500 m/s, not 1000
     assert vs_score(depths, model, GROUND, 5.0) == pytest.approx(0.5)  # 0 and 1: both counted
     assert vs_score(depths, model, GROUND, 4.99) == 0.0
 
@@ -566,7 +566,7 @@ def test_an_interface_belongs_to_the_layer_below() -> None:
 
 
 def test_vs_score_reads_the_half_space_at_any_depth_under_the_last_interface() -> None:
-    depths = np.array([6.0, 50.0, 5000.0])  # the half-space's thickness is ignored
+    depths = np.array([6.0, 50.0, 5_000.0])  # the half-space's thickness is ignored
     assert vs_score(depths, np.array([500.0, 500.0, 500.0]), GROUND, 1e6) == 0.0
 
 

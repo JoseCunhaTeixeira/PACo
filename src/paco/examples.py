@@ -109,7 +109,7 @@ EXAMPLES: dict[str, Example] = {
         '{"properties":{"n_iterations":{"type":"integer"},"vs_layers":{"type":"array"}}}',
     ),
     "invert": Example(
-        {"run_id": RUN, "parameters": {"n_iterations": 20000}},
+        {"run_id": RUN, "parameters": {"n_iterations": 20_000}},
         {
             "job_id": JOB,
             "run_id": RUN,

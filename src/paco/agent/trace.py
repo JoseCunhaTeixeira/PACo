@@ -23,7 +23,7 @@ from paco.agent.record import AnswerStep, ScopeStep, ToolStep, Transcript
 # The model's note after each message (paco.agent.scope): the user's own words come before it.
 _NOTE = "\n\n[PACo] "
 # The JSON-RPC code of a resource that does not exist (MCP's).
-RESOURCE_NOT_FOUND = -32002
+RESOURCE_NOT_FOUND = -32_002
 # How much of a tool's result a printed turn shows.
 _SHOWN = 160
 

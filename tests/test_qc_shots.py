@@ -7,7 +7,7 @@ from paco.qc.config import QCConfig
 from paco.qc.models import Attempt, GateResult, Metric
 from paco.qc.shots import pulse_widths, with_pulse
 
-MUTE = {"muting": {"method": "mute", "vmin": 80.0, "vmax": 1500.0}}
+MUTE = {"muting": {"method": "mute", "vmin": 80.0, "vmax": 1_500.0}}
 
 
 def _judged(unit: str, pulse: float | None) -> Attempt:

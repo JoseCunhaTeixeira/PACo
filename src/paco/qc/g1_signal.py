@@ -221,7 +221,7 @@ def judge_signal(
         flags.append(
             Flag(
                 name="inconsistent_trigger",
-                message=f"The first breaks stray by {scatter * 1000:.0f} ms from a straight "
+                message=f"The first breaks stray by {scatter * 1_000:.0f} ms from a straight "
                 "line: the delay differs from trace to trace, which no correction fixes.",
                 stage="preprocessing",
                 action=ExcludeRecord(record=record),
@@ -234,8 +234,8 @@ def judge_signal(
         # The trigger never below 0: a shot before the record's start, the recording started late;
         # the trigger at 0 and what is left said, or, at 0 already, said alone.
         t0 = round(applied_s + error, 4)
-        off = f"Trigger off by {error * 1000:+.0f} ms"
-        early = f"the shot came {-t0 * 1000:.0f} ms before the record started"
+        off = f"Trigger off by {error * 1_000:+.0f} ms"
+        early = f"the shot came {-t0 * 1_000:.0f} ms before the record started"
         flags.append(
             Flag(
                 name="shifted_trigger",

@@ -202,7 +202,7 @@ def test_the_tools_study_the_profile() -> None:
                         "profile": "active_test_profile",
                         "what": "gather",
                         "where": "105.dat",
-                        "mute": {"vmin": 80, "vmax": 1500},
+                        "mute": {"vmin": 80, "vmax": 1_500},
                     },
                 ),
                 await client.call_tool(

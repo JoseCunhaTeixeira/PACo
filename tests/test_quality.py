@@ -28,7 +28,7 @@ ACQUISITION = _line(48)
 WINDOW_LENGTH = 47.0  # m
 NOISE_FLOOR = 1 / math.sqrt(48)
 FREQUENCIES = np.arange(10.0, 40.5, 0.5)  # Hz
-VELOCITIES = np.arange(1.0, 1000.5, 0.5)  # m/s
+VELOCITIES = np.arange(1.0, 1_000.5, 0.5)  # m/s
 M0 = _m0(FREQUENCIES)  # m/s
 CONSTANT_WAVELENGTH = 6.0 * FREQUENCIES  # m/s, a 6 m wavelength at every frequency
 

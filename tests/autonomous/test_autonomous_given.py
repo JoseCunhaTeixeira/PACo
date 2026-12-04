@@ -41,13 +41,13 @@ from paco.settings import Settings
 TYPED = {
     "length_receivers": 24,
     "vmax_m_s": 350.0,
-    "iterations": 2000,
+    "iterations": 2_000,
     "vs_min_m_s": 150.0,
     "vs_max_m_s": 300.0,
 }
 USER = Given(
     line={"masw": {"length": 24}, "dispersion": {"vmax": 350.0}},
-    inversion={"n_iterations": 2000, "vs_min": 150.0, "vs_max": 300.0},
+    inversion={"n_iterations": 2_000, "vs_min": 150.0, "vs_max": 300.0},
 )
 LOCKED = "propose a change to them, never make it."
 
@@ -78,7 +78,7 @@ def test_a_setting_the_message_does_not_write_is_not_the_users() -> None:
             "fmax_hz": 0.0001,
             "iterations": 1,
             "vs_min_m_s": 0.0001,
-            "vs_max_m_s": 100000.0,
+            "vs_max_m_s": 100_000.0,
             "vmax_m_s": 600.0,
         }
     )
@@ -114,7 +114,7 @@ def test_a_change_of_the_users_settings_is_refused() -> None:
         given.check_line({"dispersion": {"vmax": 500, "nv": 250}}, USER)
     given.check_line({"dispersion": {"vmax": 350, "nv": 250}, "masw": {"step": 1}}, USER)
     with pytest.raises(ValueError, match=re.escape(f"n_iterations is the user's (2000): {LOCKED}")):
-        given.check_inversion({"n_iterations": 6000}, USER)
+        given.check_inversion({"n_iterations": 6_000}, USER)
     with pytest.raises(
         ValueError, match=re.escape("vs_max is the user's (300 m/s, every layer's)")
     ):
@@ -123,7 +123,7 @@ def test_a_change_of_the_users_settings_is_refused() -> None:
         ValueError, match=re.escape("vs_min is the user's (150 m/s, every layer's)")
     ):
         given.check_inversion({"vs_layers": [{"vs_min": 150}, {"vs_min": 100}]}, USER)
-    given.check_inversion({"n_iterations": 2000, "n_chains": 3, "free": {"max_layers": 4}}, USER)
+    given.check_inversion({"n_iterations": 2_000, "n_chains": 3, "free": {"max_layers": 4}}, USER)
 
 
 def test_the_users_settings_go_into_every_call() -> None:
@@ -141,12 +141,12 @@ def test_the_users_settings_go_into_every_call() -> None:
     rules = QCConfig().priors
     bounds = {"vs_min": 150.0, "vs_max": 300.0}
     assert given.with_inversion({"n_chains": 3}, USER, rules) == (
-        {"n_chains": 3, "n_iterations": 2000, "free": bounds},
-        {"n_iterations": 2000, "free": bounds},
+        {"n_chains": 3, "n_iterations": 2_000, "free": bounds},
+        {"n_iterations": 2_000, "free": bounds},
     )
     assert given.with_inversion({"layering": "fixed", "n_layers": 4}, USER, rules) == (
-        {"layering": "fixed", "n_layers": 4, "n_iterations": 2000, "vs_layers": [bounds]},
-        {"n_iterations": 2000, "vs_layers": [bounds]},
+        {"layering": "fixed", "n_layers": 4, "n_iterations": 2_000, "vs_layers": [bounds]},
+        {"n_iterations": 2_000, "vs_layers": [bounds]},
     )
 
 
@@ -155,7 +155,7 @@ def test_the_checks_keep_a_bound_the_user_gave(judged_line: JudgedLine) -> None:
     # 89.25's curve reaches 270 m/s: a top Vs of 200 m/s fails the checks before S4, kept.
     curve = saved_m0(judged_line.folder / "xmid_89.25" / CURVES_FILE)
     assert curve is not None
-    user = Given(inversion={"n_iterations": 2000, "vs_max": 200.0})
+    user = Given(inversion={"n_iterations": 2_000, "vs_max": 200.0})
     parameters, locked = given.with_inversion({}, user, QCConfig().priors)
 
     derived = derive_inversion(curve, QCConfig().priors, parameters, locked)
@@ -165,7 +165,7 @@ def test_the_checks_keep_a_bound_the_user_gave(judged_line: JudgedLine) -> None:
     assert "kept as given (the check sets" in note
     # A quick inversion keeps the user's iterations, the sampler's others short.
     quick = _at_effort(derived, parameters, locked, "quick").parameters
-    assert quick.n_iterations == 2000
+    assert quick.n_iterations == 2_000
     assert quick.n_chains == QUICK_SAMPLER["n_chains"]
 
 
@@ -200,7 +200,7 @@ def test_what_the_users_settings_hold_back(tmp_path: Path) -> None:
         name="not_converged",
         message="The chains disagree.",
         stage="inversion",
-        action=Override(stage="inversion", overrides={"n_iterations": 4000}),
+        action=Override(stage="inversion", overrides={"n_iterations": 4_000}),
     )
     # An older log's, which rejected the windows; now they stay flagged, the retry refused.
     for xmid in ("23.25", "24.75"):

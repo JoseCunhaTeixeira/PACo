@@ -75,9 +75,9 @@ class Limits:
     timeout, and the model's context (the loop warns near it)."""
 
     tool_calls: int = 15
-    seconds: float = 7200.0
+    seconds: float = 7_200.0
     tokens: int = 40_000  # the model's completion tokens over the answer, thinking included
-    tool_seconds: float = 3600.0
+    tool_seconds: float = 3_600.0
     context: int = LOCAL_CONTEXT
 
     @classmethod

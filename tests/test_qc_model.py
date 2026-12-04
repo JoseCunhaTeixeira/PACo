@@ -345,8 +345,8 @@ def _layers(n_layers: int, thickest: float, thinnest: float = 1.0) -> InversionP
     return InversionParameters.model_validate(
         {
             "n_layers": n_layers,
-            "vs_layers": [{"vs_min": 100.0, "vs_max": 1000.0}] * (n_layers - 1)
-            + [{"vs_min": 100.0, "vs_max": 2000.0}],
+            "vs_layers": [{"vs_min": 100.0, "vs_max": 1_000.0}] * (n_layers - 1)
+            + [{"vs_min": 100.0, "vs_max": 2_000.0}],
             "thickness_layers": [
                 {"thickness_min": thinnest, "thickness_max": thickest, "thickness_perturb_std": 1.0}
             ]

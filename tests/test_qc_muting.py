@@ -36,7 +36,7 @@ WIDER: dict[str, Any] = {"method": "mute", "vmin": 75.6, "vmax": 499.1, "width":
 STANDARD: dict[str, Any] = {
     "method": "mute",
     "vmin": 80.0,
-    "vmax": 1500.0,
+    "vmax": 1_500.0,
     "width": 0.05,
     "taper": 20,
 }
@@ -144,7 +144,7 @@ def _shot(refraction: float) -> Stream:
     """A surface wave at 200 m/s from a source 2 m before the first of 24 receivers 1 m apart,
     and with `refraction`, a head wave at 1200 m/s of that amplitude relative to it."""
     rng = np.random.default_rng(0)
-    ts = np.arange(1000) / 1000.0
+    ts = np.arange(1_000) / 1_000.0
     receivers = tuple(Coordinate(2.0 + i, 0.0, 0.0) for i in range(24))
     acquisition = LinearAcquisition(source=Coordinate(0.0, 0.0, 0.0), receivers=receivers)
     xt = rng.standard_normal((24, ts.size)) * 0.01
@@ -153,8 +153,8 @@ def _shot(refraction: float) -> Stream:
         return np.where(tau >= 0, tau * np.exp(-40 * tau) * np.cos(40 * np.pi * tau), 0.0) * 108.7
 
     for i, offset in enumerate(acquisition.offsets):
-        xt[i] += wavelet(ts - offset / 200.0) + refraction * wavelet(ts - offset / 1200.0)
-    return Stream(xt=xt, ts=ts, sampling_freq=1000.0, acquisition=acquisition)
+        xt[i] += wavelet(ts - offset / 200.0) + refraction * wavelet(ts - offset / 1_200.0)
+    return Stream(xt=xt, ts=ts, sampling_freq=1_000.0, acquisition=acquisition)
 
 
 def test_g1_mutes_a_record_whose_arrivals_outrun_the_cone() -> None:

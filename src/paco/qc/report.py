@@ -80,7 +80,7 @@ class Option(BaseModel):
 # without the user (stuck).
 type Status = Literal["ok", "partial", "refused", "stuck"]
 # The longest summary a result carries; the run's report holds the rest.
-SUMMARY_CAP = 4000
+SUMMARY_CAP = 4_000
 
 
 class StageResult(BaseModel):

@@ -29,7 +29,7 @@ class ImageThresholds(ImageLimits):
     model_config = ConfigDict(frozen=True, extra="forbid")
 
     vg_min: float = Field(default=80.0, gt=0, description="m/s, for the mute a retry suggests")
-    vg_max: float = Field(default=1500.0, gt=0, description="m/s, for the mute a retry suggests")
+    vg_max: float = Field(default=1_500.0, gt=0, description="m/s, for the mute a retry suggests")
 
 
 def judge_image(

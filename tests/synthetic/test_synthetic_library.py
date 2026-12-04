@@ -127,11 +127,11 @@ def test_the_library_is_the_set_that_was_pinned() -> None:
 
 
 def test_the_geometry_is_drawn_in_the_plans_ranges() -> None:
-    spacings, receivers, sampling = {0.5, 1, 1.5, 2, 3, 5}, {24, 48, 72, 96}, {500, 1000, 2000}
+    spacings, receivers, sampling = {0.5, 1, 1.5, 2, 3, 5}, {24, 48, 72, 96}, {500, 1_000, 2_000}
     assert {s.spacing_m for s in SPECS} == spacings
     assert {s.receivers for s in SPECS} == receivers
     assert {s.sampling_hz for s in SPECS} == sampling
-    assert {s.sampling_hz for s in PASSIVE} <= {500, 1000}  # their band ends by 60 Hz
+    assert {s.sampling_hz for s in PASSIVE} <= {500, 1_000}  # their band ends by 60 Hz
     for s in SPECS:
         low, high = (60, 300) if s.mode == "passive" else (1, 4)
         assert low <= s.duration_s <= high
@@ -392,7 +392,7 @@ HEAVY = LineSpec(
     water_table_m=None,
     receivers=96,
     spacing_m=5.0,
-    sampling_hz=2000.0,
+    sampling_hz=2_000.0,
     duration_s=4.0,
     shots_every=8,
     content=ShotContent(
@@ -413,7 +413,7 @@ HEAVY_PASSIVE = dataclasses.replace(
     mode="passive",
     shots_every=None,
     duration_s=300.0,
-    field=NoiseField(400, (500.0, 1500.0), 360.0, 0.0, (2.0, 60.0)),
+    field=NoiseField(400, (500.0, 1_500.0), 360.0, 0.0, (2.0, 60.0)),
 )
 
 

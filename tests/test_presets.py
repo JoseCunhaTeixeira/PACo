@@ -25,7 +25,7 @@ from sigpipe.transformers import Filter, Load, Slice
 # out, none (the nearest from 0, the farthest at any distance).
 # PACo's window length is 5 receivers, where PAC's form has 3.
 MASW_DEFAULTS = {"length": 5, "step": 1, "distance_min": None, "distance_max": None}
-DISPERSION_DEFAULTS = {"fmin": 0.0, "fmax": 100.0, "vmin": 1.0, "vmax": 1000.0, "nv": 1000}
+DISPERSION_DEFAULTS = {"fmin": 0.0, "fmax": 100.0, "vmin": 1.0, "vmax": 1_000.0, "nv": 1_000}
 
 ACTIVE_DEFAULTS = {
     "mode": "active",
@@ -350,14 +350,14 @@ INVERSION_NAMES = "layering, free, n_layers, vs_layers, thickness_layers, max_vs
 INVALID_PARAMETERS = [
     pytest.param(
         InversionParameters,
-        {"iterations": 2000},
+        {"iterations": 2_000},
         f"parameters.iterations: unknown parameter. Allowed: {INVERSION_NAMES}. "
         "Did you mean n_iterations?",
         id="parameter typo",
     ),
     pytest.param(
         InversionParameters,
-        {"inversion": {"n_iterations": 2000}},
+        {"inversion": {"n_iterations": 2_000}},
         f"parameters.inversion: unknown parameter. Allowed: {INVERSION_NAMES}.",
         id="wrapped in a key",
     ),
@@ -441,7 +441,7 @@ def test_resolving_the_defaults_changes_nothing(
             "active_test_profile",
             "active",
             "muting",
-            {"method": "mute", "vmax": 1500.0},
+            {"method": "mute", "vmax": 1_500.0},
             "width",
             0.0005,
         ),

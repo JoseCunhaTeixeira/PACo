@@ -263,7 +263,7 @@ class AnthropicChat:
             if kinds.adaptive.supported:
                 return {"type": "adaptive"}
             if kinds.enabled.supported:
-                budget = max(1024, min(THINKING_TOKENS, self._tokens(REPLY_TOKENS) // 2))
+                budget = max(1_024, min(THINKING_TOKENS, self._tokens(REPLY_TOKENS) // 2))
                 return {"type": "enabled", "budget_tokens": budget}
             return None
         if not think and kinds.disabled.supported:

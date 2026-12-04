@@ -61,7 +61,7 @@ EARLY_SHARE = 1.1
 SLOWEST_SHARE = 0.7
 FASTEST_SHARE = 2.0
 VELOCITIES = 600
-VELOCITY_TICKS = (50, 75, 100, 150, 200, 300, 400, 500, 700, 1000, 1500, 2000, 3000, 5000)
+VELOCITY_TICKS = (50, 75, 100, 150, 200, 300, 400, 500, 700, 1_000, 1_500, 2_000, 3_000, 5_000)
 # The frequencies the true M0 and the images are drawn at, in the band.
 FREQUENCIES = 160
 # The Vs section's columns along the line and rows down to 1.25 times its deepest interface.

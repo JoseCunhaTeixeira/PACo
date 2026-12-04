@@ -92,7 +92,7 @@ RIDGE_AT_VMAX = Flag(
     name="ridge_at_vmax",
     message="The energy maximum sits at vmax: the velocity range is too narrow.",
     stage="phase_shift",
-    action=Override(stage="phase_shift", overrides={"dispersion": {"vmax": 1500}}),
+    action=Override(stage="phase_shift", overrides={"dispersion": {"vmax": 1_500}}),
 )
 DEAD_TRACE = Flag(
     name="dead_trace",
@@ -114,7 +114,7 @@ def _manifest(xmids: list[float]) -> RunManifest:
                 "n_receivers": 96,
                 "receiver_x_range_m": [0.0, 95.0],
                 "receiver_spacing_m": 1.0,
-                "sampling_rate_hz": 1000.0,
+                "sampling_rate_hz": 1_000.0,
                 "nyquist_hz": 500.0,
                 "record_duration_range_s": [1.0, 1.0],
                 "source_x_range_m": [0.0, 0.0],
@@ -661,7 +661,7 @@ def test_the_report_gives_each_unit_its_verdicts_attempts_parameters_and_curve(
             unit="xmid_12.50",
             stage="phase_shift",
             attempt=2,
-            parameters={"dispersion": {"vmax": 1500}},
+            parameters={"dispersion": {"vmax": 1_500}},
             triggered_by="G2:ridge_at_vmax",
             started_at=WHEN,
             finished_at=WHEN,
@@ -688,7 +688,7 @@ def test_the_report_gives_each_unit_its_verdicts_attempts_parameters_and_curve(
     assert first.xmid == 12.5
     assert first.verdicts == {"G2": "pass", "G3": "pass"}
     assert first.attempts == 3
-    assert first.parameters == {"phase_shift": {"dispersion": {"vmax": 1500}}, "picking": {}}
+    assert first.parameters == {"phase_shift": {"dispersion": {"vmax": 1_500}}, "picking": {}}
     assert first.curve == curve
     assert first.rejected_for == ()
     assert second.rejected_for == ("Trace 7 is dead.",)
@@ -1006,7 +1006,7 @@ def test_the_phase_shift_done_again_keeps_the_old_results_and_logs_the_attempt(
     archive = run_folder / "xmid_17.25" / ATTEMPTS_FOLDER / "1_phase_shift"
     assert (archive / "DispersionImage_0000.hdf5").read_bytes() == before
     assert load_image(run_folder / "xmid_17.25").vs.max() == pytest.approx(500.0)
-    assert load_image(run_folder / "xmid_89.25").vs.max() == pytest.approx(1000.0)  # untouched
+    assert load_image(run_folder / "xmid_89.25").vs.max() == pytest.approx(1_000.0)  # untouched
     # The log holds the run's first attempts, then the two new ones.
     attempts = read_attempts(run_folder)
     assert [(a.unit, a.stage, a.attempt, a.triggered_by) for a in attempts] == [
@@ -1078,11 +1078,11 @@ def test_deep_merge_merges_a_stage_and_replaces_a_method() -> None:
         "threshold": 0.5,
         "vmin": None,
     }
-    assert deep_merge(line, {"selection": {"method": "fk", "vmax": 1500}})["selection"] == {
+    assert deep_merge(line, {"selection": {"method": "fk", "vmax": 1_500}})["selection"] == {
         "method": "fk",
         "threshold": 0.3,
         "vmin": None,
-        "vmax": 1500,
+        "vmax": 1_500,
     }
     assert deep_merge(line, {"selection": {"method": "none"}}) == {
         "masw": {"length": 5},

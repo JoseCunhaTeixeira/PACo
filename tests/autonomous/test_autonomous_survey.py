@@ -53,7 +53,7 @@ def test_the_lines_geometry_and_the_limits_it_sets(surveyed: Surveyed) -> None:
         ("105.dat", 5.25, "on the line", 0.0, 0.02),
     ]
     assert shots[-1] == ("197.dat", 143.25, "after the line", 0.75, 0.02)
-    assert (found.sampling_hz, found.nyquist_hz) == (2000, 1000)
+    assert (found.sampling_hz, found.nyquist_hz) == (2_000, 1_000)
     assert found.frequency_step_hz == pytest.approx(1 / 3, abs=1e-3)
     # Twice the spacing; windows of 5 receivers to half the line.
     assert (found.shortest_wavelength_m, found.lengths) == (3.0, (5, 48))
@@ -65,7 +65,7 @@ def test_the_raw_records_as_g1_measures_them(surveyed: Surveyed) -> None:
 
     assert found.reach_m == pytest.approx(66.64, abs=0.01)
     assert found.cone_m_s == pytest.approx((125.3, 202.5, 332.2), abs=0.1)
-    assert found.cone_traces == 1086
+    assert found.cone_traces == 1_086
     # Two records under G1's SNR, left out of every window.
     assert {unit for unit, result in found.g1.items() if result.verdict != "pass"} == {
         "101.dat",
@@ -114,7 +114,7 @@ def test_regular_shots_are_said_with_their_step(surveyed: Surveyed) -> None:
 @pytest.mark.slow
 def test_look_at_the_raw_records_before_the_first_commit(surveyed: Surveyed) -> None:
     study = surveyed.study
-    mute = Mute(vmin=80, vmax=1500)
+    mute = Mute(vmin=80, vmax=1_500)
 
     gather = look_survey(study, "gather", "105", vision=True)
     spectra = look_survey(study, "spectra", "105.dat", vision=True)

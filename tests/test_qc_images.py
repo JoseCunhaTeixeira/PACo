@@ -118,11 +118,11 @@ def test_the_image_of_one_mode_peaks_on_its_velocity(stacking: str) -> None:
         ],
     )
     records = {
-        name: _plane_wave(np.abs(x - s), 200.0, 1000.0, 1000)
+        name: _plane_wave(np.abs(x - s), 200.0, 1_000.0, 1_000)
         for name, s in zip(("a.mseed", "b.mseed"), sources, strict=True)
     }
 
-    image = window_image(records, x, window, 1000.0, (15.0, 50.0), (100.0, 400.0, 301), stacking)  # pyright: ignore[reportArgumentType]
+    image = window_image(records, x, window, 1_000.0, (15.0, 50.0), (100.0, 400.0, 301), stacking)  # pyright: ignore[reportArgumentType]
 
     assert image is not None and image.traces == 12
     assert (image.spacing_m, image.span_m) == (2.0, 22.0)  # the wavelengths it resolves
@@ -137,7 +137,7 @@ def test_a_window_with_no_shot_has_no_image() -> None:
     window = MASWWindow(
         xmid=14.0, selected_files=[], receiver_indices=list(range(5)), acquisitions=[]
     )
-    assert window_image({}, x, window, 1000.0, (15.0, 50.0), (100.0, 400.0, 31)) is None
+    assert window_image({}, x, window, 1_000.0, (15.0, 50.0), (100.0, 400.0, 31)) is None
     assert receivers  # the window's receivers stand, only its shots are gone
 
 

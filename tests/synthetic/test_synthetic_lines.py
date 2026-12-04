@@ -454,8 +454,8 @@ def test_a_line_shot_between_receivers_images_its_truth() -> None:
         fmin=25.0,
         fmax=45.0,
         vmin=50.0,
-        vmax=1000.0,
-        nv=1901,
+        vmax=1_000.0,
+        nv=1_901,
     )
     picked = vs[image.argmax(axis=1)]
     true = line.truth.m0_under(line.receiver_x[12], line.receiver_x[23], fs.astype(np.float64))
@@ -495,7 +495,7 @@ def test_a_record_s_image_follows_the_true_m0() -> None:
     xt = line.records["1.mseed"]
     offsets = np.abs(line.receiver_x - line.sources["1.mseed"])
     fs, vs, image = phase_shift(
-        xt, SAMPLING_HZ, offsets, fmin=10.0, fmax=40.0, vmin=50.0, vmax=1000.0, nv=1901
+        xt, SAMPLING_HZ, offsets, fmin=10.0, fmax=40.0, vmin=50.0, vmax=1_000.0, nv=1_901
     )
     picked = vs[image.argmax(axis=1)]
     true = line.truth.m0_under(line.receiver_x[0], line.receiver_x[-1], fs.astype(np.float64))

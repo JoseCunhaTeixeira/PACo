@@ -42,7 +42,7 @@ STACKINGS: dict[str, Any] = {
     ]
 }
 PINNED: dict[str, Any] = {
-    "group_velocities": {"slowest": {"value": 80}, "fastest": {"value": 1500}},
+    "group_velocities": {"slowest": {"value": 80}, "fastest": {"value": 1_500}},
     "active": {
         "length": LENGTHS,
         "distance_max": {"values": [0.125, 0.25, 0.5, 1.0]},
@@ -116,8 +116,8 @@ def test_each_method_searches_the_settings_of_its_page(input_dir: Path) -> None:
     # The mutes from the cone and the grid's velocities, as PACo's mute_candidates makes them.
     made = {v.name: v.changes["muting"] for v in axis["muting"].values}
     assert made["none"] == {"method": "none"}
-    assert (made["standard"]["vmin"], made["standard"]["vmax"]) == (80.0, 1500.0)
-    assert (made["wider"]["vmin"], made["wider"]["vmax"]) == (round(150 / 2.25, 1), 2025.0)
+    assert (made["standard"]["vmin"], made["standard"]["vmax"]) == (80.0, 1_500.0)
+    assert (made["wider"]["vmin"], made["wider"]["vmax"]) == (round(150 / 2.25, 1), 2_025.0)
     assert (made["tight"]["vmin"], made["tight"]["vmax"]) == (200.0, 450.0)
     # The FK thresholds 0 to 1, the band between the grid's velocities.
     noisy = {a.name: a for a in noise}
@@ -127,7 +127,7 @@ def test_each_method_searches_the_settings_of_its_page(input_dir: Path) -> None:
     assert noisy["fk_band"].values[1].changes["selection"] | {} == {
         "method": "fk",
         "vmin": 80.0,
-        "vmax": 1500.0,
+        "vmax": 1_500.0,
     }
 
 
@@ -399,7 +399,7 @@ def test_a_sheet_is_drawn_from_the_variants_thumbnails(tmp_path: Path) -> None:
     def thumb(xmid: float) -> grid.Thumb:
         image = np.tile(np.linspace(0, 255, grid.THUMB, dtype=np.uint8)[:, None], grid.THUMB)
         pick = (np.array([10.0, 20.0], dtype=np.float32), np.array([300.0, 250.0], np.float32))
-        return grid.Thumb(xmid, image, (0.0, 100.0, 1.0, 1000.0), 0.33, pick, (3.0, 54.0))
+        return grid.Thumb(xmid, image, (0.0, 100.0, 1.0, 1_000.0), 0.33, pick, (3.0, 54.0))
 
     grid.write_thumbs(tmp_path / "g1.npz", [thumb(15.0), thumb(50.0), thumb(90.0), thumb(125.0)])
     grid.write_thumbs(tmp_path / "g2.npz", [thumb(15.0), thumb(50.0)])
@@ -408,7 +408,7 @@ def test_a_sheet_is_drawn_from_the_variants_thumbnails(tmp_path: Path) -> None:
     drawn = look.draw_sheet(tmp_path, ["g1", "g2"], {"g1": 7, "g2": 13}, (15.0, 50.0, 90.0, 125.0))
 
     assert [one.xmid for one in read] == [15.0, 50.0]
-    assert read[0].extent == (0.0, 100.0, 1.0, 1000.0) and read[0].lines_m == (3.0, 54.0)
+    assert read[0].extent == (0.0, 100.0, 1.0, 1_000.0) and read[0].lines_m == (3.0, 54.0)
     assert np.array_equal(read[0].image, thumb(15.0).image)
     assert np.array_equal(read[1].pick[1], np.array([300.0, 250.0], np.float32))
     assert drawn.startswith(b"\x89PNG")
@@ -466,7 +466,7 @@ def test_settings_are_tried_once_the_grid_has_run() -> None:
     [
         (
             "active_test_profile",
-            {"masw": {"length": 24}, "muting": {"method": "mute", "vmin": 80.0, "vmax": 1500.0}},
+            {"masw": {"length": 24}, "muting": {"method": "mute", "vmin": 80.0, "vmax": 1_500.0}},
             [
                 {"masw": {"length": 24, "distance_max": 30.0}},
                 {
@@ -490,7 +490,7 @@ def test_settings_are_tried_once_the_grid_has_run() -> None:
             [
                 {"selection": {"method": "fk", "threshold": 0.1}},
                 {
-                    "selection": {"method": "fk", "threshold": 0.05, "vmin": 80, "vmax": 1500},
+                    "selection": {"method": "fk", "threshold": 0.05, "vmin": 80, "vmax": 1_500},
                     "stacking": {"method": "phase_weighted", "nu": 4},
                 },
             ],

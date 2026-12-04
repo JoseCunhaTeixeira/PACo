@@ -17,7 +17,7 @@ from paco.qc.reading import (
 
 FS = np.linspace(8.0, 60.0, 53)
 VS = np.linspace(80.0, 800.0, 721)
-M0 = 180.0 + 2400.0 / FS  # m/s: rising into its lobe at the low frequencies
+M0 = 180.0 + 2_400.0 / FS  # m/s: rising into its lobe at the low frequencies
 TRACES = 16  # a noise floor of 0.5
 
 
@@ -73,7 +73,7 @@ def test_a_lone_peak_does_not_start_the_ridge() -> None:
 # from 2 Hz): it resolves wavelengths from twice its spacing (4 m) to its span (46 m).
 SPACING, SPAN, WIDE_TRACES = 2.0, 46.0, 24
 WIDE_FS = np.arange(2.0, 60.5, 1.0)
-WIDE_VS = np.arange(5.0, 1000.5, 1.0)
+WIDE_VS = np.arange(5.0, 1_000.5, 1.0)
 
 
 def wide_image(*ridges: tuple[np.ndarray, float]) -> np.ndarray:
@@ -86,7 +86,7 @@ def wide_image(*ridges: tuple[np.ndarray, float]) -> np.ndarray:
 
 
 def test_aliased_and_unresolved_peaks_are_not_read() -> None:
-    m0 = 180.0 + 2400.0 / WIDE_FS
+    m0 = 180.0 + 2_400.0 / WIDE_FS
     # The aliases of the energy arriving at once (wavelengths of one spacing), brighter than M0,
     # and, under 8 Hz, the unresolved stripes: rows bright and rippled at the wavelengths longer
     # than the window.

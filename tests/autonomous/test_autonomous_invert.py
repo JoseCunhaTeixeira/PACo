@@ -48,7 +48,7 @@ REJECTED = (
     "no_ridge, on_data, narrow_span, too_few_points and prominence remain after the line's pick "
     "and a guide from the neighbours"
 )
-RERUN = {"windows": "xmids:[74.25, 75.75]", "parameters": {"n_iterations": 6000}}
+RERUN = {"windows": "xmids:[74.25, 75.75]", "parameters": {"n_iterations": 6_000}}
 # A model rejected after one quick pass, naming each fixable flag G5 may raise on it: the chains'
 # seeds change with the run's id.
 FIXABLE = (
@@ -167,13 +167,13 @@ def inverted(input_dir: Path, tmp_path_factory: pytest.TempPathFactory) -> Itera
                     "advise", {"profile": "active_test_profile", "topic": "inversion"}
                 )
                 # The user gives the iterations: a group changing them is refused.
-                given.give(study, given.Given(inversion={"n_iterations": 3000}))
+                given.give(study, given.Given(inversion={"n_iterations": 3_000}))
                 said["the user's"] = await call(
                     "invert",
                     {
                         "profile": "active_test_profile",
                         "groups": [
-                            {"windows": "xmids:[78.75]", "parameters": {"n_iterations": 6000}}
+                            {"windows": "xmids:[78.75]", "parameters": {"n_iterations": 6_000}}
                         ],
                         "effort": "quick",
                     },
@@ -198,7 +198,7 @@ def test_one_pass_then_one_group_rerun(inverted: Inverted) -> None:
     )
     done = invert.inversions_of(inverted.study)
     assert [(one.unit, one.number) for one in done[11:]] == [("xmid_74.25", 2), ("xmid_75.75", 2)]
-    assert {one.parameters["n_iterations"] for one in done[11:]} == {6000}
+    assert {one.parameters["n_iterations"] for one in done[11:]} == {6_000}
     assert {one.parameters["n_iterations"] for one in done[:11]} == {QUICK_SAMPLER["n_iterations"]}
 
 
@@ -261,7 +261,7 @@ def test_the_same_seed_makes_the_same_models(inverted: Inverted, tmp_path: Path)
     curve = saved_m0(window / CURVES_FILE)
     assert curve is not None
     parameters = derive_inversion(curve, QCConfig().priors).parameters.model_copy(
-        update={"n_iterations": 1200, "n_burnin_iterations": 300, "n_chains": 2}
+        update={"n_iterations": 1_200, "n_burnin_iterations": 300, "n_chains": 2}
     )
     models: list[str] = []
     for name, seed in (("a", 11), ("b", 11), ("c", 12)):
@@ -347,7 +347,7 @@ def test_g5_keeps_a_model_past_the_studys_longer_runs(inverted: Inverted, tmp_pa
     short = replace(
         derived,
         parameters=derived.parameters.model_copy(
-            update={"n_iterations": 1200, "n_burnin_iterations": 300, "n_chains": 2}
+            update={"n_iterations": 1_200, "n_burnin_iterations": 300, "n_chains": 2}
         ),
     )
     flags: dict[int, set[str]] = {}
@@ -385,7 +385,7 @@ def test_the_full_effort_runs_pacs_sampler_at_least() -> None:
     at_effort = invert._at_effort  # pyright: ignore[reportPrivateUsage]
     # A window looked at quickly, then inverted at the full effort: the quick sampler is not
     # carried over; longer runs stay, and so do the user's iterations.
-    looked = _derived(n_iterations=3000, n_burnin_iterations=750, n_chains=2)
+    looked = _derived(n_iterations=3_000, n_burnin_iterations=750, n_chains=2)
     assert _sampler(at_effort(looked, {}, {}, "full")) == (200_000, 50_000, 5)
     longer = _derived(n_iterations=400_000, n_burnin_iterations=100_000)
     assert _sampler(at_effort(longer, {}, {}, "full")) == (400_000, 100_000, 5)
@@ -397,16 +397,16 @@ def test_the_full_effort_runs_pacs_sampler_at_least() -> None:
         check_full({"n_iterations": 20_000, "n_burnin_iterations": 5_000}, given.Given())
     check_full({"n_iterations": 400_000, "n_chains": 8}, given.Given())
     # The user's iterations, said again, stay theirs.
-    check_full({"n_iterations": 2000}, given.Given(inversion={"n_iterations": 2000}))
+    check_full({"n_iterations": 2_000}, given.Given(inversion={"n_iterations": 2_000}))
 
 
 def test_the_quick_effort_is_short_unless_given() -> None:
     at_effort = invert._at_effort  # pyright: ignore[reportPrivateUsage]
     # After a full run, the short sampler again; iterations given keep their quarter of burn-in.
     full = _derived(n_iterations=400_000)
-    assert _sampler(at_effort(full, {}, {}, "quick")) == (3000, 750, 2)
+    assert _sampler(at_effort(full, {}, {}, "quick")) == (3_000, 750, 2)
     given = _derived(n_iterations=20_000)
-    assert _sampler(at_effort(given, {"n_iterations": 20_000}, {}, "quick")) == (20_000, 5000, 2)
+    assert _sampler(at_effort(given, {"n_iterations": 20_000}, {}, "quick")) == (20_000, 5_000, 2)
     users = _derived(n_iterations=50_000)
     assert _sampler(at_effort(users, {}, {"n_iterations": 50_000}, "quick")) == (50_000, 12_500, 2)
 
@@ -427,7 +427,7 @@ def test_g5s_loop_weighs_the_studys_runs_at_the_same_effort() -> None:
             at=datetime.now(UTC),
         )
 
-    own = [ran("quick", 3000, "not_converged"), ran("full", 200_000, "not_converged")]
+    own = [ran("quick", 3_000, "not_converged"), ran("full", 200_000, "not_converged")]
     own.append(ran("full", 400_000, "not_converged"))
     # The quick look is not one of the full runs: 800 000 iterations sample longer a second time.
     assert loop(own, 800_000, "full") == inverting.Loop(MIN_LAYERS, 2, False)

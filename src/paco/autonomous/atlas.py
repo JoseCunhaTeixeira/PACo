@@ -34,14 +34,14 @@ from paco.autonomous.tools.look import DPI, Mute, draw_correlations, draw_image,
 
 # The records: 3 s at 500 Hz (columns of 1/3 Hz, as PAC's lines), receivers 1.5 m apart.
 SAMPLING = 500.0
-SAMPLES = 1500
+SAMPLES = 1_500
 SPACING = 1.5
 FREQUENCIES = np.fft.rfftfreq(SAMPLES, 1 / SAMPLING)
 # The colours a sheet keeps: as sharp to the eye, a few times lighter, and the host sends the
 # atlas with every call.
 COLOURS = 128
 # The gathers' mute, drawn: PACo's standard window, with the tail PACo gives it.
-MUTE = Mute(vmin=80, vmax=1500)
+MUTE = Mute(vmin=80, vmax=1_500)
 # The true M0 where the image holds none of its energy: green, a colour the images' scale has not,
 # edged darker.
 NO_ENERGY = "#00e64d"
@@ -120,7 +120,7 @@ class Shot:
     ringing: int | None = None  # a receiver ringing at 41 Hz all along, at half its peak
     noisy: tuple[int, ...] = ()  # receivers carrying noise as strong as the surface waves
     fmax: float = 100.0  # Hz, the image's top frequency
-    vmax: float = 1000.0  # m/s, the image's top velocity
+    vmax: float = 1_000.0  # m/s, the image's top velocity
     seed: int = 0
 
     def positions(self) -> np.ndarray:
@@ -168,10 +168,10 @@ def traces(shot: Shot) -> np.ndarray:
         weight = np.where(exists, amplitude(FREQUENCIES), 0.0)[None, :]
         spectra += weight * source * wave * damping
     if shot.refraction:
-        delay = 0.012 + x / 1500.0
+        delay = 0.012 + x / 1_500.0
         spectra += shot.refraction * source * np.exp(-2j * np.pi * f * delay) / x
     if shot.other_source:
-        spectra += shot.other_source * source * np.exp(-2j * np.pi * f * (1.95 + x / 4000.0))
+        spectra += shot.other_source * source * np.exp(-2j * np.pi * f * (1.95 + x / 4_000.0))
     out = np.fft.irfft(spectra, n=SAMPLES, axis=1)
     # Noise, a share of the median trace's peak: a trace by the shot does not set it.
     level = float(np.median(np.max(np.abs(out), axis=1))) or 1.0
@@ -317,7 +317,7 @@ IMAGES = (
             excited=((0, ones), (1, _m1_brighter)),
             receivers=32,
             fmax=80.0,
-            vmax=1200.0,
+            vmax=1_200.0,
             seed=4,
         ),
     ),
@@ -381,11 +381,11 @@ IMAGES = (
     Example("13. Smear", Shot(ground=MEDIUM, receivers=6, spacing=1.0, seed=12)),
     Example(
         "14. A weak ridge",
-        Shot(ground=STIFF, receivers=12, spacing=2.0, noise=0.6, fmax=70.0, vmax=1200.0, seed=13),
+        Shot(ground=STIFF, receivers=12, spacing=2.0, noise=0.6, fmax=70.0, vmax=1_200.0, seed=13),
     ),
     Example("15. Beyond reach", Shot(ground=DEEP, receivers=8, seed=14)),
     Example(
-        "16. No surface waves", Shot(excited=(), refraction=3.0, noise=0.3, vmax=2000.0, seed=15)
+        "16. No surface waves", Shot(excited=(), refraction=3.0, noise=0.3, vmax=2_000.0, seed=15)
     ),
 )
 CORRELATIONS = (

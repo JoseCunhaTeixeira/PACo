@@ -499,7 +499,7 @@ class MetaServer:
         if uri.startswith("paco://runs/"):
             found = [one for one in listed if one["run_id"] == uri.removeprefix("paco://runs/")]
             if not found:
-                raise MCPError(-32002, f"Unknown run: {uri}")
+                raise MCPError(-32_002, f"Unknown run: {uri}")
             text = json.dumps(found[0])
         elif uri == "paco://runs":
             text = json.dumps({"runs": listed})

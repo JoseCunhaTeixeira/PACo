@@ -74,7 +74,7 @@ class MuteRules(BaseModel):
         "tight one, the median peak velocity divided and multiplied by it.",
     )
     standard: tuple[float, float] = Field(
-        default=(80.0, 1500.0), description="The standard mute's velocities, m/s: G2's and G3's."
+        default=(80.0, 1_500.0), description="The standard mute's velocities, m/s: G2's and G3's."
     )
     width_s: float = Field(
         default=0.05,
@@ -245,7 +245,7 @@ def line_trigger(
     t0 = round(max(statistics.median(shots), 0.0), 4)
     side = "before" if error < 0 else "after"
     return {"trigger": {"t0": t0}}, (
-        f"trigger t0 {t0:g} s: where the first breaks put the shots, {abs(error) * 1000:.0f} ms "
+        f"trigger t0 {t0:g} s: where the first breaks put the shots, {abs(error) * 1_000:.0f} ms "
         f"{side} their files' trigger (the median of the {len(errors)} records G1 kept), set "
         "before the mute trial so that every mute cuts around the shot.",
     )

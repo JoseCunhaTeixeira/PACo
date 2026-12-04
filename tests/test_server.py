@@ -638,7 +638,7 @@ def test_redo_needs_windows_that_exist() -> None:
         (
             # A model's guess: the message names the right ones, or the model guesses again.
             "invert",
-            {"run_id": "20260923-000000-0000", "parameters": {"iterations": 2000, "chains": 1}},
+            {"run_id": "20260923-000000-0000", "parameters": {"iterations": 2_000, "chains": 1}},
             "- parameters.iterations: unknown parameter. Allowed: layering, free, n_layers, "
             "vs_layers, thickness_layers, max_vs_drop, n_iterations, n_burnin_iterations, "
             "n_chains. Did you mean n_iterations?\n"

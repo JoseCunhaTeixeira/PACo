@@ -85,7 +85,7 @@ def test_a_mute_without_width_or_taper_gets_the_workflows(input_dir: Path) -> No
     taper = round(config.mute.taper_s * profile.sampling_rate_hz)
 
     trial = concrete(
-        {"muting": {"method": "mute", "vmin": 80, "vmax": 1500}}, profile, config, None
+        {"muting": {"method": "mute", "vmin": 80, "vmax": 1_500}}, profile, config, None
     )
 
     muting = trial.preset.model_dump()["muting"]
@@ -93,11 +93,11 @@ def test_a_mute_without_width_or_taper_gets_the_workflows(input_dir: Path) -> No
     assert trial.settings["muting"] == {
         "method": "mute",
         "vmin": 80,
-        "vmax": 1500,
+        "vmax": 1_500,
         "width": config.mute.width_s,
         "taper": taper,
     }
-    given = {"muting": {"method": "mute", "vmin": 80, "vmax": 1500, "width": 0.1, "taper": 0}}
+    given = {"muting": {"method": "mute", "vmin": 80, "vmax": 1_500, "width": 0.1, "taper": 0}}
     kept = concrete(given, profile, config, None).preset.model_dump()["muting"]
     assert (kept["width"], kept["taper"]) == (0.1, 0)
 

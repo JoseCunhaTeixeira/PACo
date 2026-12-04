@@ -28,8 +28,8 @@ from paco.synthetic.modes import GRID, phase_velocities
 SOIL = Ground(
     thickness=(2.0, 4.0, 10.0),
     vs=(150.0, 250.0, 600.0),
-    vp=(400.0, 600.0, 1400.0),
-    rho=(1700.0, 1800.0, 2000.0),
+    vp=(400.0, 600.0, 1_400.0),
+    rho=(1_700.0, 1_800.0, 2_000.0),
 )
 
 
@@ -65,10 +65,10 @@ def test_every_family_draws_a_valid_ground() -> None:
         pytest.param({"vs": (150.0, 250.0)}, "same length", id="a layer short"),
         pytest.param({"thickness": (2.0, 0.0, 10.0)}, "thickness must be > 0", id="no thickness"),
         pytest.param({"vs": (150.0, -250.0, 600.0)}, "vs must be > 0", id="negative Vs"),
-        pytest.param({"rho": (1700.0, 1800.0, math.nan)}, "rho must be > 0", id="NaN density"),
-        pytest.param({"vp": (400.0, 300.0, 1400.0)}, "vs \\* sqrt\\(2\\)", id="Vp under Vs*sqrt2"),
+        pytest.param({"rho": (1_700.0, 1_800.0, math.nan)}, "rho must be > 0", id="NaN density"),
+        pytest.param({"vp": (400.0, 300.0, 1_400.0)}, "vs \\* sqrt\\(2\\)", id="Vp under Vs*sqrt2"),
         pytest.param(  # exactly Vs * sqrt(2): not above it
-            {"vp": (150.0 * 2**0.5, 600.0, 1400.0)}, "vs \\* sqrt\\(2\\)", id="Vp at Vs*sqrt2"
+            {"vp": (150.0 * 2**0.5, 600.0, 1_400.0)}, "vs \\* sqrt\\(2\\)", id="Vp at Vs*sqrt2"
         ),
     ],
 )
@@ -81,7 +81,7 @@ def test_a_ground_refuses_what_is_not_a_layered_ground(
 
 def test_a_ground_needs_a_half_space_under_a_layer() -> None:
     with pytest.raises(ValueError, match="at least 2 layers"):
-        Ground(thickness=(5.0,), vs=(150.0,), vp=(400.0,), rho=(1700.0,))
+        Ground(thickness=(5.0,), vs=(150.0,), vp=(400.0,), rho=(1_700.0,))
 
 
 def test_a_ground_is_a_value_that_can_key_a_cache() -> None:
@@ -98,18 +98,18 @@ def test_vp_vs_ratio_and_density_stay_in_their_ranges() -> None:
     for family in Family:
         for g in draws(family, 50):
             assert inside((p / s for p, s in zip(g.vp, g.vs, strict=True)), 1.7, 3.5)
-            assert inside(g.rho, 1600, 2200)
+            assert inside(g.rho, 1_600, 2_200)
 
 
 def test_a_drawn_half_space_has_sigpipes_forward_models_thickness() -> None:
-    assert all(g.thickness[-1] == 1000.0 for f in Family for g in draws(f, 20))
+    assert all(g.thickness[-1] == 1_000.0 for f in Family for g in draws(f, 20))
 
 
 def test_gradient_rises_layer_by_layer_to_its_half_space() -> None:
     grounds = draws(Family.GRADIENT)
     assert {g.n_layers - 1 for g in grounds} == {4, 5, 6, 7}
     for g in grounds:
-        assert inside(g.vs[:1], 100, 250) and inside(g.vs[-1:], 400, 1200)
+        assert inside(g.vs[:1], 100, 250) and inside(g.vs[-1:], 400, 1_200)
         assert inside(ratios(g.vs), 1.15, 1.5)  # the half-space one more step
         assert inside(g.thickness[:-1], 1, 6)
 
@@ -118,16 +118,16 @@ def test_steps_jump_from_a_soft_top_to_a_stiff_half_space() -> None:
     grounds = draws(Family.STEPS)
     assert {g.n_layers - 1 for g in grounds} == {2, 3, 4}
     for g in grounds:
-        assert inside(g.vs[:1], 100, 300) and inside(g.vs[-1:], 500, 1500)
+        assert inside(g.vs[:1], 100, 300) and inside(g.vs[-1:], 500, 1_500)
         assert inside(ratios(g.vs), 1.5, 3.0)
         assert inside(g.thickness[:-1], 1, 6)
 
 
 def test_inversion_has_a_softer_layer_between_a_stiffer_one_and_the_half_space() -> None:
-    for g in draws(Family.INVERSION, 5000):  # a half-space under the softer layer is rare
+    for g in draws(Family.INVERSION, 5_000):  # a half-space under the softer layer is rare
         assert g.n_layers == 4
         top, stiff, soft, half_space = g.vs
-        assert inside([top], 100, 250) and inside([half_space], 400, 1000)
+        assert inside([top], 100, 250) and inside([half_space], 400, 1_000)
         assert inside([stiff / top], 1.5, 2.5) and inside([soft / stiff], 0.5, 0.8)
         assert half_space > soft
         assert inside(g.thickness[:-1], 1, 6)
@@ -156,7 +156,7 @@ def test_thin_layers_alternate_around_a_gradient_from_150_to_500() -> None:
 def test_shallow_bedrock_is_soft_soil_a_few_metres_thick() -> None:
     for g in draws(Family.SHALLOW_BEDROCK):
         assert g.n_layers == 2
-        assert inside(g.vs[:1], 150, 300) and inside(g.vs[1:], 800, 2000)
+        assert inside(g.vs[:1], 150, 300) and inside(g.vs[1:], 800, 2_000)
         assert inside(g.thickness[:1], 2, 8)
 
 
@@ -164,7 +164,7 @@ def test_deep_bedrock_is_a_gradient_over_bedrock_tens_of_metres_down() -> None:
     grounds = draws(Family.DEEP_BEDROCK)
     assert {g.n_layers - 1 for g in grounds} == {4, 5, 6, 7}
     for g in grounds:
-        assert inside(g.vs[:1], 100, 250) and inside(g.vs[-1:], 800, 2000)
+        assert inside(g.vs[:1], 100, 250) and inside(g.vs[-1:], 800, 2_000)
         assert inside(ratios(g.vs[:-1]), 1.15, 1.5)
         assert g.vs[-1] >= 1.15 * g.vs[-2]
         assert inside([sum(g.thickness[:-1])], 15, 40)
@@ -194,7 +194,7 @@ def test_a_layer_count_is_kept_and_any_other_refused(family: Family, counts: Seq
 def test_water_table_raises_vp_only() -> None:
     g = draw_ground(Family.GRADIENT, np.random.default_rng(3))
     w = water_table(g, depth_m=g.thickness[0])
-    assert w.vs == g.vs and min(w.vp[1:]) >= 1500.0
+    assert w.vs == g.vs and min(w.vp[1:]) >= 1_500.0
     assert w.vp[0] == g.vp[0] and w.rho == g.rho and w.thickness == g.thickness
 
 
@@ -203,8 +203,8 @@ def test_water_table_splits_the_layer_it_crosses() -> None:
 
     assert w.thickness == (2.0, 1.0, 3.0, 10.0)
     assert w.vs == (150.0, 250.0, 250.0, 600.0)
-    assert w.rho == (1700.0, 1800.0, 1800.0, 2000.0)
-    assert w.vp == (400.0, 600.0, 1500.0, 1500.0)
+    assert w.rho == (1_700.0, 1_800.0, 1_800.0, 2_000.0)
+    assert w.vp == (400.0, 600.0, 1_500.0, 1_500.0)
 
 
 def test_water_table_splits_the_half_space_too() -> None:
@@ -212,16 +212,16 @@ def test_water_table_splits_the_half_space_too() -> None:
 
     assert w.thickness == (2.0, 4.0, 3.0, 10.0)
     assert w.vs == (150.0, 250.0, 600.0, 600.0)
-    assert w.vp == (400.0, 600.0, 1400.0, 1500.0)
+    assert w.vp == (400.0, 600.0, 1_400.0, 1_500.0)
 
 
 def test_water_table_on_an_interface_splits_nothing_and_never_lowers_vp() -> None:
     at_interface = water_table(SOIL, depth_m=6.0)
-    assert at_interface.thickness == SOIL.thickness and at_interface.vp == (400.0, 600.0, 1500.0)
+    assert at_interface.thickness == SOIL.thickness and at_interface.vp == (400.0, 600.0, 1_500.0)
 
-    stiff = dataclasses.replace(SOIL, vp=(400.0, 600.0, 1800.0))
+    stiff = dataclasses.replace(SOIL, vp=(400.0, 600.0, 1_800.0))
     at_surface = water_table(stiff, depth_m=0.0)
-    assert at_surface.thickness == stiff.thickness and at_surface.vp == (1500.0, 1500.0, 1800.0)
+    assert at_surface.thickness == stiff.thickness and at_surface.vp == (1_500.0, 1_500.0, 1_800.0)
 
 
 def test_water_table_below_every_layer_leaves_the_ground_dry() -> None:

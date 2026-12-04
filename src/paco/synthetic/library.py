@@ -64,7 +64,7 @@ from paco.synthetic.modes import GRID
 from paco.synthetic.passive import NoiseField
 from paco.synthetic.shots import ShotContent, Wavelet
 
-_SEED = 2026
+_SEED = 2_026
 # The modes of the lines in the order they are drawn, and how many lines of each.
 _MODES: tuple[tuple[Mode, int], ...] = (
     ("active", 180),
@@ -92,8 +92,8 @@ _SMOKE_MIN_SPAN_M = 40.0
 # Geometry.
 _RECEIVERS = (24, 48, 72, 96)
 _SPACINGS_M = (0.5, 1.0, 1.5, 2.0, 3.0, 5.0)
-_SAMPLING_HZ = (500.0, 1000.0, 2000.0)
-_PASSIVE_SAMPLING_HZ = (500.0, 1000.0)
+_SAMPLING_HZ = (500.0, 1_000.0, 2_000.0)
+_PASSIVE_SAMPLING_HZ = (500.0, 1_000.0)
 _SHOT_S = (1.0, 4.0)
 _PASSIVE_S = (60.0, 300.0)
 # The slowest surface waves (m/s) a shot's record is long enough for the span to cross.

@@ -19,7 +19,7 @@ from paco.qc.g1_signal import (
 )
 from paco.qc.models import GateResult
 
-SAMPLING = 1000.0
+SAMPLING = 1_000.0
 N_TRACES = 24
 DX = 1.0
 VELOCITY = 200.0  # m/s, the surface wave
@@ -241,7 +241,7 @@ def test_a_trigger_that_differs_from_trace_to_trace_rejects_the_record() -> None
 
 
 def test_a_passive_record_gets_only_the_checks_without_a_trigger() -> None:
-    stream = _with_trace(_shot(), 3, np.zeros(2000, dtype=np.float32))
+    stream = _with_trace(_shot(), 3, np.zeros(2_000, dtype=np.float32))
 
     result = judge_signal("1.dat", stream, THRESHOLDS, active=False)
 

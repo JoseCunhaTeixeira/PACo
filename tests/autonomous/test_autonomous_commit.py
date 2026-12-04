@@ -263,7 +263,7 @@ def test_a_setting_given_at_its_value_is_no_change_and_needs_no_reason() -> None
     # The preset's own values given again, as a model may write a whole stage: no change.
     changes = {
         "masw": {"length": 12},
-        "dispersion": {"fmin": 16.7, "fmax": 100, "vmin": 1, "nv": 1000},
+        "dispersion": {"fmin": 16.7, "fmax": 100, "vmin": 1, "nv": 1_000},
     }
 
     same = committing._unchanged(changes, make_preset("active"))  # pyright: ignore[reportPrivateUsage]
@@ -288,7 +288,7 @@ def test_a_stages_method_stays_while_its_parameters_change() -> None:
 
 
 def test_a_method_and_its_parameters_take_one_reason() -> None:
-    mute = {"muting": {"method": "mute", "vmin": 80, "vmax": 1500}}
+    mute = {"muting": {"method": "mute", "vmin": 80, "vmax": 1_500}}
     reasons = {"muting vmin": "80 m/s, PACo's", "muting vmax": "1500 m/s, the fast arrivals"}
 
     committing._check_reasons(mute, reasons)  # pyright: ignore[reportPrivateUsage]

@@ -82,8 +82,8 @@ CONTEXT_FLOOR = 32_768
 KEPT_CALLS = 3
 # An image's tokens as Claude counts them: its pixels over 750, its long edge brought to 1568 px at
 # most; one whose size is not read, as a large one.
-IMAGE_EDGE = 1568
-IMAGE_TOKENS = 1600
+IMAGE_EDGE = 1_568
+IMAGE_TOKENS = 1_600
 _IMAGE = re.compile(r"data:image/[\w.+-]+;base64,([A-Za-z0-9+/=]+)")
 # A tool result's first lines, as earlier calls keep it.
 KEPT_LINES = 2
@@ -139,7 +139,7 @@ class Limits:
     """The model's context, in tokens (PACO_LLM_CONTEXT), and a tool call's timeout."""
 
     context: int = FRONTIER_CONTEXT
-    tool_seconds: float = 3600.0
+    tool_seconds: float = 3_600.0
 
     @classmethod
     def of(cls, settings: ModelSettings) -> Limits:
@@ -154,7 +154,7 @@ def short_context(context: int) -> str | None:
         return None
     return (
         f"The autonomous mode needs a model with a long context: 128k tokens advised, "
-        f"{CONTEXT_FLOOR // 1024}k at least, and this one has {context} (PACO_LLM_CONTEXT). "
+        f"{CONTEXT_FLOOR // 1_024}k at least, and this one has {context} (PACO_LLM_CONTEXT). "
         "Choose a frontier model, or the workflow mode (PACO_AGENT_MODE=workflow)."
     )
 

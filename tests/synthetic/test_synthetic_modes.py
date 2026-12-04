@@ -34,21 +34,21 @@ from paco.synthetic.modes import (
 
 # Soft soil 4 m thick over a stiff half-space: its M1 begins near 10 Hz. DEEP_SOIL is twice as
 # deep (M1 near 5 Hz), STIFF_SOIL a stiffer one of the same layers.
-SOIL = Ground(thickness=(4.0, 10.0), vs=(150.0, 600.0), vp=(400.0, 1400.0), rho=(1700.0, 2000.0))
+SOIL = Ground(thickness=(4.0, 10.0), vs=(150.0, 600.0), vp=(400.0, 1_400.0), rho=(1_700.0, 2_000.0))
 DEEP_SOIL = dataclasses.replace(SOIL, thickness=(8.0, 10.0))
 STIFF_SOIL = Ground(
-    thickness=(4.0, 10.0), vs=(250.0, 900.0), vp=(600.0, 2000.0), rho=(1800.0, 2100.0)
+    thickness=(4.0, 10.0), vs=(250.0, 900.0), vp=(600.0, 2_000.0), rho=(1_800.0, 2_100.0)
 )
 HALF_SPACE = Ground(
-    thickness=(10.0, 10.0), vs=(300.0, 300.0), vp=(600.0, 600.0), rho=(1800.0, 1800.0)
+    thickness=(10.0, 10.0), vs=(300.0, 300.0), vp=(600.0, 600.0), rho=(1_800.0, 1_800.0)
 )
 # A stiff crust over a soft layer: at 100 Hz the soft layer's first modes lie at 143.83, 146.43
 # and 151.10 m/s, closer than the 5 m/s steps sigpipe-core's root search takes by default.
 CRUST_OVER_SOFT = Ground(
-    thickness=(1.8, 7.0, 1000.0),
+    thickness=(1.8, 7.0, 1_000.0),
     vs=(370.0, 143.0, 890.0),
-    vp=(740.0, 286.0, 1780.0),
-    rho=(1900.0, 1700.0, 2000.0),
+    vp=(740.0, 286.0, 1_780.0),
+    rho=(1_900.0, 1_700.0, 2_000.0),
 )
 # A crust faster than the half-space under it: the core's M1 and M2 run at or above the
 # half-space's Vs at some frequencies (surf96's continuation past it, not waves trapped near the
@@ -56,8 +56,8 @@ CRUST_OVER_SOFT = Ground(
 FAST_CRUST = Ground(
     thickness=(1.0, 4.0, 10.0),
     vs=(600.0, 150.0, 400.0),
-    vp=(1200.0, 300.0, 800.0),
-    rho=(1900.0, 1700.0, 1900.0),
+    vp=(1_200.0, 300.0, 800.0),
+    rho=(1_900.0, 1_700.0, 1_900.0),
 )
 FS = np.linspace(5.0, 60.0, 12)
 
@@ -75,10 +75,10 @@ def line_121_grounds() -> list[Ground]:
     """The crowded fixture's grounds of step 0's line 121, in the synthetic modes' units."""
     return [
         Ground(
-            tuple(1000.0 * value for value in entry["thickness_km"]),
-            tuple(1000.0 * value for value in entry["vs_km_s"]),
-            tuple(1000.0 * value for value in entry["vp_km_s"]),
-            tuple(1000.0 * value for value in entry["rho_g_cm3"]),
+            tuple(1_000.0 * value for value in entry["thickness_km"]),
+            tuple(1_000.0 * value for value in entry["vs_km_s"]),
+            tuple(1_000.0 * value for value in entry["vp_km_s"]),
+            tuple(1_000.0 * value for value in entry["rho_g_cm3"]),
         )
         for entry in json.loads(CROWDED.read_text())
         if entry["line"] == 121
@@ -88,9 +88,10 @@ def line_121_grounds() -> list[Ground]:
 def cores_count(ground: Ground, max_mode: int, fs: np.ndarray) -> np.ndarray:
     """The core's count of `ground`'s modes 0 to `max_mode` at `fs` (m/s; a row a mode)."""
     thickness, vp, vs, rho = (
-        np.array(column) / 1000.0 for column in (ground.thickness, ground.vp, ground.vs, ground.rho)
+        np.array(column) / 1_000.0
+        for column in (ground.thickness, ground.vp, ground.vs, ground.rho)
     )
-    return 1000.0 * sigpipe_core.mode_curves(1.0 / fs, thickness, vp, vs, rho, max_mode)
+    return 1_000.0 * sigpipe_core.mode_curves(1.0 / fs, thickness, vp, vs, rho, max_mode)
 
 
 @pytest.fixture(autouse=True)
@@ -129,7 +130,7 @@ def test_higher_mode_missing_below_its_cut_off_is_nan() -> None:
 
 
 def test_phase_velocities_are_those_of_sigpipes_forward_model() -> None:
-    thickness, vs = [3.0, 5.0, 1000.0], [140.0, 260.0, 520.0]
+    thickness, vs = [3.0, 5.0, 1_000.0], [140.0, 260.0, 520.0]
     vp, rho = vp_rho_from_vs(np.array(vs), 2.0)
     ground = Ground(tuple(thickness), tuple(vs), tuple(vp.tolist()), tuple(rho.tolist()))
     fs = np.linspace(2.0, 60.0, 30)
@@ -218,7 +219,7 @@ def test_one_call_gives_a_grounds_three_modes() -> None:
 
 
 def test_the_curves_kept_are_bounded_in_number() -> None:
-    assert modes._curves.cache_info().maxsize == 2048  # pyright: ignore[reportPrivateUsage]
+    assert modes._curves.cache_info().maxsize == 2_048  # pyright: ignore[reportPrivateUsage]
 
 
 def test_the_curves_kept_are_keyed_by_a_digest_of_their_frequencies_not_by_them() -> None:

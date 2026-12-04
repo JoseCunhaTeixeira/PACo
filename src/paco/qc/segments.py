@@ -64,7 +64,7 @@ class SegmentRules(BaseModel):
         "(the passive test line's segments sit mostly under 0.3)",
     )
     bands: tuple[Band, ...] = Field(
-        default=((None, None), (80.0, 1500.0)),
+        default=((None, None), (80.0, 1_500.0)),
         description="m/s, the velocity bands the lopsidedness is measured in (None: no bound)",
     )
     min_convergence: float = Field(

@@ -20,7 +20,7 @@ from paco.qc.g3_curve import CurveThresholds, judge_curve, unretried
 from paco.qc.models import Flag, GateResult, Reject
 
 FREQUENCIES = np.arange(10.0, 40.5, 0.5)
-VELOCITIES = np.arange(1.0, 1000.5, 0.5)
+VELOCITIES = np.arange(1.0, 1_000.5, 0.5)
 M0 = 150 + 250 * np.exp(-FREQUENCIES / 15)
 CONSTANT_WAVELENGTH = 6.0 * FREQUENCIES  # a 6 m wavelength at every frequency
 WINDOW_LENGTH = 47.0
@@ -154,7 +154,7 @@ def test_a_ridge_barely_above_the_image_asks_for_a_mute_on_records_not_muted() -
     assert flag.action.model_dump() == {
         "kind": "override",
         "stage": "preprocessing",
-        "overrides": {"muting": {"method": "mute", "vmin": 80.0, "vmax": 1500.0}},
+        "overrides": {"muting": {"method": "mute", "vmin": 80.0, "vmax": 1_500.0}},
     }
     muted = judge_curve(
         "xmid_12.50", image, _pick(image, M0), THRESHOLDS, (12.0, 38.0), mutable=False

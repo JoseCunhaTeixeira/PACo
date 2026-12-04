@@ -30,7 +30,7 @@ from paco.qc.log import read_attempts
 from paco.qc.origin import window_work
 from paco.settings import Settings
 
-SAMPLING = 1000.0
+SAMPLING = 1_000.0
 RECEIVERS = 40
 SOURCES = {"1.mseed": -3.0, "2.mseed": 42.0}
 M0 = Mode("M", 0)
@@ -252,7 +252,7 @@ class _Reviewing:
             "m0_from_hz": self.low,
             "lassos": [],
         }
-        return Filled(content=json.dumps(form), prompt_tokens=1000, completion_tokens=100)
+        return Filled(content=json.dumps(form), prompt_tokens=1_000, completion_tokens=100)
 
 
 def _not_improved(*args: object) -> list[object]:
@@ -294,7 +294,7 @@ def test_a_review_that_makes_a_pick_worse_is_set_aside(
     processed: str, line_settings: Settings, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     # A review cutting M0 past the image's top: no M0 left, which G3 rejects.
-    model = _Reviewing(low=1000.0)
+    model = _Reviewing(low=1_000.0)
 
     def reviewer(manifest: object) -> Reviewer:
         del manifest

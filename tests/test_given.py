@@ -54,9 +54,9 @@ def test_the_given_settings_are_kept_by_family(tmp_path: Path) -> None:
 def test_a_gates_change_of_a_given_setting_is_held_back() -> None:
     given = {"dispersion": {"vmax": 400}}
 
-    free, held = unlocked({"dispersion": {"vmax": 900, "nv": 2000}}, given)
+    free, held = unlocked({"dispersion": {"vmax": 900, "nv": 2_000}}, given)
 
-    assert (free, held) == ({"dispersion": {"nv": 2000}}, {"dispersion": {"vmax": 900}})
+    assert (free, held) == ({"dispersion": {"nv": 2_000}}, {"dispersion": {"vmax": 900}})
     assert said(held, given) == "dispersion vmax 900 (given: 400)"
 
 
@@ -98,8 +98,8 @@ def test_a_given_band_edge_stays_as_given() -> None:
 
     preset = make_preset("active", {"dispersion": {"fmax": 120.0}})
 
-    capped, _ = cap_band(preset, [(5.0, 80.0)], 1000.0)
-    kept, kept_notes = cap_band(preset, [(5.0, 80.0)], 1000.0, {"fmax": 120.0})
+    capped, _ = cap_band(preset, [(5.0, 80.0)], 1_000.0)
+    kept, kept_notes = cap_band(preset, [(5.0, 80.0)], 1_000.0, {"fmax": 120.0})
 
     assert capped["dispersion"]["fmax"] == 80.0
     assert "fmax" not in kept.get("dispersion", {})
@@ -108,9 +108,9 @@ def test_a_given_band_edge_stays_as_given() -> None:
 
 def test_a_flag_touching_a_given_setting_is_held_back_whole() -> None:
     # G5's longer sampling: the burn-in alone, with the iterations given, would sample no longer.
-    longer: dict[str, object] = {"n_iterations": 4000, "n_burnin_iterations": 1000}
+    longer: dict[str, object] = {"n_iterations": 4_000, "n_burnin_iterations": 1_000}
     result = _asking("inversion", longer)
-    given = {"n_iterations": 2000}
+    given = {"n_iterations": 2_000}
     budget = RetryBudget((), Budgets(), 4)
 
     assert next_try(result, "inversion", budget, {}, given) is None

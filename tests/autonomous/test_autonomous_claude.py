@@ -53,7 +53,7 @@ def _calls(*names: str) -> list[dict[str, Any]]:
 
 def test_the_hosts_conversation_reads_as_anthropics_turns() -> None:
     server = ScriptedAnthropic(
-        ({"role": "assistant", "content": "Clean."}, usage(1200, 40, cached=1000))
+        ({"role": "assistant", "content": "Clean."}, usage(1_200, 40, cached=1_000))
     )
     figure = f"data:image/png;base64,{PNG}"
     messages: list[ChatCompletionMessageParam] = [
@@ -77,7 +77,7 @@ def test_the_hosts_conversation_reads_as_anthropics_turns() -> None:
 
     reply = anyio.run(ask)
 
-    assert (reply.content, reply.prompt_tokens, reply.cached_tokens) == ("Clean.", 1200, 1000)
+    assert (reply.content, reply.prompt_tokens, reply.cached_tokens) == ("Clean.", 1_200, 1_000)
     body = server.bodies[0]
     # The system prompt apart, cached; the tools, the last cached.
     assert body["system"] == [

@@ -389,7 +389,7 @@ def _flag(
                 action=Override(
                     stage="preprocessing",
                     overrides={
-                        "muting": {"method": "mute", "vmin": thresholds.mute_vmin, "vmax": 1500.0}
+                        "muting": {"method": "mute", "vmin": thresholds.mute_vmin, "vmax": 1_500.0}
                     },
                 ),
             )

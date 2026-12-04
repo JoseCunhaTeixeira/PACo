@@ -931,7 +931,7 @@ BASES = {
     "passive": ("length", "filtering", "segments", "whitening", "normalization", "dispersion"),
 }
 # A cone standing in for a survey's when sizing a line's grid: every mute candidate counted.
-SIZING_CONE = Cone(vmin=100.0, vmax=1000.0, median=300.0, n_traces=1)
+SIZING_CONE = Cone(vmin=100.0, vmax=1_000.0, median=300.0, n_traces=1)
 
 
 def size(

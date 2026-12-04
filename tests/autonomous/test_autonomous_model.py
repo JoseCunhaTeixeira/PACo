@@ -36,7 +36,7 @@ SCHEMA: dict[str, Any] = {
 
 def test_a_figure_after_a_tool_result_reaches_the_model_and_the_usage_comes_back() -> None:
     server = ScriptedServer(
-        ({"role": "assistant", "content": "One clean ridge."}, usage(1200, 40, cached=1024))
+        ({"role": "assistant", "content": "One clean ridge."}, usage(1_200, 40, cached=1_024))
     )
     result = CallToolResult(
         content=[
@@ -68,9 +68,9 @@ def test_a_figure_after_a_tool_result_reaches_the_model_and_the_usage_comes_back
     assert reply == Reply(
         content="One clean ridge.",
         tool_calls=(),
-        prompt_tokens=1200,
+        prompt_tokens=1_200,
         completion_tokens=40,
-        cached_tokens=1024,
+        cached_tokens=1_024,
     )
     tool, figure = server.bodies[0]["messages"][2:]
     assert tool["role"] == "tool"

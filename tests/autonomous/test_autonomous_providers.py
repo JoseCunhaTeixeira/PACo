@@ -112,5 +112,5 @@ def test_gemini_gets_its_thought_signatures_back() -> None:
     assert calls[0]["extra_content"] == {"google": {"thought_signature": SKIP_SIGNATURE}}
     assert calls[1]["extra_content"] == signed
     # A form: room for the thinking Gemini cannot leave out, little of it.
-    assert (form["max_tokens"], form["reasoning_effort"]) == (4000, "low")
+    assert (form["max_tokens"], form["reasoning_effort"]) == (4_000, "low")
     assert "temperature" not in form

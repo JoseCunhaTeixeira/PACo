@@ -37,7 +37,7 @@ _MODES_AT_ONCE = 3
 THREADS = os.process_cpu_count() or 1
 # The curves kept (a ground's modes at some frequencies), the least recently used dropped first:
 # a long run's memory does not grow.
-_CURVES = 2048
+_CURVES = 2_048
 # A path shorter than this (m) has the slowness where it lies.
 _POINT_M = 1e-6
 # A position this close to a lattice point (in steps) is that point: the floats' rounding of
@@ -127,10 +127,10 @@ def _computed(ground: Ground, modes: int, fs: np.ndarray) -> np.ndarray:
     equation past the half-space, at which no wave trapped near the surface travels (the core
     keeps them for the inversions, which read them as they always have)."""
     thickness, vp, vs, rho = (  # m to km, m/s to km/s and kg/m^3 to g/cm^3
-        np.array(column, dtype=np.float64) / 1000.0
+        np.array(column, dtype=np.float64) / 1_000.0
         for column in (ground.thickness, ground.vp, ground.vs, ground.rho)
     )
-    curves = 1000.0 * sigpipe_core.mode_curves(
+    curves = 1_000.0 * sigpipe_core.mode_curves(
         1.0 / fs, thickness, vp, vs, rho, modes - 1, threads=THREADS
     )
     curves[curves >= ground.vs[-1]] = np.nan  # a NaN compares False: a missing mode stays so

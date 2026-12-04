@@ -461,7 +461,7 @@ def test_the_images_cache_is_emptied_but_a_copy_in_progress_left(tmp_path: Path)
     settings = Settings(input_dir=tmp_path, output_dir=tmp_path / "output")
     made = tmp_path / "made"
     made.mkdir()
-    (made / "image.h5").write_bytes(b"x" * 1000)
+    (made / "image.h5").write_bytes(b"x" * 1_000)
     cache = Cache(settings.cache_folder, max_bytes=10**9)
     cache.keep("ab12", made, ["image.h5"])
     cache.keep("cd34", made, ["image.h5"])
@@ -471,7 +471,7 @@ def test_the_images_cache_is_emptied_but_a_copy_in_progress_left(tmp_path: Path)
 
     freed = clear_image_cache(settings)
 
-    assert freed == 2000
+    assert freed == 2_000
     assert not cache.take("ab12", tmp_path) and not cache.take("cd34", tmp_path)
     assert (copying / "image.h5").exists()
     assert clear_image_cache(Settings(input_dir=tmp_path, output_dir=tmp_path / "none")) == 0

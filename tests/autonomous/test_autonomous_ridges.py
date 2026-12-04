@@ -15,7 +15,7 @@ from paco.autonomous.sensors.ridges import Maximum, format_ridge_table, ridge_ta
 from paco.qc.judging import saved_m0
 
 FS = np.arange(0.0, 50.5, 0.5)  # Hz
-VS = np.arange(1.0, 1001.0)  # m/s
+VS = np.arange(1.0, 1_001.0)  # m/s
 # 24 receivers 0.25 m apart: a noise floor of 1/√24, an alias velocity of 0.5 m times f.
 RECEIVERS = 24
 SPACING = 0.25
@@ -23,7 +23,7 @@ SPACING = 0.25
 # in float32), width.
 STRONG = Maximum(velocity=300.0, strength=float(np.float32(0.9)), width=20.0, at_edge=False)
 WEAK = Maximum(velocity=600.0, strength=float(np.float32(0.5)), width=10.0, at_edge=False)
-EDGE = Maximum(velocity=1000.0, strength=float(np.float32(0.4)), width=0.0, at_edge=True)
+EDGE = Maximum(velocity=1_000.0, strength=float(np.float32(0.4)), width=0.0, at_edge=True)
 
 
 def _known_image() -> DispersionImage:

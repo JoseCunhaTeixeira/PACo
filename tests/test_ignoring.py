@@ -26,9 +26,9 @@ def test_the_picking_drops_the_names_it_does_not_have() -> None:
 
 
 def test_the_inversion_drops_the_names_it_does_not_have_the_workers_said() -> None:
-    cleaned = inversion_parameters({"n_workers": 10, "n_iterations": 1500, "n_chains": "many"})
+    cleaned = inversion_parameters({"n_workers": 10, "n_iterations": 1_500, "n_chains": "many"})
 
-    assert cleaned.values == {"n_iterations": 1500, "n_chains": "many"}
+    assert cleaned.values == {"n_iterations": 1_500, "n_chains": "many"}
     assert cleaned.ignored == (
         "n_workers 10: not an inversion setting: the workers are your message's, which PACo "
         "gives every stage",
@@ -63,7 +63,7 @@ def test_the_processing_drops_the_stages_and_settings_it_does_not_have() -> None
 def test_a_redo_reads_its_changes_over_the_runs_own_preset() -> None:
     # A stage's setting alone, over the run's own preset (its method there already).
     run = make_preset(
-        "passive", {"selection": {"method": "fk", "threshold": 0.2, "vmin": 100, "vmax": 1000}}
+        "passive", {"selection": {"method": "fk", "threshold": 0.2, "vmin": 100, "vmax": 1_000}}
     )
 
     cleaned = preset_overrides(run, {"selection": {"threshold": 0.1, "fk": 3}})
@@ -91,8 +91,8 @@ def test_a_name_misspelling_a_setting_is_refused_not_ignored() -> None:
     assert picking.values is None  # refused before it runs
 
     # Kept for the inversion's and the preset's own checks, which say which setting it is.
-    inversion = inversion_parameters({"iterations": 2000, "n_workers": 10})
-    assert inversion.values == {"iterations": 2000}
+    inversion = inversion_parameters({"iterations": 2_000, "n_workers": 10})
+    assert inversion.values == {"iterations": 2_000}
     assert inversion.typos == ("iterations: not an inversion setting. Did you mean n_iterations?",)
     processing = preset_overrides("active", {"masw": {"lenght": 24}, "fk": {"threshold": 0.1}})
     assert processing.values == {"masw": {"lenght": 24}}

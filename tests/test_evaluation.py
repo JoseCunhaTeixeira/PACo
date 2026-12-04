@@ -526,7 +526,7 @@ def test_the_settings_given_are_read_as_kept_and_their_refusals_found(tmp_path: 
             "xmid_3.00",
             "inversion",
             "initial",
-            {"layering": "free", "free": {"vs_max": 180.0}, "vs_layers": [{"vs_max": 1000.0}]},
+            {"layering": "free", "free": {"vs_max": 180.0}, "vs_layers": [{"vs_max": 1_000.0}]},
         ),
     )
     # The free layering's bound, not the fixed layering's unused defaults.
@@ -582,8 +582,8 @@ def test_the_lines_muting_and_the_best_comparison_are_read(tmp_path: Path) -> No
             "n_receivers": 96,
             "receiver_x_range_m": [0.0, 23.75],
             "receiver_spacing_m": 0.25,
-            "sampling_rate_hz": 2000.0,
-            "nyquist_hz": 1000.0,
+            "sampling_rate_hz": 2_000.0,
+            "nyquist_hz": 1_000.0,
             "record_duration_range_s": [2.0, 2.0],
             "source_x_range_m": [-0.75, 24.5],
         },
@@ -609,7 +609,7 @@ def test_the_lines_muting_and_the_best_comparison_are_read(tmp_path: Path) -> No
 
     assert line_muted()(trial).passed
     assert line_muted(100.0, 900.0)(trial).passed
-    assert not line_muted(80.0, 1500.0)(trial).passed
+    assert not line_muted(80.0, 1_500.0)(trial).passed
     assert compare_best(trial) == "6.25"
     compared = {"variants": [{"length": 13}, {"length": 25}]}
     tried = _step("compare", {}).model_copy(update={"result": json.dumps(compared)})
@@ -631,8 +631,8 @@ def test_excluded_traces_are_read_from_the_run(tmp_path: Path, demo_input_dir: P
                 "n_receivers": 96,
                 "receiver_x_range_m": [0.0, 23.75],
                 "receiver_spacing_m": 0.25,
-                "sampling_rate_hz": 2000.0,
-                "nyquist_hz": 1000.0,
+                "sampling_rate_hz": 2_000.0,
+                "nyquist_hz": 1_000.0,
                 "record_duration_range_s": [2.0, 2.0],
                 "source_x_range_m": [-0.75, 24.5],
             },
@@ -667,8 +667,8 @@ def test_the_mode_is_read_from_every_run(tmp_path: Path) -> None:
                     "n_receivers": 96,
                     "receiver_x_range_m": [0.0, 23.75],
                     "receiver_spacing_m": 0.25,
-                    "sampling_rate_hz": 2000.0,
-                    "nyquist_hz": 1000.0,
+                    "sampling_rate_hz": 2_000.0,
+                    "nyquist_hz": 1_000.0,
                     "record_duration_range_s": [2.0, 2.0],
                     "source_x_range_m": [-0.75, 24.5],
                 },
@@ -712,8 +712,8 @@ def test_the_curves_are_checked_within_the_band(
                 "n_receivers": 96,
                 "receiver_x_range_m": [0.0, 23.75],
                 "receiver_spacing_m": 0.25,
-                "sampling_rate_hz": 2000.0,
-                "nyquist_hz": 1000.0,
+                "sampling_rate_hz": 2_000.0,
+                "nyquist_hz": 1_000.0,
                 "record_duration_range_s": [2.0, 2.0],
                 "source_x_range_m": [-0.75, 24.5],
             },
@@ -818,8 +818,8 @@ def _run_on_disk(root: Path, run_id: str, length: int, proposed: int | None = No
                 "n_receivers": 96,
                 "receiver_x_range_m": [0.0, 23.75],
                 "receiver_spacing_m": 0.25,
-                "sampling_rate_hz": 2000.0,
-                "nyquist_hz": 1000.0,
+                "sampling_rate_hz": 2_000.0,
+                "nyquist_hz": 1_000.0,
                 "record_duration_range_s": [2.0, 2.0],
                 "source_x_range_m": [-0.75, 24.5],
             },
