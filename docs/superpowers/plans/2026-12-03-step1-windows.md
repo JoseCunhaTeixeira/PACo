@@ -179,6 +179,8 @@
 
 ### Task 9 (only if code misses a bar): the model's choice
 
+Moved to step 8 (the user, 2026-12-04): code misses the bar (82 % of lines within it, against 90 %); the model's eye is measured there, on the final images and inside the agent. Nothing was spent.
+
 - [ ] **Step 1:** Tell the user the miss, the sample (lines and xmids) and the estimated tokens; wait for their go.
 - [ ] **Step 2:** On the sample, the model shown code's three best lengths' images at six xmids together (the autonomous mode's eye, `paco.llm`), chooses one; scored like code.
 - [ ] **Step 3:** Kept only if clearly better than code (the bar met where code missed it); else code stays and the shortfall is reported. Ledger and TASKS.md either way.

@@ -404,7 +404,9 @@ has been run as the final check, and the code it replaces is gone.
 7. Inversion and petrophysics: reviewed against truth, with G5 to G8; synthetic lines inverted
    with and without the higher modes, which are kept or removed by the result.
 8. The agent: the autonomous mode's steps, referee, budget and records. The free agent and the
-   old judge and stretch agent are removed.
+   old judge and stretch agent are removed. The model's part where code misses a bar is measured
+   here, on the final images: first step 1's window length (code 82 % of the library's lines
+   within the bar, against 90 %; moved here by the user, 2026-12-04).
 9. PAC: Visualization and chat explanations, the gates' cards, the removals; the docs.
 10. Final: fresh p2 runs, compared with the original and current ones on the comparison page.
 

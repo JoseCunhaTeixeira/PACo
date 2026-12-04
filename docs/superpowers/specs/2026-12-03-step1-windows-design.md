@@ -113,6 +113,8 @@ step 1 builds that yardstick.
    shown the line's images at those lengths, neighbouring xmids together. It is measured on a
    sample of lines against the yardstick, with its cost told first, and kept only if it scores
    clearly better than code.
+   Moved to step 8 (the user, 2026-12-04): code misses (82 % of lines), and the model is
+   measured there, on the final images and inside the agent.
 7. **G2 reviewed.**
    - Kept: coherent energy, ridges at the grid's edges, band edges, and band against usable.
    - Competing ridges become a note only (M0 only).
