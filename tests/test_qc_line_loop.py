@@ -81,6 +81,20 @@ def test_the_change_the_most_failing_windows_ask_is_tried_first() -> None:
     assert mute.windows == ("xmid_2.00", "xmid_3.00")
 
 
+def test_the_line_loop_tries_no_length() -> None:
+    # The line's length is chosen from its images (step 1): an ask of another window, a gate's
+    # or anyone's, is never a change the loop tries.
+    images = {
+        "xmid_1.00": _asking("G2", "xmid_1.00", "longer", "phase_shift", {"masw": {"length": 31}}),
+        "xmid_2.00": _asking("G2", "xmid_2.00", "ridge_at_vmax", "phase_shift", WIDER),
+    }
+    picks = {unit: _verdict(unit, "reject") for unit in images}
+
+    found = candidates({}, images, picks, USES, CURRENT, {}, frozenset())
+
+    assert [one.overrides for one in found] == [WIDER]
+
+
 def test_the_records_trigger_delays_go_as_one_change_their_median() -> None:
     # A record's ask is the windows using it: 2.dat's both windows, 4.dat's two.
     records = {

@@ -21,7 +21,7 @@ from sigpipe.masw.quality.measures import (
 )
 
 from paco.qc.g2_image import ImageThresholds, judge_image, more_data
-from paco.qc.models import GateResult
+from paco.qc.models import GateResult, Override
 
 FREQUENCIES = np.arange(10.0, 40.5, 0.5)  # Hz
 VELOCITIES = np.arange(1.0, 1000.5, 0.5)  # m/s
@@ -137,7 +137,8 @@ def test_a_band_reaching_either_end_of_the_image_is_kept() -> None:
     assert judge_image("xmid_12.50", low, THRESHOLDS).verdict == "pass"
 
 
-def test_a_second_ridge_of_similar_strength_is_a_higher_mode() -> None:
+def test_competing_ridges_are_a_note_only() -> None:
+    # A second ridge of similar strength, a higher mode: M0 alone is judged (step 1).
     image = _image(_ridge(M0, 0.8), _ridge(M0 * 1.8, 0.7))
 
     competing = competing_ridges(image, coherent_columns(image, 0.3), 0.7, 0.15)
@@ -154,6 +155,37 @@ def test_a_second_ridge_of_similar_strength_is_a_higher_mode() -> None:
     assert judge_image("xmid_12.50", image, THRESHOLDS).verdict == "pass"
     # Weaker, it is no competition.
     assert _flags(_image(_ridge(M0, 0.8), _ridge(M0 * 1.8, 0.3))) == {}
+
+
+def test_g2_asks_the_lines_grid_the_mute_or_more_data() -> None:
+    # Step 1: the line's length is chosen from its images, and no image measure tells which shot
+    # range is better: whatever an image shows, G2 asks neither another length nor a window's
+    # shots, only the records' mute, the line's velocity grid or more of a passive window's data.
+    images = [
+        _image(_ridge(M0, 0.8)),
+        _image(_ridge(M0 + 900, 0.8)),  # above the top velocity
+        _image(_ridge(M0, 0.8, band=(5.0, 50.0))),  # the band at both ends
+        _image(_ridge(M0, 0.8), _ridge(M0 * 1.8, 0.7)),  # a second ridge
+        _image(_ridge(M0, 0.8, band=(30.0, 33.0))),  # mostly noise
+        _image(),  # no coherent energy
+    ]
+    judged = [judge_image("xmid_12.50", image, THRESHOLDS) for image in images]
+    judged.append(judge_image("xmid_12.50", images[0], THRESHOLDS, mode="passive",
+                              selection=selection_measures(_kept(1, 200), SignalLimits()),
+                              more=more_data("passive", PASSIVE)))  # fmt: skip
+    asks = {
+        (flag.action.stage, key)
+        for result in judged
+        for flag in result.flags
+        if isinstance(flag.action, Override)
+        for key in flag.action.overrides
+    }
+
+    assert asks == {
+        ("preprocessing", "muting"),
+        ("phase_shift", "dispersion"),
+        ("phase_shift", "selection"),
+    }
 
 
 def test_a_ridges_alias_under_one_spacing_is_no_second_ridge() -> None:

@@ -71,7 +71,7 @@ Artifacts in [ ], gates in < >.
 - Competing ridges of similar strength at the same frequency, at wavelengths of a receiver spacing or more (under it lie the ridges' aliases, where the picker never searches): a higher mode dominating (kept: the fundamental mode is picked as the slowest ridge).
 - Coherent band much narrower than G1's usable band: reported; the band is capped, never widened.
 - A passive or passive-active window's stacked correlations, measured as a record is against G1's limits, and a passive window's fk selection: falling short, the phase shift again with more of the data, else the window rejected.
-- Actions: the line's vmin/vmax, a passive line's fk threshold, or a surface-wave mute of the line's records between the expected vg_min and vg_max (it often cleans the image a lot; asked only of a line not muted yet): the line loop's to try, for every window alike (`docs/gates/loop.md`).
+- Actions: the line's vmin/vmax, a passive line's fk threshold, or a surface-wave mute of the line's records between the expected vg_min and vg_max (it often cleans the image a lot; asked only of a line not muted yet): the line loop's to try, for every window alike (`docs/gates/loop.md`). Never a window's length or shots: the workflow sets them (the coherence rules for S2, below).
 - The metrics computed on the picked M0 (sharpness, prominence, on_data, constant_wavelength) belong to G3. Details: `docs/gates/G2.md`.
 
 ### G3 curve QC (per xmid)
