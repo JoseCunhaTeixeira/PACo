@@ -260,7 +260,9 @@ def verdicts_of(pieces: Sequence[Piece], form: ReviewForm) -> list[Verdict]:
             labels = frozenset({-1})
         else:
             labels = frozenset({int(said.verdict[1])})
-        found.append(Verdict(piece.fmin, piece.fmax, piece.velocity, labels))
+        found.append(
+            Verdict(fmin=piece.fmin, fmax=piece.fmax, velocity=piece.velocity, labels=labels)
+        )
     return found
 
 

@@ -3,7 +3,6 @@ nothing automatic changes it, and the inversion takes it; G4 compares the assist
 with a person's, never the other way round."""
 
 import shutil
-from dataclasses import replace
 from datetime import UTC, datetime
 from pathlib import Path
 
@@ -177,8 +176,8 @@ def test_pacs_automatic_pick_is_judged_before_the_inversion_takes_it(
     spent = retries_in_run(read_attempts(run_folder))
     # PAC's own automatic pick: another automatic curve, its time recorded.
     image = load_image(window)
-    auto = replace(invertible(run_folder, manifest)[unit], mode=M0)
-    auto = replace(auto, vs=np.asarray(auto.vs) * 1.02)
+    auto = invertible(run_folder, manifest)[unit].replace(mode=M0)
+    auto = auto.replace(vs=np.asarray(auto.vs) * 1.02)
     save_pick(window, image, auto)
     mark_auto(window)
 

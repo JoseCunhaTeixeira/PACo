@@ -1,5 +1,4 @@
 import math
-from dataclasses import replace
 
 import numpy as np
 import pytest
@@ -158,7 +157,7 @@ def test_a_pick_needs_two_kept_points() -> None:
     kept = np.zeros(FREQUENCIES.size, dtype=bool)
     kept[10] = True
 
-    quality = measure_quality(CLEAN, replace(_pick(CLEAN, M0), kept=kept))
+    quality = measure_quality(CLEAN, _pick(CLEAN, M0).replace(kept=kept))
 
     assert quality == ImageQuality(verdict="bad", flags=("no_ridge",), n_points=1, band_hz=None)
 
@@ -166,8 +165,7 @@ def test_a_pick_needs_two_kept_points() -> None:
 def test_0_hz_is_not_measured() -> None:
     # 0 Hz has no wavelength.
     pick = _pick(CLEAN, M0)
-    with_0_hz = replace(
-        pick,
+    with_0_hz = pick.replace(
         frequencies=np.r_[0.0, pick.frequencies],
         velocities=np.r_[300.0, pick.velocities],
         coherence=np.r_[1.0, pick.coherence],

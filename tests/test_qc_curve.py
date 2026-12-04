@@ -3,7 +3,6 @@ and the curve's own rules (wavelengths, jumps, the air wave, the trend, points, 
 on curves given with the pick."""
 
 import math
-from dataclasses import replace
 
 import numpy as np
 from sigpipe.algorithms.picking.dispersion.tracking import PickedMode, PickingParameters, pick_modes
@@ -95,7 +94,7 @@ def _picked(
         vs_err=vs_err,
         type=VelocityType.PHASE,
     )
-    return replace(mode, curve=curve)
+    return mode.replace(curve=curve)
 
 
 def _judge(image: DispersionImage, band: tuple[float, float] | None = None):  # noqa: ANN202
