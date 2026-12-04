@@ -135,19 +135,25 @@ def _hdf5_items(path: Path) -> dict[str, object]:
 
 
 def _compare(name: str, before: Path, after: Path, roots: tuple[Path, Path]) -> list[str]:
-    """What differs between two files at the same place."""
-    suffix = before.suffix.lower()
-    if suffix in NUMPY or suffix in HDF5:
-        read = _numpy_items if suffix in NUMPY else _hdf5_items
-        one, other = read(before), read(after)
-        return [
-            f"{name}: {key} differs"
-            for key in sorted(one.keys() | other.keys())
-            if key not in one or key not in other or not _same_values(one[key], other[key], roots)
-        ]
+    """What differs between two files at the same place: nothing when their bytes are equal; a
+    numpy or HDF5 file item by item, as a whole when it cannot be read."""
     one, other = before.read_bytes(), after.read_bytes()
     if one == other:
         return []
+    suffix = before.suffix.lower()
+    if suffix in NUMPY or suffix in HDF5:
+        read = _numpy_items if suffix in NUMPY else _hdf5_items
+        try:
+            first, second = read(before), read(after)
+        except EOFError, OSError, ValueError:
+            return [f"{name}: differs"]
+        return [
+            f"{name}: {key} differs"
+            for key in sorted(first.keys() | second.keys())
+            if key not in first
+            or key not in second
+            or not _same_values(first[key], second[key], roots)
+        ]
     try:
         texts = _text(one.decode("utf-8"), roots[0]), _text(other.decode("utf-8"), roots[1])
     except UnicodeDecodeError:

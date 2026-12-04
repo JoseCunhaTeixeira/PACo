@@ -57,6 +57,16 @@ def test_same_outputs_reports_a_changed_number(tmp_path: Path) -> None:
     assert differences(tmp_path / "a", tmp_path / "b") == ["Spectrum_0000.npz: f differs"]
 
 
+def test_same_outputs_takes_a_file_numpy_cannot_read_as_a_whole(tmp_path: Path) -> None:
+    # A test may leave an empty .npz: the same on both sides, it does not differ.
+    for side in ("a", "b"):
+        (tmp_path / side).mkdir()
+        (tmp_path / side / "g3.npz").write_bytes(b"")
+    assert differences(tmp_path / "a", tmp_path / "b") == []
+    np.savez(tmp_path / "b" / "g3.npz", f=np.array([1.0]))
+    assert differences(tmp_path / "a", tmp_path / "b") == ["g3.npz: differs"]
+
+
 def test_load_runs_reports_a_manifest_that_does_not_load(tmp_path: Path) -> None:
     run = tmp_path / "line" / "20261204-004624-2666"
     run.mkdir(parents=True)
