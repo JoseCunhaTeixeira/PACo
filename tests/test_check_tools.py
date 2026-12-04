@@ -1,0 +1,64 @@
+"""The checks for changes that must not change results: scripts/same_outputs.py and
+scripts/load_runs.py."""
+
+import importlib.util
+import json
+from collections.abc import Sequence
+from pathlib import Path
+from types import ModuleType
+
+import numpy as np
+
+SCRIPTS = Path(__file__).resolve().parents[1] / "scripts"
+
+
+def _script(name: str) -> ModuleType:
+    """scripts/<name>.py, loaded as a module."""
+    found = importlib.util.spec_from_file_location(name, SCRIPTS / f"{name}.py")
+    assert found is not None and found.loader is not None
+    module = importlib.util.module_from_spec(found)
+    found.loader.exec_module(module)
+    return module
+
+
+def differences(before: Path, after: Path) -> list[str]:
+    return _script("same_outputs").differences(before, after)
+
+
+def load_failures(roots: Sequence[Path]) -> dict[str, str]:
+    return _script("load_runs").load_failures(roots)
+
+
+def test_same_outputs_ignores_times_run_ids_and_roots(tmp_path: Path) -> None:
+    for side, run, at in (
+        ("a", "20261204-004624-2666", "2026-12-04T00:51:50.24Z"),
+        ("b", "20261205-101010-abcd", "2026-12-05T10:10:10Z"),
+    ):
+        folder = tmp_path / side / "line" / run
+        folder.mkdir(parents=True)
+        (folder / "run.json").write_text(
+            json.dumps(
+                {
+                    "run_id": run,
+                    "started_at": at,
+                    "duration_s": 1.0,
+                    "folder": str(folder),
+                    "windows": 3,
+                }
+            )
+        )
+    assert differences(tmp_path / "a", tmp_path / "b") == []
+
+
+def test_same_outputs_reports_a_changed_number(tmp_path: Path) -> None:
+    for side, value in (("a", 1.0), ("b", 1.5)):
+        (tmp_path / side).mkdir()
+        np.savez(tmp_path / side / "Spectrum_0000.npz", f=np.array([value]))
+    assert differences(tmp_path / "a", tmp_path / "b") == ["Spectrum_0000.npz: f differs"]
+
+
+def test_load_runs_reports_a_manifest_that_does_not_load(tmp_path: Path) -> None:
+    run = tmp_path / "line" / "20261204-004624-2666"
+    run.mkdir(parents=True)
+    (run / "run.json").write_text("{}")
+    assert list(load_failures([tmp_path])) == [str(run)]
