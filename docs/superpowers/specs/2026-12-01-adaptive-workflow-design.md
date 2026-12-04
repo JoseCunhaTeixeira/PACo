@@ -244,8 +244,10 @@ at every position is too high.
    - How: the selection whose kept segments' correlations converge best (the two halves' virtual
      shots agree), with enough segments kept.
    - Scored on M0 against truth with directional noise.
-10. **Spectral whitening** (passive). Fixed at one-bit, the earlier workflow's default.
-11. **Temporal normalization** (passive). Fixed at one-bit, the earlier workflow's default.
+10. **Spectral whitening** (passive). Fixed at one-bit, the earlier workflow's default (your
+    call, 2026-12-04).
+11. **Temporal normalization** (passive). Fixed at one-bit, the earlier workflow's default (your
+    call, 2026-12-04).
 12. **Correlation stacking** (passive, passive-active). Fixed at phase-weighted, the earlier
     workflow's method (your call).
 
@@ -273,6 +275,8 @@ at every position is too high.
     - The model's part, in the autonomous mode, only where the scores show code falls short.
       Likely candidates: M0's low end where its ridge stops showing, and a big bump of mixed
       modes. Every model change is refereed: kept only when G3 is no worse.
+    - The tracker's own settings (threshold, corridor, wavelengths and the rest): step 6 decides
+      which follow the position (your call, 2026-12-04).
     - Scored on M0 against truth: the median error and the share of windows within 5 %.
 
 ### Inversion (Seismic inversion)
