@@ -4,13 +4,16 @@ yardstick's code takes too."""
 from pathlib import Path
 
 import numpy as np
+from sigpipe.masw.presets import make_preset, resolve_preset
 from sigpipe.masw.profiles import Profile, load_profile
+from sigpipe.masw.runs import WindowOutcome
 from sigpipe.masw.windows.building import build_windows
 from sigpipe.masw.windows.models import MASWParameters, MASWWindow
 from sigpipe.masw.workspace import Folders
 
 from paco.qc.reading import RidgeReading
-from paco.qc.windows import window_range
+from paco.qc.rerun import line_windows
+from paco.qc.windows import window_range, with_shot_range
 
 # A ridge whose longest wavelength is 60 m (300 m/s at 5 Hz): a nearest shot 30 m from the middle.
 READ = RidgeReading(np.array([5.0, 10.0]), np.array([300.0, 250.0]), 1.0, 0, True, True)
@@ -43,3 +46,31 @@ def test_a_range_that_would_leave_no_shot_leaves_the_window_as_it_is(
 
     assert ranged.selected_files == window.selected_files
     assert (ranged.distance_min, ranged.distance_max) == (window.distance_min, window.distance_max)
+
+
+def test_a_window_imaged_again_keeps_its_own_shot_range(
+    demo_input_dir: Path, tmp_path: Path
+) -> None:
+    # The run's windows as the phase shift makes them again (a gate's retry, the line's change):
+    # each with the range its outcome in run.json records, the others as the line's settings
+    # build them.
+    profile, window = _window(demo_input_dir)
+    preset = resolve_preset(make_preset("active", {"masw": {"length": 11}}), profile)
+    built = build_windows(profile, preset.masw)
+    own = with_shot_range(window, profile, 30.0, 80.0)
+    outcomes = [
+        WindowOutcome(
+            xmid=w.xmid, folder=f"xmid_{w.xmid:.2f}", status="succeeded",
+            distance_min=30.0 if w.xmid == window.xmid else None,
+            distance_max=80.0 if w.xmid == window.xmid else None,
+        )
+        for w in built
+    ]  # fmt: skip
+
+    windows = line_windows(tmp_path, profile, preset, outcomes)
+
+    again = windows[f"xmid_{window.xmid:.2f}"]
+    assert again.selected_files == own.selected_files != window.selected_files
+    assert (again.distance_min, again.distance_max) == (30.0, 80.0)
+    other = next(w for w in built if w.xmid != window.xmid)
+    assert windows[f"xmid_{other.xmid:.2f}"].selected_files == other.selected_files

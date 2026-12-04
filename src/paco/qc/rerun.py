@@ -32,6 +32,7 @@ from paco.qc.log import (
     starts_afresh,
 )
 from paco.qc.models import Attempt, GateResult
+from paco.qc.windows import with_shot_range
 from paco.settings import Settings
 
 
@@ -54,7 +55,9 @@ def rerun_phase_shift(
     manifest = load_manifest(run_id, settings)
     profile = load_profile(manifest.profile.name, settings)
     preset = resolve_preset(apply_overrides(manifest.preset, overrides), profile)
-    by_folder = line_windows(run_folder, profile, preset, manifest.exclusions.records)
+    by_folder = line_windows(
+        run_folder, profile, preset, manifest.windows, manifest.exclusions.records
+    )
     if unknown := [unit for unit in units if unit not in by_folder]:
         raise RunError(
             f"Run '{run_id}' has no window {', '.join(unknown)}. Its windows: "
@@ -113,17 +116,31 @@ def line_windows(
     run_folder: Path,
     profile: Profile,
     preset: ActivePreset | PassivePreset,
+    outcomes: Sequence[WindowOutcome],
     excluded: Collection[str] = (),
 ) -> dict[str, MASWWindow]:
     """The run's windows as `preset` builds them, by folder (xmid_<x>), the shots out of the near
-    field as the line kept them, given the records G1 left out (`excluded`): what the phase shift
-    stacks, before the traces and records G1 left out."""
+    field as the line kept them, given the records G1 left out (`excluded`), each window whose
+    outcome in the run (`outcomes`, run.json's windows) records its own shot range with that
+    range (with_shot_range): what the phase shift stacks, before the traces and records G1 left
+    out."""
     windows = build_windows(profile, preset.masw)
     line = latest(read_attempts(run_folder), LINE, "phase_shift")
     near = line.parameters.get("near_field", {}) if line is not None else {}
     if isinstance(near, Mapping) and isinstance(distance := near.get("distance_m"), int | float):
         windows, _ = near_field_windows(windows, float(distance), excluded)
-    return {f"xmid_{window.xmid:.2f}": window for window in windows}
+    own = {
+        outcome.folder: (outcome.distance_min, outcome.distance_max)
+        for outcome in outcomes
+        if outcome.distance_min is not None or outcome.distance_max is not None
+    }
+    by_folder: dict[str, MASWWindow] = {}
+    for window in windows:
+        folder = f"xmid_{window.xmid:.2f}"
+        by_folder[folder] = (
+            with_shot_range(window, profile, *own[folder]) if folder in own else window
+        )
+    return by_folder
 
 
 def rerun_picking(

@@ -775,7 +775,7 @@ def settle_line(
         manifest = load_manifest(run_id, settings)
         attempts = read_attempts(run_folder)
         work = run_work(run_folder, manifest, attempts)
-        built = line_windows(run_folder, profile, preset, exclusions.records)
+        built = line_windows(run_folder, profile, preset, manifest.windows, exclusions.records)
         windows = {
             window.folder: built[window.folder]
             for window in manifest.windows
