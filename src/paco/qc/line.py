@@ -33,6 +33,7 @@ from sigpipe.masw.profiles import Profile, ProfileError, load_profile
 from sigpipe.masw.quality.measures import decay_outliers, spectral_outliers
 from sigpipe.masw.runs import RecordOutcome, RunError, RunManifest, load_image, load_manifest
 from sigpipe.masw.runs.processing import (
+    GEOMETRIES,
     RECORDS_FOLDER,
     ProgressCallback,
     new_run_folder,
@@ -312,13 +313,15 @@ def _process(
         {"distance_min", "distance_max"} & set(masw_given)
     )
     range_notes: tuple[str, ...] = ()
-    if str(mode) == "active" and not given_distances:
-        # Each window's own shot range: its nearest shot past the near field of its image's
-        # longest wavelength, its farthest where its own traces still carry the wave.
+    if str(mode) in ("active", "passive-active") and not given_distances:
+        # Each window's own shot range (a line of shots, its shots imaged or correlated): its
+        # nearest shot past the near field of its image's longest wavelength, its farthest where
+        # its own traces still carry the wave.
         measured = record_snrs(run_folder, loaded, records, config, preset)
         windows = shot_ranges(
-            windows, loaded, choice, measured, config.signal.reach_snr_db, preset.masw.distance_max
-        )
+            windows, loaded, choice, measured, config.signal.reach_snr_db,
+            preset.masw.distance_max, exclusions=exclusions, geometry=GEOMETRIES[str(mode)],
+        )  # fmt: skip
         range_notes = (
             "masw distance_min and distance_max window by window: each its nearest shot past half "
             "the longest wavelength its image's ridge resolves, its farthest where its own traces' "

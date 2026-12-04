@@ -7,8 +7,11 @@ and the main spec's lines it changes say so.
 ## Intent
 
 The workflow chooses the windows as a person does in PAC, but from the images. The window
-length is one for the whole line, the same at every xmid. The nearest and farthest shots are
-chosen at each xmid. A clear image means what the user means by it: the slowest ridge,
+length is one for the whole line, the same at every xmid, its windows sliding by one receiver,
+and the lengths are compared at the positions every length holds (your call, 2026-12-04). The
+nearest and farthest shots are chosen at each xmid, on an active line and on a passive-active
+one alike, whose shots are imaged through their correlations as PAC images them (your call,
+2026-12-04). A clear image means what the user means by it: the slowest ridge,
 continuous at every frequency and rising into its lobe at the low ones. A smooth or wide ridge is
 fine. Nothing is rewarded for sharpness, depth or settings, and nothing is ranked by an M0
 picked from each candidate.
@@ -95,8 +98,9 @@ step 1 builds that yardstick.
    - **The farthest shot at each xmid** is as far as the surface waves still reach the window
      above the noise (G1's signal-to-noise ratio by offset).
    - **The step** is fixed at 1 receiver.
-   - **Passive and passive-active lines:** only the length applies; their virtual shots are
-     step 4's.
+   - **Passive lines:** only the length applies; they have no shots, their virtual shots are
+     step 4's. Passive-active lines take their shot distances like active ones (your call,
+     2026-12-04).
 5. **The bars.**
    - The length: the chosen length's error at most 1.2 times the best single length's, or within
      2 points of it, on 90 % of lines.
@@ -184,4 +188,6 @@ step 1 builds that yardstick.
   combination that only works together can be missed, which the clean twins help show.
 - The band not searched in this step, and the two stackings tried as a diagnostic.
 - G2's asks for another length kept as notes.
+- A window whose range would leave it no shot the signal checks keep takes its own shots
+  instead.
 - PAC's readers of the composite updated with its removal.

@@ -78,6 +78,17 @@ def test_a_passive_line_has_no_shot_range(tmp_path: Path) -> None:
     assert all(0.0 <= e <= 1.0 for errors in stick.errors.values() for e in errors)
 
 
+def test_a_passive_active_line_is_scored_through_its_shots_correlations(tmp_path: Path) -> None:
+    # Its shots processed as PAC processes them, their correlations: its ranges searched with
+    # the correlations' stackings, PAC's phase-weighted first, and code's ranges scored.
+    line = dataclasses.replace(SHOTS, mode="passive-active")
+    stick = measured(line, tmp_path)
+    assert set(stick.ranges) == {"phase_weighted", "linear"}
+    assert all(len(choices) == len(stick.xmids) for choices in stick.ranges.values())
+    score = code_score(line, stick, tmp_path)
+    assert len(score.range_errors) == len(stick.xmids) == len(score.heldout_range_errors)
+
+
 def test_code_is_scored_against_the_best(tmp_path: Path) -> None:
     stick = measured(SHOTS, tmp_path)
     score = code_score(SHOTS, stick, tmp_path)

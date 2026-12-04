@@ -7,8 +7,12 @@ from pathlib import Path
 
 import numpy as np
 import pytest
+from sigpipe.algorithms.dispersion.phase_shift import phase_shift
 from sigpipe.base.acquisition import LinearAcquisition
 from sigpipe.base.coordinate import Coordinate
+from sigpipe.base.stream import Stream
+from sigpipe.masw.pipelines.passive_active import window_correlations
+from sigpipe.masw.presets import make_preset
 from sigpipe.masw.profiles import load_profile
 from sigpipe.masw.windows.building import build_windows
 from sigpipe.masw.windows.models import MASWParameters, MASWWindow
@@ -152,6 +156,51 @@ def test_a_passive_window_is_imaged_from_its_virtual_shot(tmp_path: Path, stacki
     assert image is not None and np.isfinite(image.values).all()
     at_20 = int(np.argmin(np.abs(image.fs - 20.0)))
     assert abs(image.vs[np.argmax(image.values[at_20])] / true - 1) < 0.15
+
+
+# The same shots, processed as PAC processes a passive-active line: their correlations.
+PASSIVE_ACTIVE = dataclasses.replace(SHOTS, mode="passive-active")
+
+
+@pytest.mark.parametrize("stacking", ["phase_weighted", "linear"])
+def test_a_passive_active_window_is_imaged_from_its_shots_correlations(
+    tmp_path: Path, stacking: str
+) -> None:
+    line, windows = line_and_windows(PASSIVE_ACTIVE, tmp_path, 12)
+    window = windows[6]
+
+    image = window_image(
+        line.records, line.receiver_x, window, SHOTS.sampling_hz, (8.0, 40.0), (80.0, 800.0, 361),
+        stacking, passive_active=True,  # pyright: ignore[reportArgumentType]
+    )  # fmt: skip
+
+    # PAC's pipeline: each shot's gather correlated with the receiver nearest its shot, the
+    # correlations stacked (PAC's stage, or linearly), then the phase shift from the first.
+    stage = (
+        {"method": "phase_weighted", "nu": 2}
+        if stacking == "phase_weighted"
+        else {"method": "linear"}
+    )
+    preset = make_preset("passive-active", {"stacking": stage})
+    ts = np.arange(next(iter(line.records.values())).shape[1]) / SHOTS.sampling_hz
+    receivers = tuple(Coordinate(x=float(v), y=0.0, z=0.0) for v in line.receiver_x)
+
+    def shot(name: str) -> LinearAcquisition:
+        source = Coordinate(x=float(line.sources[name]), y=0.0, z=0.0)
+        return LinearAcquisition(source=source, receivers=receivers)
+
+    streams = {
+        name: Stream(xt=xt, ts=ts, sampling_freq=SHOTS.sampling_hz, acquisition=shot(name))
+        for name, xt in line.records.items()
+    }
+    stacked = window_correlations(preset, window, streams)  # pyright: ignore[reportArgumentType]
+    x = line.receiver_x[np.array(window.receiver_indices)]
+    _, _, expected = phase_shift(
+        stacked.xt[1:], SHOTS.sampling_hz, np.abs(x - x[0])[1:], fmin=8.0, fmax=40.0, vmin=80.0,
+        vmax=800.0, nv=361,
+    )  # fmt: skip
+    assert image is not None and image.traces == x.size - 1
+    np.testing.assert_allclose(image.values, expected, rtol=1e-6, atol=1e-9)
 
 
 def test_a_saved_image_reads_as_the_window_image_it_is() -> None:

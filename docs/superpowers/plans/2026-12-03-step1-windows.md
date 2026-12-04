@@ -28,7 +28,7 @@
 ## Review Focus
 
 1. A line too short for most of the ladder (half its receivers under 9, say): the choice takes the lengths there are, and the yardstick the same ones.
-2. A window with no shot left in its range, or a passive line with no shot at all: no image, scored as an error of 1, never a crash; passive and passive-active lines take only the length.
+2. A window with no shot left in its range, or a passive line with no shot at all: no image, scored as an error of 1, never a crash; passive lines take only the length; passive-active ones their shot distances too (the user, 2026-12-04).
 3. An image with no energy above the noise anywhere (a dead or drowned window): the reader returns no ridge and calls it unclean; the yardstick scores it 1.
 4. A fault or channel line whose two sides want different lengths: one length is still chosen, the bar reported per line, the compromise visible in the results.
 5. A true M0 missing at some frequencies under a window (NaN): the yardstick's share counts only the frequencies where the truth exists.

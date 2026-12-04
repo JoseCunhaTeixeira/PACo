@@ -18,7 +18,7 @@ from sigpipe.masw.presets import make_preset
 from sigpipe.masw.profiles import Profile, load_profile
 from sigpipe.masw.runs import find_run, load_manifest
 from sigpipe.masw.windows.building import build_windows
-from sigpipe.masw.windows.models import MASWParameters, MASWWindow
+from sigpipe.masw.windows.models import Exclusions, MASWParameters, MASWWindow
 from sigpipe.masw.workspace import Folders
 
 from paco.qc import QCConfig, coherence, latest, read_attempts, summarize_report
@@ -41,6 +41,7 @@ from paco.qc.line import process_line
 from paco.qc.reading import RidgeReading
 from paco.qc.report import QCReport
 from paco.qc.segments import SEGMENTS_FILE
+from paco.qc.windows import with_shot_range
 from paco.settings import Settings
 
 # Three rungs and three trial windows: the ladder of the test line in a few seconds.
@@ -144,6 +145,28 @@ def test_each_window_keeps_its_own_shot_range(demo_input_dir: Path, tmp_path: Pa
             outcome.distance_min,
             outcome.distance_max,
         )
+        for acquisition in window.acquisitions:
+            distance = abs(acquisition.source.x - window.xmid)
+            assert window.distance_min is None or distance > window.distance_min
+            assert window.distance_max is None or distance < window.distance_max
+
+
+@pytest.mark.slow
+def test_a_passive_active_window_keeps_its_own_shot_range_too(
+    demo_input_dir: Path, tmp_path: Path
+) -> None:
+    # The shots correlated as PAC correlates them, each window from those in its own range.
+    run_folder, report = _line(
+        demo_input_dir, tmp_path, {"mode": "passive-active", "masw": {"step": 24}}, QUICK
+    )
+
+    settings = Settings(input_dir=demo_input_dir, output_dir=run_folder.parents[1])
+    outcomes = load_manifest(report.run_id, settings).windows
+    assert any(o.distance_min is not None or o.distance_max is not None for o in outcomes)
+    # A window the signal checks leave no record (the shared geometry) fails, with no window.json.
+    for outcome in (o for o in outcomes if o.status == "succeeded"):
+        saved = (run_folder / outcome.folder / "window.json").read_text(encoding="utf-8")
+        window = MASWWindow.model_validate_json(saved)
         for acquisition in window.acquisitions:
             distance = abs(acquisition.source.x - window.xmid)
             assert window.distance_min is None or distance > window.distance_min
@@ -348,6 +371,33 @@ def test_a_range_that_would_leave_no_shot_keeps_the_windows_shots(demo_input_dir
 
     assert [w.selected_files for w in ranged] == [w.selected_files for w in windows]
     assert all(w.selected_files for w in ranged)
+
+
+def test_a_range_whose_shots_the_checks_exclude_keeps_the_windows_shots(
+    demo_input_dir: Path,
+) -> None:
+    # A nearest shot of 30 m (the longest wavelength read, 60 m), and every record past it left
+    # out by the signal checks: the range would leave the window nothing to image.
+    profile = load_profile(
+        "active_test_profile", Folders(input_dir=demo_input_dir, output_dir=demo_input_dir)
+    )
+    windows = build_windows(profile, MASWParameters(length=11, step=24))
+    reading = RidgeReading(np.array([5.0, 10.0]), np.array([300.0, 250.0]), 1.0, 0, True, True)
+    trial = LengthTrial(
+        length=11, xmids=tuple(w.xmid for w in windows), verdicts=(), passed=0,
+        readings=tuple(reading for _ in windows),
+    )  # fmt: skip
+    choice = LengthChoice(length=11, trials=(trial,), notes=())
+    window = windows[1]
+    far_ones = with_shot_range(window, profile, 30.0, None).selected_files
+    assert far_ones and len(far_ones) < len(window.selected_files)
+    excluded = Exclusions(records=tuple(path.name for path in far_ones))
+
+    ranged = shot_ranges(
+        windows, profile, choice, {}, 10.0, None, exclusions=excluded, geometry="per_record"
+    )
+
+    assert ranged[1].selected_files == window.selected_files
 
 
 def test_the_hint_keeps_the_ladders_length_whatever_the_request() -> None:

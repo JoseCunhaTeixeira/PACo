@@ -7,8 +7,9 @@ length), so that no length is favoured by the number of its windows, every `samp
   rule, quality.snr_reach) and PAC's stacking; the best single length the one whose mean error
   is the least (the shorter on a tie);
 - at that length, each xmid's nearest and farthest shot searched over a grid of the window's
-  length (NEARER, FARTHER), with PAC's stacking and with the other (images.ACTIVE_STACKINGS): each
-  xmid's best range for each stacking. A passive line has no shot: its lengths alone.
+  length (NEARER, FARTHER), with PAC's stacking and with the other (images.ACTIVE_STACKINGS; a
+  passive-active line's shots imaged through their correlations, PASSIVE_STACKINGS): each xmid's
+  best range for each stacking. A passive line has no shot: its lengths alone.
 
 Code's choices (code_score) are made as the workflow makes them, on images on PAC's grid (the
 preset's band to the records' Nyquist, its velocities; paco.qc.images, the window's geometry
@@ -41,7 +42,7 @@ from sigpipe.masw.windows.building import build_windows
 from sigpipe.masw.windows.models import MASWParameters, MASWWindow
 from sigpipe.masw.workspace import Folders
 
-from paco.qc.images import ACTIVE_STACKINGS, Stacking, WindowImage, window_image
+from paco.qc.images import ACTIVE_STACKINGS, PASSIVE_STACKINGS, Stacking, WindowImage, window_image
 from paco.qc.reading import (
     RidgeReading,
     choose_line_length,
@@ -122,6 +123,7 @@ class _Line:
     velocities: tuple[float, float, int]
     reach: float | None
     measured: dict[str, tuple[np.ndarray, np.ndarray]]  # each record's offsets and SNRs
+    passive_active: bool  # its shots imaged through their correlations, as PAC images them
     workflow_band: tuple[float, float]  # PAC's preset's, to the records' Nyquist
     workflow_velocities: tuple[float, float, int]
 
@@ -178,8 +180,8 @@ def _prepared(spec: LineSpec, scratch: Path) -> _Line:
     workflow_band = (float(grid["fmin"]), min(float(grid["fmax"]), spec.sampling_hz / 2))
     workflow_velocities = (float(grid["vmin"]), float(grid["vmax"]), int(grid["nv"]))
     return _Line(
-        line, profile, passive, band, velocities, reach, measured, workflow_band,
-        workflow_velocities,
+        line, profile, passive, band, velocities, reach, measured, spec.mode == "passive-active",
+        workflow_band, workflow_velocities,
     )  # fmt: skip
 
 
@@ -206,7 +208,14 @@ def _image(line: _Line, window: MASWWindow, stacking: Stacking | None = None) ->
         line.velocities,
         stacking,
         passive=line.passive,
+        passive_active=line.passive_active,
     )
+
+
+def _stackings(line: _Line) -> tuple[Stacking, ...]:
+    """The stackings a line's shot windows are imaged with, PAC's first: a passive-active line's,
+    its correlations'."""
+    return PASSIVE_STACKINGS if line.passive_active else ACTIVE_STACKINGS
 
 
 def _workflow_image(line: _Line, window: MASWWindow) -> WindowImage | None:
@@ -219,6 +228,7 @@ def _workflow_image(line: _Line, window: MASWWindow) -> WindowImage | None:
         line.workflow_band,
         line.workflow_velocities,
         passive=line.passive,
+        passive_active=line.passive_active,
     )
 
 
@@ -278,7 +288,7 @@ def yardstick(spec: LineSpec, scratch: Path, sample: int = 1) -> LineYardstick:
     best = min(lengths, key=lambda length: (means[length], length))
     ranges: dict[str, list[ShotChoice]] = {}
     if not line.passive:
-        for stacking in ACTIVE_STACKINGS:
+        for stacking in _stackings(line):
             ranges[stacking] = [
                 _best_range(line, by_length[best][x], best, stacking) for x in xmids
             ]
@@ -320,7 +330,7 @@ def code_score(spec: LineSpec, stick: LineYardstick, scratch: Path) -> CodeScore
     if not line.passive:
         windows = _windows(line, length)
         span = float(line.line.receiver_x[-1] - line.line.receiver_x[0])
-        fixed = ACTIVE_STACKINGS[0]
+        fixed = _stackings(line)[0]
         for i, x in enumerate(stick.xmids):
             window = windows[x]
             near = nearest_shot(stick.code_readings[length][i])

@@ -3,7 +3,9 @@ phase shift (sigpipe.algorithms.dispersion.phase_shift) of each shot over the wi
 the source, the shots' images stacked as PAC stacks an active window's (linearly) or by their
 square root (the yardstick's other stacking); a passive window's from its virtual shot, the
 correlations of its receivers with its first, stacked over the record's segments as PAC stacks
-correlations (phase-weighted) or linearly."""
+correlations (phase-weighted) or linearly; a passive-active window's as PAC's pipeline makes it
+(sigpipe.masw.pipelines.passive_active), each shot's gather correlated with the receiver nearest
+its shot and the correlations stacked, phase-weighted or linearly."""
 
 import math
 from collections.abc import Mapping
@@ -14,7 +16,9 @@ import numpy as np
 from sigpipe.algorithms.dispersion.phase_shift import phase_shift
 from sigpipe.algorithms.stacking.stream.phase_weighted import pws
 from sigpipe.base.dispersion_image import DispersionImage
+from sigpipe.base.stream import Stream
 from sigpipe.masw.windows.models import MASWWindow
+from sigpipe.transformers import ActiveShotCorrelation, Apodize, Stack
 
 type Stacking = Literal["linear", "root", "phase_weighted"]
 # The stackings each kind of window takes, PAC's first.
@@ -89,6 +93,46 @@ def virtual_shot(
     return full[:, :n] + np.concatenate((full[:, :1], full[:, :-n:-1]), axis=1)
 
 
+def _correlated_image(
+    records: Mapping[str, np.ndarray],
+    x: np.ndarray,
+    window: MASWWindow,
+    sampling_hz: float,
+    band: tuple[float, float],
+    velocities: tuple[float, float, int],
+    method: Stacking,
+) -> WindowImage | None:
+    """A passive-active window's image as PAC's pipeline makes it: its shots' gathers tapered,
+    each correlated with the receiver nearest its shot (seen from the window's first receiver),
+    the correlations stacked by `method` (phase-weighted as PAC's preset, nu 2, or linearly),
+    then phase-shifted from the first receiver. None where no shot is off the window."""
+    receivers = np.array(window.receiver_indices)
+    first = records[window.selected_files[0].name]
+    ts = np.arange(first.shape[1]) / sampling_hz
+    streams = [
+        Stream(xt=records[path.name][receivers], ts=ts, sampling_freq=sampling_hz, acquisition=acq)
+        for path, acq in zip(window.selected_files, window.acquisitions, strict=True)
+    ]
+    correlated = ActiveShotCorrelation(method="cross").transform(
+        Apodize(method="hanning", frac=0.1).transform(streams)
+    )
+    if not correlated:
+        return None
+    stage: dict[str, object] = {"nu": 2} if method == "phase_weighted" else {}
+    stacked = Stack(method=method, **stage).transform(correlated)[0]  # pyright: ignore[reportArgumentType]
+    offsets = np.abs(x - x[0])
+    keep = offsets > 0  # the virtual source's own trace holds no wave to shift
+    low, high, count = velocities
+    fs, vs, values = phase_shift(
+        stacked.xt[keep], sampling_hz, offsets[keep], fmin=band[0], fmax=band[1], vmin=low,
+        vmax=high, nv=count,
+    )  # fmt: skip
+    spacing = float(np.median(np.abs(np.diff(x)))) if x.size > 1 else 0.0
+    return WindowImage(
+        np.asarray(fs), np.asarray(vs), values, int(keep.sum()), spacing, float(abs(x[-1] - x[0]))
+    )
+
+
 def window_image(
     records: Mapping[str, np.ndarray],
     receiver_x: np.ndarray,
@@ -99,21 +143,26 @@ def window_image(
     stacking: Stacking | None = None,
     *,
     passive: bool = False,
+    passive_active: bool = False,
 ) -> WindowImage | None:
     """The image of `window` over `band` (Hz) and `velocities` (least, most m/s, and how many),
     from `records` (receivers, samples, by file name) at `receiver_x` (m): each shot's phase shift
     over the window's traces off its source, the images stacked by `stacking` (None: PAC's,
     linear; or root); a `passive` window's from each record's virtual shot (None: phase-weighted;
-    or linear), the images of its records averaged. None where the window keeps no shot."""
+    or linear), the images of its records averaged; a `passive_active` window's from its shots'
+    correlations, stacked (None: phase-weighted; or linear). None where the window keeps no
+    shot."""
     if not window.selected_files:
         return None
     receivers = np.array(window.receiver_indices)
     x = receiver_x[receivers]
-    allowed = PASSIVE_STACKINGS if passive else ACTIVE_STACKINGS
+    allowed = PASSIVE_STACKINGS if passive or passive_active else ACTIVE_STACKINGS
     method = stacking or allowed[0]
     if method not in allowed:
-        kind = "passive" if passive else "active"
+        kind = "passive" if passive or passive_active else "active"
         raise ValueError(f"an {kind} window is stacked by one of {allowed}, not {method!r}")
+    if passive_active:
+        return _correlated_image(records, x, window, sampling_hz, band, velocities, method)
     low, high, count = velocities
     images: list[np.ndarray] = []
     traces = receivers.size

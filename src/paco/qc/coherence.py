@@ -22,8 +22,9 @@ from sigpipe.masw.profiles import Profile
 from sigpipe.masw.runs import RecordOutcome, RunError, WindowOutcome, load_image
 from sigpipe.masw.runs.processing import RECORDS_FOLDER, process_windows
 from sigpipe.masw.runs.writing import write_atomic
-from sigpipe.masw.windows import Exclusions, MASWWindow, build_windows
+from sigpipe.masw.windows import Exclusions, MASWWindow, apply_exclusions, build_windows
 from sigpipe.masw.windows import nearest_offset as window_nearest_offset
+from sigpipe.masw.windows.building import Geometry
 
 from paco import stopping
 from paco.qc.g2_image import ImageThresholds, judge_image
@@ -246,14 +247,18 @@ def shot_ranges(
     measured: Mapping[str, tuple[np.ndarray, np.ndarray]],
     threshold_db: float,
     line_far: float | None,
+    *,
+    exclusions: Exclusions | None = None,
+    geometry: Geometry = "per_record",
 ) -> list[MASWWindow]:
     """Each of the run's `windows` (of the line's length) with its own shot range
     (with_shot_range): its nearest shot from its image's reading at that length (nearest_shot),
     its farthest how far its own traces still carry the wave (farthest_shot, G1's rule on
     `measured`, each record's offsets and SNRs at every receiver, binned every fifteenth of the
     line), `line_far` where they never fall under `threshold_db`. A window whose image was not
-    read, or whose range would leave it no shot, keeps its shots. For a line whose shot distances
-    the user did not give."""
+    read, or whose range would leave it no shot the run's `exclusions` keep (its records shared
+    as `geometry` shares them), keeps its shots. For a line whose shot distances the user did not
+    give."""
     kept = next((trial for trial in choice.trials if trial.length == choice.length), None)
     if kept is None or not kept.readings:
         return windows
@@ -275,7 +280,10 @@ def shot_ranges(
         far = farthest_shot(own, threshold_db, bin_m) if own else None
         near = nearest_shot(kept.readings[at])
         own_range = with_shot_range(window, profile, near, far if far is not None else line_far)
-        ranged.append(own_range if own_range.selected_files else window)
+        usable = bool(own_range.selected_files) and (
+            exclusions is None or apply_exclusions(own_range, exclusions, geometry) is not None
+        )
+        ranged.append(own_range if usable else window)
     return ranged
 
 
