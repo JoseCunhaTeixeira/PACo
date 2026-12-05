@@ -1,0 +1,36 @@
+"""A workflow run's record: its choices and their reasons, and its failures, in workflow.json."""
+
+from pathlib import Path
+
+from paco.workflow.record import (
+    WORKFLOW_FILE,
+    Choice,
+    Failure,
+    WorkflowRun,
+    read_record,
+    write_record,
+)
+
+RUN = WorkflowRun(
+    profile="line",
+    mode="active",
+    run_id="run_1",
+    line=(
+        Choice(setting="masw.length", value="13", why="the images read clean at 40 of 44 xmids"),
+    ),
+    windows={
+        "xmid_12.50": (Choice(setting="masw.distance_min", value="4.5", why="past the near field"),)
+    },
+    records={"1.dat": (Choice(setting="trigger.t0", value="0.012", why="its first breaks"),)},
+    failures=(Failure(where="xmid_30.00", error="RunError: no shot"),),
+)
+
+
+def test_a_record_is_read_as_written(tmp_path: Path) -> None:
+    write_record(RUN, tmp_path)
+    assert (tmp_path / WORKFLOW_FILE).is_file()
+    assert read_record(tmp_path) == RUN
+
+
+def test_a_run_without_its_record_has_none(tmp_path: Path) -> None:
+    assert read_record(tmp_path) is None
