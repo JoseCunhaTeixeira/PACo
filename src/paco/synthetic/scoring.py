@@ -34,7 +34,7 @@ from synthlines.lines import LineTruth
 from paco.qc.images import WindowImage
 
 # The error "within 5 %" allows: 5 %, and the rounding of floats.
-_WITHIN_5 = 0.05 + 1e-9
+WITHIN_5 = 0.05 + 1e-9
 # A mute's mask scales each sample by 0 to 1: this much past either end is the rounding of
 # muted / raw, a mute applied to the record as written in float32 included (two roundings of
 # float32's, and a margin).
@@ -146,7 +146,7 @@ def m0_score(fs: np.ndarray, vs: np.ndarray, true_vs_at_fs: np.ndarray) -> M0Sco
     if not scored.any():
         return M0Score(math.nan, math.nan, covered)
     error = np.abs(v[scored] / true[scored] - 1)
-    return M0Score(float(np.median(error)), float(np.mean(error <= _WITHIN_5)), covered)
+    return M0Score(float(np.median(error)), float(np.mean(error <= WITHIN_5)), covered)
 
 
 def windows_within_5(scores: Sequence[M0Score]) -> float:
@@ -158,7 +158,7 @@ def windows_within_5(scores: Sequence[M0Score]) -> float:
     left out. NaN for no window."""
     if not scores:
         return math.nan
-    return sum(score.median_error <= _WITHIN_5 for score in scores) / len(scores)
+    return sum(score.median_error <= WITHIN_5 for score in scores) / len(scores)
 
 
 def m0_change(
