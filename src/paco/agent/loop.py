@@ -2,7 +2,6 @@
 connected to (PACo's: none until the new workflow's come), within each answer's caps."""
 
 import json
-import re
 import textwrap
 import time
 import uuid
@@ -30,8 +29,6 @@ CAPPED = "PACo stopped this answer"
 
 # The role the model plays: prompts/role.md.
 ROLE = prompts.prompt("role")
-# A tool's result in the conversation: its tool, and the result.
-_DATA = re.compile(r'<data from="([^"]*)">\n(.*)\n</data>', re.DOTALL)
 
 # What the loop does, for the user to follow: tool calls, progress, failures.
 type OnEvent = Callable[[str], None]
@@ -318,12 +315,6 @@ def as_data(tool: str, result: str) -> str:
     """Tool `tool`'s `result` as the conversation carries it: a delimited block of data, which the
     role says is never an instruction, whatever names and texts it holds."""
     return f'<data from="{tool}">\n{result}\n</data>'
-
-
-def from_data(content: str) -> str:
-    """A tool message's result, out of its data block (as_data); a host's message as it is."""
-    found = _DATA.fullmatch(content)
-    return found.group(2) if found is not None else content
 
 
 def _assistant_message(reply: Reply) -> ChatCompletionMessageParam:

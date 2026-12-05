@@ -3,6 +3,7 @@ host is connected to, within each answer's caps; on a scripted model and a small
 memory."""
 
 import json
+import re
 from typing import Any, cast
 
 import anyio
@@ -18,7 +19,10 @@ from openai.types.chat import ChatCompletionFunctionToolParam, ChatCompletionMes
 
 from paco import server
 from paco.agent import Agent, Limits, ModelStep, Reply, ToolCall, ToolStep
-from paco.agent.loop import ROLE, STOPPED, as_data, from_data
+from paco.agent.loop import ROLE, STOPPED, as_data
+
+# A tool's result as the conversation carries it (as_data): its tool, and the result.
+DATA = re.compile(r'<data from="([^"]*)">\n(.*)\n</data>', re.DOTALL)
 
 # A server with a few tools, in memory.
 tools = MCPServer("tools", instructions="Add with add.")
@@ -98,12 +102,9 @@ def _converse(
 
 
 def _results(agent: Agent) -> list[str]:
-    """The tool results the model read, out of their data blocks."""
-    return [
-        from_data(str(message.get("content")))
-        for message in agent.messages
-        if message["role"] == "tool"
-    ]
+    """The tool results the model read, out of their data blocks; a host's message as it is."""
+    said = [str(message.get("content")) for message in agent.messages if message["role"] == "tool"]
+    return [found.group(2) if (found := DATA.fullmatch(one)) else one for one in said]
 
 
 def test_a_message_gets_the_model_s_answer_on_pacos_server_without_tools() -> None:
