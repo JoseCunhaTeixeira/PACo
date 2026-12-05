@@ -26,7 +26,7 @@ from sigpipe.algorithms.flipping.flipping import FlipAxis, flip
 from sigpipe.algorithms.picking.dispersion.tracking import PickingParameters, pick_modes
 from sigpipe.algorithms.selection.stream.fk import fk_ratio
 from sigpipe.base import DispersionImage, Stream
-from sigpipe.masw.pipelines.common import load_preprocessed, stage_kwargs
+from sigpipe.masw.pipelines.common import load_preprocessed, stage_kwargs, transformer_kwargs
 from sigpipe.masw.presets import PassivePreset
 from sigpipe.masw.profiles import Profile
 from sigpipe.masw.quality.signal import signal_windows
@@ -138,8 +138,8 @@ def choose_segments(
     selections += [
         one for one in ((band, t) for band in rules.bands for t in rules.thresholds) if one != own
     ]
-    stack = Stack(**stage_kwargs(preset, "stacking"))
-    dispersion = Dispersion(method="phase", **stage_kwargs(preset, "dispersion"))
+    stack = Stack(**transformer_kwargs(preset, "stacking"))
+    dispersion = Dispersion(method="phase", **transformer_kwargs(preset, "dispersion"))
     try:
         bands = [one[0] for one in selections if one is not None]
         made = [_segments(window, preset, run_folder, bands) for window in windows]
@@ -343,13 +343,13 @@ def _segments(
     tapered, against its first receiver), flipped and not, with their lopsidedness per band."""
     # A passive window's records load as streams.
     streams = cast(list[Stream], load_preprocessed(window, run_folder / RECORDS_FOLDER).transform())
-    segments = Slice(**stage_kwargs(preset, "slicing")).transform(streams)
+    segments = Slice(**transformer_kwargs(preset, "slicing")).transform(streams)
     prepare = [
-        Whiten(**stage_kwargs(preset, "whitening")),
-        Normalize(**stage_kwargs(preset, "normalization")),
-        Apodize(method="hanning", frac=0.1),
+        Whiten(**transformer_kwargs(preset, "whitening")),
+        Normalize(**transformer_kwargs(preset, "normalization")),
+        Apodize(method="hanning", params={"frac": 0.1}),
     ]
-    correlate = Correlate(method="cross", virtual_source_index=0, part="causal")
+    correlate = Correlate(method="cross", params={"virtual_source_index": 0, "part": "causal"})
     ratios = {band: np.array([fk_ratio(one, *band) for one in segments]) for band in set(bands)}
     ready = list(segments)
     for step in prepare:

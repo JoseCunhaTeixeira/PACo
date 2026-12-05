@@ -18,7 +18,7 @@ from sigpipe.masw.pipelines import (
     build_preprocessing_pipeline,
     record_folder,
 )
-from sigpipe.masw.pipelines.common import stage_kwargs
+from sigpipe.masw.pipelines.common import stage_kwargs, transformer_kwargs
 from sigpipe.masw.presets import ActivePreset, PassivePreset, make_preset, resolve_preset
 from sigpipe.masw.profiles import Profile, Record
 from sigpipe.masw.windows import MASWWindow, build_windows
@@ -175,47 +175,47 @@ def _single_pipeline(
     test profile's all say 20 ms)."""
     load = Load(
         file_paths=window.selected_files,
-        acquisitions=window.acquisitions,
         data_type="seismic",
-        receivers_to_load=window.receiver_indices,
+        params={"acquisitions": window.acquisitions, "receivers_to_load": window.receiver_indices},
     )
     if "trigger" in type(preset).model_fields:
         on = stage_kwargs(preset, "muting")["method"] == "mute"
         t0 = stage_kwargs(preset, "trigger")["t0"]
         triggers = {read_seismic_header(path).trigger_s or 0.0 for path in window.selected_files}
         (own,) = triggers
-        load = load >> Shift(t0=(t0 if t0 is not None else own) if on else 0.0)
+        load = load >> Shift(params={"t0": (t0 if t0 is not None else own) if on else 0.0})
     fields = type(preset).model_fields
-    muting: dict[str, Any] = (
-        stage_kwargs(preset, "muting") if "muting" in fields else {"method": "none"}
-    )
     head = (
         load
         >> Detrend(method="constant")
         >> Detrend(method="linear")
-        >> Mute(**muting)
-        >> Filter(**stage_kwargs(preset, "filtering"))
+        >> (
+            Mute(**transformer_kwargs(preset, "muting"))
+            if "muting" in fields
+            else Mute(method="none")
+        )
+        >> Filter(**transformer_kwargs(preset, "filtering"))
     )
     if isinstance(preset, ActivePreset):
         return (
             head
-            >> Dispersion(method="phase", **stage_kwargs(preset, "dispersion"))
+            >> Dispersion(method="phase", **transformer_kwargs(preset, "dispersion"))
             >> Stack(method="linear")
-            >> Plot(folder_path=output_folder, normalize=True)
+            >> Plot(folder_path=output_folder, params={"normalize": True})
             >> Save(folder_path=output_folder)
         )
     return (
         head
-        >> Slice(**stage_kwargs(preset, "slicing"))
-        >> Selection(**stage_kwargs(preset, "selection"), flip_negatives=True)
-        >> Whiten(**stage_kwargs(preset, "whitening"))
-        >> Normalize(**stage_kwargs(preset, "normalization"))
-        >> Apodize(method="hanning", frac=0.1)
-        >> Correlate(method="cross", virtual_source_index=0, part="causal")
-        >> Stack(**stage_kwargs(preset, "stacking"))
+        >> Slice(**transformer_kwargs(preset, "slicing"))
+        >> Selection(**transformer_kwargs(preset, "selection", flip_negatives=True))
+        >> Whiten(**transformer_kwargs(preset, "whitening"))
+        >> Normalize(**transformer_kwargs(preset, "normalization"))
+        >> Apodize(method="hanning", params={"frac": 0.1})
+        >> Correlate(method="cross", params={"virtual_source_index": 0, "part": "causal"})
+        >> Stack(**transformer_kwargs(preset, "stacking"))
         >> Save(folder_path=output_folder)
-        >> Dispersion(method="phase", **stage_kwargs(preset, "dispersion"))
-        >> Plot(folder_path=output_folder, normalize=True)
+        >> Dispersion(method="phase", **transformer_kwargs(preset, "dispersion"))
+        >> Plot(folder_path=output_folder, params={"normalize": True})
         >> Save(folder_path=output_folder)
     )
 
@@ -411,7 +411,6 @@ def test_passive_preset_values_reach_the_transformers(
     assert vars(_only(built.image, Selection)) == {
         "method": "fk",
         "params": {"threshold": 0.0, "vmin": None, "vmax": None, "flip_negatives": True},
-        "scores": [],  # each segment's, as it runs: its figure's
     }
     assert vars(_only(built.image, Whiten)) == {
         "method": "onebit_apod",

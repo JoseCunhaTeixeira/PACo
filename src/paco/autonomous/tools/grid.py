@@ -38,7 +38,7 @@ from sigpipe.base import Stream
 from sigpipe.dataio.selection_plotting import selection_scores
 from sigpipe.masw.picks import CURVES_FILE
 from sigpipe.masw.pipelines import PREPROCESSED
-from sigpipe.masw.pipelines.common import load_preprocessed, stage_kwargs
+from sigpipe.masw.pipelines.common import load_preprocessed, stage_kwargs, transformer_kwargs
 from sigpipe.masw.profiles import Profile
 from sigpipe.masw.runs import WindowOutcome, load_image
 from sigpipe.masw.runs.processing import GEOMETRIES, RECORDS_FOLDER
@@ -452,12 +452,12 @@ class _Shots(_Products):
             i for i, path in enumerate(window.selected_files) if path.name not in self.images
         ]
         if missing:
-            made = Dispersion(method="phase", **stage_kwargs(preset, "dispersion")).transform(
+            made = Dispersion(method="phase", **transformer_kwargs(preset, "dispersion")).transform(
                 _load(window, missing, self.records)
             )
             for i, image in zip(missing, made, strict=True):
                 self.images[window.selected_files[i].name] = image
-        stacked = Stack(**stage_kwargs(preset, "image_stacking")).transform(
+        stacked = Stack(**transformer_kwargs(preset, "image_stacking")).transform(
             [self.images[path.name] for path in window.selected_files]
         )
         Save(folder_path=folder).transform(stacked)
@@ -481,7 +481,7 @@ class _Correlated(_Products):
             i for i, path in enumerate(window.selected_files) if path.name not in self.correlations
         ]
         if missing:
-            tapered = Apodize(method="hanning", frac=0.1).transform(
+            tapered = Apodize(method="hanning", params={"frac": 0.1}).transform(
                 _load(window, missing, self.records)
             )
             correlate = ActiveShotCorrelation(method="cross")
@@ -553,7 +553,7 @@ class _Segments(_Products):
         """The window's segments, their f-k ratios, and which a variant may keep, each way."""
         loaded = load_preprocessed(window, self.records).transform()
         streams = [one for one in loaded if isinstance(one, Stream)]
-        self.segments = list(Slice(**stage_kwargs(preset, "slicing")).transform(streams))
+        self.segments = list(Slice(**transformer_kwargs(preset, "slicing")).transform(streams))
         measured = [fk_ratios(one, self.bands) for one in self.segments] if self.bands else []
         self.ratios = {
             band: [ratios[i] for ratios in measured] for i, band in enumerate(self.bands)
@@ -580,7 +580,7 @@ class _Segments(_Products):
         whitening = json.dumps(stage_kwargs(preset, "whitening"), sort_keys=True)
         if self.whitened is None or self.whitened[0] != whitening:
             made = (
-                Whiten(**stage_kwargs(preset, "whitening")).transform(
+                Whiten(**transformer_kwargs(preset, "whitening")).transform(
                     [self.segments[j] for j in needed]
                 )
                 if needed
@@ -592,11 +592,11 @@ class _Segments(_Products):
             self.whitened = (whitening, whitened)
         ready: Sequence[Stream] = [one for j in needed if (one := self.whitened[1][j]) is not None]
         for step in (
-            Normalize(**stage_kwargs(preset, "normalization")),
-            Apodize(method="hanning", frac=0.1),
+            Normalize(**transformer_kwargs(preset, "normalization")),
+            Apodize(method="hanning", params={"frac": 0.1}),
         ):
             ready = step.transform(ready) if ready else []
-        correlate = Correlate(method="cross", virtual_source_index=0, part="causal")
+        correlate = Correlate(method="cross", params={"virtual_source_index": 0, "part": "causal"})
         made_ready = dict(zip(needed, ready, strict=True))
         self.straight, self.flipped, self.phases = {}, {}, {}
         if keep := [j for j in needed if j in straight]:
@@ -627,7 +627,7 @@ def _stacked[K](
     `phases`."""
     stacking = stage_kwargs(preset, "stacking")
     if stacking["method"] != "phase_weighted":
-        return Stack(**stacking).transform(kept)
+        return Stack(**transformer_kwargs(preset, "stacking")).transform(kept)
     for key, one in zip(keys, kept, strict=True):
         if key not in phases:
             phases[key] = instantaneous_phase(one.xt)
@@ -640,7 +640,9 @@ def _imaged(stacked: Sequence[Stream], preset: trials.Preset, folder: Path) -> N
     measures), then their dispersion image."""
     Save(folder_path=folder).transform(stacked)
     assert (folder / PREPROCESSED).exists()
-    image = Dispersion(method="phase", **stage_kwargs(preset, "dispersion")).transform(stacked)
+    image = Dispersion(method="phase", **transformer_kwargs(preset, "dispersion")).transform(
+        stacked
+    )
     Save(folder_path=folder).transform(image)
 
 
@@ -655,8 +657,10 @@ def _load(window: MASWWindow, indices: Sequence[int], records: Path) -> list[Str
     loaded = Load(
         file_paths=[records / window.selected_files[i].stem / PREPROCESSED for i in indices],
         data_type="stream",
-        acquisitions=[window.acquisitions[i] for i in indices],
-        receivers_to_load=receivers,
+        params={
+            "acquisitions": [window.acquisitions[i] for i in indices],
+            "receivers_to_load": receivers,
+        },
     ).transform()
     return [one for one in loaded if isinstance(one, Stream)]
 

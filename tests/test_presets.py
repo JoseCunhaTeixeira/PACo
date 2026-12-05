@@ -6,6 +6,7 @@ from sigpipe.algorithms import WHITENING_METHODS
 from sigpipe.algorithms.picking.dispersion.tracking import PickingParameters
 from sigpipe.base import LinearAcquisition, Stream
 from sigpipe.masw.inversion import InversionParameters
+from sigpipe.masw.pipelines.common import transformer_kwargs
 from sigpipe.masw.presets import (
     ActivePreset,
     PassivePreset,
@@ -494,16 +495,18 @@ def test_derived_filter_band_passes_sigpipe_where_pacs_default_fails(
     assert record.source is not None
     acquisition = LinearAcquisition(source=record.source, receivers=profile.receivers)
     stream = Load(
-        file_paths=[record.path], data_type="seismic", acquisitions=[acquisition]
+        file_paths=[record.path], data_type="seismic", params={"acquisitions": [acquisition]}
     ).transform()[0]
     assert isinstance(stream, Stream)
 
     preset = resolve_preset(make_preset("active", {"filtering": {"method": "iir"}}), profile)
-    Filter(**preset.model_dump()["filtering"]).transform([stream])
+    Filter(**transformer_kwargs(preset, "filtering")).transform([stream])
 
     # PAC's form default, fmax at Nyquist, is what sigpipe's filter rejects.
     with pytest.raises(ValueError, match=r"fmax < sampling_freq/2"):
-        Filter(method="iir", fmin=0.0, fmax=profile.nyquist_hz, order=4).transform([stream])
+        Filter(
+            method="iir", params={"fmin": 0.0, "fmax": profile.nyquist_hz, "order": 4}
+        ).transform([stream])
 
 
 # ---------------------------------------------------------------- errors against a profile
@@ -687,10 +690,12 @@ def test_whitening_band_rule_agrees_with_sigpipe(
     record = profile.records[1]
     acquisition = LinearAcquisition(source=profile.receivers[0], receivers=profile.receivers)
     stream = Load(
-        file_paths=[record.path], data_type="seismic", acquisitions=[acquisition]
+        file_paths=[record.path], data_type="seismic", params={"acquisitions": [acquisition]}
     ).transform()[0]
     assert isinstance(stream, Stream)
-    segment = Slice(segment_duration=duration, segment_step=duration).transform([stream])[0]
+    segment = Slice(params={"segment_duration": duration, "segment_step": duration}).transform(
+        [stream]
+    )[0]
     df = profile.sampling_rate_hz / (round(duration * profile.sampling_rate_hz) + 1)
 
     for band in [k * df / 4 for k in range(6, 11)]:

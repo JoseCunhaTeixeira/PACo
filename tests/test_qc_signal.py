@@ -183,7 +183,7 @@ def test_a_shifted_trigger_asks_for_its_correction() -> None:
     assert action["kind"] == "override" and action["stage"] == "preprocessing"
     assert action["overrides"]["trigger"]["t0"] == pytest.approx(0.05, abs=0.005)
     # Corrected by that t0, the record passes: before its muting, its shot 50 ms on.
-    (corrected,) = Shift(t0=action["overrides"]["trigger"]["t0"]).transform([late])
+    (corrected,) = Shift(params={"t0": action["overrides"]["trigger"]["t0"]}).transform([late])
     fixed = judge_signal("1.dat", corrected, THRESHOLDS, applied_s=0.05, before_muting=(late, 0.05))
     assert fixed.verdict == "pass"
     # Without the record before its muting, no break is taken: on the muted record they would

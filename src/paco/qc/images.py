@@ -114,12 +114,12 @@ def _correlated_image(
         for path, acq in zip(window.selected_files, window.acquisitions, strict=True)
     ]
     correlated = ActiveShotCorrelation(method="cross").transform(
-        Apodize(method="hanning", frac=0.1).transform(streams)
+        Apodize(method="hanning", params={"frac": 0.1}).transform(streams)
     )
     if not correlated:
         return None
     stage: dict[str, object] = {"nu": 2} if method == "phase_weighted" else {}
-    stacked = Stack(method=method, **stage).transform(correlated)[0]  # pyright: ignore[reportArgumentType]
+    stacked = Stack(method=method, params=stage).transform(correlated)[0]
     offsets = np.abs(x - x[0])
     keep = offsets > 0  # the virtual source's own trace holds no wave to shift
     low, high, count = velocities
