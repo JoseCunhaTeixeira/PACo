@@ -2,6 +2,8 @@
 
 from pathlib import Path
 
+from sigpipe.base.profile import ProcessingMode
+
 from paco.workflow.record import (
     WORKFLOW_FILE,
     Choice,
@@ -13,7 +15,7 @@ from paco.workflow.record import (
 
 RUN = WorkflowRun(
     profile="line",
-    mode="active",
+    mode=ProcessingMode.ACTIVE,
     run_id="run_1",
     line=(
         Choice(setting="masw.length", value="13", why="the images read clean at 40 of 44 xmids"),

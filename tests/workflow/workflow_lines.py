@@ -15,7 +15,7 @@ ACTIVE = LineFile(
     ground=LAYERS,
     receivers=Receivers(count=24, spacing_m=2.0),
     shots=Shots(every=6),
-    record=Record(duration_s=1.0, sampling_hz=500.0),
+    record=Record(duration_s=1.5, sampling_hz=500.0),
     source=Source(wavelet=Wavelet(fmin=5.0, fmax=50.0)),
     seed=1,
 )

@@ -3,23 +3,32 @@ ladder's whose images read clean at the most xmids, each image read without the 
 (paco.qc.reading); and each window's own shot range."""
 
 import threading
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from pathlib import Path
 
 import numpy as np
 from sigpipe.algorithms.presets import ActivePreset, PassivePreset, apply_overrides, resolve_preset
 from sigpipe.algorithms.quality.measures import SignalLimits
+from sigpipe.algorithms.quality.signal import snr_reach, trace_snrs
 from sigpipe.algorithms.windowing import build_windows
 from sigpipe.base.model import Model
-from sigpipe.base.profile import Profile
+from sigpipe.base.profile import ProcessingMode, Profile, ProfileKind
 from sigpipe.base.window import MASWWindow
 from sigpipe.dataio.run import RecordOutcome, RunError, load_image
-from sigpipe.runs.processing import RECORDS_FOLDER, process_windows
+from sigpipe.runs.processing import RECORDS_FOLDER, process_windows, window_folder
+from sigpipe.transformers.composites import shot_time_s, unmuted_record
 
 from paco.qc.images import from_dispersion_image
-from paco.qc.reading import RidgeReading, choose_line_length, line_verdicts, read_ridge
+from paco.qc.reading import (
+    RidgeReading,
+    choose_line_length,
+    farthest_shot,
+    line_verdicts,
+    nearest_shot,
+    read_ridge,
+)
 from paco.qc.segments import SegmentRules, sized_slicing
-from paco.qc.windows import ladder
+from paco.qc.windows import ladder, with_shot_range
 from paco.workflow.record import Choice
 
 # The lengths a line tries (receivers): those up to half its receivers (paco.qc.windows.ladder).
@@ -28,6 +37,10 @@ LADDER = (5, 7, 9, 11, 13, 15, 17, 21, 25, 33, 41, 47)
 TRIALS_FOLDER = "trials"
 
 type Preset = ActivePreset | PassivePreset
+# A record's traces: their distance from its shot (m) and their SNR (dB), G1's measure.
+type Snrs = tuple[np.ndarray, np.ndarray]
+# A window's bound on its shots' distance from its middle (m; None: none), and why.
+type Bound = tuple[float | None, str]
 
 
 class LineLength(Model):
@@ -131,6 +144,127 @@ def read_images(
         )
         readings[window.xmid] = read_ridge(image)
     return readings
+
+
+def record_snrs(
+    profile: Profile, preset: Preset, records: Sequence[RecordOutcome]
+) -> dict[str, Snrs]:
+    """Each record's traces' distance from its shot and their SNR as G1 measures them (before its
+    muting, its times from its shot: sigpipe's unmuted_record and shot_time_s), by file name: the
+    run's `records` that succeeded, those that leave room for a noise window. Empty on a passive
+    line, which has no shot."""
+    if profile.kind != ProfileKind.ACTIVE:
+        return {}
+    limits = SignalLimits()
+    by_name = {record.path.name: record for record in profile.records}
+    measured: dict[str, Snrs] = {}
+    for outcome in records:
+        if outcome.status != "succeeded":
+            continue
+        record = by_name[outcome.name]
+        stream = unmuted_record(preset, record, profile)
+        found = trace_snrs(
+            stream, limits.vg_min, limits.vg_max, limits.pad_s, shot_time_s(preset, record)
+        )
+        if found is not None:
+            measured[outcome.name] = found
+    return measured
+
+
+def line_reach(profile: Profile, snrs: Mapping[str, Snrs]) -> float | None:
+    """How far from the shots the line's traces carry the wave, G1's reach (sigpipe's line_reach)
+    from the records' `snrs`: binned every fifteenth of the line, where their median falls under
+    reach_snr_db; None where it never does, or with no record measured."""
+    span = _line_span(profile)
+    if not snrs or span <= 0:
+        return None
+    return snr_reach(list(snrs.values()), SignalLimits().reach_snr_db, span / 15)
+
+
+def own_ranges(
+    windows: Sequence[MASWWindow],
+    profile: Profile,
+    mode: ProcessingMode,
+    readings: Mapping[float, RidgeReading],
+    snrs: Mapping[str, Snrs],
+    line_far: float | None,
+) -> tuple[list[MASWWindow], dict[str, tuple[Choice, ...]]]:
+    """Each window with its own shot range (step 1), and its choices by folder (xmid_<x>). Active:
+    its nearest shot past the near field of the longest wavelength its image's ridge resolves
+    (`readings`, by xmid), its farthest where its own traces' SNR falls under G1's limit (`snrs`),
+    else at the line's `line_far`. Passive-active: its shots one to two window lengths away.
+    Passive: its records as built, no choice. A range that leaves a window no shot leaves it the
+    line's bounds."""
+    if mode == ProcessingMode.PASSIVE:
+        return list(windows), {}
+    bin_m = _line_span(profile) / 15
+    ranged: list[MASWWindow] = []
+    choices: dict[str, tuple[Choice, ...]] = {}
+    for window in windows:
+        near, far = (
+            _correlated(window, profile)
+            if mode == ProcessingMode.PASSIVE_ACTIVE
+            else _imaged(window, readings.get(window.xmid), snrs, bin_m, line_far)
+        )
+        made = with_shot_range(window, profile, near[0], far[0])
+        if not made.selected_files:
+            why = f"the line's: its own range, {_text(near[0])} to {_text(far[0])} m, leaves it no shot"
+            made, near, far = window, (window.distance_min, why), (window.distance_max, why)
+        ranged.append(made)
+        choices[window_folder(window.xmid)] = (
+            Choice(setting="masw.distance_min", value=_text(near[0]), why=near[1]),
+            Choice(setting="masw.distance_max", value=_text(far[0]), why=far[1]),
+        )
+    return ranged, choices
+
+
+def _imaged(
+    window: MASWWindow,
+    reading: RidgeReading | None,
+    snrs: Mapping[str, Snrs],
+    bin_m: float,
+    line_far: float | None,
+) -> tuple[Bound, Bound]:
+    """An active window's bounds: its nearest shot from its image's `reading` (nearest_shot), its
+    farthest from its own traces' SNR (farthest_shot), else `line_far`."""
+    nearest = nearest_shot(reading) if reading is not None else None
+    near = (
+        (nearest, "half the longest wavelength its image's ridge resolves, past its near field")
+        if nearest is not None
+        else (None, "its image holds no ridge: no nearest shot")
+    )
+    db = SignalLimits().reach_snr_db
+    indices = window.receiver_indices
+    own = [
+        (snrs[path.name][0][indices], snrs[path.name][1][indices])
+        for path in window.selected_files
+        if path.name in snrs
+    ]
+    farthest = farthest_shot(own, db, bin_m) if own else None
+    far = (
+        (farthest, f"past it, its own traces' SNR falls under {db:g} dB (G1)")
+        if farthest is not None
+        else (line_far, f"the line's: its own traces' SNR never falls under {db:g} dB (G1)")
+    )
+    return near, far
+
+
+def _correlated(window: MASWWindow, profile: Profile) -> tuple[Bound, Bound]:
+    """A passive-active window's bounds: one and two window lengths from its middle."""
+    span = _geometry(window, profile)[1]
+    why = "its shots one to two window lengths from its middle, the best range on step 1's library"
+    return (span, why), (2 * span, why)
+
+
+def _text(bound: float | None) -> str:
+    """A bound as a choice's value: "none" or its metres."""
+    return "none" if bound is None else f"{bound:g}"
+
+
+def _line_span(profile: Profile) -> float:
+    """The line's length (m), its first receiver to its last."""
+    xs = [receiver.x for receiver in profile.receivers]
+    return max(xs) - min(xs)
 
 
 def _nearest(readings: dict[float, RidgeReading], x: float) -> RidgeReading:

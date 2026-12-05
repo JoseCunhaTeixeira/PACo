@@ -3,10 +3,10 @@ a window's or a record's, with its reason, and what failed. sigpipe's run.json h
 any run; this says why it is so."""
 
 from pathlib import Path
-from typing import Literal
 
 from pydantic import Field
 from sigpipe.base.model import Model
+from sigpipe.base.profile import ProcessingMode
 from sigpipe.dataio.run.writing import write_atomic
 
 WORKFLOW_FILE = "workflow.json"
@@ -34,7 +34,7 @@ class WorkflowRun(Model):
     each window (by folder, xmid_<x>) and each record (by file name), and its `failures`."""
 
     profile: str
-    mode: Literal["active", "passive-active", "passive"]
+    mode: ProcessingMode
     run_id: str
     line: tuple[Choice, ...] = ()
     windows: dict[str, tuple[Choice, ...]] = Field(default_factory=dict)
