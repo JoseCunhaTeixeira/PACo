@@ -2,57 +2,54 @@
 the xmids every length holds, the best single length, the best shot range and stacking at each
 xmid, and code's choices scored against them."""
 
-import dataclasses
-from functools import cache
 from pathlib import Path
 
 import numpy as np
+from synthlines.algorithms.drawing import Family
+from synthlines.algorithms.passive import NoiseField
+from synthlines.algorithms.shots import ShotContent, Wavelet
+from synthlines.config import (
+    DrawnGround,
+    LineFile,
+    Noise,
+    Receivers,
+    Record,
+    Shots,
+    Source,
+    clean_twin,
+)
+from synthlines.grounds.kinds import Lateral
 
 from paco.synthetic import scoring
-from paco.synthetic.grounds import Family, Lateral
-from paco.synthetic.lines import LineSpec, clean_twin
-from paco.synthetic.passive import NoiseField
-from paco.synthetic.shots import ShotContent, Wavelet
 from paco.synthetic.yardstick import LineYardstick, code_score, yardstick
 
-SHOTS = LineSpec(
-    mode="active",
-    family=Family.GRADIENT,
-    lateral=Lateral.VARYING,
-    water_table_m=None,
-    receivers=24,
-    spacing_m=2.0,
-    sampling_hz=500.0,
-    duration_s=1.0,
-    shots_every=2,
-    content=ShotContent(((0, 1.0, 1.0, 120.0),), 0.1, 0.0, 0.0, 0.0, 30.0),
-    wavelet=Wavelet(5.0, 60.0),
-    noise_snr_db=10.0,
-    bursts=0,
-    spikes=0,
-    moving_source=0.0,
-    bad_traces=(),
-    trigger_error_s=(0.0, 0.0),
-    field=None,
+SHOTS = LineFile(
+    ground=DrawnGround(family=Family.GRADIENT, lateral=Lateral.VARYING),
+    receivers=Receivers(count=24, spacing_m=2.0),
+    shots=Shots(every=2),
+    record=Record(duration_s=1.0, sampling_hz=500.0),
+    source=Source(
+        wavelet=Wavelet(fmin=5.0, fmax=60.0),
+        content=ShotContent(excitation=((0, 1.0, 1.0, 120.0),), direct_p=0.1),
+    ),
+    noise=Noise(snr_db=10.0),
     seed=4,
 )
-SHORT = dataclasses.replace(SHOTS, receivers=16)
-NOISY = dataclasses.replace(SHOTS, noise_snr_db=3.0)  # its wave fades within the line: a reach
-PASSIVE = dataclasses.replace(
-    SHOTS,
+SHORT = SHOTS.replace(receivers=Receivers(count=16, spacing_m=2.0))
+# Its wave fades within the line: a reach; and on this draw (seed 11) three of the windows
+# compared hold traces that carry the wave throughout.
+NOISY = SHOTS.replace(noise=Noise(snr_db=3.0), seed=11)
+PASSIVE = SHOTS.replace(
     mode="passive",
-    shots_every=None,
-    duration_s=40.0,
-    field=NoiseField(
-        sources=30, distance_m=(80.0, 150.0), azimuth_spread_deg=40.0, azimuth_deg=0.0,
-        band=(5.0, 50.0),
-    ),
-)  # fmt: skip
+    shots=Shots(),
+    record=Record(duration_s=40.0, sampling_hz=500.0),
+    field=NoiseField(azimuth_spread_deg=40.0),
+)
+PASSIVE_ACTIVE = SHOTS.replace(mode="passive-active")
 
 
-@cache
-def measured(spec: LineSpec, scratch: Path) -> LineYardstick:
-    return yardstick(spec, scratch, sample=2)
+def measured(file: LineFile, scratch: Path) -> LineYardstick:
+    return yardstick(file, scratch, sample=2)
 
 
 def test_the_best_length_is_the_least_mean_error(tmp_path: Path) -> None:
@@ -82,7 +79,7 @@ def test_a_passive_line_has_no_shot_range(tmp_path: Path) -> None:
 def test_a_passive_active_line_is_scored_through_its_shots_correlations(tmp_path: Path) -> None:
     # Its shots processed as PAC processes them, their correlations: its ranges searched with
     # the correlations' stackings, PAC's phase-weighted first, and code's ranges scored.
-    line = dataclasses.replace(SHOTS, mode="passive-active")
+    line = PASSIVE_ACTIVE
     stick = measured(line, tmp_path)
     assert set(stick.ranges) == {"phase_weighted", "linear"}
     assert all(len(choices) == len(stick.xmids) for choices in stick.ranges.values())
@@ -107,10 +104,10 @@ def test_code_s_range_on_a_passive_active_line_is_one_to_two_window_lengths_away
 ) -> None:
     # As the workflow sets it (paco.qc.windows.passive_active_range): each window's shots one to
     # two window lengths from its middle, a window with none there keeping its shots.
-    line = dataclasses.replace(SHOTS, mode="passive-active")
+    line = PASSIVE_ACTIVE
     stick = measured(line, tmp_path)
     score = code_score(line, stick, tmp_path)
-    span = (score.length - 1) * line.spacing_m
+    span = (score.length - 1) * line.receivers.spacing_m
     assert (span, 2 * span) in score.ranges
     assert all(near in (span, None) for near, _ in score.ranges)
 
@@ -137,7 +134,7 @@ def test_code_reads_images_as_the_workflow_makes_them(tmp_path: Path) -> None:
         assert len(readings) == len(stick.xmids)
         for reading in readings:
             assert reading.fs.min() == 0.0
-            assert reading.fs.max() <= min(100.0, SHOTS.sampling_hz / 2)
+            assert reading.fs.max() <= min(100.0, SHOTS.record.sampling_hz / 2)
 
 
 def test_the_choices_are_scored_on_another_noise_draw(tmp_path: Path) -> None:

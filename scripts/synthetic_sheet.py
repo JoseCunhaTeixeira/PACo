@@ -16,7 +16,7 @@ writes one PNG per line of `smoke()` into <folder> (made if it does not exist). 
   instead, the correlations of each receiver with the first (the passive tests' method: the record
   cut into segments, each whitened in the field's band, correlated and stacked, both sides added);
 - the images of the first, middle and last windows as PAC builds them (`build_windows` on the
-  line's profile, written to a folder in ~/tmp): each the mean of its shots' phase-shift images (a
+  line's run, written to a folder in ~/tmp): each the mean of its shots' phase-shift images (a
   passive line's: of its window's virtual shot), each frequency's row to its own peak, with the
   true M0 under the window dashed over it, and under it the mean image's peak at each frequency
   (a coherence, 0 to 1) against a shot's of noise alone, which says where it holds energy.
@@ -39,13 +39,15 @@ from sigpipe.algorithms.windowing.building import build_windows
 from sigpipe.base.window import MASWParameters, MASWWindow
 from sigpipe.base.workspace import Folders
 from sigpipe.dataio.profile import load_profile
+from synthlines.algorithms.modes import GRID
+from synthlines.algorithms.passive import M1_STRENGTH, NoiseField
+from synthlines.config import LineFile
+from synthlines.dataio.run import write_run
+from synthlines.grounds.kinds import Lateral, LineGround
+from synthlines.lines import Line, make_line
 
 from paco.qc.images import SEGMENT_S, virtual_shot
-from paco.synthetic.grounds import Lateral
-from paco.synthetic.library import library, smoke
-from paco.synthetic.lines import LineSpec, SyntheticLine, make_line, write_profile
-from paco.synthetic.modes import GRID
-from paco.synthetic.passive import M1_STRENGTH
+from paco.synthetic.library import drawn, library, smoke
 
 FIGURE_INCHES = (19.0, 11.5)
 DPI = 110
@@ -97,62 +99,69 @@ def main() -> None:
     scratch = Path.home() / "tmp"
     scratch.mkdir(exist_ok=True)
     everything = library()
-    specs = smoke()
+    files = smoke()
     started = time.perf_counter()
-    for number, spec in enumerate(specs, start=1):
+    for number, file in enumerate(files, start=1):
         begun = time.perf_counter()
         profiles = Path(tempfile.mkdtemp(prefix="synthetic_sheet_", dir=scratch))
         try:
             sheet = draw_sheet(
-                make_line(spec), everything.index(spec), number, len(specs), profiles
+                make_line(file), everything.index(file), number, len(files), profiles
             )
         finally:
             shutil.rmtree(profiles)
-        path = folder / f"{number:02d}_{spec.mode}_{spec.family.value}_{spec.lateral.value}.png"
+        ground = drawn(file)
+        path = folder / f"{number:02d}_{file.mode}_{ground.family.value}_{ground.lateral.value}.png"
         sheet.savefig(path, dpi=DPI)
         print(f"{path} ({time.perf_counter() - begun:.1f} s)")
     print(f"{time.perf_counter() - started:.1f} s in all")
 
 
-def window_length(spec: LineSpec) -> int:
+def window_length(file: LineFile) -> int:
     """The receivers of a sheet's windows: a quarter of the line's, from 5 to 12."""
-    return max(5, min(12, spec.receivers // 4))
+    return max(5, min(12, file.receivers.count // 4))
 
 
-def draw_sheet(
-    line: SyntheticLine, library_index: int, number: int, of: int, scratch: Path
-) -> Figure:
+def band_of(file: LineFile) -> tuple[float, float]:
+    """The band a line holds: its wavelet's, a passive line's field's."""
+    if file.mode == "passive":
+        return (file.field or NoiseField()).band
+    return (file.source.wavelet.fmin, file.source.wavelet.fmax)
+
+
+def draw_sheet(line: Line, library_index: int, number: int, of: int, scratch: Path) -> Figure:
     """The sheet of `line`, the `number`th of `of` smoke lines and the `library_index`th of the
-    library; its profile is written under `scratch`, for its windows."""
-    spec = line.spec
+    library; its run is written under `scratch`, for its windows."""
+    file = line.file
     fig = Figure(figsize=FIGURE_INCHES, dpi=DPI)
     rows = fig.add_gridspec(
         2, 1, height_ratios=(1, 1.5), left=0.04, right=0.97, top=0.87, bottom=0.055, hspace=0.3
     )
     top = rows[0].subgridspec(1, 2, wspace=0.2)
     bottom = rows[1].subgridspec(1, 4, width_ratios=(1.2, 1, 1, 1), wspace=0.3)
-    band = (spec.wavelet.fmin, spec.wavelet.fmax) if spec.field is None else spec.field.band
+    band = band_of(file)
     low, high = max(band[0], float(GRID[0])), min(band[1], float(GRID[-1]))
     frequencies = np.linspace(low, high, FREQUENCIES)
-    w = window_length(spec)
+    w = window_length(file)
     windows = chosen_windows(line, w, scratch)
 
     draw_section(fig, fig.add_subplot(top[0]), line)
     draw_m0_section(fig, fig.add_subplot(top[1]), line, w, frequencies, windows)
-    first_x, last_x = float(line.receiver_x[0]), float(line.receiver_x[-1])
+    first_x, last_x = float(line.receivers[0]), float(line.receivers[-1])
     record = gathered(line)
-    if spec.field is None:
+    if file.mode != "passive":
         gather_grid = bottom[0].subgridspec(2, 1, height_ratios=(5, 3), hspace=0.14)
         full_ax = fig.add_subplot(gather_grid[0])
         early_ax = fig.add_subplot(gather_grid[1], sharex=full_ax)
         draw_shot_gather(full_ax, early_ax, line, record)
     else:
         m0 = line.truth.m0_under(first_x, last_x, frequencies)
+        sampling_hz = file.record.sampling_hz
         draw_virtual_shot(
             fig.add_subplot(bottom[0]),
-            virtual_shot(line.records[record], spec.sampling_hz, band, SEGMENT_S, "linear"),
-            line.receiver_x - first_x,
-            spec,
+            virtual_shot(line.records[record].xt, sampling_hz, band, SEGMENT_S, "linear"),
+            line.receivers - first_x,
+            file,
             min(SEGMENT_S, LAG_SHARE * (last_x - first_x) / float(np.nanmin(m0))),
         )
     slots = [bottom[i] for i in range(1, 4)]
@@ -170,98 +179,102 @@ def draw_sheet(
     return fig
 
 
-def chosen_windows(line: SyntheticLine, w: int, scratch: Path) -> list[MASWWindow]:
+def chosen_windows(line: Line, w: int, scratch: Path) -> list[MASWWindow]:
     """The first, middle and last windows of `w` receivers that PAC builds on the line's profile,
     written under `scratch` (its records' names are the line's)."""
-    write_profile(line, scratch / "input" / "line")
+    write_run(line, scratch / "input" / "line")
     folders = Folders(input_dir=scratch / "input", output_dir=scratch / "output", workers=1)
     windows = build_windows(load_profile("line", folders), MASWParameters(length=w))
     if not windows:
-        raise ValueError(f"No window of {w} receivers has a shot on {line.spec}")
+        raise ValueError(f"No window of {w} receivers has a shot on {line.file}")
     return [windows[0], windows[len(windows) // 2], windows[-1]]
 
 
-def gathered(line: SyntheticLine) -> str:
+def gathered(line: Line) -> str:
     """The record a sheet draws: the first that hears the line's traffic, or else the first (the
     first end shot's, or the passive line's only one)."""
     return min(line.truth.traffic, default=next(iter(line.records)))
 
 
-def describe(line: SyntheticLine, name: str) -> list[str]:
+def describe(line: Line, name: str) -> list[str]:
     """What the line holds, as lines of text: the first `name` and its ground, then its geometry,
     its content, its noise and defects."""
-    spec = line.spec
-    change = line.truth.line_ground
+    file, sources = line.file, line.truth.sources
+    content_of, noise_of, wavelet = file.source.content, file.noise, file.source.wavelet
+    ground, change = drawn(file), line.truth.ground
+    assert isinstance(change, LineGround)  # a library line's ground is drawn along it
     where = {
         Lateral.NONE: "no lateral change",
         Lateral.VARYING: "varying along the line",
         Lateral.FAULT: f"varying, a fault at x = {change.x0:.0f} m",
         Lateral.CHANNEL: f"varying, a channel from x = {change.x0:.0f} to {change.x1:.0f} m",
-    }[spec.lateral]
-    water = "dry" if spec.water_table_m is None else f"water table {spec.water_table_m:g} m down"
-    headline = f"{name}: {spec.mode}, {spec.family.value} ground, {where}, {water}"
+    }[ground.lateral]
+    table = ground.water_table_m
+    water = "dry" if table is None else f"water table {table:g} m down"
+    headline = f"{name}: {file.mode}, {ground.family.value} ground, {where}, {water}"
     geometry = (
-        f"{spec.receivers} receivers every {spec.spacing_m:g} m ({line.receiver_x[-1]:g} m), "
-        f"{spec.sampling_hz:g} Hz, {spec.duration_s:g} s"
+        f"{file.receivers.count} receivers every {file.receivers.spacing_m:g} m "
+        f"({line.receivers[-1]:g} m), {file.record.sampling_hz:g} Hz, {file.record.duration_s:g} s"
     )
-    if spec.field is None:
-        placed = "between receivers" if spec.shots_between else "at receivers"
-        every = "" if spec.shots_every is None else f", every {spec.shots_every} receivers"
+    if file.mode != "passive":
+        placed = "between receivers" if file.shots.between else "at receivers"
+        every = "" if file.shots.every is None else f", every {file.shots.every} receivers"
         geometry += (
-            f"; {len(line.sources)} shots {placed}{every}, from x = "
-            f"{min(line.sources.values()):g} to {max(line.sources.values()):g} m (the gather's: "
-            f"x = {line.sources[gathered(line)]:g} m); windows of {window_length(spec)} receivers"
+            f"; {len(sources)} shots {placed}{every}, from x = "
+            f"{min(sources.values()):g} to {max(sources.values()):g} m (the gather's: "
+            f"x = {sources[gathered(line)]:g} m); windows of {window_length(file)} receivers"
         )
         content = (
-            f"Q {spec.content.q:g}; modes {modes(spec)}; wavelet {spec.wavelet.fmin:g} to "
-            f"{spec.wavelet.fmax:g} Hz; "
-            f"direct P {strength(spec.content.direct_p)}, head waves "
-            f"{strength(spec.content.head_waves)}, reflections "
-            f"{strength(spec.content.reflections)}, air wave {strength(spec.content.air_wave)}"
+            f"Q {content_of.q:g}; modes {modes(file)}; wavelet {wavelet.fmin:g} to "
+            f"{wavelet.fmax:g} Hz; "
+            f"direct P {strength(content_of.direct_p)}, head waves "
+            f"{strength(content_of.head_waves)}, reflections "
+            f"{strength(content_of.reflections)}, air wave {strength(content_of.air_wave)}"
         )
     else:
-        field = spec.field
+        field = file.field or NoiseField()
         geometry += (
             f"; virtual shot: {SEGMENT_S:g} s segments whitened in {field.band[0]:g} to "
             f"{field.band[1]:g} Hz, each receiver correlated with the first, stacked, both sides "
             "added"
         )
-        geometry += f"; windows of {window_length(spec)} receivers"
+        geometry += f"; windows of {window_length(file)} receivers"
         content = (
-            f"Q {spec.content.q:g}; M0 and M1 ({M1_STRENGTH:g} of M0's at every source); "
+            f"Q {content_of.q:g}; M0 and M1 ({M1_STRENGTH:g} of M0's at every source); "
             f"{field.sources} noise sources "
             f"{field.distance_m[0]:g} to {field.distance_m[1]:g} m away, over "
             f"{field.azimuth_spread_deg:g} degrees around {field.azimuth_deg:g} (0: beyond the end "
             "of the line)"
         )
-    band = spec.noise_band_hz
-    noise = f"noise {spec.noise_snr_db:g} dB under the signal, " + (
+    band = noise_of.band_hz
+    noise = f"noise {noise_of.snr_db:g} dB under the signal, " + (
         "white" if band is None else f"in {band[0]:g} to {band[1]:g} Hz"
     )
     heard = ", ".join(sorted(line.truth.traffic))
     traffic = (
         "no traffic"
-        if spec.moving_source == 0
-        else f"traffic {spec.moving_source:g} (heard in {heard})"
+        if noise_of.traffic == 0
+        else f"traffic {noise_of.traffic:g} (heard in {heard})"
     )
     bad = (
         ", ".join(
-            f"{kind} at x = {line.receiver_x[receiver]:g} m" for kind, receiver in spec.bad_traces
+            f"{kind} at x = {line.receivers[receiver]:g} m"
+            for kind, receiver in noise_of.bad_traces
         )
         or "none"
     )
     defects = (
-        f"{noise}; {spec.bursts} bursts, {spec.spikes} spikes; {traffic}; "
-        f"bad traces: {bad}; trigger error {trigger(spec)}"
+        f"{noise}; {noise_of.bursts} bursts, {noise_of.spikes} spikes; {traffic}; "
+        f"bad traces: {bad}; trigger error {trigger(file)}"
     )
     return [headline, geometry, content, defects]
 
 
-def modes(spec: LineSpec) -> str:
+def modes(file: LineFile) -> str:
     """The modes a shot excites, each with its strength and band (M0's is all of the grid's)."""
     return ", ".join(
         f"M{mode}" if mode == 0 else f"M{mode} {level:g} in {low:g} to {high:g} Hz"
-        for mode, level, low, high in spec.content.excitation
+        for mode, level, low, high in file.source.content.excitation
     )
 
 
@@ -269,8 +282,8 @@ def strength(level: float) -> str:
     return "none" if level == 0 else f"{level:g}"
 
 
-def trigger(spec: LineSpec) -> str:
-    least, most = spec.trigger_error_s
+def trigger(file: LineFile) -> str:
+    least, most = file.noise.trigger_error_s
     if most == 0:
         return "none"
     if least == most:
@@ -278,20 +291,20 @@ def trigger(spec: LineSpec) -> str:
     return f"{least * 1e3:g} to {most * 1e3:g} ms (varying)"
 
 
-def draw_section(fig: Figure, ax: Axes, line: SyntheticLine) -> None:
+def draw_section(fig: Figure, ax: Axes, line: Line) -> None:
     """Vs along the line, x against depth (to 1.25 times its deepest interface), and its water
     table."""
-    xs = np.linspace(0.0, float(line.receiver_x[-1]), SECTION_COLUMNS)
-    grounds = [line.truth.vs_at(float(x)) for x in xs]
-    bottom = SECTION_DEPTH_SHARE * max(sum(ground.thickness[:-1]) for ground in grounds)
+    xs = np.linspace(0.0, float(line.receivers[-1]), SECTION_COLUMNS)
+    grounds = [line.truth.column_at(float(x)) for x in xs]
+    bottom = SECTION_DEPTH_SHARE * max(sum(ground.thicknesses[:-1]) for ground in grounds)
     depths = np.linspace(0.0, bottom, SECTION_ROWS)
     vs = np.empty((depths.size, xs.size))
     for column, ground in enumerate(grounds):
-        layer = np.searchsorted(np.cumsum(ground.thickness[:-1]), depths, side="right")
-        vs[:, column] = np.asarray(ground.vs)[layer]
+        layer = np.searchsorted(np.cumsum(ground.thicknesses[:-1]), depths, side="right")
+        vs[:, column] = np.asarray(ground.vs_s)[layer]
     mesh = ax.pcolormesh(xs, depths, vs, cmap="viridis_r", shading="nearest")
     fig.colorbar(mesh, ax=ax, pad=0.01, fraction=0.035).set_label("Vs [m/s]", fontsize=FONT_PT)
-    water = line.spec.water_table_m
+    water = drawn(line.file).water_table_m
     if water is not None:
         ax.axhline(water, color=WATER_COLOR, linestyle="--", linewidth=1.3)
         ax.text(
@@ -313,14 +326,14 @@ def draw_section(fig: Figure, ax: Axes, line: SyntheticLine) -> None:
 def draw_m0_section(
     fig: Figure,
     ax: Axes,
-    line: SyntheticLine,
+    line: Line,
     w: int,
     frequencies: np.ndarray,
     windows: list[MASWWindow],
 ) -> None:
     """The true M0 under each window of `w` receivers sliding by one, its middle against
     frequency, and the middles of the windows imaged."""
-    x = line.receiver_x
+    x = line.receivers
     middles = (x[: x.size - w + 1] + x[w - 1 :]) / 2
     m0 = np.array(
         [
@@ -349,22 +362,24 @@ def draw_m0_section(
     ax.set_title("True M0 along the line", fontsize=FONT_PT + 1)
 
 
-def draw_shot_gather(full_ax: Axes, early_ax: Axes, line: SyntheticLine, record: str) -> None:
+def draw_shot_gather(full_ax: Axes, early_ax: Axes, line: Line, record: str) -> None:
     """The traces of `record` with each trace's true surface-wave window and the arrivals the shot
     holds: the gather cut a little after its last window ends, and again after its last arrival."""
-    spec, truth, x = line.spec, line.truth, line.receiver_x
+    truth, x = line.truth, line.receivers
+    duration_s, sampling_hz = line.file.record.duration_s, line.file.record.sampling_hz
+    spacing_m = line.file.receivers.spacing_m
     window = truth.surface_window(record)
     arrivals: list[tuple[str, str, np.ndarray]] = []  # (legend name, colour, onsets)
     for name, onset in truth.arrivals(record).items():  # the arrivals the record holds
         _, color, label = next(kind for kind in ARRIVALS if name.startswith(kind[0]))
         if np.isfinite(onset).any():  # a head wave past no receiver's critical distance is not
             arrivals.append((label, color, onset))
-    full_end = min(spec.duration_s, LATE_SHARE * float(np.nanmax(window[:, 1])) + 0.05)
+    full_end = min(duration_s, LATE_SHARE * float(np.nanmax(window[:, 1])) + 0.05)
     last = max((float(np.nanmax(onset)) for _, _, onset in arrivals), default=full_end)
     early_end = min(full_end, EARLY_SHARE * last + 0.01)
     for ax, end in ((full_ax, full_end), (early_ax, early_end)):
-        t = np.arange(round(end * spec.sampling_hz)) / spec.sampling_hz
-        wiggles(ax, x, t, line.records[record][:, : t.size])
+        t = np.arange(round(end * sampling_hz)) / sampling_hz
+        wiggles(ax, x, t, line.records[record].xt[:, : t.size])
         legend = ax is full_ax
         for edge, name in enumerate(("surface-wave window", None)):
             ax.plot(
@@ -391,10 +406,10 @@ def draw_shot_gather(full_ax: Axes, early_ax: Axes, line: SyntheticLine, record:
             shown.add(label)
         ax.set_ylim(end, 0)
         ax.set_ylabel("Time [s]", fontsize=FONT_PT)
-    full_ax.set_xlim(x[0] - 1.5 * spec.spacing_m, x[-1] + 1.5 * spec.spacing_m)
+    full_ax.set_xlim(x[0] - 1.5 * spacing_m, x[-1] + 1.5 * spacing_m)
     full_ax.tick_params(labelbottom=False)
     full_ax.set_title(
-        f"Shot gather, each trace to its own peak (the record lasts {spec.duration_s:g} s)",
+        f"Shot gather, each trace to its own peak (the record lasts {duration_s:g} s)",
         fontsize=FONT_PT + 1,
     )
     full_ax.legend(fontsize=FONT_PT - 2, loc="lower right", framealpha=0.9)
@@ -402,21 +417,22 @@ def draw_shot_gather(full_ax: Axes, early_ax: Axes, line: SyntheticLine, record:
         "The same to the last arrival, each trace to its own peak there", fontsize=FONT_PT
     )
     early_ax.set_xlabel(
-        f"Receiver x [m] (the shot at x = {line.sources[record]:g} m, "
+        f"Receiver x [m] (the shot at x = {truth.sources[record]:g} m, "
         f"{truth.shot_time(record) * 1e3:.1f} ms into the record)",
         fontsize=FONT_PT,
     )
 
 
 def draw_virtual_shot(
-    ax: Axes, correlations: np.ndarray, offsets: np.ndarray, spec: LineSpec, lag_s: float
+    ax: Axes, correlations: np.ndarray, offsets: np.ndarray, file: LineFile, lag_s: float
 ) -> None:
     """The correlations of every receiver with the first, to the lag `lag_s`."""
-    lags = np.arange(correlations.shape[1]) / spec.sampling_hz
+    lags = np.arange(correlations.shape[1]) / file.record.sampling_hz
     shown = lags <= lag_s
     wiggles(ax, offsets, lags[shown], correlations[:, shown])
     ax.set_ylim(lag_s, 0)
-    ax.set_xlim(offsets[0] - 1.5 * spec.spacing_m, offsets[-1] + 1.5 * spec.spacing_m)
+    spacing_m = file.receivers.spacing_m
+    ax.set_xlim(offsets[0] - 1.5 * spacing_m, offsets[-1] + 1.5 * spacing_m)
     ax.set_xlabel("Distance from the first receiver [m]", fontsize=FONT_PT)
     ax.set_ylabel("Lag [s]", fontsize=FONT_PT)
     ax.set_title(
@@ -438,7 +454,7 @@ def wiggles(ax: Axes, x: np.ndarray, t: np.ndarray, traces: np.ndarray) -> None:
 def draw_window_image(
     ax: Axes,
     peak_ax: Axes,
-    line: SyntheticLine,
+    line: Line,
     window: MASWWindow,
     name: str,
     band: tuple[float, float],
@@ -447,25 +463,25 @@ def draw_window_image(
     """The mean of the phase-shift images of `window`'s shots over `band` (a passive line's: of its
     window's virtual shot), each frequency to its own peak, with the true M0 under the window over
     it, and under it the mean image's peak at each frequency."""
-    spec = line.spec
+    passive, sampling_hz = line.file.mode == "passive", line.file.record.sampling_hz
     receivers = np.array(window.receiver_indices)
-    x = line.receiver_x[receivers]
+    x = line.receivers[receivers]
     m0 = line.truth.m0_under(float(x[0]), float(x[-1]), frequencies)
     images: list[np.ndarray] = []
     fs = vs = np.empty(0)
     traces = 0
     for path, acquisition in zip(window.selected_files, window.acquisitions, strict=True):
-        xt = line.records[path.name][receivers]
-        if spec.field is None:
+        xt = line.records[path.name].xt[receivers]
+        if not passive:
             offsets = np.abs(x - acquisition.source.x)
         else:
-            xt = virtual_shot(xt, spec.sampling_hz, band, SEGMENT_S, "linear")
+            xt = virtual_shot(xt, sampling_hz, band, SEGMENT_S, "linear")
             offsets = x - x[0]
         keep = offsets > 0  # a trace at the source (offset 0) holds no wave to shift
         traces = int(keep.sum())
         fs, vs, image = phase_shift(
             xt[keep],
-            spec.sampling_hz,
+            sampling_hz,
             offsets[keep],
             fmin=band[0],
             fmax=band[1],
@@ -486,7 +502,7 @@ def draw_window_image(
     ax.set_ylim(vs[0], vs[-1])
     ax.set_xlim(fs[0], fs[-1])
     ax.set_ylabel("Phase velocity [m/s], log scale", fontsize=FONT_PT)
-    shots = "virtual shot" if spec.field is not None else f"{len(images)} shots"
+    shots = "virtual shot" if passive else f"{len(images)} shots"
     ax.set_title(f"The {name} window, x = {x[0]:g} to {x[-1]:g} m ({shots})", fontsize=FONT_PT + 1)
     ax.legend(fontsize=FONT_PT - 2, loc="upper right", framealpha=0.9)
     ax.tick_params(labelbottom=False)

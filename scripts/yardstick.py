@@ -21,8 +21,9 @@ from dataclasses import asdict
 from pathlib import Path
 from typing import Any
 
-from paco.synthetic.library import library
-from paco.synthetic.lines import LineSpec, clean_twin
+from synthlines.config import LineFile, clean_twin
+
+from paco.synthetic.library import drawn, library
 from paco.synthetic.yardstick import CodeScore, LineYardstick, code_score, summary, yardstick
 
 POINTS = 0.02  # the bar's other form: within 2 points of the best's error
@@ -46,18 +47,19 @@ def _score(score: CodeScore) -> dict[str, Any]:
     return {**asdict(score), "range_ratios": finite}
 
 
-def run_line(index: int, spec: LineSpec, out: Path, sample: int) -> dict[str, Any]:
+def run_line(index: int, file: LineFile, out: Path, sample: int) -> dict[str, Any]:
     """The yardstick and code's score of the library's line `index` and of its twin."""
     started = time.perf_counter()
     scratch = out / "scratch" / str(index)
     scratch.mkdir(parents=True, exist_ok=True)
-    found: dict[str, Any] = {"index": index, "mode": spec.mode, "family": spec.family.value,
-                             "lateral": spec.lateral.value, "receivers": spec.receivers}  # fmt: skip
-    for name, line_spec in (("line", spec), ("twin", clean_twin(spec))):
-        stick = yardstick(line_spec, scratch, sample)
+    ground = drawn(file)
+    found: dict[str, Any] = {"index": index, "mode": file.mode, "family": ground.family.value,
+                             "lateral": ground.lateral.value, "receivers": file.receivers.count}  # fmt: skip
+    for name, line_file in (("line", file), ("twin", clean_twin(file))):
+        stick = yardstick(line_file, scratch, sample)
         found[name] = {
             "yardstick": _stick(stick),
-            "code": _score(code_score(line_spec, stick, scratch)),
+            "code": _score(code_score(line_file, stick, scratch)),
         }
     shutil.rmtree(scratch, ignore_errors=True)
     found["seconds"] = round(time.perf_counter() - started, 1)
@@ -108,8 +110,8 @@ def main() -> None:
         "--resume", action="store_true", help="keep the lines OUT/lines already holds, run the rest"
     )
     args = parser.parse_args()
-    specs = library()
-    chosen = args.lines if args.lines is not None else list(range(len(specs)))
+    files = library()
+    chosen = args.lines if args.lines is not None else list(range(len(files)))
     (args.out / "lines").mkdir(parents=True, exist_ok=True)
     results: list[dict[str, Any]] = []
     if args.resume:
@@ -119,7 +121,7 @@ def main() -> None:
         shutil.rmtree(args.out / "scratch", ignore_errors=True)  # an interrupted run's lines
         print(f"{len(done)} lines kept, {len(chosen)} to run", flush=True)
     with ProcessPoolExecutor(args.workers) as pool:
-        futures = [pool.submit(run_line, i, specs[i], args.out, args.sample) for i in chosen]
+        futures = [pool.submit(run_line, i, files[i], args.out, args.sample) for i in chosen]
         for future in futures:
             result = future.result()
             results.append(result)

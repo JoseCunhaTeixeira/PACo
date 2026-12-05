@@ -20,6 +20,8 @@ dependencies = [
     "pyyaml>=6.0.3",
     "scipy>=1.18",
     "sigpipe @ git+https://github.com/JoseCunhaTeixeira/sigpipe",
+    # The synthetic lines the library, the scores and the yardstick are built on.
+    "synthlines",
 ]
 
 [project.optional-dependencies]
@@ -54,6 +56,8 @@ dev = [
 # on the CPU (its default, KERAS_TORCH_DEVICE=cpu), and CUDA's 4 GB of libraries go unused.
 # Elsewhere PyPI's torch is the CPU build already.
 torch = [{ index = "pytorch-cpu", marker = "sys_platform == 'linux'" }]
+# synthlines' working tree beside this one, editable (it has no remote yet).
+synthlines = { path = "../synthlines", editable = true }
 
 [[tool.uv.index]]
 name = "pytorch-cpu"

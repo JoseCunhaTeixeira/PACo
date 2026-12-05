@@ -2,17 +2,20 @@
 length's ratio, the band's and grid's shares and the inversion's Vs error, on arrays whose answers
 are known and on a real shot of `make_line`."""
 
-import dataclasses
 import math
 from collections.abc import Callable
 from functools import cache
 
 import numpy as np
 import pytest
+from synthlines.algorithms.drawing import Family
+from synthlines.algorithms.shots import ShotContent, Wavelet
+from synthlines.config import DrawnGround, LineFile, Noise, Receivers, Record, Source
+from synthlines.grounds.columns import column
+from synthlines.grounds.kinds import Lateral
+from synthlines.lines import Line, make_line
 
 from paco.qc.images import WindowImage
-from paco.synthetic.grounds import Family, Ground, Lateral
-from paco.synthetic.lines import LineSpec, SyntheticLine, make_line
 from paco.synthetic.scoring import (
     M0Score,
     MuteScore,
@@ -26,7 +29,6 @@ from paco.synthetic.scoring import (
     vs_score,
     windows_within_5,
 )
-from paco.synthetic.shots import ShotContent, Wavelet
 
 NAN = math.nan
 
@@ -218,39 +220,27 @@ CONTENT = ShotContent(
     q=30.0,
 )
 DEAD = 3
-SPEC = LineSpec(
-    mode="active",
-    family=Family.GRADIENT,
-    lateral=Lateral.NONE,
-    water_table_m=None,
-    receivers=12,
-    spacing_m=2.0,
-    sampling_hz=500.0,
-    duration_s=1.0,
-    shots_every=None,
-    content=CONTENT,
-    wavelet=Wavelet(4.0, 80.0),
-    noise_snr_db=200.0,
-    bursts=0,
-    spikes=0,
-    moving_source=0.0,
-    bad_traces=(("dead", DEAD),),
-    trigger_error_s=(0.0, 0.0),
-    field=None,
+SPEC = LineFile(
+    ground=DrawnGround(family=Family.GRADIENT),
+    receivers=Receivers(count=12, spacing_m=2.0),
+    record=Record(duration_s=1.0, sampling_hz=500.0),
+    source=Source(wavelet=Wavelet(fmin=4.0, fmax=80.0), content=CONTENT),
+    noise=Noise(snr_db=200.0, bad_traces=(("dead", DEAD),)),
     seed=2,
 )
+SAMPLING_HZ_OF_SPEC = SPEC.record.sampling_hz
 
 
 @cache
-def built() -> SyntheticLine:
+def built() -> Line:
     return make_line(SPEC)
 
 
 def window_mute(raw: np.ndarray, window: np.ndarray, pad: int) -> np.ndarray:
     """`raw` from `pad` samples before each trace's window to `pad` after it (a negative `pad`
     narrows the window), 0 elsewhere."""
-    first = np.rint(window[:, :1] * SPEC.sampling_hz) - pad
-    last = np.rint(window[:, 1:] * SPEC.sampling_hz) + pad
+    first = np.rint(window[:, :1] * SAMPLING_HZ_OF_SPEC) - pad
+    last = np.rint(window[:, 1:] * SAMPLING_HZ_OF_SPEC) + pad
     n = np.arange(raw.shape[1])[None, :]
     return np.where((n >= first) & (n <= last), raw, 0.0)
 
@@ -259,16 +249,17 @@ def scored(name: str, pad: int | None) -> MuteScore:
     """The scores of the mute of record `name` that keeps its true window widened by `pad` samples
     (None: no mute)."""
     truth = built().truth
-    raw = built().records[name]
+    raw = built().records[name].xt
     surface, body = truth.parts(name)
     window = truth.surface_window(name)
     muted = raw if pad is None else window_mute(raw, window, pad)
-    return mute_score(raw, muted, surface, body, window, SPEC.sampling_hz)
+    return mute_score(raw, muted, surface, body, window, SAMPLING_HZ_OF_SPEC)
 
 
 def test_parts_are_the_shot_s_surface_and_body_waves_whose_sum_is_the_clean_record() -> None:
     line = built()
-    for name, record in line.records.items():
+    for name, stream in line.records.items():
+        record = stream.xt
         surface, body = line.truth.parts(name)
         shot = line.truth.shot(name)
         assert np.array_equal(surface, shot.surface) and np.array_equal(body, shot.body)
@@ -277,6 +268,7 @@ def test_parts_are_the_shot_s_surface_and_body_waves_whose_sum_is_the_clean_reco
         assert np.abs(surface).max() > 0 and np.abs(body).max() > 0
         alive = np.arange(len(record)) != DEAD
         peak = np.abs(record).max()
+        # The record is float32: its truth within float32's rounding.
         np.testing.assert_allclose(record[alive], (surface + body)[alive], atol=1e-6 * peak)
 
 
@@ -284,7 +276,7 @@ def test_parts_refuse_a_passive_line_and_a_record_that_is_not_the_line_s() -> No
     truth = built().truth
     with pytest.raises(ValueError, match=r"No record named '9.mseed'.*1.mseed"):
         truth.parts("9.mseed")
-    passive = dataclasses.replace(truth, shots={}, shot_times={})
+    passive = truth.replace(shots={}, shot_times={})
     with pytest.raises(ValueError, match="passive line has no shots"):
         passive.parts("1.mseed")
 
@@ -316,15 +308,21 @@ def test_a_narrower_mute_loses_surface_waves_and_a_wider_one_keeps_body_waves() 
 
 def test_a_dead_trace_of_a_real_shot_is_left_out() -> None:
     line = built()
-    alive = [i for i in range(SPEC.receivers) if i != DEAD]
-    for name, raw in line.records.items():
+    alive = [i for i in range(SPEC.receivers.count) if i != DEAD]
+    for name, stream in line.records.items():
+        raw = stream.xt
         assert not raw[DEAD].any()
         surface, body = line.truth.parts(name)
         window = line.truth.surface_window(name)
         muted = window_mute(raw, window, 5)
-        s = mute_score(raw, muted, surface, body, window, SPEC.sampling_hz)
+        s = mute_score(raw, muted, surface, body, window, SAMPLING_HZ_OF_SPEC)
         alone = mute_score(
-            raw[alive], muted[alive], surface[alive], body[alive], window[alive], SPEC.sampling_hz
+            raw[alive],
+            muted[alive],
+            surface[alive],
+            body[alive],
+            window[alive],
+            SAMPLING_HZ_OF_SPEC,
         )
         assert s.surface_kept < 1.0 and 0.0 < s.other_removed < 1.0  # neither perfect nor useless
         assert s.surface_kept == pytest.approx(alone.surface_kept, abs=1e-12)
@@ -517,11 +515,8 @@ def test_a_range_must_run_from_low_to_high(kept: Kept) -> None:
 # --- Vs
 
 # 2 m at 200 m/s, 3 m at 300 m/s, then 500 m/s from 5 m down.
-GROUND = Ground(
-    thickness=(2.0, 3.0, 1_000.0),
-    vs=(200.0, 300.0, 500.0),
-    vp=(500.0, 700.0, 1_200.0),
-    rho=(1_800.0, 1_900.0, 2_000.0),
+GROUND = column(
+    (2.0, 3.0, 1_000.0), (200.0, 300.0, 500.0), (500.0, 700.0, 1_200.0), (1_800.0, 1_900.0, 2_000.0)
 )
 DEPTHS = np.arange(0.0, 10.0, 0.1)
 
@@ -595,16 +590,16 @@ def test_vs_score_is_refused_depths_and_a_model_that_do_not_fit_together() -> No
 
 
 def test_the_truth_s_own_ground_sampled_every_tenth_of_a_metre_scores_zero() -> None:
-    ground = built().truth.vs_at(10.0)
+    ground = built().truth.column_at(10.0)
     depths = np.arange(0.0, 20.0, 0.1)
 
     def layer_vs(z: float) -> float:
         top = 0.0
-        for thickness, vs in zip(ground.thickness[:-1], ground.vs[:-1], strict=True):
+        for thickness, vs in zip(ground.thicknesses[:-1], ground.vs_s[:-1], strict=True):
             if z < top + thickness:
                 return vs
             top += thickness
-        return ground.vs[-1]
+        return ground.vs_s[-1]
 
     model = np.array([layer_vs(z) for z in depths.tolist()])
     assert len(set(model.tolist())) > 2  # a layered ground
@@ -613,23 +608,23 @@ def test_the_truth_s_own_ground_sampled_every_tenth_of_a_metre_scores_zero() -> 
 
 
 @cache
-def built_as(lateral: Lateral) -> SyntheticLine:
+def built_as(lateral: Lateral) -> Line:
     """SPEC's line, its ground changing as `lateral` says."""
-    return make_line(dataclasses.replace(SPEC, lateral=lateral))
+    return make_line(SPEC.replace(ground=DrawnGround(family=Family.GRADIENT, lateral=lateral)))
 
 
 def test_m0_change_is_the_spread_of_the_true_m0_under_the_windows() -> None:
     fs = np.array([15.0])
     unchanged = built()
-    assert m0_change(unchanged.truth, unchanged.receiver_x, 5) == pytest.approx(1.0, abs=1e-9)
+    assert m0_change(unchanged.truth, unchanged.receivers, 5) == pytest.approx(1.0, abs=1e-9)
     for lateral in (Lateral.VARYING, Lateral.FAULT):
         line = built_as(lateral)
-        x = line.receiver_x
+        x = line.receivers
         under = [line.truth.m0_under(x[i], x[i + 4], fs)[0] for i in range(x.size - 4)]
         change = m0_change(line.truth, x, 5)
         assert change == pytest.approx(max(under) / min(under), rel=1e-12)
         assert change >= max(under[0], under[-1]) / min(under[0], under[-1])
-    assert math.isnan(m0_change(unchanged.truth, unchanged.receiver_x, 13))  # no window fits
+    assert math.isnan(m0_change(unchanged.truth, unchanged.receivers, 13))  # no window fits
 
 
 # The yardstick's reading of an image (ridge_error), on images built with known ridges.

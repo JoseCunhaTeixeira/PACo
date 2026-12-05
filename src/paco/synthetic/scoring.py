@@ -1,5 +1,5 @@
 """The scores every step of the project is judged by on the synthetic library, each against the
-truth `lines.make_line` records (`lines.Truth`): the mute (`mute_score`), M0 (`m0_score`,
+truth synthlines' `make_line` records (`synthlines.lines.LineTruth`): the mute (`mute_score`), M0 (`m0_score`,
 `windows_within_5`), the window length (`length_ratio`), the image's band and grid (`band_kept`,
 `grid_kept`) and the inversion's Vs (`vs_score`).
 
@@ -8,16 +8,17 @@ What they share:
   surface waves' window has none for its mute to remove, a true M0 with no frequency has none for
   a band to hold. A caller averaging scores over lines leaves the NaN out (np.nanmean).
 - The points where a curve is not finite (M0 where the image holds no energy; the truth where
-  the ground's M0 is not found, which is drawn to exist on modes.GRID and searched for elsewhere)
+  the ground's M0 is not found, which is drawn to exist on synthlines' GRID and searched for
+  elsewhere)
   are left out of the M0 error, which then says nothing of the points a curve skips:
   `M0Score.covered`, the share of the truth's finite points the curve holds, counts them against
   it.
-- The truth's M0 is computed at the frequencies asked (`Truth.m0_under`). A passive line's records
-  compute the modes on modes.GRID's half hertz and interpolate between them: where M0 changes
+- The truth's M0 is computed at the frequencies asked (`LineTruth.m0_under`). A passive line's
+  records compute the modes on GRID's half hertz and interpolate between them: where M0 changes
   faster than that (two modes nearly meeting, on a stiff crust), their ridge leaves the truth
   between GRID's frequencies, over a little of the band, on a few lines.
-- A shot's parts and windows come from the truth (`Truth.parts`, `Truth.surface_window`); a mute is
-  scored on the record it was applied to, noise and bad traces included.
+- A shot's parts and windows come from the truth (`LineTruth.parts`, `LineTruth.surface_window`);
+  a mute is scored on the record it was applied to, noise and bad traces included.
 - "Within 5 %" is |error| <= 0.05 + 1e-9: an error of exactly 5 % is within 5 %, and floats round
   it up (1.05 * v / v - 1 is 0.05000000000000004).
 """
@@ -27,10 +28,10 @@ from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 
 import numpy as np
+from sigpipe.base.velocity_model import VelocityModel
+from synthlines.lines import LineTruth
 
 from paco.qc.images import WindowImage
-from paco.synthetic.grounds import Ground
-from paco.synthetic.lines import Truth
 
 # The error "within 5 %" allows: 5 %, and the rounding of floats.
 _WITHIN_5 = 0.05 + 1e-9
@@ -71,8 +72,8 @@ def mute_score(
     sampling_hz: float,
 ) -> MuteScore:
     """The scores of the mute that made `muted` of the record `raw` (receivers, samples), against
-    its shot's true parts, `surface` and `body` (`Truth.parts`: the surface waves, and the body
-    waves and air wave), and its surface windows `window` (`Truth.surface_window`: receivers, 2;
+    its shot's true parts, `surface` and `body` (`LineTruth.parts`: the surface waves, and the
+    body waves and air wave), and its surface windows `window` (`LineTruth.surface_window`: receivers, 2;
     s), the records sampled at `sampling_hz`. The mute is the mask muted / raw where raw is not 0,
     which must be one, 0 to 1 at every sample and 0 where raw is (ValueError otherwise: a muted
     record on another time axis, or another record, would score plausibly and wrongly), and both
@@ -161,7 +162,7 @@ def windows_within_5(scores: Sequence[M0Score]) -> float:
 
 
 def m0_change(
-    truth: Truth, receiver_x: np.ndarray, window: int, frequency_hz: float = 15.0
+    truth: LineTruth, receiver_x: np.ndarray, window: int, frequency_hz: float = 15.0
 ) -> float:
     """How much the true M0 at `frequency_hz` changes along a line: the largest over the smallest
     of its values under the windows of `window` receivers (`receiver_x`, m, in their order) one
@@ -227,7 +228,9 @@ def length_ratio(errors_by_length: Mapping[int, float], chosen: int) -> float:
     return math.inf if best == 0 else error / best
 
 
-def vs_score(depths: np.ndarray, vs: np.ndarray, true_ground: Ground, informed_m: float) -> float:
+def vs_score(
+    depths: np.ndarray, vs: np.ndarray, true_ground: VelocityModel, informed_m: float
+) -> float:
     """The median of |Vs / true - 1| of a model down to the depth informed, `informed_m` (m,
     itself included). `vs` (m/s) is the model's Vs at each of `depths` (m, finite and >= 0), which
     the caller samples as it likes, every 0.1 m say: each depth counts once, so evenly spaced ones
@@ -236,12 +239,12 @@ def vs_score(depths: np.ndarray, vs: np.ndarray, true_ground: Ground, informed_m
     depths where the model has no Vs (NaN) are left out; with none left, NaN.
 
     The truth is the elastic Vs of the ground. The attenuation's dispersion makes the records' M0
-    faster than the elastic one above shots.Q_REFERENCE_HZ (10 Hz) and slower below it, by about
-    gamma·(c/U)·ln(f / 10 Hz) (shots.attenuated_phase_velocities; at 120 Hz, 2.7 % faster at Q 30
+    faster than the elastic one above Q_REFERENCE_HZ (10 Hz) and slower below it, by about
+    gamma·(c/U)·ln(f / 10 Hz) (synthlines.algorithms.shots.attenuated_phase_velocities; at 120 Hz, 2.7 % faster at Q 30
     and 8.2 % at Q 10 where M0 is not dispersive, more where it is steep): an elastic inversion of
     these lines reads the layers the high frequencies inform high, by several % on the lines of
     low Q, and the deep ones informed below 10 Hz a little low. Allowing for it is the inversion
-    step's: each line's Q is its truth's (lines.Truth.q, 10 to 60 on shot lines, 30 to 60 on
+    step's: each line's Q is its truth's (LineTruth.q, 10 to 60 on shot lines, 30 to 60 on
     passive ones). ValueError on depths and a model that are not one 1D shape, or depths that are
     not finite and >= 0."""
     z, v = np.asarray(depths, dtype=np.float64), np.asarray(vs, dtype=np.float64)
@@ -249,8 +252,8 @@ def vs_score(depths: np.ndarray, vs: np.ndarray, true_ground: Ground, informed_m
         raise ValueError(f"depths and vs must be one 1D shape, got shapes {z.shape} and {v.shape}")
     if not (np.isfinite(z) & (z >= 0)).all():
         raise ValueError(f"The depths must be finite and >= 0, got {depths}")
-    interfaces = np.cumsum(true_ground.thickness[:-1])  # the half-space's thickness is ignored
-    true = np.asarray(true_ground.vs)[np.searchsorted(interfaces, z, side="right")]
+    interfaces = np.cumsum(true_ground.thicknesses[:-1])  # the half-space's thickness is ignored
+    true = np.asarray(true_ground.vs_s)[np.searchsorted(interfaces, z, side="right")]
     scored = (z <= informed_m) & ~np.isnan(v)
     if not scored.any():
         return math.nan

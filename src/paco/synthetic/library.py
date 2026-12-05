@@ -10,7 +10,7 @@ mode holds the 28 (family, kind) cases in its first 28 lines, and 35 lines of th
 eight) are unchanged. A spec's other values are drawn in the order below, in the plan's ranges and,
 where the plan gives none, in realistic ones within the modules' limits:
 
-- Geometry: receivers 24, 48, 72 or 96; spacing 0.5, 1, 1.5, 2, 3 or 5 m (the spacings lines.py's
+- Geometry: receivers 24, 48, 72 or 96; spacing 0.5, 1, 1.5, 2, 3 or 5 m (the spacings synthlines'
   lattice is exact for); sampling 500, 1000 or 2000 Hz, a passive line's 500 or 1000 (its band ends
   by 60 Hz, and a 2 kHz record holds twice the samples for nothing); duration 1 to 4 s for shots,
   at least the time waves of 100 m/s take to cross the receivers' span where 4 s allows, and 60 to
@@ -20,7 +20,8 @@ where the plan gives none, in realistic ones within the modules' limits:
   spacing off them, as P2's) and at them on the others; a wavelet of fmin 2 to 10 Hz and fmax 40
   to 66.6 Hz, so that its top edge ends inside GRID (Wavelet.top_hz: the modes are known up to
   120 Hz, and a wavelet reaching past it loses its top in the surface waves, which then start
-  before their arrival, by a sixth of their peak on the nearest traces at 120 Hz: see shots);
+  before their arrival, by a sixth of their peak on the nearest traces at 120 Hz: see
+  synthlines.algorithms.shots);
   M0 at strength 1 over all of GRID (1 to 120 Hz), so that the wavelet alone shapes its spectrum
   (over the wavelet's band its edges would apply twice); M1 and M2, each absent on one line in
   four and else 0 to 1.2 times M0's over a high band of the wavelet's (M1 from 15 to 50 % of fmax
@@ -30,7 +31,7 @@ where the plan gives none, in realistic ones within the modules' limits:
   (rounded to 0.1); a trigger error on one line in three, half of them constant (1 to 20 ms) and
   half varying (the least 1 to 10 ms, the most 5 ms or more above it, up to 20 ms). A passive
   line's content is M0 alone, its Q log-uniform from 30 to 60, and its wavelet a nominal one: it
-  holds no shot, and its field's sources excite M0 and M1 (passive.M1_STRENGTH) whatever its
+  holds no shot, and its field's sources excite M0 and M1 (synthlines' M1_STRENGTH) whatever its
   content says, which gives the field its Q only.
 - Noise: SNR 10, 20 or 40 dB; 0 to 3 bursts and 0 to 3 spikes; traffic on one line in four, 0.5
   to 3 levels; 0 to 3 bad traces, each of a random kind at a receiver of its own; white noise on
@@ -46,7 +47,7 @@ where the plan gives none, in realistic ones within the modules' limits:
 - The spec's own seed.
 
 Cost: a line takes from a fraction of a second to about three minutes to make, four lines at a
-time on 12 cores, each scanning its curves on all of them (modes.THREADS): the heaviest 196 s
+time on 12 cores, each scanning its curves on all of them (synthlines' THREADS): the heaviest 196 s
 (line 50, the one past three minutes), the median line 8.1 s, the 260 lines 18 minutes; at most
 2.5 GB. `_estimated_s` models it, to keep lines near three minutes and to pick `smoke`'s: the
 lightest that cover every family, lateral kind, mode,
@@ -54,19 +55,29 @@ traffic and shot placement, among the lines at least 40 m long (an array of 11.5
 resolves no ridge below about 20 Hz)."""
 
 import math
-from dataclasses import replace
 
 import numpy as np
-
-from paco.synthetic.grounds import Family, Lateral
-from paco.synthetic.lines import BAD_KINDS, LineSpec, Mode, path_step
-from paco.synthetic.modes import GRID
-from paco.synthetic.passive import NoiseField
-from paco.synthetic.shots import ShotContent, Wavelet
+from synthlines.algorithms.drawing import Family
+from synthlines.algorithms.modes import GRID
+from synthlines.algorithms.passive import NoiseField
+from synthlines.algorithms.shots import ShotContent, Wavelet
+from synthlines.config import (
+    DrawnGround,
+    LineFile,
+    LineMode,
+    Noise,
+    Receivers,
+    Record,
+    Shots,
+    Source,
+)
+from synthlines.grounds.kinds import Lateral
+from synthlines.lines import path_step
+from synthlines.transformers.perturbing import BAD_KINDS, BadKind
 
 _SEED = 2_026
 # The modes of the lines in the order they are drawn, and how many lines of each.
-_MODES: tuple[tuple[Mode, int], ...] = (
+_MODES: tuple[tuple[LineMode, int], ...] = (
     ("active", 180),
     ("passive-active", 40),
     ("passive", 40),
@@ -155,70 +166,85 @@ _HIGH_HZ = (20.0, 60.0)
 # (a band as wide as the wavelet's would make its edges apply twice).
 _M0: tuple[int, float, float, float] = (0, 1.0, float(GRID[0]), float(GRID[-1]))
 # A passive line's content is M0 alone, and its wavelet a nominal one that no shot uses (a
-# LineSpec has one): its field's sources excite M0 and M1 whatever its content says.
-_PASSIVE_WAVELET = Wavelet(5.0, 80.0)
+# line's file has one): its field's sources excite M0 and M1 whatever its content says.
+_PASSIVE_WAVELET = Wavelet(fmin=5.0, fmax=80.0)
 
 # What a line costs to make, in seconds (about): a fit, on the logarithm of the times, to the
-# times `make_line` took on the library's 260 lines, on one core, four lines at a time, before the
+# times synthlines' `make_line` took on the library's 260 lines, on one core, four lines at a time, before the
 # core scanned every period (see _estimated_s); kept, so that the smoke set and the library's
 # guard stay as pinned.
 _HANKEL_S = 4.8e-7  # a shot's mode at one receiver and one frequency of its record
 _CURVE_S = 3.5e-6  # a mode's curve of one ground at one frequency of a shot's record
 _VEHICLE_S = 7.3e-3  # a vehicle, per receiver and second of the record it is made over
 _FIELD_S = 1.2e-7  # a field's source at one receiver and one frequency bin of its band
-# A shot's record is padded (shots.py) for waves a tenth as slow as the line's slowest Vs, about
+# A shot's record is padded (synthlines' shots) for waves a tenth as slow as the line's slowest Vs, about
 # 100 m/s, to cross the farthest shot's distance, and holds the wavelet's tail (about 2 s) too; its
 # frequencies fill GRID's span (1 to 120 Hz) as finely as its length says.
 _PADDED_MPS = 10.0
 _TAIL_S = 2.0
 _FREQUENCIES_HZ = 119
-# lines.py's: a vehicle is made over at most 20 s, and passes during at most 3 of a line's shots.
+# synthlines': a vehicle is made over at most 20 s, and passes during at most 3 of a line's shots.
 _VEHICLE_WINDOW_S = 20.0
 _TRAFFIC_RECORDS = 3
 
 
-def library() -> tuple[LineSpec, ...]:
-    """The 260 specs of the library (180 active, 40 passive-active, 40 passive), the same every
+def library() -> tuple[LineFile, ...]:
+    """The 260 lines of the library (180 active, 40 passive-active, 40 passive), the same every
     time: the module says how each is drawn."""
     rng = np.random.default_rng(_SEED)
     families = tuple(Family)
-    specs: list[LineSpec] = []
+    files: list[LineFile] = []
     for mode, count in _MODES:
         for i in range(count):
             family = families[i % len(families)]
             lateral = _KINDS[i // len(families) % len(_KINDS)]
-            specs.append(_draw(mode, family, lateral, rng))
-    return tuple(replace(spec, noise_band_hz=_noise_band(rng)) for spec in specs)
+            files.append(_draw(mode, family, lateral, rng))
+    return tuple(file.replace(noise=file.noise.replace(band_hz=_noise_band(rng))) for file in files)
 
 
-def smoke() -> tuple[LineSpec, ...]:
-    """12 specs of `library()`, in its order: the lightest to make (by `_estimated_s`) that
+def smoke() -> tuple[LineFile, ...]:
+    """12 lines of `library()`, in its order: the lightest to make (by `_estimated_s`) that
     together cover every family, lateral kind and mode, traffic, and shots at and between
     receivers, among the lines at least _SMOKE_MIN_SPAN_M (40 m) long: an array of 11.5 m, the
-    shortest, resolves no ridge below about 20 Hz. From the lightest on, each spec that adds one
+    shortest, resolves no ridge below about 20 Hz. From the lightest on, each line that adds one
     not yet covered is taken, and the lightest of the rest fill up the 12 (the pinned set's own
     take 12 or fewer; more would all be kept)."""
-    specs = library()
-    long_enough = [s for s in specs if (s.receivers - 1) * s.spacing_m >= _SMOKE_MIN_SPAN_M]
+    files = library()
+    long_enough = [f for f in files if span_m(f) >= _SMOKE_MIN_SPAN_M]
     lightest = sorted(long_enough, key=_estimated_s)
     covered: set[tuple[str, str]] = set()
-    chosen: list[LineSpec] = []
-    for spec in lightest:
+    chosen: list[LineFile] = []
+    for file in lightest:
+        ground = drawn(file)
         traits = {
-            ("family", spec.family.value),
-            ("lateral", spec.lateral.value),
-            ("mode", spec.mode),
+            ("family", ground.family.value),
+            ("lateral", ground.lateral.value),
+            ("mode", file.mode),
         }
-        if spec.moving_source > 0:
+        if file.noise.traffic > 0:
             traits.add(("traffic", "heard"))
-        if spec.mode != "passive":
-            traits.add(("shots", "between" if spec.shots_between else "at receivers"))
+        if file.mode != "passive":
+            traits.add(("shots", "between" if file.shots.between else "at receivers"))
         if not traits <= covered:
-            chosen.append(spec)
+            chosen.append(file)
             covered |= traits
-    rest = [spec for spec in lightest if spec not in chosen]
+    rest = [file for file in lightest if file not in chosen]
     chosen += rest[: max(0, _SMOKE - len(chosen))]
-    return tuple(spec for spec in specs if spec in chosen)
+    return tuple(file for file in files if file in chosen)
+
+
+def drawn(file: LineFile) -> DrawnGround:
+    """The drawn ground of a library line: every one of theirs is drawn (TypeError otherwise)."""
+    if not isinstance(file.ground, DrawnGround):
+        raise TypeError(
+            f"A library line's ground is drawn, got a ground of kind {file.ground.kind}"
+        )
+    return file.ground
+
+
+def span_m(file: LineFile) -> float:
+    """The length (m) of a line's receivers."""
+    return (file.receivers.count - 1) * file.receivers.spacing_m
 
 
 def _pick[T](rng: np.random.Generator, values: tuple[T, ...]) -> T:
@@ -240,7 +266,7 @@ def _sometimes(rng: np.random.Generator, bounds: tuple[float, float]) -> float:
     return 0.0 if rng.random() < _ABSENT else _uniform(rng, bounds, 2)
 
 
-def _draw(mode: Mode, family: Family, lateral: Lateral, rng: np.random.Generator) -> LineSpec:
+def _draw(mode: LineMode, family: Family, lateral: Lateral, rng: np.random.Generator) -> LineFile:
     passive = mode == "passive"
     receivers = _pick(rng, _RECEIVERS)
     spacing = _pick(rng, _SPACINGS_M)
@@ -248,45 +274,44 @@ def _draw(mode: Mode, family: Family, lateral: Lateral, rng: np.random.Generator
     span = (receivers - 1) * spacing
     if passive:
         duration = _uniform(rng, _PASSIVE_S, -1)
-        shots_every, between, wavelet, trigger = None, False, _PASSIVE_WAVELET, (0.0, 0.0)
-        content = ShotContent((_M0,), 0.0, 0.0, 0.0, 0.0, _log_uniform(rng, _PASSIVE_Q))
+        shots, wavelet, trigger = Shots(), _PASSIVE_WAVELET, (0.0, 0.0)
+        content = ShotContent(excitation=(_M0,), q=_log_uniform(rng, _PASSIVE_Q))
     else:
         crossing = math.ceil(span / _SLOWEST_MPS * 10) / 10
         duration = min(_SHOT_S[1], max(_uniform(rng, _SHOT_S, 1), crossing))
-        shots_every = _pick(rng, _SHOTS_EVERY)
+        every = _pick(rng, _SHOTS_EVERY)
         between = bool(rng.random() < _BETWEEN)
-        wavelet = Wavelet(_uniform(rng, _FMIN_HZ, 1), _uniform(rng, _FMAX_HZ, 1))
+        shots = Shots(every=every, between=between)
+        wavelet = Wavelet(fmin=_uniform(rng, _FMIN_HZ, 1), fmax=_uniform(rng, _FMAX_HZ, 1))
         content = _content(rng, wavelet)
         trigger = _trigger(rng)
     snr = _pick(rng, _SNR_DB)
     bursts = int(rng.integers(_MOST + 1))
     spikes = int(rng.integers(_MOST + 1))
-    moving = _uniform(rng, _TRAFFIC, 1) if rng.random() < _MOVING else 0.0
+    traffic = _uniform(rng, _TRAFFIC, 1) if rng.random() < _MOVING else 0.0
     where = rng.choice(receivers, int(rng.integers(_MOST + 1)), replace=False).tolist()
-    bad = tuple((_pick(rng, BAD_KINDS), int(receiver)) for receiver in where)
+    bad: tuple[tuple[BadKind, int], ...] = tuple(
+        (_pick(rng, BAD_KINDS), int(receiver)) for receiver in where
+    )
     water = _uniform(rng, _WATER_M, 1) if rng.random() < _WATER else None
     field = _field(rng, span) if passive else None
-    return LineSpec(
+    return LineFile(
+        ground=DrawnGround(family=family, lateral=lateral, water_table_m=water),
         mode=mode,
-        family=family,
-        lateral=lateral,
-        water_table_m=water,
-        receivers=receivers,
-        spacing_m=spacing,
-        sampling_hz=sampling,
-        duration_s=duration,
-        shots_every=shots_every,
-        content=content,
-        wavelet=wavelet,
-        noise_snr_db=snr,
-        bursts=bursts,
-        spikes=spikes,
-        moving_source=moving,
-        bad_traces=bad,
-        trigger_error_s=trigger,
+        receivers=Receivers(count=receivers, spacing_m=spacing),
+        shots=shots,
+        record=Record(duration_s=duration, sampling_hz=sampling),
+        source=Source(wavelet=wavelet, content=content),
         field=field,
+        noise=Noise(
+            snr_db=snr,
+            bursts=bursts,
+            spikes=spikes,
+            traffic=traffic,
+            bad_traces=bad,
+            trigger_error_s=trigger,
+        ),
         seed=int(rng.integers(2**31)),
-        shots_between=between,
     )
 
 
@@ -313,7 +338,7 @@ def _content(rng: np.random.Generator, wavelet: Wavelet) -> ShotContent:
         if strength > 0:
             excitation.append((mode, strength, *band))
     return ShotContent(
-        tuple(excitation),
+        excitation=tuple(excitation),
         direct_p=_uniform(rng, _DIRECT_P, 2),
         head_waves=_sometimes(rng, _HEAD_WAVES),
         reflections=_sometimes(rng, _REFLECTIONS),
@@ -346,20 +371,17 @@ def _field(rng: np.random.Generator, span: float) -> NoiseField:
     nearest = max(_NEAREST_MIN_M, float(math.ceil(float(rng.uniform(*_NEAREST)) * span)))
     farthest = float(math.ceil(nearest * float(rng.uniform(*_FARTHEST))))
     sources = int(rng.integers(_SOURCES[0], _SOURCES[1] + 1))
-    return NoiseField(sources, (nearest, farthest), spread, azimuth % 360.0, (low, high))
+    return NoiseField(
+        sources=sources,
+        distance_m=(nearest, farthest),
+        azimuth_spread_deg=spread,
+        azimuth_deg=azimuth % 360.0,
+        band=(low, high),
+    )
 
 
-def _shots(spec: LineSpec) -> int:
-    """The shots of a shot line: the two end shots and the interior ones (lines.py places them:
-    at receivers every shots_every receivers, or between them in every shots_every-th gap)."""
-    every = spec.shots_every
-    if every is None:
-        return 2
-    return 2 + len(range(every - 1 if spec.shots_between else every, spec.receivers - 1, every))
-
-
-def _estimated_s(spec: LineSpec) -> float:
-    """About how many seconds `make_line(spec)` takes, four lines at a time. Fitted before the core
+def _estimated_s(file: LineFile) -> float:
+    """About how many seconds `make_line(file)` takes, four lines at a time. Fitted before the core
     scanned every period, it now runs short: by 1.5 times on the median shot line and 1.2 on the
     median passive one, 77 % of the lines within a factor 2, by up to 2.1 times on the heaviest
     lines (it leaves out the FFTs of their long records, and the curves their traffic pushes out
@@ -370,19 +392,23 @@ def _estimated_s(spec: LineSpec) -> float:
     costs each shot's modes at each receiver and frequency of its padded record, and the curves
     of the grounds along it at those frequencies (every point of a varying line's lattice is
     another ground, an unchanged line has one), and either costs its vehicles."""
-    window = min(spec.duration_s, _VEHICLE_WINDOW_S)
-    if spec.field is not None:
-        low, high = spec.field.band
-        field = _FIELD_S * (high - low) * spec.duration_s * spec.field.sources * spec.receivers
-        return field + (_VEHICLE_S * spec.receivers * window if spec.moving_source > 0 else 0.0)
-    shots = _shots(spec)
-    vehicles = min(shots, _TRAFFIC_RECORDS) if spec.moving_source > 0 else 0
-    span = (spec.receivers - 1) * spec.spacing_m
-    step = path_step(spec.spacing_m, spec.shots_between)  # lines.py's lattice
-    grounds = 1 if spec.lateral is Lateral.NONE else span / step + 3
-    reach = span + 7 * spec.spacing_m  # the end shots stand 1 to 10 spacings out: 7 for the farther
-    frequencies = _FREQUENCIES_HZ * (spec.duration_s + reach / _PADDED_MPS + _TAIL_S)
-    modes = len({mode for mode, *_ in spec.content.excitation})
+    receivers, duration = file.receivers.count, file.record.duration_s
+    window = min(duration, _VEHICLE_WINDOW_S)
+    heard = file.noise.traffic > 0
+    if file.mode == "passive":
+        field = file.field or NoiseField()
+        low, high = field.band
+        sources = _FIELD_S * (high - low) * duration * field.sources * receivers
+        return sources + (_VEHICLE_S * receivers * window if heard else 0.0)
+    shots = file.shot_count()
+    vehicles = min(shots, _TRAFFIC_RECORDS) if heard else 0
+    spacing = file.receivers.spacing_m
+    span = span_m(file)
+    step = path_step(spacing, file.shots.between)  # synthlines' lattice
+    grounds = 1 if drawn(file).lateral is Lateral.NONE else span / step + 3
+    reach = span + 7 * spacing  # the end shots stand 1 to 10 spacings out: 7 for the farther
+    frequencies = _FREQUENCIES_HZ * (duration + reach / _PADDED_MPS + _TAIL_S)
+    modes = len({mode for mode, *_ in file.source.content.excitation})
     curves = _CURVE_S * grounds * modes * frequencies
-    shots_s = _HANKEL_S * shots * spec.receivers * modes * frequencies
-    return shots_s + curves + _VEHICLE_S * vehicles * spec.receivers * window
+    shots_s = _HANKEL_S * shots * receivers * modes * frequencies
+    return shots_s + curves + _VEHICLE_S * vehicles * receivers * window

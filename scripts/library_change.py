@@ -20,10 +20,10 @@ from types import ModuleType
 
 import numpy as np
 from sigpipe.dataio.dispersion.loading import load_dispersion_curves
+from synthlines.config import LineFile
+from synthlines.lines import LineTruth, line_ground, path_step
 
-from paco.synthetic.grounds import draw_line_ground
-from paco.synthetic.library import library
-from paco.synthetic.lines import LineSpec, Truth, path_step
+from paco.synthetic.library import drawn, library
 from paco.synthetic.scoring import m0_change
 
 SCRIPT = Path(__file__).resolve()
@@ -43,27 +43,21 @@ def _sheet_script() -> ModuleType:
     return module
 
 
-def _sheet_window(spec: LineSpec) -> int:
-    """The sheets' window length for `spec` (scripts/synthetic_sheet.py's window_length)."""
-    return _sheet_script().window_length(spec)
+def _sheet_window(file: LineFile) -> int:
+    """The sheets' window length for `file` (scripts/synthetic_sheet.py's window_length)."""
+    return _sheet_script().window_length(file)
 
 
-def line_change(spec: LineSpec) -> float:
-    """`m0_change` at FREQUENCY_HZ of the line `spec` makes, from its ground alone: the first
-    draws of make_line, then a truth with no shot."""
-    rng = np.random.default_rng(spec.seed)
-    receiver_x = np.arange(spec.receivers) * spec.spacing_m
-    step_m = path_step(spec.spacing_m, spec.shots_between)
-    ground = draw_line_ground(
-        spec.family,
-        spec.lateral,
-        float(receiver_x[-1]),
-        rng,
-        water_table_m=spec.water_table_m,
-        step_m=step_m,
+def line_change(file: LineFile) -> float:
+    """`m0_change` at FREQUENCY_HZ of the line `file` makes, from its ground alone (drawn as
+    make_line draws it first), then a truth with no shot."""
+    receiver_x = np.arange(file.receivers.count) * file.receivers.spacing_m
+    step_m = path_step(file.receivers.spacing_m, file.shots.between)
+    ground = line_ground(file, float(receiver_x[-1]), step_m)
+    truth = LineTruth(
+        receivers=tuple(receiver_x.tolist()), ground=ground, q=file.source.content.q, step_m=step_m
     )
-    truth = Truth(ground, spec.content.q, step_m, {}, {}, frozenset())
-    return m0_change(truth, receiver_x, _sheet_window(spec), FREQUENCY_HZ)
+    return m0_change(truth, receiver_x, _sheet_window(file), FREQUENCY_HZ)
 
 
 def p2_change(run: Path) -> float:
@@ -86,16 +80,16 @@ def main() -> None:
     parser.add_argument("--p2", type=Path, default=P2_RUN)
     parser.add_argument("--workers", type=int, default=12)
     args = parser.parse_args()
-    specs = library()
+    files = library()
     with ProcessPoolExecutor(args.workers) as pool:
-        changes = list(pool.map(line_change, specs, chunksize=4))
+        changes = list(pool.map(line_change, files, chunksize=4))
     finite = np.array([c for c in changes if math.isfinite(c)])
     by_kind: dict[str, list[float]] = {}
-    for spec, change in zip(specs, changes, strict=True):
-        by_kind.setdefault(f"{spec.mode}/{spec.lateral.value}", []).append(change)
+    for file, change in zip(files, changes, strict=True):
+        by_kind.setdefault(f"{file.mode}/{drawn(file).lateral.value}", []).append(change)
     summary = {
         "frequency_hz": FREQUENCY_HZ,
-        "lines": len(specs),
+        "lines": len(files),
         "quartiles": np.quantile(finite, [0.0, 0.25, 0.5, 0.75, 1.0]).round(3).tolist(),
         "share_past_1_5": float(np.mean(finite > 1.5)),
         "share_past_2": float(np.mean(finite > 2.0)),

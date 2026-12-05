@@ -19,8 +19,8 @@ the workflow sets (paco.qc.windows: window_range, the line's reach where the win
 carry the wave throughout; a passive-active window's passive_active_range). They are scored
 against the best length (scoring.length_ratio) and each xmid's best range at that length, PAC's
 stacking; and, so that the best is not flattered by its own noise (the least of many tries is
-partly the luckiest), both are scored again on the line drawn with other noise
-(LineSpec.noise_draw), the choices made on the first draw.
+partly the luckiest), both are scored again on the line drawn with other noise (its file's
+noise.draw), the choices made on the first draw.
 
 The yardstick's images' band is the wavelet's (a passive line's, its field's) and their
 velocities cover the true M0 under the line's windows with room: the harness's grid, the same
@@ -28,8 +28,9 @@ for every image it scores, not a setting a step chooses (step 5 chooses the band
 
 import hashlib
 import math
+import shutil
 from collections.abc import Sequence
-from dataclasses import dataclass, field, replace
+from dataclasses import dataclass, field
 from functools import lru_cache
 from pathlib import Path
 
@@ -38,19 +39,19 @@ from sigpipe.algorithms.presets import make_preset
 from sigpipe.algorithms.quality.measures import SignalLimits
 from sigpipe.algorithms.quality.signal import snr_reach, trace_snrs
 from sigpipe.algorithms.windowing.building import build_windows
-from sigpipe.base.acquisition import LinearAcquisition
-from sigpipe.base.coordinate import Coordinate
 from sigpipe.base.profile import Profile
-from sigpipe.base.stream import Stream
 from sigpipe.base.window import MASWParameters, MASWWindow
 from sigpipe.base.workspace import Folders
 from sigpipe.dataio.profile import load_profile
+from synthlines.algorithms.passive import NoiseField
+from synthlines.config import LineFile
+from synthlines.dataio.run import write_run
+from synthlines.lines import Line, make_line
 
 from paco.qc.images import ACTIVE_STACKINGS, PASSIVE_STACKINGS, Stacking, WindowImage, window_image
 from paco.qc.reading import RidgeReading, choose_line_length, read_ridge
 from paco.qc.windows import ladder, passive_active_range, window_range, with_shot_range
 from paco.synthetic import scoring
-from paco.synthetic.lines import LineSpec, SyntheticLine, make_line, write_profile
 
 LADDER = (5, 7, 9, 11, 13, 15, 17, 21, 25, 33, 41, 47)
 # The nearest and farthest shot searched, times the window's length (m); None: no nearest, and
@@ -81,7 +82,7 @@ class LineYardstick:
     (empty for a passive line); each length's `code_readings` there, of the images the
     workflow makes, which code chooses from; and the line's `reach` (None: passive)."""
 
-    spec: LineSpec
+    file: LineFile
     lengths: tuple[int, ...]
     xmids: tuple[float, ...]
     errors: dict[int, list[float]]
@@ -117,7 +118,8 @@ class CodeScore:
 class _Line:
     """A line made and written, with what its images share."""
 
-    line: SyntheticLine
+    line: Line
+    records: dict[str, np.ndarray]  # each record's traces, as the images read them
     profile: Profile
     passive: bool
     band: tuple[float, float]
@@ -129,45 +131,32 @@ class _Line:
     workflow_velocities: tuple[float, float, int]
 
 
-def _streams(line: SyntheticLine) -> dict[str, Stream]:
-    """Each shot record as a stream from its shot, every receiver of the line."""
-    receivers = tuple(Coordinate(x=float(x), y=0.0, z=0.0) for x in line.receiver_x)
-    rate = line.spec.sampling_hz
-    return {
-        name: Stream(
-            xt=xt,
-            ts=np.arange(xt.shape[1]) / rate,
-            sampling_freq=rate,
-            acquisition=LinearAcquisition(
-                source=Coordinate(x=float(line.sources[name]), y=0.0, z=0.0), receivers=receivers
-            ),
-        )
-        for name, xt in line.records.items()
-        if name in line.sources
-    }
-
-
+# Cached by its file, which pydantic hashes by its values (frozen): pyright sees no hash on a
+# model, hence the ignores where it is called.
 @lru_cache(maxsize=2)
-def _prepared(spec: LineSpec, scratch: Path) -> _Line:
-    line = make_line(spec)
-    name = hashlib.sha1(repr(spec).encode()).hexdigest()[:12]
+def _prepared(file: LineFile, scratch: Path) -> _Line:
+    line = make_line(file)
+    name = hashlib.sha1(file.model_dump_json().encode()).hexdigest()[:12]
     folder = scratch / f"yardstick-{name}"
-    write_profile(line, folder / "input" / "line")
+    shutil.rmtree(folder, ignore_errors=True)  # an earlier run's: the line is written anew
+    write_run(line, folder / "input" / "line")
     profile = load_profile(
         "line", Folders(input_dir=folder / "input", output_dir=folder / "output", workers=1)
     )
-    passive = spec.field is not None
-    band = spec.field.band if spec.field is not None else (spec.wavelet.fmin, spec.wavelet.fmax)
-    span = float(line.receiver_x[-1] - line.receiver_x[0])
+    passive = file.mode == "passive"
+    wavelet = file.source.wavelet
+    band = (file.field or NoiseField()).band if passive else (wavelet.fmin, wavelet.fmax)
+    x = line.receivers
+    span = float(x[-1] - x[0])
     limits = SignalLimits()
     measured = {
         name: found
-        for name, stream in _streams(line).items()
-        if (found := trace_snrs(stream, limits.vg_min, limits.vg_max, limits.pad_s)) is not None
+        for name, stream in line.records.items()
+        if name in line.truth.sources
+        and (found := trace_snrs(stream, limits.vg_min, limits.vg_max, limits.pad_s)) is not None
     }
     reach = None if passive else snr_reach(list(measured.values()), limits.reach_snr_db, span / 15)
-    shortest = ladder(LADDER, spec.receivers)[0]
-    x = line.receiver_x
+    shortest = ladder(LADDER, file.receivers.count)[0]
     probe = np.linspace(band[0], band[1], 6)
     under = np.concatenate(
         [
@@ -177,12 +166,13 @@ def _prepared(spec: LineSpec, scratch: Path) -> _Line:
     )
     found = under[np.isfinite(under)]
     velocities = (ROOM[0] * float(found.min()), ROOM[1] * float(found.max()), VELOCITIES)
-    grid = make_preset(spec.mode, None).model_dump()["dispersion"]  # PAC's, as cap_band reads it
-    workflow_band = (float(grid["fmin"]), min(float(grid["fmax"]), spec.sampling_hz / 2))
+    grid = make_preset(file.mode, None).model_dump()["dispersion"]  # PAC's, as cap_band reads it
+    workflow_band = (float(grid["fmin"]), min(float(grid["fmax"]), file.record.sampling_hz / 2))
     workflow_velocities = (float(grid["vmin"]), float(grid["vmax"]), int(grid["nv"]))
+    records = {name: stream.xt for name, stream in line.records.items()}
     return _Line(
-        line, profile, passive, band, velocities, reach, measured, spec.mode == "passive-active",
-        workflow_band, workflow_velocities,
+        line, records, profile, passive, band, velocities, reach, measured,
+        file.mode == "passive-active", workflow_band, workflow_velocities,
     )  # fmt: skip
 
 
@@ -201,10 +191,10 @@ def _windows(line: _Line, length: int) -> dict[float, MASWWindow]:
 
 def _image(line: _Line, window: MASWWindow, stacking: Stacking | None = None) -> WindowImage | None:
     return window_image(
-        line.line.records,
-        line.line.receiver_x,
+        line.records,
+        line.line.receivers,
         window,
-        line.line.spec.sampling_hz,
+        line.line.file.record.sampling_hz,
         line.band,
         line.velocities,
         stacking,
@@ -222,10 +212,10 @@ def _stackings(line: _Line) -> tuple[Stacking, ...]:
 def _workflow_image(line: _Line, window: MASWWindow) -> WindowImage | None:
     """The window's image as the workflow makes it: PAC's grid, PAC's stacking."""
     return window_image(
-        line.line.records,
-        line.line.receiver_x,
+        line.records,
+        line.line.receivers,
         window,
-        line.line.spec.sampling_hz,
+        line.line.file.record.sampling_hz,
         line.workflow_band,
         line.workflow_velocities,
         passive=line.passive,
@@ -236,7 +226,7 @@ def _workflow_image(line: _Line, window: MASWWindow) -> WindowImage | None:
 def _error(line: _Line, window: MASWWindow, image: WindowImage | None) -> float:
     if image is None:
         return 1.0
-    x = line.line.receiver_x[np.array(window.receiver_indices)]
+    x = line.line.receivers[np.array(window.receiver_indices)]
     truth = line.line.truth.m0_under(float(x[0]), float(x[-1]), image.fs)
     error = scoring.ridge_error(image, truth, image.fs)
     return 1.0 if math.isnan(error) else error
@@ -255,7 +245,7 @@ def _ranges(window_m: float, reach: float | None) -> list[tuple[float | None, fl
 
 
 def _best_range(line: _Line, window: MASWWindow, length: int, stacking: Stacking) -> ShotChoice:
-    window_m = (length - 1) * line.line.spec.spacing_m
+    window_m = (length - 1) * line.line.file.receivers.spacing_m
     best: ShotChoice | None = None
     for low, high in _ranges(window_m, line.reach):
         ranged = with_shot_range(window, line.profile, low, high)
@@ -266,11 +256,11 @@ def _best_range(line: _Line, window: MASWWindow, length: int, stacking: Stacking
     return best
 
 
-def yardstick(spec: LineSpec, scratch: Path, sample: int = 1) -> LineYardstick:
-    """The yardstick of the line `spec` makes (written under `scratch`), every `sample`-th of the
+def yardstick(file: LineFile, scratch: Path, sample: int = 1) -> LineYardstick:
+    """The yardstick of the line `file` makes (written under `scratch`), every `sample`-th of the
     xmids every length holds (the module says how)."""
-    line = _prepared(spec, scratch)
-    lengths = ladder(LADDER, spec.receivers)
+    line = _prepared(file, scratch)  # pyright: ignore[reportArgumentType]
+    lengths = ladder(LADDER, file.receivers.count)
     by_length = {length: _windows(line, length) for length in lengths}
     xmids = tuple(sorted(by_length[lengths[-1]]))[::sample]
     errors: dict[int, list[float]] = {}
@@ -294,7 +284,7 @@ def yardstick(spec: LineSpec, scratch: Path, sample: int = 1) -> LineYardstick:
                 _best_range(line, by_length[best][x], best, stacking) for x in xmids
             ]
     return LineYardstick(
-        spec, lengths, xmids, errors, readings, best, ranges, sample, code_readings, line.reach
+        file, lengths, xmids, errors, readings, best, ranges, sample, code_readings, line.reach
     )
 
 
@@ -314,11 +304,11 @@ def _mean_error(line: _Line, length: int, xmids: Sequence[float]) -> float:
     return float(np.mean([_error(line, windows[x], _image(line, windows[x])) for x in xmids]))
 
 
-def code_score(spec: LineSpec, stick: LineYardstick, scratch: Path) -> CodeScore:
-    """Code's choices on the line `spec` makes, scored against its yardstick `stick`, and again
+def code_score(file: LineFile, stick: LineYardstick, scratch: Path) -> CodeScore:
+    """Code's choices on the line `file` makes, scored against its yardstick `stick`, and again
     on the line's other noise draw (the module says how). The first draw is let go before the
     other is made: one line's records at a time."""
-    line = _prepared(spec, scratch)
+    line = _prepared(file, scratch)  # pyright: ignore[reportArgumentType]
     length = choose_line_length(stick.code_readings)
     means = {n: float(np.mean(stick.errors[n])) for n in stick.lengths}
     ratio = scoring.length_ratio(means, length)
@@ -330,7 +320,7 @@ def code_score(spec: LineSpec, stick: LineYardstick, scratch: Path) -> CodeScore
     chosen = []
     if not line.passive:
         windows = _windows(line, length)
-        span = float(line.line.receiver_x[-1] - line.line.receiver_x[0])
+        span = float(line.line.receivers[-1] - line.line.receivers[0])
         fixed = _stackings(line)[0]
         for i, x in enumerate(stick.xmids):
             window = windows[x]
@@ -359,12 +349,12 @@ def code_score(spec: LineSpec, stick: LineYardstick, scratch: Path) -> CodeScore
                 )
             )
     # A clean line draws no noise: its other draw is itself.
-    if spec.clean:
+    if file.noise.clean:
         other = line
     else:
         del line
         _prepared.cache_clear()
-        other = _prepared(replace(spec, noise_draw=1), scratch)
+        other = _prepared(file.replace(noise=file.noise.replace(draw=1)), scratch)  # pyright: ignore[reportArgumentType]
     heldout_lengths = (
         _mean_error(other, length, stick.xmids),
         _mean_error(other, stick.best_length, stick.xmids),
@@ -380,7 +370,7 @@ def code_score(spec: LineSpec, stick: LineYardstick, scratch: Path) -> CodeScore
                 _error(other, best_there, _image(other, best_there)),
             )
         )
-    if not spec.clean:
+    if not file.noise.clean:
         _prepared.cache_clear()  # the other draw too: the next line made alone
     return CodeScore(
         length, ratio, ratios, length_errors, errors, heldout_lengths, heldout,
