@@ -107,6 +107,7 @@ def failing_run(demo_input_dir: Path, tmp_path_factory: pytest.TempPathFactory) 
 # ---------------------------------------------------------------- successful runs
 
 
+@pytest.mark.slow
 def test_summary_counts_the_windows(active_run: Run) -> None:
     summary = active_run.summary
 
@@ -123,6 +124,7 @@ def test_summary_counts_the_windows(active_run: Run) -> None:
     }
 
 
+@pytest.mark.slow
 @pytest.mark.parametrize("kind", ["active", "passive"])
 def test_run_folder_has_pacs_layout(request: pytest.FixtureRequest, kind: str) -> None:
     run: Run = request.getfixturevalue(f"{kind}_run")
@@ -140,11 +142,13 @@ def test_run_folder_has_pacs_layout(request: pytest.FixtureRequest, kind: str) -
         assert files == WINDOW_FILES[kind]
 
 
+@pytest.mark.slow
 def test_sigpipe_logs_stay_inside_the_run(active_run: Run) -> None:
     assert (active_run.folder / "logs").is_dir()
     assert list(active_run.working_dir.iterdir()) == []
 
 
+@pytest.mark.slow
 def test_manifest_records_what_the_run_used(active_run: Run, profiles: dict[str, Profile]) -> None:
     manifest = active_run.manifest
     profile = profiles["active_test_profile"]
@@ -164,6 +168,7 @@ def test_manifest_records_what_the_run_used(active_run: Run, profiles: dict[str,
         assert window.duration_s is not None and window.duration_s > 0
 
 
+@pytest.mark.slow
 def test_window_json_is_the_window_processed(active_run: Run, profiles: dict[str, Profile]) -> None:
     expected = build_windows(profiles["active_test_profile"], active_run.manifest.preset.masw)
     saved = [
@@ -176,10 +181,12 @@ def test_window_json_is_the_window_processed(active_run: Run, profiles: dict[str
     assert saved == expected
 
 
+@pytest.mark.slow
 def test_progress_goes_from_zero_to_every_window(active_run: Run) -> None:
     assert active_run.progress == [(done, 4) for done in range(5)]
 
 
+@pytest.mark.slow
 @pytest.mark.parametrize("kind", ["active", "passive", "failing"])
 def test_summary_stays_short(request: pytest.FixtureRequest, kind: str) -> None:
     # The summary is what the agent reads: it must stay far below the tool-output budget.
@@ -191,6 +198,7 @@ def test_summary_stays_short(request: pytest.FixtureRequest, kind: str) -> None:
 # ---------------------------------------------------------------- failing windows
 
 
+@pytest.mark.slow
 def test_failing_windows_do_not_stop_the_run(failing_run: Run) -> None:
     summary = failing_run.summary
     first_xmid = failing_run.manifest.windows[0].xmid
@@ -203,6 +211,7 @@ def test_failing_windows_do_not_stop_the_run(failing_run: Run) -> None:
     )
 
 
+@pytest.mark.slow
 def test_failed_windows_keep_their_traceback(failing_run: Run) -> None:
     for window in failing_run.manifest.windows:
         assert window.status == "failed"
@@ -274,6 +283,7 @@ class _FrozenClock:
         return datetime(2026, 9, 23, 10, 0, 0, tzinfo=tz)
 
 
+@pytest.mark.slow
 def test_run_ids_stay_unique_within_one_second(
     demo_settings: Settings, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -387,6 +397,7 @@ def test_only_run_ids_are_looked_up(settings: Settings, run_id: str) -> None:
         find_run(run_id, settings)
 
 
+@pytest.mark.slow
 def test_load_manifest_reads_run_json(active_run: Run, demo_input_dir: Path) -> None:
     settings = Settings(input_dir=demo_input_dir, output_dir=active_run.folder.parents[1])
 
@@ -396,6 +407,7 @@ def test_load_manifest_reads_run_json(active_run: Run, demo_input_dir: Path) -> 
 # ---------------------------------------------------------------- preprocessed records
 
 
+@pytest.mark.slow
 @pytest.mark.parametrize("kind", ["active", "passive"])
 def test_every_record_is_preprocessed_once(
     request: pytest.FixtureRequest, profiles: dict[str, Profile], kind: str

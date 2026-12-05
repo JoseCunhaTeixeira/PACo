@@ -87,6 +87,7 @@ def commits(input_dir: Path, tmp_path_factory: pytest.TempPathFactory) -> Iterat
         yield Commits(settings, study, first, second, third, after_first)
 
 
+@pytest.mark.slow
 def test_the_first_commit_makes_a_run_in_pacs_layout(commits: Commits) -> None:
     run = commits.run
 
@@ -103,6 +104,7 @@ def test_the_first_commit_makes_a_run_in_pacs_layout(commits: Commits) -> None:
     }
 
 
+@pytest.mark.slow
 def test_each_reason_goes_where_pacs_run_card_reads_it(commits: Commits) -> None:
     line = latest(read_attempts(commits.run), "line", "phase_shift")
 
@@ -129,6 +131,7 @@ def test_each_reason_goes_where_pacs_run_card_reads_it(commits: Commits) -> None
     )
 
 
+@pytest.mark.slow
 def test_a_later_commit_changes_the_line_in_its_run(commits: Commits) -> None:
     run = commits.run
     attempts = read_attempts(run)
@@ -149,6 +152,7 @@ def test_a_later_commit_changes_the_line_in_its_run(commits: Commits) -> None:
     assert all((window / "attempts").is_dir() for window in run.glob("xmid_*"))
 
 
+@pytest.mark.slow
 def test_paco_replay_makes_the_changed_line_again(commits: Commits) -> None:
     replay = replay_run(commits.first.line.run_id, commits.settings)
 
@@ -156,6 +160,7 @@ def test_paco_replay_makes_the_changed_line_again(commits: Commits) -> None:
     assert {one.stage for one in replay.compared} == {"preprocessing", "phase_shift", "picking"}
 
 
+@pytest.mark.slow
 def test_a_change_of_the_windows_makes_a_new_run(commits: Commits) -> None:
     line = line_of(commits.study)
 
@@ -166,6 +171,7 @@ def test_a_change_of_the_windows_makes_a_new_run(commits: Commits) -> None:
     assert len(list(find_run(line.run_id, commits.settings).glob("xmid_*"))) == 3
 
 
+@pytest.mark.slow
 def test_g1_is_made_once_for_each_preprocessing(commits: Commits) -> None:
     # The first commit made G1 on the records as the preset preprocesses them (the trial took it),
     # the second on the band-passed ones, which the third's new run took.
@@ -183,6 +189,7 @@ def test_g1_is_made_once_for_each_preprocessing(commits: Commits) -> None:
     assert len(list(third.glob("records/*/Spectrum_0000.png"))) == 25
 
 
+@pytest.mark.slow
 def test_the_commit_as_the_model_reads_it(commits: Commits) -> None:
     run_id = commits.first.line.run_id
 
@@ -192,6 +199,7 @@ def test_the_commit_as_the_model_reads_it(commits: Commits) -> None:
     )
 
 
+@pytest.mark.slow
 def test_the_line_as_a_trial_set_reads_it(commits: Commits) -> None:
     state = line_state(commits.run)
 
@@ -200,6 +208,7 @@ def test_the_line_as_a_trial_set_reads_it(commits: Commits) -> None:
     assert set(state.flags) == set(state.verdicts)
 
 
+@pytest.mark.slow
 def test_what_every_combination_of_the_search_had_needs_no_reason(
     input_dir: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -293,6 +302,7 @@ def test_a_method_and_its_parameters_take_one_reason() -> None:
         )
 
 
+@pytest.mark.slow
 @pytest.mark.parametrize(
     ("changes", "reasons", "experiment", "said"),
     [

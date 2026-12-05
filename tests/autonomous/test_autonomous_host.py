@@ -256,6 +256,7 @@ def played(
     get_settings.cache_clear()
 
 
+@pytest.mark.slow
 def test_a_scripted_conversation_runs_p0_to_p5(played: Played) -> None:
     found = journal.entries(played.study)
     assert [entry.id for entry in found] == ["O1", "C1", "H1", "E1", "C2", "L1", "F1", "I1", "R1"]
@@ -287,6 +288,7 @@ def test_a_scripted_conversation_runs_p0_to_p5(played: Played) -> None:
     assert all(body["messages"][-1]["content"].startswith(CARD) for body in bodies)
 
 
+@pytest.mark.slow
 def test_each_step_that_changes_the_study_says_what_it_did(played: Played) -> None:
     outcomes = [line for line in played.events if line.startswith("<- ")]
     # Each tool's first outcome, by tool.
@@ -315,6 +317,7 @@ def test_each_step_that_changes_the_study_says_what_it_did(played: Played) -> No
     assert any(line.startswith("-> job_status(") for line in played.events)
 
 
+@pytest.mark.slow
 def test_the_report_adds_what_was_tried_and_each_windows_outcome(played: Played) -> None:
     report = played.answer
 
@@ -345,6 +348,7 @@ def test_the_report_adds_what_was_tried_and_each_windows_outcome(played: Played)
     assert "- 3000 iterations (750 burn-in), 2 chains: the model's effort" in report
 
 
+@pytest.mark.slow
 def test_what_was_tried_falls_back_on_the_journal_and_its_numbers_are_checked(
     played: Played,
 ) -> None:
@@ -360,6 +364,7 @@ def test_what_was_tried_falls_back_on_the_journal_and_its_numbers_are_checked(
     assert "Numbers not found in the tools' results: 33, 40." in said
 
 
+@pytest.mark.slow
 def test_the_model_reads_the_refusals_and_a_fresh_start_after_the_freeze(played: Played) -> None:
     bodies = [body for body in played.model.bodies if "tools" in body]
     # The decide refused, the model read it next.
@@ -407,6 +412,7 @@ def test_an_image_counts_as_its_pixels_not_its_characters() -> None:
     assert 1_548 <= tokens([said]) < 1_600
 
 
+@pytest.mark.slow
 def test_the_context_stays_under_the_set_size(played: Played) -> None:
     assert max(played.host.sizes) < CONTEXT
     # Past 60 % of it, the oldest calls dropped out, the model told so.
@@ -426,6 +432,7 @@ def test_the_context_stays_under_the_set_size(played: Played) -> None:
     assert "Their figures:\n- current: " in tried and "uncertainty" in tried
 
 
+@pytest.mark.slow
 def test_the_state_cards_numbers_are_no_unfound_numbers(played: Played) -> None:
     # The card the model read last is stored state: its numbers, said in the answer, are found.
     read = played.host._card  # pyright: ignore[reportPrivateUsage]
@@ -434,6 +441,7 @@ def test_the_state_cards_numbers_are_no_unfound_numbers(played: Played) -> None:
     assert not unfound_numbers(read, sources)
 
 
+@pytest.mark.slow
 def test_every_call_goes_to_the_usage_log_and_the_transcript_is_saved(played: Played) -> None:
     used = budgets.uses(played.study)
 
@@ -449,6 +457,7 @@ def test_every_call_goes_to_the_usage_log_and_the_transcript_is_saved(played: Pl
     )
 
 
+@pytest.mark.slow
 @pytest.mark.usefixtures("folders")
 def test_the_commits_budget_refuses_a_third_commit() -> None:
     picked = {"picking": {"fmax": 80.0}}
@@ -591,6 +600,7 @@ def test_the_tokens_budget_stops_the_study() -> None:
     assert "The study's budget of tokens is spent (2.1M of 2.0M): it stops here." in played.answer
 
 
+@pytest.mark.slow
 @pytest.mark.usefixtures("folders", "searched")
 def test_a_run_stopped_in_p2_goes_on_at_the_next_message_with_its_phase_budgets_and_card() -> None:
     before: list[tuple[str, budgets.Spent, str]] = []
@@ -688,6 +698,7 @@ def test_a_conversation_is_one_study() -> None:
     assert second.study.folder != first.study.folder
 
 
+@pytest.mark.slow
 @pytest.mark.usefixtures("folders", "searched")
 def test_a_report_with_models_not_decided_sends_the_model_back_once() -> None:
     # The play to the first inversion; then a report before any model is decided.
@@ -737,6 +748,7 @@ def test_a_follow_up_after_the_report_opens_the_study_again(paco_env: Settings) 
     assert not (folder / CURVES).exists() and (folder / "curves-B2.json").exists()
 
 
+@pytest.mark.slow
 def test_a_follow_up_asking_to_process_again_reopens_the_reported_study(played: Played) -> None:
     # The played study, copied, its report given: a message asks to process again. The study
     # goes back to its curves, its journal kept, and the model works on: here it asks which mute.
@@ -913,6 +925,7 @@ def test_the_sheets_are_judged_in_calls_of_their_own_until_refused_three_times(
     assert "   search: round 1, 1 of 2 sheets judged" in played.events
 
 
+@pytest.mark.slow
 @pytest.mark.usefixtures("folders")
 def test_the_search_s_final_comes_to_the_model_which_chooses(
     monkeypatch: pytest.MonkeyPatch,

@@ -115,6 +115,7 @@ def run(
     server.get_settings.cache_clear()
 
 
+@pytest.mark.slow
 def test_a_profile_with_a_run_is_processed_again_only_as_the_user_chooses(
     run: tuple[Settings, str, str],
 ) -> None:
@@ -154,6 +155,7 @@ def test_a_profile_with_a_run_is_processed_again_only_as_the_user_chooses(
     assert goes_on["run_id"] not in (run_id, again["run_id"])
 
 
+@pytest.mark.slow
 def test_a_new_run_chosen_is_made_whatever_the_call_says(
     run: tuple[Settings, str, str],
 ) -> None:
@@ -178,6 +180,7 @@ def test_a_new_run_chosen_is_made_whatever_the_call_says(
     assert len(list((settings.output_dir / "active_test_profile").iterdir())) == 2
 
 
+@pytest.mark.slow
 def test_a_profile_asked_with_other_windows_still_offers_its_runs(
     run: tuple[Settings, str, str],
 ) -> None:
@@ -198,6 +201,7 @@ def test_a_profile_asked_with_other_windows_still_offers_its_runs(
     assert len(list((settings.output_dir / "active_test_profile").iterdir())) == 1
 
 
+@pytest.mark.slow
 def test_the_run_chosen_goes_on_to_the_first_stage_asked(
     run: tuple[Settings, str, str],
 ) -> None:
@@ -215,6 +219,7 @@ def test_the_run_chosen_goes_on_to_the_first_stage_asked(
     assert go_on("process") == f'inspect(what="run", run_id="{run_id}")'
 
 
+@pytest.mark.slow
 def test_a_stage_on_an_earlier_run_waits_for_the_choice_processing_gives(
     run: tuple[Settings, str, str],
 ) -> None:
@@ -233,6 +238,7 @@ def test_a_stage_on_an_earlier_run_waits_for_the_choice_processing_gives(
     assert run_work(run_folder, load_manifest(run_id, settings)) == before
 
 
+@pytest.mark.slow
 def test_the_workers_a_message_asks_run_its_work(
     run: tuple[Settings, str, str], monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -272,6 +278,7 @@ def test_more_workers_than_cores_run_on_the_cores_and_say_so() -> None:
     assert server.with_workers(result, None, 12) is result
 
 
+@pytest.mark.slow
 def test_the_host_reads_the_runs_from_the_servers_resources(
     run: tuple[Settings, str, str],
 ) -> None:
@@ -305,6 +312,7 @@ def test_the_host_reads_the_runs_from_the_servers_resources(
     assert described == one
 
 
+@pytest.mark.slow
 def test_a_run_with_curves_is_picked_as_the_user_chooses(run: tuple[Settings, str, str]) -> None:
     settings, run_id, new = run
     run_folder = find_run(run_id, settings)
@@ -322,6 +330,7 @@ def test_a_run_with_curves_is_picked_as_the_user_chooses(run: tuple[Settings, st
         assert f'pick(run_id="{run_id}", windows="missing")' in asked["next"]
 
 
+@pytest.mark.slow
 def _replaced(curve: DispersionCurve, hand: DispersionCurve) -> bool:
     """Whether `curve` is no longer the hand curve: other points, or other velocities."""
     return curve.vs.shape != hand.vs.shape or not np.allclose(curve.vs, hand.vs, rtol=1e-3)
@@ -360,6 +369,7 @@ def test_a_curve_picked_by_hand_is_replaced_only_once_the_user_could_reply(
     assert aside.name.startswith("picking_") and (aside / "DispersionCurves_0000.csv").exists()
 
 
+@pytest.mark.slow
 def test_models_and_soil_columns_already_there_are_the_users_choice(
     run: tuple[Settings, str, str],
 ) -> None:
@@ -396,6 +406,7 @@ def test_models_and_soil_columns_already_there_are_the_users_choice(
     )
 
 
+@pytest.mark.slow
 def test_positions_narrow_every_window_or_those_without_one(
     run: tuple[Settings, str, str],
 ) -> None:
@@ -413,6 +424,7 @@ def test_positions_narrow_every_window_or_those_without_one(
         choices.picking(run_folder, manifest, conversation, at_89, "missing", None)
 
 
+@pytest.mark.slow
 def test_every_window_of_a_run_without_curves_is_its_first_pick(
     run: tuple[Settings, str, str],
 ) -> None:
@@ -429,6 +441,7 @@ def test_every_window_of_a_run_without_curves_is_its_first_pick(
     assert planned == choices.Plan(units=None)
 
 
+@pytest.mark.slow
 def test_a_redo_over_work_made_by_hand_asks_first(run: tuple[Settings, str, str]) -> None:
     settings, run_id, _ = run
     run_folder = find_run(run_id, settings)
@@ -466,6 +479,7 @@ def test_a_result_of_one_of_two_models_reaches_the_model_unwrapped() -> None:
 # ---------------------------------------------------------------- with the message's scope
 
 
+@pytest.mark.slow
 def test_a_stage_the_message_does_not_ask_goes_on_from_the_run(
     run: tuple[Settings, str, str],
 ) -> None:
@@ -488,6 +502,7 @@ def test_a_stage_the_message_does_not_ask_goes_on_from_the_run(
     assert len(list((settings.output_dir / "active_test_profile").iterdir())) == 1
 
 
+@pytest.mark.slow
 def test_work_there_is_asked_about_unless_the_message_asks_to_redo_it(
     run: tuple[Settings, str, str],
 ) -> None:
@@ -516,6 +531,7 @@ def test_work_there_is_asked_about_unless_the_message_asks_to_redo_it(
     assert "Retries" in redone["summary"] and redone["options"] == []
 
 
+@pytest.mark.slow
 def test_hand_work_is_replaced_when_the_message_asks_it_or_chose_it(
     run: tuple[Settings, str, str],
 ) -> None:
@@ -549,6 +565,7 @@ def test_hand_work_is_replaced_when_the_message_asks_it_or_chose_it(
     assert len(list((window / "by_hand").iterdir())) == 2
 
 
+@pytest.mark.slow
 def test_what_a_message_asks_holds_for_its_own_stages_only(
     run: tuple[Settings, str, str],
 ) -> None:
@@ -591,6 +608,7 @@ def test_what_a_message_asks_holds_for_its_own_stages_only(
     assert kept.hand("keep", "pick", "pick") == "keep"
 
 
+@pytest.mark.slow
 def test_processing_unasked_goes_on_to_the_first_stage_asked(
     run: tuple[Settings, str, str],
 ) -> None:
@@ -614,6 +632,7 @@ def _inverted(
     return status
 
 
+@pytest.mark.slow
 def test_a_window_without_a_curve_among_those_asked_is_left_out_not_the_batch(
     run: tuple[Settings, str, str],
 ) -> None:
@@ -628,6 +647,7 @@ def test_a_window_without_a_curve_among_those_asked_is_left_out_not_the_batch(
     assert "Left out, without a curve the inversion takes: xmid 17.25 (1)." in status["notes"]
 
 
+@pytest.mark.slow
 def test_with_a_scope_the_positions_are_the_messages(run: tuple[Settings, str, str]) -> None:
     _, run_id, new = run
     at_90 = {**_scope("invert"), "positions_m": [90.0]}
@@ -640,6 +660,7 @@ def test_with_a_scope_the_positions_are_the_messages(run: tuple[Settings, str, s
     assert any(note.startswith("Positions: 90 m: xmid 89.25, window") for note in status["notes"])
 
 
+@pytest.mark.slow
 def test_a_run_whose_manifest_does_not_read_is_not_gone_on_from(
     run: tuple[Settings, str, str],
 ) -> None:
@@ -677,6 +698,7 @@ def test_the_tools_say_whether_they_only_read() -> None:
     assert all(tool.annotations is not None for tool in tools)
 
 
+@pytest.mark.slow
 def test_read_only_tools_change_nothing_and_a_run_keeps_its_calls(
     run: tuple[Settings, str, str],
 ) -> None:
@@ -706,6 +728,7 @@ def test_read_only_tools_change_nothing_and_a_run_keeps_its_calls(
     assert traced["scope"]["asked"] == ["pick"] and traced["outcome"] in ("ok", "partial")
 
 
+@pytest.mark.slow
 def test_a_pick_keeps_the_picking_values_the_user_gave(run: tuple[Settings, str, str]) -> None:
     settings, run_id, new = run
     before = datetime.now(UTC)
@@ -726,6 +749,7 @@ def test_a_pick_keeps_the_picking_values_the_user_gave(run: tuple[Settings, str,
     )
 
 
+@pytest.mark.slow
 @pytest.mark.usefixtures("paco_env")
 def test_the_windows_the_message_gives_are_the_runs_whatever_the_model_wrote() -> None:
     # "Windows of 24 receivers, every 24": the model wrote them in metres, which on active_test_profile's

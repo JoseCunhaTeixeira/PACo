@@ -407,6 +407,7 @@ def folders(input_dir: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) ->
     get_settings.cache_clear()
 
 
+@pytest.mark.slow
 @pytest.mark.usefixtures("folders", "searched")
 @pytest.mark.parametrize(
     "described",

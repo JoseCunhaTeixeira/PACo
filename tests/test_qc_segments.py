@@ -22,6 +22,7 @@ WINDOWS = {"masw": {"length": 24, "step": 24}}
 SAMPLING = 500.0
 
 
+@pytest.mark.slow
 def test_the_demos_passive_line_tries_the_fk_selection_of_its_segments(
     profiles: dict[str, Profile], tmp_path: Path
 ) -> None:

@@ -80,6 +80,7 @@ def fixed(
     get_settings.cache_clear()
 
 
+@pytest.mark.slow
 def test_every_window_g3_asked_a_change_of_is_picked_with_it_in_one_call(fixed: Fixed) -> None:
     picked = {one.unit: one for one in picks_of(fixed.study) if one.recipe.how != "line"}
 

@@ -150,6 +150,7 @@ def test_the_users_settings_go_into_every_call() -> None:
     )
 
 
+@pytest.mark.slow
 def test_the_checks_keep_a_bound_the_user_gave(judged_line: JudgedLine) -> None:
     # 89.25's curve reaches 270 m/s: a top Vs of 200 m/s fails the checks before S4, kept.
     curve = saved_m0(judged_line.folder / "xmid_89.25" / CURVES_FILE)
@@ -278,6 +279,7 @@ def kept(input_dir: Path, tmp_path_factory: pytest.TempPathFactory) -> Iterator[
         yield Kept(settings, study, refused, trial.current, first)
 
 
+@pytest.mark.slow
 def test_a_trial_and_a_commit_changing_them_are_refused(kept: Kept) -> None:
     assert kept.refused == {
         "trial": f"dispersion vmax is the user's (350): {LOCKED}",
@@ -287,6 +289,7 @@ def test_a_trial_and_a_commit_changing_them_are_refused(kept: Kept) -> None:
     assert kept.current == {"masw": {"length": 24}, "dispersion": {"vmax": 350.0}}
 
 
+@pytest.mark.slow
 def test_the_first_commit_runs_with_them_and_logs_them(kept: Kept) -> None:
     (made,) = kept.first.line.commits
 
@@ -303,6 +306,7 @@ def test_the_first_commit_runs_with_them_and_logs_them(kept: Kept) -> None:
     assert "dispersion vmax: given by the user (L1)" in notes.notes
 
 
+@pytest.mark.slow
 def test_g2_flags_the_windows_they_hold_back_and_the_card_says_so(kept: Kept) -> None:
     held = asks(kept.run, given_of(kept.study))
 

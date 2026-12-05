@@ -1,5 +1,8 @@
 # PACo's one suite: the fast and slow tests joined, shorter
 
+> **Stopped after Task 1 (2026-12-05, the user):** the old workflow and agent are replaced step by step and nothing is spent keeping them working. Their 230 heavy tests went back behind `--slow` (dormant, deleted with the code each step removes); the fast suite kept pytest-xdist, one thread per worker (5 min, 11 serial).
+
+
 2026-12-04. Short design. The user approved the approach that day ("Yes do what you suggest and the same for the fast suite. Good if we could have only one suite that is fast"). That evening they made it precise: "join both to have an unique one and to make it shorter", run in parallel. They also chose to have it built that night without waiting for their review.
 
 ## Why

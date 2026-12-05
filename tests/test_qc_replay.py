@@ -55,6 +55,7 @@ def run(made: tuple[Path, str], demo_input_dir: Path, tmp_path: Path) -> tuple[S
     return Settings(input_dir=demo_input_dir, output_dir=tmp_path / "outputs", workers=2), run_id
 
 
+@pytest.mark.slow
 def test_a_run_replays_to_the_same_records_images_and_curves(run: tuple[Settings, str]) -> None:
     settings, run_id = run
 
@@ -69,6 +70,7 @@ def test_a_run_replays_to_the_same_records_images_and_curves(run: tuple[Settings
     assert replay.folder is None and not any((settings.output_dir / REPLAYS).iterdir())
 
 
+@pytest.mark.slow
 def test_a_replay_images_each_window_with_its_own_shot_range(run: tuple[Settings, str]) -> None:
     # A window whose outcome in run.json records its own shot range (the workflow's, window by
     # window) is imaged again with that range, not the line's.
@@ -96,6 +98,7 @@ def test_a_replay_images_each_window_with_its_own_shot_range(run: tuple[Settings
     )
 
 
+@pytest.mark.slow
 def test_a_replay_makes_every_image_again(run: tuple[Settings, str], tmp_path: Path) -> None:
     settings, run_id = run
     cache = Cache(folder=tmp_path / "cache", max_bytes=1 << 30)
@@ -107,6 +110,7 @@ def test_a_replay_makes_every_image_again(run: tuple[Settings, str], tmp_path: P
     assert replay.same and not cache.folder.exists()
 
 
+@pytest.mark.slow
 def test_an_output_the_log_does_not_make_is_found(run: tuple[Settings, str]) -> None:
     settings, run_id = run
     run_folder = find_run(run_id, settings)
@@ -131,6 +135,7 @@ def test_an_output_the_log_does_not_make_is_found(run: tuple[Settings, str]) -> 
     assert replay.folder is not None and (replay.folder / unit).is_dir()
 
 
+@pytest.mark.slow
 def test_a_persons_work_is_left_out_and_said(run: tuple[Settings, str]) -> None:
     settings, run_id = run
     run_folder = find_run(run_id, settings)
@@ -151,6 +156,7 @@ def test_a_persons_work_is_left_out_and_said(run: tuple[Settings, str]) -> None:
     )
 
 
+@pytest.mark.slow
 def test_a_run_whose_inputs_changed_is_not_replayed(
     run: tuple[Settings, str], monkeypatch: pytest.MonkeyPatch
 ) -> None:

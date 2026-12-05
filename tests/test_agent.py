@@ -388,6 +388,7 @@ class PolicyModel(ScriptedModel):
         return self._policy(messages)
 
 
+@pytest.mark.slow
 @pytest.mark.usefixtures("paco_env")
 def test_the_host_lists_the_parameters_used_and_the_settings_the_gates_changed() -> None:
     def picks(messages: list[ChatCompletionMessageParam]) -> Reply:
@@ -435,6 +436,7 @@ def test_the_host_lists_the_parameters_used_and_the_settings_the_gates_changed()
     assert messages[-1] == {"role": "assistant", "content": answer}
 
 
+@pytest.mark.slow
 @pytest.mark.usefixtures("paco_env")
 def test_after_the_work_an_offer_gives_way_to_what_the_user_can_do_next() -> None:
     # No word is read: the turn did the work it was asked, no tool left the user a choice, so

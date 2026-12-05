@@ -127,6 +127,7 @@ def test_a_near_field_that_drops_no_shot_is_none(input_dir: Path) -> None:
     assert wider.near_field_m == 21.0
 
 
+@pytest.mark.slow
 def test_the_current_settings_and_three_variants_are_scored(made: Made) -> None:
     first = made.first
 
@@ -142,6 +143,7 @@ def test_the_current_settings_and_three_variants_are_scored(made: Made) -> None:
     assert all(one.against is not None for one in first.tried[1:])
 
 
+@pytest.mark.slow
 def test_each_change_remakes_what_it_changes(made: Made) -> None:
     runs = {one.label: _run(made.study, one.trial) for one in made.first.tried}
 
@@ -160,6 +162,7 @@ def test_each_change_remakes_what_it_changes(made: Made) -> None:
     assert runs["3"].seconds["images"] == 0
 
 
+@pytest.mark.slow
 def test_the_same_call_again_returns_its_experiment(made: Made) -> None:
     before = sorted((made.study.folder / trials.TRIALS).iterdir())
 
@@ -178,6 +181,7 @@ def test_the_same_call_again_returns_its_experiment(made: Made) -> None:
     assert sorted((made.study.folder / trials.TRIALS).iterdir()) == before
 
 
+@pytest.mark.slow
 def test_a_holdout_set_leaves_out_the_last_sets_windows(made: Made) -> None:
     holdout = try_settings(
         made.study,
@@ -192,6 +196,7 @@ def test_a_holdout_set_leaves_out_the_last_sets_windows(made: Made) -> None:
     assert holdout.xmids == (18.75, 69.75, 123.75)
 
 
+@pytest.mark.slow
 def test_a_trials_images_come_back_when_the_line_is_imaged_with_its_settings(
     made: Made, tmp_path: Path
 ) -> None:
@@ -222,6 +227,7 @@ def test_a_trials_images_come_back_when_the_line_is_imaged_with_its_settings(
     }
 
 
+@pytest.mark.slow
 def test_g1_is_made_once_for_the_trials_that_preprocess_alike(made: Made) -> None:
     # The variants change neither the records' preprocessing nor the images' band, and take the
     # same cone: one G1, made by the first trial and given to the others.
@@ -234,12 +240,14 @@ def test_g1_is_made_once_for_the_trials_that_preprocess_alike(made: Made) -> Non
     assert len(list(entry.glob("records/*/Spectrum_0000.png"))) == 25
 
 
+@pytest.mark.slow
 def test_a_trial_changes_no_run(made: Made) -> None:
     profile = made.settings.output_dir / "active_test_profile"
 
     assert [path.name for path in profile.iterdir()] == [trials.STUDIES]
 
 
+@pytest.mark.slow
 def test_the_experiment_as_the_model_reads_it(made: Made) -> None:
     lines = describe(made.first).splitlines()
 
@@ -254,6 +262,7 @@ def test_the_experiment_as_the_model_reads_it(made: Made) -> None:
     assert not any("dominated" in line for line in lines)
 
 
+@pytest.mark.slow
 @pytest.mark.parametrize(
     ("variant", "said"),
     [
@@ -272,6 +281,7 @@ def test_a_variant_that_cannot_be_tried_is_refused_before_anything_runs(
         )
 
 
+@pytest.mark.slow
 def test_the_number_of_variants_is_bounded(made: Made) -> None:
     for variants in ([], [{"near_field_m": float(n)} for n in range(trials.MOST_VARIANTS + 1)]):
         with pytest.raises(ValueError, match="variant"):
@@ -292,6 +302,7 @@ def test_a_trial_set_in_words() -> None:
             parse_windows(spec)
 
 
+@pytest.mark.slow
 def test_the_windows_a_trial_set_names(windows: list[MASWWindow]) -> None:
     def named(
         spec: str, line: LineState | None = None, last: tuple[float, ...] = ()
@@ -318,6 +329,7 @@ def test_the_windows_a_trial_set_names(windows: list[MASWWindow]) -> None:
         named("failing")
 
 
+@pytest.mark.slow
 def test_a_change_of_shots_remakes_the_windows_whose_shots_it_changes(made: Made) -> None:
     # Last of the study's trials, the earlier ones reading its sets. A near field of 1 m takes
     # 105.dat, 0.75 m before 23.25's first receiver; no shot stands that near 21.75's ends (the
@@ -338,6 +350,7 @@ def test_a_change_of_shots_remakes_the_windows_whose_shots_it_changes(made: Made
     ]
 
 
+@pytest.mark.slow
 def test_an_experiment_seen_side_by_side(made: Made) -> None:
     seen = look_experiment(made.study, "E1", vision=True)
     chosen = look_experiment(made.study, "E1:current,2", vision=True)

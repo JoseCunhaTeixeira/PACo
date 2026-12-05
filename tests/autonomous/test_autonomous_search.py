@@ -460,6 +460,7 @@ def test_settings_are_tried_once_the_grid_has_run() -> None:
     )
 
 
+@pytest.mark.slow
 @pytest.mark.parametrize(
     ("profile", "base", "changes"),
     [
@@ -548,6 +549,7 @@ def _alike(one: Any, other: Any) -> bool:  # noqa: ANN401
     return one == other
 
 
+@pytest.mark.slow
 def test_a_search_runs_the_grid_once_and_sorts_it_into_sheets(
     input_dir: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -597,6 +599,7 @@ def test_a_search_runs_the_grid_once_and_sorts_it_into_sheets(
         searching.search(study, line=None, settings=settings, config=QCConfig(), windows="spread:6")
 
 
+@pytest.mark.slow
 def test_what_every_variant_had_is_the_searchs_not_a_choice(tmp_path: Path) -> None:
     study = trials.Study("active_test_profile", tmp_path)
     rows = [

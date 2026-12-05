@@ -37,6 +37,7 @@ def surveyed(input_dir: Path, tmp_path_factory: pytest.TempPathFactory) -> Itera
         yield Surveyed(settings, study, survey(study, settings, QCConfig()))
 
 
+@pytest.mark.slow
 def test_the_lines_geometry_and_the_limits_it_sets(surveyed: Surveyed) -> None:
     found = surveyed.found
 
@@ -58,6 +59,7 @@ def test_the_lines_geometry_and_the_limits_it_sets(surveyed: Surveyed) -> None:
     assert (found.shortest_wavelength_m, found.lengths) == (3.0, (5, 48))
 
 
+@pytest.mark.slow
 def test_the_raw_records_as_g1_measures_them(surveyed: Surveyed) -> None:
     found = surveyed.found
 
@@ -72,6 +74,7 @@ def test_the_raw_records_as_g1_measures_them(surveyed: Surveyed) -> None:
     assert found.g1["line"].verdict == "pass"
 
 
+@pytest.mark.slow
 def test_the_survey_as_the_model_reads_it_made_once(surveyed: Surveyed) -> None:
     lines = describe_survey(surveyed.found).splitlines()
 
@@ -93,6 +96,7 @@ def test_the_survey_as_the_model_reads_it_made_once(surveyed: Surveyed) -> None:
     assert survey(surveyed.study, surveyed.settings, QCConfig()) == surveyed.found
 
 
+@pytest.mark.slow
 def test_regular_shots_are_said_with_their_step(surveyed: Surveyed) -> None:
     found = surveyed.found
     regular = tuple(
@@ -107,6 +111,7 @@ def test_regular_shots_are_said_with_their_step(surveyed: Surveyed) -> None:
     )
 
 
+@pytest.mark.slow
 def test_look_at_the_raw_records_before_the_first_commit(surveyed: Surveyed) -> None:
     study = surveyed.study
     mute = Mute(vmin=80, vmax=1_500)

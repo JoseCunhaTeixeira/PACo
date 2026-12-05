@@ -349,12 +349,15 @@ With vLLM in Docker and PACo run with uv: `PACO_LLM_BASE_URL=http://127.0.0.1:80
 ```sh
 uv run ruff check && uv run ruff format --check   # lint and format
 uv run pyright src tests                          # types
-uv run pytest                                     # all the tests, on every core (pytest-xdist)
+uv run pytest                                     # the fast tests, on every core (pytest-xdist)
 uv run pytest -n 0 tests/test_runs.py             # one file, in one process
-uv run pre-commit install                         # lint, format, types and tests on commit
+uv run pre-commit install                         # lint, format, types and fast tests on commit
 ```
 
-The tests are one suite, run in parallel. They read PAC's test profiles, `active_test_profile` and
+The slow tests (marked `slow`) run PACo's processing, picking and inversion of the test profiles,
+the old workflow's and agent's: they go with the code the adaptive workflow's steps replace.
+`uv run pytest` leaves them out; `--slow` runs them (tens of GB: give `--basetemp` a folder
+outside a small `/tmp`). The tests read PAC's test profiles, `active_test_profile` and
 `passive_test_profile` (in PAC's `data/input`, beside this folder, or the folder
 `PACO_TEST_INPUT_DIR` names); without them, the tests that read them are skipped.
 

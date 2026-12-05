@@ -19,7 +19,7 @@ repos:
         args: [--fix]
       - id: ruff-format
 
-  # The type check and the tests (C2): the one suite, in parallel.
+  # The type check and the fast tests (C2), on every core.
   - repo: local
     hooks:
       - id: pyright
@@ -29,7 +29,7 @@ repos:
         pass_filenames: false
         types: [python]
       - id: fast-tests
-        name: tests
+        name: fast tests
         entry: uv run pytest -q -p no:cacheprovider
         language: system
         pass_filenames: false
