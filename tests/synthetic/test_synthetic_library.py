@@ -121,8 +121,9 @@ def test_every_line_is_one_of_its_own_made_of_python_values() -> None:
 # generator, must fail here and be pinned anew on purpose. Pinned under numpy PINNED_NUMPY when the
 # library moved onto synthlines' files, its 260 lines then compared key by key with the old
 # generator's specs, all equal (the set last redrawn with lines varying along them, shots between
-# receivers on half of them and Q drawn per line).
-FINGERPRINT = "7e9e4bf070aa1ead8a0382b91ac793511dbb3dc927518293df5ac1933ae2fce8"
+# receivers on half of them and Q drawn per line); pinned again when synthlines' files gained their
+# specfem2d section, each of the 260 then equal to the one before but that section, at its defaults.
+FINGERPRINT = "15ac12895dab76fee74e33000718988997cb642c00109f03dfc7d6362ea5c598"
 PINNED_NUMPY = "2.5.3"
 
 
