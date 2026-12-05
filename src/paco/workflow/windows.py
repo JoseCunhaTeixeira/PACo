@@ -42,7 +42,7 @@ LADDER = (5, 7, 9, 11, 13, 15, 17, 21, 25, 33, 41, 47)
 TRIALS_FOLDER = "trials"
 
 type Preset = ActivePreset | PassivePreset
-# A record's traces: their distance from its shot (m) and their SNR (dB), G1's measure.
+# A record's traces: their distance from its shot (m) and their SNR (dB), sigpipe's trace_snrs.
 type Snrs = tuple[np.ndarray, np.ndarray]
 # A window's bound on its shots' distance from its middle (m; None: none), and why.
 type Bound = tuple[float | None, str]
@@ -129,7 +129,7 @@ def slicing_choices(preset: Preset) -> tuple[Choice, ...]:
     if not isinstance(preset, PassivePreset):
         return ()
     slicing = stage_kwargs(preset, "slicing")
-    why = "the slowest wave (G1's vg_min) crossing the window ten times, end to end"
+    why = "the slowest wave (vg_min) crossing the window ten times, end to end"
     return tuple(
         Choice(setting=f"slicing.{name}", value=f"{slicing[name]:g}", why=why)
         for name in ("segment_duration", "segment_step")
@@ -180,7 +180,7 @@ def read_images(
 def record_snrs(
     profile: Profile, preset: Preset, records: Sequence[RecordOutcome]
 ) -> dict[str, Snrs]:
-    """Each record's traces' distance from its shot and their SNR as G1 measures them (before its
+    """Each record's traces' distance from its shot and their SNR, sigpipe's trace_snrs (before its
     muting, its times from its shot: sigpipe's unmuted_record and shot_time_s), by file name: the
     run's `records` that succeeded, those that leave room for a noise window. Empty on a passive
     line, which has no shot."""
@@ -203,7 +203,7 @@ def record_snrs(
 
 
 def line_reach(profile: Profile, snrs: Mapping[str, Snrs]) -> float | None:
-    """How far from the shots the line's traces carry the wave, G1's reach (sigpipe's line_reach)
+    """How far from the shots the line's traces carry the wave (sigpipe's snr_reach)
     from the records' `snrs`: binned every fifteenth of the line, where their median falls under
     reach_snr_db; None where it never does, or with no record measured."""
     span = _line_span(profile)
@@ -223,7 +223,7 @@ def own_ranges(
 ) -> tuple[list[MASWWindow], dict[str, tuple[Choice, ...]]]:
     """Each window with its own shot range (step 1), and its choices by folder (xmid_<x>). Active:
     its nearest shot past the near field of the longest wavelength its image's ridge resolves
-    (`readings`, by xmid), its farthest where its own traces' SNR falls under G1's limit (`snrs`),
+    (`readings`, by xmid), its farthest where its own traces' SNR falls under reach_snr_db (`snrs`),
     else at the line's `line_far`. Passive-active: its shots one to two window lengths away.
     Passive: its records as built, no choice. A range that leaves a window no shot the run's
     `exclusions` keep leaves it the line's bounds."""
@@ -276,9 +276,9 @@ def _imaged(
     ]
     farthest = farthest_shot(own, db, bin_m) if own else None
     far = (
-        (farthest, f"past it, its own traces' SNR falls under {db:g} dB (G1)")
+        (farthest, f"past it, its own traces' SNR falls under {db:g} dB")
         if farthest is not None
-        else (line_far, f"the line's: its own traces' SNR never falls under {db:g} dB (G1)")
+        else (line_far, f"the line's: its own traces' SNR never falls under {db:g} dB")
     )
     return near, far
 
@@ -387,10 +387,10 @@ def window_range(
 ) -> MASWWindow:
     """`window` with its own shot range (with_shot_range): its nearest shot from its image's
     `reading` (nearest_shot), its farthest how far its own traces still carry the wave
-    (farthest_shot, G1's rule on `own`, each of its records' offsets and SNRs at its receivers,
-    binned every `bin_m` m), `line_far` where they never fall under `threshold_db`. A range that
-    would leave it no shot the run's `exclusions` keep (its records shared as `geometry` shares
-    them) leaves `window` as it is."""
+    (farthest_shot, sigpipe's snr_reach on `own`, each of its records' offsets and SNRs at its
+    receivers, binned every `bin_m` m), `line_far` where they never fall under `threshold_db`. A
+    range that would leave it no shot the run's `exclusions` keep (its records shared as
+    `geometry` shares them) leaves `window` as it is."""
     far = farthest_shot(own, threshold_db, bin_m) if own else None
     ranged = with_shot_range(
         window, profile, nearest_shot(reading), far if far is not None else line_far

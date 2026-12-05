@@ -1,11 +1,11 @@
-"""PACo's ChatModel: the interface both agents talk to their model through, the replies and forms it
+"""PACo's ChatModel: the interface the agent talks to its model through, the replies and forms it
 gives back, and what the clients share (a form's tokens, the reconnection budget, the thinking left
 out of a reply). The real models are paco.llm's clients; the tests use scripted ones."""
 
 import logging
 import re
 from dataclasses import dataclass
-from typing import Any, Protocol
+from typing import Protocol
 
 from openai.types.chat import ChatCompletionFunctionToolParam, ChatCompletionMessageParam
 
@@ -49,19 +49,14 @@ class Filled:
 
 
 class ChatModel(Protocol):
+    """What the agent asks of its model: a reply to the conversation, offered the tools. The
+    clients also fill forms under a schema (`fill`, giving a Filled)."""
+
     async def __call__(
         self,
         messages: list[ChatCompletionMessageParam],
         tools: list[ChatCompletionFunctionToolParam],
     ) -> Reply: ...
-
-    async def fill(
-        self,
-        messages: list[ChatCompletionMessageParam],
-        schema: dict[str, Any],
-    ) -> Filled:
-        """A form filled under `schema`: the model's output is constrained to it."""
-        ...
 
 
 def without_thinking(text: str) -> str:

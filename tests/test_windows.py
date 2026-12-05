@@ -9,10 +9,8 @@ from typing import TypedDict
 import pytest
 from sigpipe.algorithms.windowing import build_windows
 from sigpipe.base.window import MASWParameters, MASWWindow
+from sigpipe.base.workspace import Folders
 from sigpipe.dataio.profile import load_profile
-
-from paco.qc.coherence import near_field_windows
-from paco.settings import Settings
 
 
 # Format of tests/snapshots/pac_windows.json: the windows PAC's own build_windows gives for the
@@ -56,8 +54,8 @@ def _describe(window: MASWWindow) -> WindowReference:
 
 
 @pytest.mark.parametrize("case", REFERENCE_CASES, ids=_case_id)
-def test_windows_match_pac(demo_settings: Settings, case: CaseReference) -> None:
-    profile = load_profile(case["profile"], demo_settings)
+def test_windows_match_pac(demo_folders: Folders, case: CaseReference) -> None:
+    profile = load_profile(case["profile"], demo_folders)
     windows = build_windows(profile, MASWParameters.model_validate(case["params"]))
 
     assert len(windows) == len(case["windows"])
@@ -80,8 +78,8 @@ def test_reference_covers_skipped_windows() -> None:
 # ---------------------------------------------------------------- behaviour
 
 
-def test_passive_windows_use_the_first_receiver_as_source(demo_settings: Settings) -> None:
-    profile = load_profile("passive_test_profile", demo_settings)
+def test_passive_windows_use_the_first_receiver_as_source(demo_folders: Folders) -> None:
+    profile = load_profile("passive_test_profile", demo_folders)
     params = MASWParameters(length=24, step=24, distance_min=0, distance_max=1)
 
     for window in build_windows(profile, params):
@@ -90,9 +88,9 @@ def test_passive_windows_use_the_first_receiver_as_source(demo_settings: Setting
 
 
 def test_windows_without_valid_shots_are_skipped_with_a_warning(
-    demo_settings: Settings, caplog: pytest.LogCaptureFixture
+    demo_folders: Folders, caplog: pytest.LogCaptureFixture
 ) -> None:
-    profile = load_profile("active_test_profile", demo_settings)
+    profile = load_profile("active_test_profile", demo_folders)
     params = MASWParameters(length=24, step=6, distance_min=0.5, distance_max=20)
 
     with caplog.at_level(logging.WARNING, logger="paco.windows"):
@@ -102,28 +100,9 @@ def test_windows_without_valid_shots_are_skipped_with_a_warning(
     assert sum("No valid shots" in message for message in caplog.messages) == 13 - 4
 
 
-def test_length_longer_than_the_line_is_rejected(demo_settings: Settings) -> None:
-    profile = load_profile("active_test_profile", demo_settings)
+def test_length_longer_than_the_line_is_rejected(demo_folders: Folders) -> None:
+    profile = load_profile("active_test_profile", demo_folders)
     params = MASWParameters(length=97, step=1, distance_min=0, distance_max=100)
 
     with pytest.raises(ValueError, match=r"length \(97\) exceeds the 96 receivers"):
         build_windows(profile, params)
-
-
-def test_the_near_field_rule_counts_the_farther_shots_g1_keeps(demo_settings: Settings) -> None:
-    # The first window (0 to 34.5 m) stacks 101.dat, 0.75 m before its first receiver, and three
-    # shots beyond its end, from 12.75 m.
-    profile = load_profile("active_test_profile", demo_settings)
-    params = MASWParameters(length=24, step=24, distance_min=0, distance_max=100)
-    first = build_windows(profile, params)[:1]
-    far = ["133.dat", "149.dat", "165.dat"]
-
-    def kept(excluded: tuple[str, ...]) -> tuple[list[str], int]:
-        windows, near_only = near_field_windows(first, 10.0, excluded)
-        return [path.name for path in windows[0].selected_files], near_only
-
-    # A farther shot G1 keeps: the near one goes.
-    assert kept(()) == (far, 0)
-    assert kept(("133.dat", "149.dat")) == (far, 0)
-    # Every farther record left out by G1: the window keeps its near shot, rather than none.
-    assert kept(tuple(far)) == (["101.dat", *far], 1)

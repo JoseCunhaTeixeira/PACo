@@ -31,8 +31,7 @@ def result_for_model(result: CallToolResult) -> str:
     structured = result.structured_content
     if result.is_error or structured is None:
         return text
-    # A tool that returns a string (the settings tools), or one of several models (invert: a job
-    # or a choice for the user), has it wrapped: {"result": ...}.
+    # A tool that returns a string, or one of several models, has it wrapped: {"result": ...}.
     if isinstance(structured, dict) and structured.keys() == {"result"}:
         wrapped = structured["result"]
         if isinstance(wrapped, str):

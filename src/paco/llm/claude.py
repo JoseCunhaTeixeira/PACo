@@ -3,16 +3,15 @@ API, for Claude, beside the client of OpenAI's chat API (paco.llm.model). The ho
 write the conversation in OpenAI's format; this client reads it into Anthropic's: the system prompt
 apart, each call a tool_use block, each result a tool_result block in the user's next message, the
 figures that follow a result inside it (Anthropic's API takes images in a tool's result, OpenAI's
-in user messages only), the state card after the results.
+in user messages only).
 
 What Claude's API adds, used here:
 
-- Prompt caching: the tools, the system prompt, the conversation's first turn (the request, and
-  the atlas it carries) and the conversation up to the model's last reply are marked for the
-  cache, so that each call reads them back; the host keeps the prompt's beginning the same from
-  call to call. On Anthropic's own API the parts fixed for a phase (the tools, the system prompt,
-  the first turn) are kept an hour: a tool that runs longer than the cache's 5 minutes (the
-  search's judging, an inversion followed to its end) leaves them read back.
+- Prompt caching: the tools, the system prompt, the conversation's first turn and the
+  conversation up to the model's last reply are marked for the cache, so that each call reads
+  them back; the host keeps the prompt's beginning the same from call to call. On Anthropic's own
+  API the fixed parts (the tools, the system prompt, the first turn) are kept an hour: a tool that
+  runs longer than the cache's 5 minutes leaves them read back.
 - Thinking as the model takes it, which the models API says: adaptive where it can, else a budget
   of tokens; its blocks given back unchanged with the calls they led to, as the API asks within a
   tool loop.
@@ -20,8 +19,7 @@ What Claude's API adds, used here:
   for a model that cannot leave thinking out, its output constrained to the schema; where it
   takes neither, the form's tool offered and its call asked.
 
-Its errors are raised as the OpenAI SDK's of the same kind, which the host, PACo's runner and the
-evaluation tell apart: a server out of reach loses a play, a refusal fails it."""
+Its errors are raised as the OpenAI SDK's of the same kind, which the host tells apart."""
 
 import json
 import logging

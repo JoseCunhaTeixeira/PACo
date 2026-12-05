@@ -4,9 +4,9 @@ scored by the truth (scoring.ridge_error), and code's choices scored against it.
 A line's windows are compared at the xmids every length of the ladder holds (those of its longest
 length; the lengths the workflow tries, paco.workflow.windows.ladder: up to half the line's receivers),
 so that no length is favoured by the number of its windows, every `sample`-th of them:
-- each length's image at each xmid, with every shot off the window out to the line's reach (G1's
-  rule, quality.snr_reach) and PAC's stacking; the best single length the one whose mean error
-  is the least (the shorter on a tie);
+- each length's image at each xmid, with every shot off the window out to the line's reach
+  (sigpipe's snr_reach) and PAC's stacking; the best single length the one whose mean error is the
+  least (the shorter on a tie);
 - at that length, each xmid's nearest and farthest shot searched over a grid of the window's
   length (NEARER, FARTHER), with PAC's stacking and with the other (images.ACTIVE_STACKINGS; a
   passive-active line's shots imaged through their correlations, PASSIVE_STACKINGS): each xmid's

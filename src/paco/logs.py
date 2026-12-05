@@ -1,5 +1,5 @@
-"""Log lines as JSON: when, the level, the logger, the message, and the conversation, the
-turn and the run the line belongs to, as the server's tools and the agent's loop set them."""
+"""Log lines as JSON: when, the level, the logger, the message, and the conversation and the turn
+the line belongs to, as the agent's loop sets them."""
 
 import json
 import logging
@@ -7,14 +7,10 @@ import sys
 from contextvars import ContextVar
 from datetime import UTC, datetime
 
-# What a log line belongs to: set by the server for each tool call, and by the agent for each
-# answer; contextvars follow the call into its thread.
+# What a log line belongs to: set by the agent for each answer; contextvars follow a call into
+# its thread.
 CONVERSATION: ContextVar[str | None] = ContextVar("conversation", default=None)
 TURN: ContextVar[int | None] = ContextVar("turn", default=None)
-RUN: ContextVar[str | None] = ContextVar("run", default=None)
-# The model and the prompts' version of the call: what an attempt was made with.
-MODEL: ContextVar[str | None] = ContextVar("model", default=None)
-PROMPTS: ContextVar[str | None] = ContextVar("prompts", default=None)
 
 
 class JsonLines(logging.Formatter):
@@ -28,7 +24,6 @@ class JsonLines(logging.Formatter):
             "message": record.getMessage(),
             "conversation": CONVERSATION.get(),
             "turn": TURN.get(),
-            "run": RUN.get(),
         }
         if record.exc_info:
             line["error"] = self.formatException(record.exc_info)

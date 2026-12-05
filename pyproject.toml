@@ -7,40 +7,23 @@ authors = [
     { name = "J. Cunha Teixeira", email = "jose.cunha-teixeira@protonmail.com" },
 ]
 dependencies = [
-    # The agents' model, Claude through Anthropic's own client (paco.llm.claude).
+    # The chat's model, Claude through Anthropic's own client (paco.llm.claude).
     "anthropic>=1.15.0",
     "anyio>=4.5",
     "matplotlib>=3.10",
     "mcp[cli]>=2.2.0",
     "numpy>=2.5",
-    "obspy>=1.5.1",
     "openai>=3.19,<4",
     "pydantic>=2.13.5",
     "pydantic-settings>=2.15.0",
     "pyyaml>=6.0.3",
-    "scipy>=1.18",
     "sigpipe @ git+https://github.com/JoseCunhaTeixeira/sigpipe",
     # The synthetic lines the library, the scores and the yardstick are built on.
     "synthlines",
 ]
 
-[project.optional-dependencies]
-# The petrophysical inversion (invert_petro): sigpipe's Silex models and its rock physics,
-# with torch. PAC installs them itself; PACo alone needs this extra.
-petro = [
-    "sigpipe[silex] @ git+https://github.com/JoseCunhaTeixeira/sigpipe",
-    # Named here only to take its CPU build (tool.uv.sources): sigpipe's Silex model runs on it.
-    "torch",
-]
-
 [project.scripts]
 paco-server = "paco.server:main"
-paco-agent = "paco.agent.terminal:main"
-paco-evaluate = "paco.evaluation.cli:main"
-paco-trace = "paco.agent.trace:main"
-paco-replay = "paco.qc.replay:main"
-paco-call = "paco.call:main"
-paco-grid = "paco.autonomous.tools.search:main"
 
 [dependency-groups]
 dev = [
@@ -52,17 +35,8 @@ dev = [
 ]
 
 [tool.uv.sources]
-# torch on the CPU, on Linux, where PyPI's is the CUDA build: sigpipe's petrophysical model runs
-# on the CPU (its default, KERAS_TORCH_DEVICE=cpu), and CUDA's 4 GB of libraries go unused.
-# Elsewhere PyPI's torch is the CPU build already.
-torch = [{ index = "pytorch-cpu", marker = "sys_platform == 'linux'" }]
 # synthlines' working tree beside this one, editable (it has no remote yet).
 synthlines = { path = "../synthlines", editable = true }
-
-[[tool.uv.index]]
-name = "pytorch-cpu"
-url = "https://download.pytorch.org/whl/cpu"
-explicit = true
 
 [build-system]
 requires = ["setuptools>=61"]
@@ -74,17 +48,9 @@ build-backend = "setuptools.build_meta"
 [tool.setuptools.packages.find]
 where = ["src"]
 
-# The prompts the model reads and the search's grid, in files next to their code.
+# The prompts the model reads, in files next to their code.
 [tool.setuptools.package-data]
-paco = [
-    "prompts/*.md",
-    "prompts/*.json",
-    "autonomous/prompts/*.md",
-    "autonomous/prompts/*.json",
-    "autonomous/prompts/atlas/*.md",
-    "autonomous/prompts/atlas/*.png",
-    "autonomous/*.yaml",
-]
+paco = ["prompts/*.md"]
 
 
 # -------------------------
@@ -119,6 +85,8 @@ reportUnnecessaryIsInstance = false
 target-version = "py314"
 line-length = 100
 src = ["src"]
+# The plans and specs are records: their code blocks are sketches, not code.
+extend-exclude = ["docs"]
 
 [tool.ruff.lint]
 select = [
@@ -160,8 +128,5 @@ docstring-code-format = true
 # -------------------------
 [tool.pytest.ini_options]
 testpaths = ["tests"]
-markers = [
-    "slow: runs PACo's processing, picking or inversion of the test profiles; left out unless --slow",
-]
 # On every core (pytest-xdist); `-n 0` runs them in one process.
 addopts = ["-n", "auto"]

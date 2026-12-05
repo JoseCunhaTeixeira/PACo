@@ -1,7 +1,6 @@
-"""The model client: PACo's ChatModel protocol, which the host calls and
-PACo's own agent too, for a model behind OpenAI's chat API, as OpenAI, Google, Mistral or a server
-(vLLM, Ollama, a gateway...) serves it; with what the autonomous mode adds: images in the
-conversation, thinking switched on or off per call, the prompt tokens the server took from its
+"""The model client: PACo's ChatModel protocol, which the agent calls, for a model behind OpenAI's
+chat API, as OpenAI, Google, Mistral or a server (vLLM, Ollama, a gateway...) serves it; with images
+in the conversation, thinking switched on or off per call, the prompt tokens the server took from its
 cache, and several calls a reply when they only read. Anthropic's API has its own client
 (paco.llm.claude); paco.llm.chat makes the one a provider needs."""
 

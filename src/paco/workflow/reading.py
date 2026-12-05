@@ -218,7 +218,7 @@ def farthest_shot(
     measured: Sequence[tuple[np.ndarray, np.ndarray]], threshold_db: float, bin_m: float
 ) -> float | None:
     """A window's farthest shot (m from its middle): how far from the shots its own traces still
-    carry the wave, G1's rule for the line's reach (snr_reach: `measured`, each of its records'
+    carry the wave, the line's reach rule (sigpipe's snr_reach: `measured`, each of its records'
     offsets and SNRs, binned every `bin_m` m, where their median falls under `threshold_db`) on the
     window's traces alone; None where it never falls under."""
     return snr_reach(measured, threshold_db, bin_m)

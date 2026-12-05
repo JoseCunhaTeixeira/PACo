@@ -96,7 +96,7 @@ def _run(
         preset = resolve_preset(apply_overrides(preset, {"masw": {"distance_max": reach}}), profile)
         why = (
             "the line's reach: past it from the shots, the traces' median SNR falls under "
-            f"{SignalLimits().reach_snr_db:g} dB (G1)"
+            f"{SignalLimits().reach_snr_db:g} dB"
         )
         line.append(Choice(setting="masw.distance_max", value=f"{reach:g}", why=why))
     chosen, readings = line_length(

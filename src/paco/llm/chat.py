@@ -1,8 +1,7 @@
 """The model's client, made from the settings: Claude through
 Anthropic's own client (paco.llm.claude); the others through the client of OpenAI's chat API
 (paco.llm.model), in the dialect each takes: OpenAI's, Gemini's, Mistral's, or a server's (vLLM,
-Ollama, LM Studio, OpenRouter, a company's gateway). Both are PACo's ChatModel, for both modes;
-the evaluations' judge is another client of the same model."""
+Ollama, LM Studio, OpenRouter, a company's gateway). Both are PACo's ChatModel."""
 
 from anthropic import AsyncAnthropic
 from openai import APIConnectionError, APIStatusError, AsyncOpenAI, OpenAI
@@ -61,17 +60,6 @@ async def tried(chat: Chat) -> str:
     settings page shows."""
     reply = await chat([{"role": "user", "content": PROBE}], [], thinking=False)
     return reply.content
-
-
-async def blind(chat: Chat) -> str | None:
-    """Why the autonomous mode cannot run on the model: it takes no images, and the mode judges
-    every image by eye; None when it takes them."""
-    if await chat.takes_images():
-        return None
-    return (
-        f"{chat.name} takes no images: the autonomous mode judges every image by eye, so it needs "
-        "a model that sees them. Choose one, or the workflow mode (PACO_AGENT_MODE=workflow)."
-    )
 
 
 def chat_model(settings: ModelSettings, *, reconnect_s: float = RECONNECT_S) -> Chat:

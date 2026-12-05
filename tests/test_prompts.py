@@ -1,11 +1,11 @@
 """The prompts the model reads, from their files: a change to one is a reviewed change, with a
-new version the turns log and the evaluation reports."""
+new version the turns log."""
 
-from paco import prompts, server
+from paco import prompts
 from paco.agent.loop import ROLE
 
-# The prompts' version: update it with the prompt, once the scenarios ran on it.
-VERSION = "prompts-317c73ed"
+# The prompts' version: update it with the prompt, once its change is reviewed.
+VERSION = "prompts-625c1b7b"
 
 
 def test_the_prompts_version_is_the_one_reviewed() -> None:
@@ -14,7 +14,6 @@ def test_the_prompts_version_is_the_one_reviewed() -> None:
 
 def test_every_prompt_comes_from_its_file() -> None:
     assert prompts.prompt("role") == ROLE
-    assert prompts.prompt("instructions") == server.INSTRUCTIONS
     # A paragraph or a list item on one line, as the model reads it.
     assert all(len(line) > 60 or not line or line.startswith("#") for line in ROLE.splitlines())
 

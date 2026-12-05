@@ -1,7 +1,6 @@
-"""The model PACo's two modes talk to, PACO_LLM_*, from the environment or a .env file: one they
-hold an API key for (Claude, OpenAI's, Gemini, Mistral), or one a server serves (theirs, with vLLM,
-or any server or gateway speaking OpenAI's chat API, a company's cloud reached through one). The
-evaluations' judge is the same model."""
+"""The model PACo's chat talks to, PACO_LLM_*, from the environment or a .env file: one the user
+holds an API key for (Claude, OpenAI's, Gemini, Mistral), or one a server serves (theirs, with vLLM,
+or any server or gateway speaking OpenAI's chat API, a company's cloud reached through one)."""
 
 from typing import Literal
 
@@ -25,12 +24,12 @@ NO_MODEL = "Set {missing} in .env (the model: its server and name)."
 
 
 class ModelSettings(BaseSettings):
-    """The model PACo's two modes talk to, PACO_LLM_*."""
+    """The model PACo's chat talks to, PACO_LLM_*."""
 
     model_config = SettingsConfigDict(
         env_prefix="PACO_",
         env_file=".env",
-        # .env also holds the server's and the agents' other settings (paco.settings...).
+        # .env also holds the server's settings (paco.settings).
         extra="ignore",
         frozen=True,
     )
@@ -47,7 +46,6 @@ class ModelSettings(BaseSettings):
     llm_api_key: SecretStr = SecretStr(NO_KEY)
     # The model's context, in tokens: the one the server serves (vLLM's --max-model-len, set from
     # it in PAC's and PACo's compose files). Unset: LOCAL_CONTEXT or FRONTIER_CONTEXT (context()).
-    # The autonomous mode needs 128k; each mode keeps its conversation within it.
     llm_context: int | None = Field(default=None, ge=1)
 
     @field_validator(

@@ -1,6 +1,4 @@
-# PACo's image: the MCP server (the default command), the agent's chat (paco-agent) and the
-# evaluation (paco-evaluate). Profiles are read from /data/input and results written to
-# /data/output: mount a folder at /data.
+# PACo's image: the MCP server, its command.
 
 FROM python:3.14-slim AS build
 COPY --from=ghcr.io/astral-sh/uv:0.10.9 /uv /bin/uv
@@ -20,8 +18,6 @@ FROM python:3.14-slim
 RUN useradd --uid 1000 --create-home paco
 COPY --from=build /app/.venv /app/.venv
 ENV PATH=/app/.venv/bin:$PATH \
-    PACO_INPUT_DIR=/data/input \
-    PACO_OUTPUT_DIR=/data/output \
     PACO_HOST=0.0.0.0 \
     MPLBACKEND=Agg
 USER paco

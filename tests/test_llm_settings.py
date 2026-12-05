@@ -1,26 +1,21 @@
-"""One model for both of PACo's modes (paco.llm.settings): PACO_LLM_*, which the workflow's agent
-settings and the autonomous mode read alike; its context, set or assumed; an empty setting its
-default; and the mode a chat runs, PACO_AGENT_MODE."""
+"""The model PACo's chat talks to (paco.llm.settings): PACO_LLM_*; its context, set or assumed; an
+empty setting its default."""
 
 import pytest
 from pydantic import ValidationError
 
-from paco.agent.settings import AgentSettings
 from paco.llm.settings import FRONTIER_CONTEXT, LOCAL_CONTEXT, ModelSettings, Provider, missing
-from paco.modes import ModeSettings
 
 
-def test_both_modes_read_the_same_model(monkeypatch: pytest.MonkeyPatch) -> None:
+def test_the_model_is_a_server_s_by_default(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv("PACO_LLM_BASE_URL", "http://127.0.0.1:8002/v1")
     monkeypatch.setenv("PACO_LLM_MODEL", "Qwen/Qwen3-14B-FP8")
 
     model = ModelSettings()  # pyright: ignore[reportCallIssue]  # fields come from the environment
-    agent = AgentSettings()  # pyright: ignore[reportCallIssue]
 
-    assert model.model_dump() == agent.model_dump(include=set(ModelSettings.model_fields))
     # A server by default, your GPU's, and the context compose serves vLLM with.
-    assert (agent.llm_provider, agent.context()) == ("server", LOCAL_CONTEXT) == ("server", 16_384)
-    assert agent.llm_api_key.get_secret_value() == "EMPTY"
+    assert (model.llm_provider, model.context()) == ("server", LOCAL_CONTEXT) == ("server", 16_384)
+    assert model.llm_api_key.get_secret_value() == "EMPTY"
 
 
 @pytest.mark.parametrize(
@@ -61,27 +56,14 @@ def test_an_empty_setting_is_one_not_set(monkeypatch: pytest.MonkeyPatch) -> Non
         ("VISION", ""),
     ):
         monkeypatch.setenv(f"PACO_LLM_{name}", value)
-    monkeypatch.setenv("PACO_AGENT_MODE", "")
 
-    settings = AgentSettings()  # pyright: ignore[reportCallIssue]
+    settings = ModelSettings()  # pyright: ignore[reportCallIssue]
 
     assert (settings.llm_base_url, settings.llm_context) == (None, None)
     assert settings.context() == FRONTIER_CONTEXT
     assert settings.llm_api_key.get_secret_value() == "EMPTY"
-    assert ModeSettings().agent_mode == "workflow"
     # An empty provider is a server, which needs its address.
     monkeypatch.setenv("PACO_LLM_PROVIDER", "")
     with pytest.raises(ValidationError) as refused:
         ModelSettings()  # pyright: ignore[reportCallIssue]
     assert missing(refused.value) == "PACO_LLM_BASE_URL"
-
-
-def test_the_mode_is_the_workflow_unless_set(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.delenv("PACO_AGENT_MODE", raising=False)
-    assert ModeSettings().agent_mode == "workflow"
-
-    monkeypatch.setenv("PACO_AGENT_MODE", "autonomous")
-    assert ModeSettings().agent_mode == "autonomous"
-    monkeypatch.setenv("PACO_AGENT_MODE", "guided")
-    with pytest.raises(ValidationError):
-        ModeSettings()

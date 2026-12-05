@@ -1,13 +1,12 @@
 """Stopping the agent's work on request: a person's Stop in PAC's chat, which stops the answer
 running and everything it started. The host sets a Signal for its conversation in a context
 variable, and gives it a new event for each answer; a tool call pins the event of the answer it
-runs in (a later answer's cannot restart it), and a background job keeps the event of the answer
-that started it (the agent follows a job to its end within that answer).
+runs in (a later answer's cannot restart it), and work it starts in another thread keeps that
+event (bound).
 
-The work reads the event where it waits on its tasks: sigpipe's loops, and PACo's own
-(sigpipe.runs.stopping): at once, what finished kept, nothing half-written, a window redone
-given back its previous attempt. Without a host that sets a Signal (the terminal, the MCP
-server alone, the evaluation) nothing can stop."""
+The work reads the event where it waits on its tasks (sigpipe.runs.stopping): at once, what
+finished kept, nothing half-written. Without a host that sets a Signal (the MCP server alone)
+nothing can stop."""
 
 from __future__ import annotations
 
