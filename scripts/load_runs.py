@@ -16,7 +16,7 @@ from functools import partial
 from pathlib import Path
 
 from sigpipe.dataio.dispersion.picks import load_curves
-from sigpipe.dataio.inversion.window import (
+from sigpipe.dataio.inversion.files import (
     PARAMETERS_FILE,
     SAMPLES_FILE,
     load_misfits,
@@ -26,7 +26,7 @@ from sigpipe.dataio.inversion.window import (
     load_spread,
     load_vs_spread,
 )
-from sigpipe.dataio.petro_model.window import (
+from sigpipe.dataio.petro_model.files import (
     QUANTITIES,
     load_modeled_curve,
     load_petro_model,

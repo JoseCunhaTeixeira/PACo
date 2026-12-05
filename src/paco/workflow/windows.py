@@ -21,7 +21,8 @@ from sigpipe.base.model import Model
 from sigpipe.base.profile import ProcessingMode, Profile
 from sigpipe.base.window import Exclusions, MASWWindow
 from sigpipe.dataio.run import RecordOutcome, RunError, load_image
-from sigpipe.runs.processing import GEOMETRIES, RECORDS_FOLDER, process_windows, window_folder
+from sigpipe.dataio.run.finding import RECORDS_FOLDER
+from sigpipe.runs.processing import GEOMETRIES, process_windows, window_folder
 
 from paco.workflow.images import from_dispersion_image
 from paco.workflow.reading import (
