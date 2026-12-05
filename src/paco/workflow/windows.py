@@ -7,15 +7,21 @@ from collections.abc import Mapping, Sequence
 from pathlib import Path
 
 import numpy as np
-from sigpipe.algorithms.presets import ActivePreset, PassivePreset, apply_overrides, resolve_preset
+from sigpipe.algorithms.presets import (
+    ActivePreset,
+    PassivePreset,
+    apply_overrides,
+    resolve_preset,
+    stage_kwargs,
+)
 from sigpipe.algorithms.quality.measures import SignalLimits
 from sigpipe.algorithms.quality.signal import snr_reach, trace_snrs
-from sigpipe.algorithms.windowing import build_windows
+from sigpipe.algorithms.windowing import apply_exclusions, build_windows
 from sigpipe.base.model import Model
 from sigpipe.base.profile import ProcessingMode, Profile, ProfileKind
-from sigpipe.base.window import MASWWindow
+from sigpipe.base.window import Exclusions, MASWWindow
 from sigpipe.dataio.run import RecordOutcome, RunError, load_image
-from sigpipe.runs.processing import RECORDS_FOLDER, process_windows, window_folder
+from sigpipe.runs.processing import GEOMETRIES, RECORDS_FOLDER, process_windows, window_folder
 from sigpipe.transformers.composites import shot_time_s, unmuted_record
 
 from paco.qc.images import from_dispersion_image
@@ -62,23 +68,33 @@ def line_length(
     run_folder: Path,
     workers: int,
     lengths: Sequence[int] = LADDER,
+    exclusions: Exclusions | None = None,
     stop: threading.Event | None = None,
 ) -> tuple[LineLength, dict[float, RidgeReading]]:
     """The line's window length among `lengths` (ladder: those up to half its receivers), and the
     readings of its windows' images, by xmid. Every length's windows are imaged from the run's
     preprocessed `records` into <run_folder>/TRIALS_FOLDER/<length>/ and read; at the xmids every
     length holds (the longest's, each length's nearest window there), the length read clean at
-    the most is kept, the most consistent on a tie, then the shorter (choose_line_length).
-    RunError where no length gives a window with a shot."""
+    the most is kept, the most consistent on a tie, then the shorter (choose_line_length); the
+    run's `exclusions` left out of every window. RunError where no length fits the line, or none
+    gives a window with a shot."""
+    fitting = ladder(lengths, len(profile.receivers))
+    if not fitting:
+        raise RunError(
+            f"No window length fits the line's {len(profile.receivers)} receivers: the shortest "
+            f"is {min(lengths)}."
+        )
     tried: dict[int, tuple[list[MASWWindow], dict[float, RidgeReading]]] = {}
-    for length in ladder(lengths, len(profile.receivers)):
+    for length in fitting:
         at = at_length(preset, profile, length)
         windows = build_windows(profile, at.masw)
         if windows:
             folder = run_folder / TRIALS_FOLDER / f"{length}"
             tried[length] = (
                 windows,
-                read_images(at, profile, windows, records, run_folder, folder, workers, stop),
+                read_images(
+                    at, profile, windows, records, run_folder, folder, workers, exclusions, stop
+                ),
             )
     if not tried:
         raise RunError("No window length gives a window with a shot: check masw's distances.")
@@ -108,6 +124,19 @@ def at_length(preset: Preset, profile: Profile, length: int) -> Preset:
     return resolve_preset(apply_overrides(preset, changes), profile)
 
 
+def slicing_choices(preset: Preset) -> tuple[Choice, ...]:
+    """A passive line's segments as at_length sized them, as the line's choices; none on a line
+    of shots."""
+    if not isinstance(preset, PassivePreset):
+        return ()
+    slicing = stage_kwargs(preset, "slicing")
+    why = "the slowest wave (G1's vg_min) crossing the window ten times, end to end"
+    return tuple(
+        Choice(setting=f"slicing.{name}", value=f"{slicing[name]:g}", why=why)
+        for name in ("segment_duration", "segment_step")
+    )
+
+
 def read_images(
     preset: Preset,
     profile: Profile,
@@ -116,10 +145,12 @@ def read_images(
     run_folder: Path,
     folder: Path,
     workers: int,
+    exclusions: Exclusions | None = None,
     stop: threading.Event | None = None,
 ) -> dict[float, RidgeReading]:
-    """`windows` imaged from the run's preprocessed `records` into `folder`, each image read
-    (paco.qc.reading.read_ridge), by xmid; a window whose image failed reads no ridge."""
+    """`windows` imaged from the run's preprocessed `records` into `folder`, the run's
+    `exclusions` left out, each image read (paco.qc.reading.read_ridge), by xmid; a window whose
+    image failed reads no ridge."""
     folder.mkdir(parents=True, exist_ok=True)
     outcomes = process_windows(
         preset,
@@ -128,6 +159,7 @@ def read_images(
         folder,
         workers,
         records_folder=run_folder / RECORDS_FOLDER,
+        exclusions=exclusions,
         stop=stop,
     )
     passive = isinstance(preset, PassivePreset)
@@ -188,13 +220,14 @@ def own_ranges(
     readings: Mapping[float, RidgeReading],
     snrs: Mapping[str, Snrs],
     line_far: float | None,
+    exclusions: Exclusions | None = None,
 ) -> tuple[list[MASWWindow], dict[str, tuple[Choice, ...]]]:
     """Each window with its own shot range (step 1), and its choices by folder (xmid_<x>). Active:
     its nearest shot past the near field of the longest wavelength its image's ridge resolves
     (`readings`, by xmid), its farthest where its own traces' SNR falls under G1's limit (`snrs`),
     else at the line's `line_far`. Passive-active: its shots one to two window lengths away.
-    Passive: its records as built, no choice. A range that leaves a window no shot leaves it the
-    line's bounds."""
+    Passive: its records as built, no choice. A range that leaves a window no shot the run's
+    `exclusions` keep leaves it the line's bounds."""
     if mode == ProcessingMode.PASSIVE:
         return list(windows), {}
     bin_m = _line_span(profile) / 15
@@ -207,7 +240,9 @@ def own_ranges(
             else _imaged(window, readings.get(window.xmid), snrs, bin_m, line_far)
         )
         made = with_shot_range(window, profile, near[0], far[0])
-        if not made.selected_files:
+        if not made.selected_files or (
+            exclusions is not None and apply_exclusions(made, exclusions, GEOMETRIES[mode]) is None
+        ):
             why = f"the line's: its own range, {_text(near[0])} to {_text(far[0])} m, leaves it no shot"
             made, near, far = window, (window.distance_min, why), (window.distance_max, why)
         ranged.append(made)

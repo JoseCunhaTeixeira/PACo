@@ -1,0 +1,147 @@
+"""A line's run end to end, as the workflow makes it (the skeleton: step 1's windows, PAC's
+defaults elsewhere): its records preprocessed, the line's window length, each window's shot range,
+the images and each window's M0, in a run folder PAC's pages open (sigpipe's run.json, records/,
+xmid_<x>/ and their picks), the workflow's choices and failures in workflow.json."""
+
+import shutil
+import threading
+from collections.abc import Mapping, Sequence
+from datetime import UTC, datetime
+from pathlib import Path
+
+from sigpipe.algorithms.presets import apply_overrides, make_preset, resolve_preset
+from sigpipe.algorithms.quality.measures import SignalLimits
+from sigpipe.base.profile import ProcessingMode, Profile
+from sigpipe.base.window import Exclusions
+from sigpipe.base.workspace import Workspace
+from sigpipe.dataio.profile import load_profile
+from sigpipe.dataio.run import RecordOutcome, WindowOutcome
+from sigpipe.runs.processing import (
+    new_run_folder,
+    preprocess_records,
+    process_windows,
+    write_manifest,
+)
+from sigpipe.runs.stopping import check
+
+from paco.workflow.picking import pick_m0
+from paco.workflow.record import Choice, Failure, WorkflowRun, write_record
+from paco.workflow.windows import (
+    Preset,
+    at_length,
+    line_length,
+    line_reach,
+    own_ranges,
+    record_snrs,
+    slicing_choices,
+)
+
+# Whose versions run.json records beside sigpipe's.
+PACKAGES = ("paco",)
+# The settings the workflow chooses, by stage: a user's value for one is refused until the chat's
+# constraints meet the workflow's choices (the switch).
+CHOSEN = {
+    "masw": ("length", "distance_min", "distance_max"),
+    "slicing": ("segment_duration", "segment_step"),
+}
+
+
+def run_line(
+    profile: str,
+    mode: ProcessingMode,
+    overrides: Mapping[str, object] | None,
+    workspace: Workspace,
+    stop: threading.Event | None = None,
+) -> WorkflowRun:
+    """`profile` run end to end in `mode`, PAC's preset for it with the user's `overrides` (none
+    of the settings the workflow chooses, CHOSEN: ValueError), in a new run folder of the
+    workspace's; its record, written there as workflow.json.
+
+    A record or a window that fails does not stop the run: a failed record is left out of the
+    windows (the run's exclusions), every failure in the record. A line no window length fits,
+    or whose windows hold no shot, raises RunError; a run stopped (`stop` set) raises Stopped.
+    A run that does not finish leaves nothing."""
+    _refuse_chosen(overrides)
+    loaded = load_profile(profile, workspace)
+    preset = resolve_preset(make_preset(str(mode), overrides), loaded)
+    check(stop)
+    run_id, run_folder = new_run_folder(workspace.output_dir / profile)
+    try:
+        run = _run(loaded, mode, preset, run_id, run_folder, workspace.workers, stop)
+        write_record(run, run_folder)
+    except BaseException:
+        shutil.rmtree(run_folder, ignore_errors=True)
+        raise
+    return run
+
+
+def _run(
+    profile: Profile,
+    mode: ProcessingMode,
+    preset: Preset,
+    run_id: str,
+    run_folder: Path,
+    workers: int,
+    stop: threading.Event | None,
+) -> WorkflowRun:
+    """The run's steps, in PAC's order, into `run_folder`: its record."""
+    started_at = datetime.now(UTC)
+    records = preprocess_records(preset, profile, run_folder, workers, stop=stop)
+    failed = tuple(sorted(record.name for record in records if record.status == "failed"))
+    exclusions = Exclusions(records=failed) if failed else None
+    snrs = record_snrs(profile, preset, records)
+    line: list[Choice] = []
+    reach = line_reach(profile, snrs)
+    if reach is not None:
+        preset = resolve_preset(apply_overrides(preset, {"masw": {"distance_max": reach}}), profile)
+        why = (
+            "the line's reach: past it from the shots, the traces' median SNR falls under "
+            f"{SignalLimits().reach_snr_db:g} dB (G1)"
+        )
+        line.append(Choice(setting="masw.distance_max", value=f"{reach:g}", why=why))
+    chosen, readings = line_length(
+        profile, preset, records, run_folder, workers, exclusions=exclusions, stop=stop
+    )
+    preset = at_length(preset, profile, chosen.length)
+    line += [chosen.choice, *slicing_choices(preset)]
+    windows, ranges = own_ranges(
+        chosen.windows, profile, mode, readings, snrs, preset.masw.distance_max, exclusions
+    )
+    outcomes = process_windows(
+        preset, windows, records, run_folder, workers, exclusions=exclusions, stop=stop
+    )
+    write_manifest(
+        run_id, run_folder, profile, preset, started_at, records, outcomes,
+        exclusions=exclusions, packages=PACKAGES,
+    )  # fmt: skip
+    picks = pick_m0(run_folder, windows)
+    return WorkflowRun(
+        profile=profile.name,
+        mode=mode,
+        run_id=run_id,
+        line=tuple(line),
+        windows={folder: (*ranges.get(folder, ()), *made) for folder, made in picks.items()},
+        failures=_failures(records, outcomes),
+    )
+
+
+def _refuse_chosen(overrides: Mapping[str, object] | None) -> None:
+    """ValueError where `overrides` give a setting the workflow chooses (CHOSEN)."""
+    for stage, names in CHOSEN.items():
+        given = (overrides or {}).get(stage)
+        if isinstance(given, Mapping):
+            for name in names:
+                if name in given:
+                    raise ValueError(
+                        f"{stage}.{name} is the workflow's choice: leave it out of the overrides."
+                    )
+
+
+def _failures(
+    records: Sequence[RecordOutcome], windows: Sequence[WindowOutcome]
+) -> tuple[Failure, ...]:
+    """The run's failed records (by file name) and windows (by folder), with their errors."""
+    return (
+        *(Failure(where=r.name, error=r.error or "") for r in records if r.status == "failed"),
+        *(Failure(where=w.folder, error=w.error or "") for w in windows if w.status == "failed"),
+    )
