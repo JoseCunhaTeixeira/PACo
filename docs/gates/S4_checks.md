@@ -2,7 +2,7 @@
 
 Not a gate: rules checked on each window before its inversion, so that the inversion's bounds
 come from the curve it inverts, window by window. Code: sigpipe's
-`sigpipe.masw.inversion.priors` (`derive_inversion`), called by `judge_inversions` and
+`sigpipe.algorithms.inversion.priors` (`derive_inversion`), called by `judge_inversions` and
 `rerun_inversion` in `inverting.py`; rules: `priors` in `qc_config.json` (`PriorRules`); tests:
 sigpipe's `tests/masw/test_inversion_priors.py`. What they change in values given (by the user,
 or by the loop) is logged as notes of the window's inversion attempt, and the agent reads them
