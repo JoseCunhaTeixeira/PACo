@@ -37,19 +37,18 @@ from typing import Any, cast
 
 from pydantic import BaseModel, ConfigDict
 from sigpipe.algorithms.picking.dispersion.tracking import PickingParameters
-from sigpipe.base.dispersion_curve import DispersionCurvesImage
-from sigpipe.dataio.dispersion.saving import save_dispersion_curves
-from sigpipe.dataio.selection_plotting import load_selection
-from sigpipe.dataio.signal_plotting import SPECTRA_STEM
-from sigpipe.masw.picks import CURVES_FILE
-from sigpipe.masw.pipelines import PREPROCESSED
-from sigpipe.masw.presets import (
+from sigpipe.algorithms.presets import (
     ActivePreset,
     PassiveActivePreset,
     PassivePreset,
     make_preset,
     resolve_preset,
 )
+from sigpipe.base.dispersion_curve import DispersionCurvesImage
+from sigpipe.dataio.dispersion.saving import save_dispersion_curves
+from sigpipe.dataio.selection_plotting import load_selection
+from sigpipe.dataio.signal_plotting import SPECTRA_STEM
+from sigpipe.masw.picks import CURVES_FILE
 from sigpipe.masw.profiles import MODES, Profile, load_profile
 from sigpipe.masw.quality.measures import measure_signal, selection_measures
 from sigpipe.masw.runs import (
@@ -68,6 +67,7 @@ from sigpipe.masw.runs.processing import (
 )
 from sigpipe.masw.runs.writing import write_atomic
 from sigpipe.masw.windows import Exclusions, MASWWindow, build_windows
+from sigpipe.transformers.composites import PREPROCESSED
 
 from paco import stopping
 from paco.autonomous.pins import paco_code

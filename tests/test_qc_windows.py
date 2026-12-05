@@ -5,7 +5,7 @@ a passive-active one's), the rules the yardstick's code takes too."""
 from pathlib import Path
 
 import numpy as np
-from sigpipe.masw.presets import make_preset, resolve_preset
+from sigpipe.algorithms.presets import make_preset, resolve_preset
 from sigpipe.masw.profiles import Profile, load_profile
 from sigpipe.masw.runs import WindowOutcome
 from sigpipe.masw.windows import Exclusions

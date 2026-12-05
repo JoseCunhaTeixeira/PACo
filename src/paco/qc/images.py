@@ -4,7 +4,7 @@ the source, the shots' images stacked as PAC stacks an active window's (linearly
 square root (the yardstick's other stacking); a passive window's from its virtual shot, the
 correlations of its receivers with its first, stacked over the record's segments as PAC stacks
 correlations (phase-weighted) or linearly; a passive-active window's as PAC's pipeline makes it
-(sigpipe.masw.pipelines.passive_active), each shot's gather correlated with the receiver nearest
+(sigpipe.transformers.composites.imaging), each shot's gather correlated with the receiver nearest
 its shot and the correlations stacked, phase-weighted or linearly."""
 
 import math

@@ -28,8 +28,9 @@ from mcp.server.transport_security import TransportSecuritySettings
 from mcp.shared.exceptions import MCPError
 from mcp.types import ToolAnnotations
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
+from sigpipe.algorithms import presets
 from sigpipe.base.explaining import explain_errors
-from sigpipe.masw import presets, profiles, runs
+from sigpipe.masw import profiles, runs
 from sigpipe.masw.inversion import InversionParameters, priors
 from sigpipe.masw.runs import caching
 from sigpipe.masw.runs.writing import run_lock

@@ -15,14 +15,14 @@ from typing import Any, cast
 
 from pydantic import ValidationError
 from sigpipe.algorithms.picking.dispersion.tracking import PickingParameters
-from sigpipe.masw.inversion import InversionParameters
-from sigpipe.masw.presets import (
+from sigpipe.algorithms.presets import (
     ActivePreset,
     PassivePreset,
     PresetError,
     apply_overrides,
     make_preset,
 )
+from sigpipe.masw.inversion import InversionParameters
 
 # Names a model gives the workers: PACo takes them from the user's message alone.
 WORKERS = frozenset(

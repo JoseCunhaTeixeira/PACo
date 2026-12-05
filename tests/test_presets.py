@@ -4,11 +4,7 @@ import pytest
 from pydantic import BaseModel, TypeAdapter, ValidationError
 from sigpipe.algorithms import WHITENING_METHODS
 from sigpipe.algorithms.picking.dispersion.tracking import PickingParameters
-from sigpipe.base import LinearAcquisition, Stream
-from sigpipe.base.explaining import explain_errors
-from sigpipe.masw.inversion import InversionParameters
-from sigpipe.masw.pipelines.common import transformer_kwargs
-from sigpipe.masw.presets import (
+from sigpipe.algorithms.presets import (
     ActivePreset,
     PassivePreset,
     Preset,
@@ -17,7 +13,11 @@ from sigpipe.masw.presets import (
     override_schema,
     resolve_preset,
     schema_size,
+    transformer_kwargs,
 )
+from sigpipe.base import LinearAcquisition, Stream
+from sigpipe.base.explaining import explain_errors
+from sigpipe.masw.inversion import InversionParameters
 from sigpipe.masw.profiles import Profile
 from sigpipe.masw.windows import MASWParameters
 from sigpipe.transformers import Filter, Load, Slice

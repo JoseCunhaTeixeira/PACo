@@ -29,6 +29,7 @@ from sigpipe.algorithms.picking.dispersion.curve import (
     longest_reached_wavelength,
     min_resolvable_wavelength,
 )
+from sigpipe.algorithms.presets import stage_kwargs, transformer_kwargs
 from sigpipe.algorithms.selection.stream.fk import fk_ratios
 from sigpipe.algorithms.stacking.stream.phase_weighted import (
     instantaneous_phase,
@@ -37,8 +38,6 @@ from sigpipe.algorithms.stacking.stream.phase_weighted import (
 from sigpipe.base import Stream
 from sigpipe.dataio.selection_plotting import selection_scores
 from sigpipe.masw.picks import CURVES_FILE
-from sigpipe.masw.pipelines import PREPROCESSED
-from sigpipe.masw.pipelines.common import load_preprocessed, stage_kwargs, transformer_kwargs
 from sigpipe.masw.profiles import Profile
 from sigpipe.masw.runs import WindowOutcome, load_image
 from sigpipe.masw.runs.processing import GEOMETRIES, RECORDS_FOLDER
@@ -57,6 +56,7 @@ from sigpipe.transformers import (
     Stack,
     Whiten,
 )
+from sigpipe.transformers.composites import PREPROCESSED, load_preprocessed
 from sigpipe.workers import one_thread_each
 
 from paco import stopping

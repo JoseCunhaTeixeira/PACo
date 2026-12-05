@@ -40,11 +40,10 @@ from pydantic import BaseModel, ConfigDict, Field, ValidationError
 from sigpipe.algorithms.picking.dispersion.curve import longest_reached_wavelength
 from sigpipe.algorithms.picking.dispersion.lines import WindowLabels
 from sigpipe.algorithms.picking.dispersion.tracking import PickingParameters
+from sigpipe.algorithms.presets import ActivePreset, PassivePreset, apply_overrides, resolve_preset
 from sigpipe.base.dispersion_curve import DispersionCurve, Mode
 from sigpipe.masw.modes import WAVE, hand_curves, label_run, labels_said, mode_curves, save_modes
 from sigpipe.masw.picks import load_curves
-from sigpipe.masw.pipelines import image_of
-from sigpipe.masw.presets import ActivePreset, PassivePreset, apply_overrides, resolve_preset
 from sigpipe.masw.profiles import load_profile
 from sigpipe.masw.quality.curve import pick_of
 from sigpipe.masw.runs import (
@@ -61,6 +60,7 @@ from sigpipe.masw.runs.writing import write_atomic
 from sigpipe.masw.windows import MASWParameters, MASWWindow, apply_exclusions
 from sigpipe.masw.windows.building import build_windows
 from sigpipe.transformers import Save
+from sigpipe.transformers.composites import image_of
 from sigpipe.workers import one_thread_each
 
 from paco import prompts, stopping

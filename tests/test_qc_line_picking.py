@@ -12,11 +12,11 @@ import yaml
 from obspy import Stream as ObspyStream
 from obspy import Trace, UTCDateTime
 from openai.types.chat import ChatCompletionFunctionToolParam, ChatCompletionMessageParam
+from sigpipe.algorithms.presets import stage_kwargs
 from sigpipe.base import Coordinate, LinearAcquisition
 from sigpipe.base.dispersion_curve import DispersionCurve, DispersionCurvesImage, Mode
 from sigpipe.dataio.dispersion.saving import save_dispersion_curves
 from sigpipe.masw.picks import load_curves, save_curves
-from sigpipe.masw.pipelines.common import stage_kwargs
 from sigpipe.masw.runs import load_image, load_manifest, window_folders
 from sigpipe.masw.runs.origin import curve_origin, mark_auto, mark_edited
 

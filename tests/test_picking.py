@@ -6,12 +6,12 @@ from datetime import UTC, datetime
 import numpy as np
 import pytest
 from sigpipe.algorithms.picking.dispersion.tracking import PickingParameters, pick_modes
+from sigpipe.algorithms.presets import make_preset, resolve_preset
 from sigpipe.base import DispersionImage
-from sigpipe.masw.pipelines import build_image_pipeline, build_preprocessing_pipeline, record_folder
-from sigpipe.masw.presets import make_preset, resolve_preset
 from sigpipe.masw.profiles import Profile
 from sigpipe.masw.windows import build_windows
 from sigpipe.transformers import Load
+from sigpipe.transformers.composites import RecordPreprocessing, record_folder, window_imaging
 
 from paco.qc.judging import HowPicked, how_picked
 from paco.qc.models import Attempt
@@ -32,14 +32,13 @@ def demo_image(
         make_preset("active", {"masw": {"length": 24, "distance_max": 40}}), profile
     )
     window = build_windows(profile, preset.masw)[0]
-    with pytest.MonkeyPatch.context() as patch:
-        # sigpipe's Pipeline.run creates a logs/ folder in the working directory.
-        patch.chdir(root)
-        for record in profile.records:
-            records = record_folder(root / "records", record)
-            records.mkdir(parents=True)
-            build_preprocessing_pipeline(preset, record, profile, records).run(show_log=False)
-        build_image_pipeline(preset, window, root / "records", folder).run(show_log=False)
+    for record in profile.records:
+        records = record_folder(root / "records", record)
+        records.mkdir(parents=True)
+        RecordPreprocessing(
+            preset=preset, record=record, profile=profile, output_folder=records
+        ).transform()
+    window_imaging(preset, window, root / "records", folder).transform()
 
     (image,) = Load(
         file_paths=[folder / "DispersionImage_0000.hdf5"], data_type="dispersion_image"

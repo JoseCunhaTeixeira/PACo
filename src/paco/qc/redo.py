@@ -11,7 +11,7 @@ from collections.abc import Mapping, Sequence
 from pathlib import Path
 from typing import Any, Literal, cast
 
-from sigpipe.masw.presets import apply_overrides, resolve_preset
+from sigpipe.algorithms.presets import apply_overrides, resolve_preset
 from sigpipe.masw.profiles import load_profile
 from sigpipe.masw.runs import RunError, RunManifest, find_run, load_manifest
 from sigpipe.masw.windows import Exclusions

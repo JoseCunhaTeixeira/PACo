@@ -11,23 +11,17 @@ from typing import Any, NamedTuple
 
 import numpy as np
 from sigpipe.algorithms.picking.dispersion.tracking import PickingParameters, pick_modes
-from sigpipe.base import DispersionCurve, DispersionImage, Stream
-from sigpipe.dataio.dispersion.loading import load_dispersion_curves
-from sigpipe.dataio.selection_plotting import load_selection
-from sigpipe.masw.picks import CURVES_FILE, save_pick
-from sigpipe.masw.pipelines import (
-    PREPROCESSED,
-    trigger_shift_s,
-    unmuted_record,
-    window_correlations,
-)
-from sigpipe.masw.presets import (
+from sigpipe.algorithms.presets import (
     ActivePreset,
     PassiveActivePreset,
     PassivePreset,
     apply_overrides,
     resolve_preset,
 )
+from sigpipe.base import DispersionCurve, DispersionImage, Stream
+from sigpipe.dataio.dispersion.loading import load_dispersion_curves
+from sigpipe.dataio.selection_plotting import load_selection
+from sigpipe.masw.picks import CURVES_FILE, save_pick
 from sigpipe.masw.profiles import Profile, ProfileError, load_profile
 from sigpipe.masw.quality.measures import measure_signal, selection_measures
 from sigpipe.masw.quality.signal import snr_reach, trace_snrs
@@ -43,6 +37,12 @@ from sigpipe.masw.runs import (
 from sigpipe.masw.runs.stopping import finished
 from sigpipe.masw.windows import MASWWindow
 from sigpipe.transformers import Load
+from sigpipe.transformers.composites import (
+    PREPROCESSED,
+    trigger_shift_s,
+    unmuted_record,
+    window_correlations,
+)
 from sigpipe.workers import one_thread_each
 
 from paco import stopping

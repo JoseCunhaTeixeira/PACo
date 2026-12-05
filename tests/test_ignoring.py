@@ -2,7 +2,7 @@
 ignores the fields a model does not expect; a wrong value of a setting the tool has, kept for the
 tool to refuse."""
 
-from sigpipe.masw.presets import make_preset
+from sigpipe.algorithms.presets import make_preset
 
 from paco.ignoring import (
     inversion_parameters,

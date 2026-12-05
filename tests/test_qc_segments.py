@@ -8,8 +8,8 @@ from types import SimpleNamespace
 import numpy as np
 import pytest
 from sigpipe.algorithms.picking.dispersion.tracking import PickingParameters
+from sigpipe.algorithms.presets import make_preset, resolve_preset
 from sigpipe.base import Coordinate, LinearAcquisition, Stream
-from sigpipe.masw.presets import make_preset, resolve_preset
 from sigpipe.masw.profiles import Profile
 from sigpipe.masw.runs.processing import preprocess_records
 from sigpipe.masw.windows import Exclusions

@@ -21,10 +21,9 @@ from typing import Any
 
 import numpy as np
 from sigpipe.algorithms.picking.dispersion.tracking import PickingParameters, pick_modes
+from sigpipe.algorithms.presets import ActivePreset, PassivePreset, apply_overrides, resolve_preset
 from sigpipe.base.stream import Stream
 from sigpipe.masw.picks import CURVES_FILE, save_pick
-from sigpipe.masw.pipelines import PREPROCESSED, record_folder
-from sigpipe.masw.presets import ActivePreset, PassivePreset, apply_overrides, resolve_preset
 from sigpipe.masw.profiles import Profile, load_profile
 from sigpipe.masw.runs import RunError, RunManifest, find_run, load_image, load_manifest
 from sigpipe.masw.runs.caching import using
@@ -39,6 +38,7 @@ from sigpipe.masw.runs.processing import (
 )
 from sigpipe.masw.windows import MASWWindow, build_windows
 from sigpipe.transformers import Load
+from sigpipe.transformers.composites import PREPROCESSED, record_folder
 
 from paco.qc.coherence import near_field_windows
 from paco.qc.g4_profile import LINE

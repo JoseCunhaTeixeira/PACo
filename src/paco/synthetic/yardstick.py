@@ -34,10 +34,10 @@ from functools import lru_cache
 from pathlib import Path
 
 import numpy as np
+from sigpipe.algorithms.presets import make_preset
 from sigpipe.base.acquisition import LinearAcquisition
 from sigpipe.base.coordinate import Coordinate
 from sigpipe.base.stream import Stream
-from sigpipe.masw.presets import make_preset
 from sigpipe.masw.profiles import Profile, load_profile
 from sigpipe.masw.quality.measures import SignalLimits
 from sigpipe.masw.quality.signal import snr_reach, trace_snrs

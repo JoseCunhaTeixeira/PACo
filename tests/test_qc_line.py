@@ -10,11 +10,10 @@ from typing import Any, cast
 import numpy as np
 import pytest
 from sigpipe.algorithms.picking.dispersion.tracking import PickingParameters
+from sigpipe.algorithms.presets import make_preset, stage_kwargs
 from sigpipe.base.acquisition import UNKNOWN_ACQUISITION
 from sigpipe.base.dispersion_curve import VelocityType
 from sigpipe.base.dispersion_image import DispersionImage
-from sigpipe.masw.pipelines.common import stage_kwargs
-from sigpipe.masw.presets import make_preset
 from sigpipe.masw.profiles import Profile, load_profile
 from sigpipe.masw.runs import find_run, load_manifest
 from sigpipe.masw.windows.building import build_windows

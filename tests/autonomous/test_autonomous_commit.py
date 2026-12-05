@@ -11,7 +11,7 @@ from importlib.metadata import version
 from pathlib import Path
 
 import pytest
-from sigpipe.masw.presets import make_preset
+from sigpipe.algorithms.presets import make_preset
 from sigpipe.masw.runs import find_run, load_manifest
 
 from paco.autonomous.host import answer

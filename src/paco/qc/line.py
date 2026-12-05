@@ -20,14 +20,13 @@ from pathlib import Path
 from typing import Any, cast
 
 import numpy as np
-from sigpipe.masw.pipelines import PREPROCESSED, record_folder
-from sigpipe.masw.pipelines.common import stage_kwargs
-from sigpipe.masw.presets import (
+from sigpipe.algorithms.presets import (
     ActivePreset,
     PassivePreset,
     apply_overrides,
     make_preset,
     resolve_preset,
+    stage_kwargs,
 )
 from sigpipe.masw.profiles import Profile, ProfileError, load_profile
 from sigpipe.masw.quality.measures import decay_outliers, spectral_outliers
@@ -43,6 +42,7 @@ from sigpipe.masw.runs.processing import (
 )
 from sigpipe.masw.runs.stopping import Stopped
 from sigpipe.masw.windows import Exclusions, build_windows
+from sigpipe.transformers.composites import PREPROCESSED, record_folder
 
 from paco import stopping
 from paco.qc.attempts import invalidate_record, restore_record

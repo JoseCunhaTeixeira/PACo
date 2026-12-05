@@ -94,7 +94,7 @@ def test_a_retry_that_only_changes_a_given_setting_is_refused_as_locked() -> Non
 
 
 def test_a_given_band_edge_stays_as_given() -> None:
-    from sigpipe.masw.presets import make_preset
+    from sigpipe.algorithms.presets import make_preset
 
     preset = make_preset("active", {"dispersion": {"fmax": 120.0}})
 

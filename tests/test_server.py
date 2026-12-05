@@ -11,8 +11,8 @@ import numpy as np
 import pytest
 from mcp import Client
 from mcp.types import CallToolResult, RequestParamsMeta, Tool
+from sigpipe.algorithms.presets import override_schema
 from sigpipe.masw.picks import load_curves
-from sigpipe.masw.presets import override_schema
 from sigpipe.masw.runs import caching, find_run
 from sigpipe.masw.runs.writing import run_lock
 

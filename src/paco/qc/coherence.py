@@ -15,9 +15,14 @@ from typing import Any, cast
 import numpy as np
 from pydantic import BaseModel, ConfigDict, Field
 from sigpipe.algorithms.picking.dispersion.tracking import PickingParameters, pick_modes
+from sigpipe.algorithms.presets import (
+    ActivePreset,
+    PassivePreset,
+    apply_overrides,
+    resolve_preset,
+    stage_kwargs,
+)
 from sigpipe.base.dispersion_curve import DispersionCurve
-from sigpipe.masw.pipelines.common import stage_kwargs
-from sigpipe.masw.presets import ActivePreset, PassivePreset, apply_overrides, resolve_preset
 from sigpipe.masw.profiles import Profile
 from sigpipe.masw.runs import RecordOutcome, RunError, WindowOutcome, load_image
 from sigpipe.masw.runs.processing import RECORDS_FOLDER, process_windows

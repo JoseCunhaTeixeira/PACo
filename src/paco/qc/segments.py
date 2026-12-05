@@ -24,16 +24,16 @@ import numpy as np
 from pydantic import BaseModel, ConfigDict, Field
 from sigpipe.algorithms.flipping.flipping import FlipAxis, flip
 from sigpipe.algorithms.picking.dispersion.tracking import PickingParameters, pick_modes
+from sigpipe.algorithms.presets import PassivePreset, stage_kwargs, transformer_kwargs
 from sigpipe.algorithms.selection.stream.fk import fk_ratio
 from sigpipe.base import DispersionImage, Stream
-from sigpipe.masw.pipelines.common import load_preprocessed, stage_kwargs, transformer_kwargs
-from sigpipe.masw.presets import PassivePreset
 from sigpipe.masw.profiles import Profile
 from sigpipe.masw.quality.signal import signal_windows
 from sigpipe.masw.runs.processing import GEOMETRIES, RECORDS_FOLDER
 from sigpipe.masw.runs.writing import write_atomic
 from sigpipe.masw.windows import Exclusions, MASWWindow, apply_exclusions, build_windows
 from sigpipe.transformers import Apodize, Correlate, Dispersion, Normalize, Slice, Stack, Whiten
+from sigpipe.transformers.composites import load_preprocessed
 
 from paco.qc.g1_signal import SignalThresholds
 from paco.qc.g2_image import virtual_shot_snr

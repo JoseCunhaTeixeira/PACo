@@ -6,10 +6,10 @@ from typing import Any
 
 import numpy as np
 import pytest
+from sigpipe.algorithms.presets import make_preset
 from sigpipe.base.acquisition import LinearAcquisition
 from sigpipe.base.coordinate import Coordinate
 from sigpipe.base.stream import Stream
-from sigpipe.masw.presets import make_preset
 from sigpipe.masw.runs import find_run, list_runs
 
 from paco.evaluation.defects import REFRACTED

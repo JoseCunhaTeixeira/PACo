@@ -8,15 +8,15 @@ from pathlib import Path
 import numpy as np
 import pytest
 from sigpipe.algorithms.dispersion.phase_shift import phase_shift
+from sigpipe.algorithms.presets import make_preset
 from sigpipe.base.acquisition import LinearAcquisition
 from sigpipe.base.coordinate import Coordinate
 from sigpipe.base.stream import Stream
-from sigpipe.masw.pipelines.passive_active import window_correlations
-from sigpipe.masw.presets import make_preset
 from sigpipe.masw.profiles import load_profile
 from sigpipe.masw.windows.building import build_windows
 from sigpipe.masw.windows.models import MASWParameters, MASWWindow
 from sigpipe.masw.workspace import Folders
+from sigpipe.transformers.composites import window_correlations
 
 from paco.qc.images import from_dispersion_image, window_image
 from paco.qc.windows import with_shot_range

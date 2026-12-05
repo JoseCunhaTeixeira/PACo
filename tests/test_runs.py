@@ -6,7 +6,7 @@ from pathlib import Path
 from typing import Any
 
 import pytest
-from sigpipe.masw.presets import PresetError, make_preset, resolve_preset
+from sigpipe.algorithms.presets import PresetError, make_preset, resolve_preset
 from sigpipe.masw.profiles import Profile, ProfileError, summarize
 from sigpipe.masw.runs import (
     RunError,

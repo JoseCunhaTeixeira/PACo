@@ -20,7 +20,7 @@ from pathlib import Path
 from typing import Any, Literal, cast
 
 from pydantic import BaseModel, ConfigDict, Field
-from sigpipe.masw.presets import ActivePreset, PassivePreset, apply_overrides, resolve_preset
+from sigpipe.algorithms.presets import ActivePreset, PassivePreset, apply_overrides, resolve_preset
 from sigpipe.masw.profiles import Profile
 from sigpipe.masw.runs import RecordOutcome, start_worker
 from sigpipe.masw.runs.processing import RECORDS_FOLDER, preprocess_records

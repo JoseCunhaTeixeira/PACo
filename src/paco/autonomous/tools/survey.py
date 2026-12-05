@@ -11,7 +11,7 @@ from itertools import pairwise
 from typing import Literal
 
 from pydantic import BaseModel, ConfigDict
-from sigpipe.masw.presets import make_preset, resolve_preset
+from sigpipe.algorithms.presets import make_preset, resolve_preset
 from sigpipe.masw.profiles import MODES, load_profile
 from sigpipe.masw.runs.writing import write_atomic
 

@@ -6,20 +6,16 @@ from typing import Any
 import h5py
 import numpy as np
 import pytest
+from sigpipe.algorithms.presets import (
+    ActivePreset,
+    PassivePreset,
+    make_preset,
+    resolve_preset,
+    stage_kwargs,
+    transformer_kwargs,
+)
 from sigpipe.base import LinearAcquisition, Pipeline, Transformer
 from sigpipe.dataio.stream.loading import read_seismic_header
-from sigpipe.masw.pipelines import (
-    PIPELINE_BUILDERS,
-    PREPROCESSED,
-    build_active_pipeline,
-    build_image_pipeline,
-    build_passive_active_pipeline,
-    build_passive_pipeline,
-    build_preprocessing_pipeline,
-    record_folder,
-)
-from sigpipe.masw.pipelines.common import stage_kwargs, transformer_kwargs
-from sigpipe.masw.presets import ActivePreset, PassivePreset, make_preset, resolve_preset
 from sigpipe.masw.profiles import Profile, Record
 from sigpipe.masw.windows import MASWWindow, build_windows
 from sigpipe.transformers import (
@@ -40,6 +36,16 @@ from sigpipe.transformers import (
     Slice,
     Stack,
     Whiten,
+)
+from sigpipe.transformers.composites import (
+    IMAGINGS,
+    PREPROCESSED,
+    ActiveImaging,
+    PassiveActiveImaging,
+    PassiveImaging,
+    RecordPreprocessing,
+    record_folder,
+    window_imaging,
 )
 
 # The steps of PAC's adapters/active.py and adapters/passive.py, cut at the window (the
@@ -140,10 +146,13 @@ def _build(profile: Profile, name: str, overrides: dict[str, Any], folder: Path)
     window = build_windows(profile, preset.masw)[0]
     records_folder = folder / "records"
     record = _record(profile, window.selected_files[0])
-    preprocessing = build_preprocessing_pipeline(
-        preset, record, profile, record_folder(records_folder, record)
-    )
-    image = build_image_pipeline(preset, window, records_folder, folder / "window")
+    preprocessing = RecordPreprocessing(
+        preset=preset,
+        record=record,
+        profile=profile,
+        output_folder=record_folder(records_folder, record),
+    ).pipeline()
+    image = window_imaging(preset, window, records_folder, folder / "window").pipeline()
     return Built(profile, preset, window, preprocessing, image, records_folder, folder / "window")
 
 
@@ -153,9 +162,9 @@ def _run(built: Built) -> None:
         record = _record(built.profile, path)
         folder = record_folder(built.records_folder, record)
         folder.mkdir(parents=True)
-        build_preprocessing_pipeline(built.preset, record, built.profile, folder).run(
-            show_log=False
-        )
+        RecordPreprocessing(
+            preset=built.preset, record=record, profile=built.profile, output_folder=folder
+        ).transform()
     built.window_folder.mkdir()
     built.image.run(show_log=False)
 
@@ -245,14 +254,14 @@ def test_steps_are_pacs(
     assert [step.name for step in built.image.steps] == chain
 
 
-def test_each_preset_mode_has_its_builder() -> None:
+def test_each_preset_mode_has_its_imaging() -> None:
     expected = {
-        "active": build_active_pipeline,
-        "passive": build_passive_pipeline,
-        "passive-active": build_passive_active_pipeline,
+        "active": ActiveImaging,
+        "passive": PassiveImaging,
+        "passive-active": PassiveActiveImaging,
     }
 
-    assert expected == PIPELINE_BUILDERS
+    assert expected == IMAGINGS
 
 
 def test_pacs_fixed_steps_of_the_passive_active_pipeline(
@@ -450,8 +459,10 @@ def test_an_unresolved_preset_is_refused(
     record = _record(profiles[profile], window.selected_files[0])
 
     with pytest.raises(ValueError, match=rf"{re.escape(missing)} is not set: resolve the preset"):
-        build_preprocessing_pipeline(preset, record, profiles[profile], tmp_path)
-        build_image_pipeline(preset, window, tmp_path, tmp_path)
+        RecordPreprocessing(
+            preset=preset, record=record, profile=profiles[profile], output_folder=tmp_path
+        ).pipeline()
+        window_imaging(preset, window, tmp_path, tmp_path).pipeline()
 
 
 # ---------------------------------------------------------------- real runs on a test window
