@@ -15,9 +15,6 @@ What Claude's API adds, used here:
 - Thinking as the model takes it, which the models API says: adaptive where it can, else a budget
   of tokens; its blocks given back unchanged with the calls they led to, as the API asks within a
   tool loop.
-- A form is the input of a tool the model must call, under the form's schema, without thinking;
-  for a model that cannot leave thinking out, its output constrained to the schema; where it
-  takes neither, the form's tool offered and its call asked.
 
 Its errors are raised as the OpenAI SDK's of the same kind, which the host tells apart."""
 
@@ -30,12 +27,11 @@ from typing import Any, cast
 import anthropic
 import anyio
 import openai
-from anthropic import AsyncAnthropic, Omit, omit, transform_schema
+from anthropic import AsyncAnthropic, omit
 from anthropic.types import (
     Message,
     MessageParam,
     ModelCapabilities,
-    OutputConfigParam,
     TextBlockParam,
     ThinkingConfigParam,
     ToolChoiceParam,
@@ -44,8 +40,7 @@ from anthropic.types import (
 )
 from openai.types.chat import ChatCompletionFunctionToolParam, ChatCompletionMessageParam
 
-from paco.llm.model import images
-from paco.llm.protocol import RECONNECT_S, Filled, Reply, ToolCall
+from paco.llm.protocol import RECONNECT_S, Reply, ToolCall
 from paco.llm.reconnecting import reconnecting
 
 logger = logging.getLogger(__name__)
@@ -54,15 +49,6 @@ logger = logging.getLogger(__name__)
 REPLY_TOKENS = 16_000
 # Thinking's budget, where the model takes a budget rather than adaptive thinking.
 THINKING_TOKENS = 8_000
-# A form's tokens: PACo's 400 are a small model's; Claude's forms come back whole within these.
-FORM_TOKENS = 2_000
-# The tool whose input is a form.
-FORM_TOOL = "form"
-# The fields of a value or nothing (anyOf with null) Claude's API compiles a form's schema with,
-# at most: past them, it refuses the request.
-UNIONS = 16
-# What a form's tool, offered without forcing it, is asked with.
-FILL = "Fill the form now: call the tool form, whose fields are your answer."
 CACHED: dict[str, Any] = {"type": "ephemeral"}
 # The parts of the prompt fixed for a phase, kept an hour where the API takes it.
 FIXED: dict[str, Any] = {"type": "ephemeral", "ttl": "1h"}
@@ -80,11 +66,9 @@ _STATUS: dict[int, type[openai.APIStatusError]] = {
 
 
 class AnthropicChat:
-    """Claude through Anthropic's API, as PACo's ChatModel: `vision` as its maker gives it (PACo's
-    own connect it on), `thinking` unless a call says otherwise, at the model's own effort. A
-    conversation holding an image is refused without vision, before anything is sent. A server
-    that refuses or drops the connection is asked again for up to `reconnect_s`, waiting with
-    `sleep`, as the other client does. `hour`: the prompt's fixed parts cached an hour (Anthropic's
+    """Claude through Anthropic's API, as PACo's ChatModel: `thinking` unless a call says
+    otherwise, at the model's own effort. A server that refuses or drops the connection is asked
+    again for up to `reconnect_s`, waiting with `sleep`, as the other client does. `hour`: the prompt's fixed parts cached an hour (Anthropic's
     own API), else 5 minutes as every part."""
 
     def __init__(
@@ -92,7 +76,6 @@ class AnthropicChat:
         client: AsyncAnthropic,
         model: str,
         *,
-        vision: bool = False,
         thinking: bool = True,
         reconnect_s: float = RECONNECT_S,
         sleep: Callable[[float], Awaitable[None]] = anyio.sleep,
@@ -101,7 +84,6 @@ class AnthropicChat:
         self._client = client
         self._fixed = FIXED if hour else CACHED
         self.name = model
-        self.vision = vision
         self.thinking = thinking
         self._reconnect_s = reconnect_s
         self._sleep = sleep
@@ -119,16 +101,14 @@ class AnthropicChat:
         tools: list[ChatCompletionFunctionToolParam],
         *,
         thinking: bool | None = None,
-        parallel: bool = False,
     ) -> Reply:
-        """The model's reply to `messages`, offered `tools`. It thinks first if `thinking` says so
-        (None: the client's own). Several tool calls come in one reply only when `parallel`."""
-        self._refuse_images(messages)
+        """The model's reply to `messages`, offered `tools`, one call a reply at most. It thinks
+        first if `thinking` says so (None: the client's own)."""
         await self._described()
         think = self.thinking if thinking is None else thinking
         system, turns = self._converted(messages)
         offered = _tools(tools, self._fixed)
-        choice: ToolChoiceParam = {"type": "auto", "disable_parallel_tool_use": not parallel}
+        choice: ToolChoiceParam = {"type": "auto", "disable_parallel_tool_use": True}
         config = self._thinking(think)
         response = await self._create(
             lambda: self._client.messages.create(
@@ -157,73 +137,6 @@ class AnthropicChat:
             completion_tokens=completion,
             cached_tokens=cached,
         )
-
-    async def fill(
-        self,
-        messages: list[ChatCompletionMessageParam],
-        schema: dict[str, Any],
-    ) -> Filled:
-        """A form filled under `schema`: the input of the tool the model must call, without
-        thinking (the API takes no temperature); or, for a model that cannot leave thinking out,
-        its output constrained to the schema."""
-        self._refuse_images(messages)
-        await self._described()
-        system, turns = self._converted(messages)
-        capabilities = self._capabilities
-        silent = capabilities is None or capabilities.thinking.types.disabled.supported
-        constrained = capabilities is not None and capabilities.structured_outputs.supported
-        schema, relaxed = _within_unions(schema)
-        form: ToolParam = {
-            "name": FORM_TOOL,
-            "description": "Fill the form: its fields are your answer.",
-            "input_schema": cast(Any, schema),
-        }
-        tools: list[ToolParam] | Omit = omit
-        choice: ToolChoiceParam | Omit = omit
-        output: OutputConfigParam | Omit = omit
-        thinking: ThinkingConfigParam | Omit = omit
-        if silent:
-            tools, choice, thinking = (
-                [form],
-                {"type": "tool", "name": FORM_TOOL},
-                {"type": "disabled"},
-            )
-        elif constrained:
-            # The schema in the subset structured outputs take: what they do not (a list's
-            # longest) goes into its description; the form is checked after, as every form.
-            output = {"format": {"type": "json_schema", "schema": transform_schema(schema)}}
-        else:
-            # Neither (a model that always thinks, without structured outputs): the tool offered,
-            # its call asked; a form not called comes back as text, checked as any.
-            tools, choice = [form], {"type": "auto", "disable_parallel_tool_use": True}
-            asked: TextBlockParam = {"type": "text", "text": FILL}
-            system = [*system, asked]
-        response = await self._create(
-            lambda: self._client.messages.create(
-                model=self.name,
-                max_tokens=self._tokens(FORM_TOKENS),
-                system=system,
-                messages=turns,
-                tools=tools,
-                tool_choice=choice,
-                output_config=output,
-                thinking=thinking,
-            )
-        )
-        filled = next((block.input for block in response.content if block.type == "tool_use"), None)
-        prompt, cached, completion = _tokens(response.usage)
-        return Filled(
-            content=_with_nulls(filled if filled is not None else _text(response), relaxed),
-            prompt_tokens=prompt,
-            completion_tokens=completion,
-            cached_tokens=cached,
-        )
-
-    async def takes_images(self) -> bool:
-        """Whether the model takes images: as the models API says; a proxy that says nothing: as
-        Claude's models do."""
-        await self._described()
-        return self._capabilities is None or self._capabilities.image_input.supported
 
     async def _described(self) -> None:
         """The model's capabilities and its most tokens, from the models API, asked once, calls
@@ -282,14 +195,6 @@ class AnthropicChat:
                 raise as_openai(error) from error
 
         return await reconnecting(create, self._client.base_url, self._reconnect_s, self._sleep)
-
-    def _refuse_images(self, messages: list[ChatCompletionMessageParam]) -> None:
-        """Refuse `messages` when they hold an image and vision is off: nothing is sent."""
-        if not self.vision and (count := images(messages)):
-            raise ValueError(
-                f"The conversation holds {count} image(s) but vision is off for this model: no "
-                "image may reach it."
-            )
 
     def _converted(
         self, messages: list[ChatCompletionMessageParam]
@@ -439,55 +344,6 @@ def _input(arguments: object) -> dict[str, Any]:
     except json.JSONDecodeError:
         return {}
     return cast(dict[str, Any], parsed) if isinstance(parsed, dict) else {}
-
-
-def _within_unions(schema: dict[str, Any]) -> tuple[dict[str, Any], list[str]]:
-    """`schema` within the unions Claude's API compiles (UNIONS): past them, its last fields of a
-    value or nothing sent as their value alone, and no longer required. Those fields too, which
-    the form gives back as null where the model leaves them out: the form PACo reads is the same."""
-    properties: dict[str, Any] = schema.get("properties") or {}
-    unions = [name for name, field in properties.items() if _nullable(field) is not None]
-    relaxed = unions[UNIONS:] if len(unions) > UNIONS else []
-    if not relaxed:
-        return schema, []
-    sent = dict(properties)
-    for name in relaxed:
-        field = properties[name]
-        value = _nullable(field) or {}
-        sent[name] = {
-            **{key: kept for key, kept in field.items() if key not in ("anyOf", "default")},
-            **value,
-        }
-    required = [name for name in schema.get("required", []) if name not in relaxed]
-    return {**schema, "properties": sent, "required": required}, relaxed
-
-
-def _nullable(field: object) -> dict[str, Any] | None:
-    """The value a field of a value or nothing takes (`anyOf` of it and null); None for another."""
-    if not isinstance(field, dict):
-        return None
-    options = cast(dict[str, Any], field).get("anyOf")
-    if not isinstance(options, list) or len(options) != 2 or {"type": "null"} not in options:
-        return None
-    return next(option for option in options if option != {"type": "null"})
-
-
-def _with_nulls(filled: object, relaxed: list[str]) -> str:
-    """The form `filled` (the tool's input, or the text of structured outputs) as JSON, the fields
-    `relaxed` the model left out, or wrote as the text null (as some models do), given back as
-    null."""
-    if isinstance(filled, str):
-        if not relaxed:
-            return filled
-        try:
-            filled = json.loads(filled)
-        except json.JSONDecodeError:
-            return filled
-    if isinstance(filled, dict):
-        found = cast(dict[str, Any], filled)
-        gone = [name for name in relaxed if name not in found or found[name] == "null"]
-        filled = {**found, **dict.fromkeys(gone)}
-    return json.dumps(filled)
 
 
 def _text(response: Message) -> str:

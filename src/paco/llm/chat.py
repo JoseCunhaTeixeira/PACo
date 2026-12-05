@@ -33,7 +33,6 @@ def connect(
     api_key: SecretStr,
     base_url: str | None = None,
     *,
-    vision: bool = False,
     reconnect_s: float = RECONNECT_S,
 ) -> Chat:
     """The client of `model` at `provider`'s API (at `base_url` when given), with `api_key`; a
@@ -42,13 +41,10 @@ def connect(
     if provider == "anthropic":
         client = AsyncAnthropic(api_key=key, base_url=base_url)
         # The prompt's fixed parts cached an hour on Anthropic's own API, which takes it.
-        return AnthropicChat(
-            client, model, vision=vision, reconnect_s=reconnect_s, hour=base_url is None
-        )
+        return AnthropicChat(client, model, reconnect_s=reconnect_s, hour=base_url is None)
     return OpenAIChat(
         AsyncOpenAI(base_url=base_url or ADDRESSES.get(provider), api_key=key),
         model,
-        vision=vision,
         dialect=DIALECTS[provider],
         reconnect_s=reconnect_s,
     )
@@ -70,7 +66,6 @@ def chat_model(settings: ModelSettings, *, reconnect_s: float = RECONNECT_S) -> 
         settings.llm_model,
         settings.llm_api_key,
         settings.llm_base_url,
-        vision=True,
         reconnect_s=reconnect_s,
     )
 

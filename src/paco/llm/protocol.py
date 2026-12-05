@@ -1,6 +1,6 @@
-"""PACo's ChatModel: the interface the agent talks to its model through, the replies and forms it
-gives back, and what the clients share (a form's tokens, the reconnection budget, the thinking left
-out of a reply). The real models are paco.llm's clients; the tests use scripted ones."""
+"""PACo's ChatModel: the interface the agent talks to its model through, the replies it gives
+back, and what the clients share (the reconnection budget, the thinking left out of a reply). The
+real models are paco.llm's clients; the tests use scripted ones."""
 
 import logging
 import re
@@ -13,9 +13,6 @@ logger = logging.getLogger(__name__)
 
 # Qwen3 thinks aloud between these tags, unless vLLM's reasoning parser removes them.
 _THINKING = re.compile(r"<think>.*?</think>\s*", re.DOTALL)
-# The tokens a form may take: a filled scope takes about 100; the cap ends a model repeating
-# itself inside a list, which constrained decoding allows.
-FORM_TOKENS = 400
 # How long a model server that refuses or drops the connection is asked again, in seconds,
 # the waits doubling from 1 s: a tunnel or a proxy in front of it may restart, refusing
 # connections for a few seconds.
@@ -40,17 +37,8 @@ class Reply:
     cached_tokens: int | None = None
 
 
-@dataclass(frozen=True, slots=True)
-class Filled:
-    content: str  # the form as the model filled it: JSON text, not necessarily valid
-    prompt_tokens: int | None = None
-    completion_tokens: int | None = None
-    cached_tokens: int | None = None
-
-
 class ChatModel(Protocol):
-    """What the agent asks of its model: a reply to the conversation, offered the tools. The
-    clients also fill forms under a schema (`fill`, giving a Filled)."""
+    """What the agent asks of its model: a reply to the conversation, offered the tools."""
 
     async def __call__(
         self,

@@ -1,9 +1,8 @@
 """PACo's client of OpenAI's chat API (paco.llm.model), on a stand-in server: the conversation
-sent and the tool calls read back, a server refusing the connection asked again, a form filled
-under its schema, and the thinking left out."""
+sent and the tool calls read back, a server refusing the connection asked again, and the thinking
+left out."""
 
 import json
-from typing import Any
 
 import anyio
 import httpx2
@@ -13,15 +12,7 @@ from openai import AsyncOpenAI
 from openai.types.chat import ChatCompletionFunctionToolParam, ChatCompletionMessageParam
 
 from paco.agent import OpenAIChat, Reply, ToolCall
-from paco.llm.protocol import Filled, without_thinking
-
-# A form's schema, as a tool's arguments or the agent's own forms would be.
-SCHEMA: dict[str, Any] = {
-    "type": "object",
-    "properties": {"pick": {"type": "boolean"}},
-    "required": ["pick"],
-    "additionalProperties": False,
-}
+from paco.llm.protocol import without_thinking
 
 
 def test_openai_chat_sends_the_conversation_and_reads_tool_calls() -> None:
@@ -101,7 +92,7 @@ def test_openai_chat_asks_again_while_the_server_refuses_the_connection() -> Non
                     {
                         "index": 0,
                         "finish_reason": "stop",
-                        "message": {"role": "assistant", "content": '{"pick": true}'},
+                        "message": {"role": "assistant", "content": "Two profiles."},
                     }
                 ],
             },
@@ -113,75 +104,30 @@ def test_openai_chat_asks_again_while_the_server_refuses_the_connection() -> Non
         max_retries=0,
         http_client=httpx2.AsyncClient(transport=httpx2.MockTransport(vllm)),
     )
-    messages: list[ChatCompletionMessageParam] = [{"role": "user", "content": "Pick it."}]
+    messages: list[ChatCompletionMessageParam] = [{"role": "user", "content": "Which profiles?"}]
     waits: list[float] = []
 
     async def sleep(seconds: float) -> None:
         waits.append(seconds)
 
-    async def fill(reconnect_s: float = 30.0) -> Filled:
+    async def reply(reconnect_s: float = 30.0) -> Reply:
         model = OpenAIChat(client, "Qwen/Qwen3-14B-FP8", reconnect_s=reconnect_s, sleep=sleep)
-        return await model.fill(messages, SCHEMA)
+        return await model(messages, [])
 
-    answers[:] = ["refused", "refused", "form"]
-    assert anyio.run(fill).content == '{"pick": true}'
+    answers[:] = ["refused", "refused", "reply"]
+    assert anyio.run(reply).content == "Two profiles."
     assert waits == [1.0, 2.0]
     # Refused past its budget: the error, the waits doubling up to it.
     waits.clear()
     with pytest.raises(openai.APIConnectionError):
-        anyio.run(fill, 10.0)
+        anyio.run(reply, 10.0)
     assert waits == [1.0, 2.0, 4.0, 3.0]
     # A timeout is not asked again: the server was there.
     waits.clear()
-    answers[:] = ["slow", "form"]
+    answers[:] = ["slow", "reply"]
     with pytest.raises(openai.APITimeoutError):
-        anyio.run(fill)
+        anyio.run(reply)
     assert waits == []
-
-
-def test_openai_chat_fills_a_form_under_its_schema() -> None:
-    requests: list[httpx2.Request] = []
-
-    def vllm(request: httpx2.Request) -> httpx2.Response:
-        requests.append(request)
-        return httpx2.Response(
-            200,
-            json={
-                "id": "chatcmpl-2",
-                "object": "chat.completion",
-                "created": 0,
-                "model": "Qwen/Qwen3-14B-FP8",
-                "choices": [
-                    {
-                        "index": 0,
-                        "finish_reason": "stop",
-                        "message": {"role": "assistant", "content": '{"pick": true}'},
-                    }
-                ],
-                "usage": {"prompt_tokens": 400, "completion_tokens": 90, "total_tokens": 490},
-            },
-        )
-
-    client = AsyncOpenAI(
-        base_url="http://vllm.test/v1",
-        api_key="secret",
-        http_client=httpx2.AsyncClient(transport=httpx2.MockTransport(vllm)),
-    )
-    messages: list[ChatCompletionMessageParam] = [{"role": "user", "content": "Pick it."}]
-
-    async def fill() -> Filled:
-        return await OpenAIChat(client, "Qwen/Qwen3-14B-FP8").fill(messages, SCHEMA)
-
-    filled = anyio.run(fill)
-
-    assert filled == Filled(content='{"pick": true}', prompt_tokens=400, completion_tokens=90)
-    body = json.loads(requests[0].content)
-    # Constrained to the schema, greedy, without thinking, and capped.
-    assert body["response_format"]["json_schema"]["schema"] == SCHEMA
-    assert body["response_format"]["json_schema"]["strict"] is True
-    assert body["temperature"] == 0 and "seed" not in body
-    assert body["chat_template_kwargs"] == {"enable_thinking": False}
-    assert body["max_tokens"] > 0
 
 
 @pytest.mark.parametrize(
