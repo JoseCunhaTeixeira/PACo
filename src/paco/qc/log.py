@@ -1,31 +1,113 @@
 """The QC log of a run: every attempt, appended as one JSON line to qc_log.jsonl in the run
 folder, safe against a crash and readable while the run goes on. The state of a unit (its
-attempts at each stage, the retries it spent) is read back from the log, never kept elsewhere."""
+attempts at each stage, the retries it spent) is read back from the log, never kept elsewhere.
+
+The log only grows: a line is never changed nor removed. Forgetting a unit's stage (`forget`)
+appends a `reset` event, and the log's readers (`log_entries`) leave out the lines of a unit's
+stage logged before its latest reset; what was done stays in the log's past, and each window's
+changes in its own record (sigpipe.dataio.run.history)."""
 
 import functools
+import json
 from collections import Counter
-from collections.abc import Iterable
+from collections.abc import Generator, Iterable, Sequence
+from contextlib import contextmanager
+from datetime import UTC, datetime
 from pathlib import Path
-from typing import Any, Literal, NamedTuple
+from typing import Any, Literal, NamedTuple, cast
 
-from sigpipe.dataio.run.history import (
-    LOG_FILE,
-    LOG_VERSION,
-    downstream,
-    forget,
-    log_entries,
-    log_lock,
-)
+from sigpipe.dataio.run import history
+from sigpipe.dataio.run.history import downstream
+from sigpipe.dataio.run.locking import lock_file, unlock_file
 from sigpipe.dataio.run.models import RunManifest
-from sigpipe.dataio.run.origin import JUDGED
 from sigpipe.runs.processing import package_versions
 
 from paco import logs
 from paco.qc.models import Actor, Attempt, GateResult, MadeBy, Stage
 
+LOG_FILE = "qc_log.jsonl"
+# The version of the log's lines: 1, an attempt's line alone (lines without a version); 2, every
+# line with its `event` and `version`, and the reset events.
+LOG_VERSION = 2
+# Held while the log is written, by every writer.
+LOCK_FILE = ".qc_log.lock"
 # The gates whose retries of a window's inversion the window's own budget bounds: G5, G6, and
 # S4's own when an inversion failed.
 INVERSION_GATES = ("G5", "G6", "S4")
+
+
+@contextmanager
+def log_lock(run_folder: Path) -> Generator[None]:
+    """The run's QC log held for one writer at a time, across processes: appending a line and
+    rewriting the log without some never interleave."""
+    with (run_folder / LOCK_FILE).open("a", encoding="utf-8") as lock:
+        lock_file(lock)
+        try:
+            yield
+        finally:
+            unlock_file(lock)
+
+
+def log_entries(run_folder: Path) -> list[dict[str, Any]]:
+    """The QC log's lines as the run stands, in order: the lines of a unit's attempts at a stage
+    logged before its latest reset left out; the resets and the lines of other kinds kept. A
+    line that does not read (the last, while it is written) is skipped. A version 1 line (an
+    attempt's, without `event`) reads as it did."""
+    path = run_folder / LOG_FILE
+    if not path.exists():
+        return []
+    entries: list[dict[str, Any]] = []
+    for line in path.read_text(encoding="utf-8").splitlines():
+        try:
+            entry = json.loads(line)
+        except json.JSONDecodeError:
+            continue
+        if not isinstance(entry, dict):
+            continue
+        entry = cast(dict[str, Any], entry)
+        if entry.get("event") == "reset":
+            unit, stages = entry.get("unit"), set(entry.get("stages") or ())
+            entries = [
+                one
+                for one in entries
+                if not ("attempt" in one and one.get("unit") == unit and one.get("stage") in stages)
+            ]
+        entries.append(entry)
+    return entries
+
+
+def forget(
+    run_folder: Path,
+    unit: str,
+    stage: Stage,
+    *,
+    later: bool = True,
+    results: bool = True,
+    keep: Sequence[str] = (),
+    folder: Path | None = None,
+    into: Path | None = None,
+    actor: Actor = "user",
+) -> None:
+    """Window `unit`'s history at `stage` (and with `later` the stages after it that use its
+    results) forgotten by `actor`: its files set aside as sigpipe's `forget` does (the
+    arguments are its own), and the log's lines of them left behind by a reset event, when the
+    run has a log."""
+    stages = history.forget(
+        run_folder, unit, stage, later=later, results=results, keep=keep, folder=folder, into=into
+    )
+    path = run_folder / LOG_FILE
+    if not path.exists():
+        return
+    event = {
+        "event": "reset",
+        "version": LOG_VERSION,
+        "unit": unit,
+        "stages": list(stages),
+        "at": datetime.now(UTC).isoformat(),
+        "actor": actor,
+    }
+    with log_lock(run_folder), path.open("a", encoding="utf-8") as log:
+        log.write(json.dumps(event) + "\n")
 
 
 def append_attempt(
@@ -72,6 +154,9 @@ def _maker(triggered_by: str) -> Actor:
     return "agent" if starts_afresh(triggered_by) or triggered_by in RULES else "gate"
 
 
+# The trigger of an attempt that judged a curve the assistant did not pick (PAC's automatic pick,
+# or one picked again there): a check, not a pick.
+JUDGED = "judge"
 # The trigger of a stage the user asked for, for some windows: done afresh, outside the run's
 # retry budget (the gates' retries within it still on it).
 ASKED = "asked"
@@ -105,7 +190,7 @@ def forget_history(
 ) -> Forgotten:
     """`unit`'s history at `stage` and the stages after it that use its results forgotten, as its
     stage starts afresh: its earlier attempts' lines in the log and their archived results
-    (sigpipe's `forget`; the results now in place kept). Returns what the attempt starting
+    (`forget`; the results now in place kept). Returns what the attempt starting
     afresh carries of them."""
     stages = set(downstream(stage))
     gone = [a for a in read_attempts(run_folder) if a.unit == unit and a.stage in stages]
@@ -128,7 +213,7 @@ def read_attempts(run_folder: Path) -> tuple[Attempt, ...]:
     """Every attempt of the run, in the order they were first logged; none before the first. A
     gate that judges an attempt after its stage ran appends the attempt again with its result:
     the last line of an attempt is its current one. Those a reset left behind are not read
-    (sigpipe's `log_entries`), nor the log's other events."""
+    (`log_entries`), nor the log's other events."""
     current: dict[tuple[str, str, int], Attempt] = {}
     for entry in log_entries(run_folder):
         if "attempt" in entry:

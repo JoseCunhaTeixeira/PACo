@@ -11,7 +11,6 @@ import numpy as np
 import pytest
 from local_lines import ACTIVE, PROFILE_SHOTS, link_active, present
 from sigpipe.dataio.run import RunError, find_run
-from sigpipe.dataio.run.history import forget
 from sigpipe.runs import run_processing
 
 from paco.qc.lateral import Series
@@ -39,6 +38,7 @@ from paco.qc import (
     petro_models,
     read_attempts,
 )
+from paco.qc.log import forget
 from paco.qc.petro import MEASURES_FILE
 from paco.settings import Settings
 

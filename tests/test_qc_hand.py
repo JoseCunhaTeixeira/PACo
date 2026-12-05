@@ -3,7 +3,7 @@ nothing automatic changes it, and the inversion takes it; G4 compares the assist
 with a person's, never the other way round."""
 
 import shutil
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
 import numpy as np
@@ -11,7 +11,7 @@ import pytest
 from sigpipe.base.dispersion_curve import DispersionCurve, Mode
 from sigpipe.dataio.dispersion.picks import load_curves, save_pick
 from sigpipe.dataio.run import RunError, find_run, load_image, load_manifest
-from sigpipe.dataio.run.origin import JUDGED, mark_auto, mark_edited
+from sigpipe.dataio.run.origin import mark_auto, mark_edited
 from sigpipe.runs import run_processing
 
 from paco import inspection
@@ -40,7 +40,8 @@ from paco.qc.curves import imaged_windows, judge_curves
 from paco.qc.inverting import window_modes
 from paco.qc.judging import judge_line
 from paco.qc.lateral import Series
-from paco.qc.origin import run_work
+from paco.qc.log import JUDGED
+from paco.qc.origin import checks_current, run_work
 from paco.qc.positions import at_positions, in_receivers
 from paco.settings import Settings
 
@@ -382,3 +383,18 @@ def test_the_state_is_rebuilt_from_the_files_a_page_of_pac_changed(
         QCReport.model_validate_json((run_folder / REPORT_FILE).read_text(encoding="utf-8"))
         == after
     )
+
+
+def test_the_assistants_checks_hold_until_the_curve_changes_by_hand(tmp_path: Path) -> None:
+    checked = datetime.now(UTC) - timedelta(seconds=1)
+    m1 = Mode(wave="M", number=1)
+
+    assert checks_current(tmp_path, checked)
+    assert not checks_current(tmp_path, None)
+    mark_edited(tmp_path, m1)  # another mode: M0's checks stand
+    assert checks_current(tmp_path, checked)
+    mark_auto(tmp_path)  # M0 picked again in PAC, automatically: another curve
+    assert not checks_current(tmp_path, checked)
+    assert checks_current(tmp_path, datetime.now(UTC) + timedelta(seconds=1))
+    mark_edited(tmp_path, Mode(wave="M", number=0))
+    assert not checks_current(tmp_path, checked)

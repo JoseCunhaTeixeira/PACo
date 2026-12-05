@@ -37,7 +37,6 @@ from sigpipe.dataio.run import (
     xmid_of,
 )
 from sigpipe.dataio.run.finding import IMAGE_FILE
-from sigpipe.dataio.run.origin import JUDGED
 
 from paco.llm.chat import chat_model
 from paco.llm.protocol import ChatModel
@@ -53,6 +52,7 @@ from paco.qc.g4_profile import LINE
 from paco.qc.given import locked
 from paco.qc.judging import judge_line, pick_windows, saved_m0
 from paco.qc.log import (
+    JUDGED,
     afresh,
     append_attempt,
     attempts_of,

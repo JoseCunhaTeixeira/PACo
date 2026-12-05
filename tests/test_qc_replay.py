@@ -13,7 +13,6 @@ from sigpipe.base.profile import Profile
 from sigpipe.dataio.dispersion.picks import save_pick
 from sigpipe.dataio.profile import load_profile
 from sigpipe.dataio.run import RunError, find_run, load_image, load_manifest, window_folders
-from sigpipe.dataio.run.history import forget, log_entries
 from sigpipe.dataio.run.models import InputFile
 from sigpipe.dataio.run.origin import M0, mark_edited
 from sigpipe.runs import run_processing
@@ -22,6 +21,7 @@ from sigpipe.runs.caching import Cache, using
 from paco.qc import LINE, Attempt, QCConfig, judge_run, read_attempts
 from paco.qc import replay as replaying
 from paco.qc.judging import saved_m0
+from paco.qc.log import forget, log_entries
 from paco.qc.models import Stage
 from paco.qc.replay import REPLAYS, replay_run
 from paco.qc.windows import with_shot_range

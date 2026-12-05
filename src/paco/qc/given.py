@@ -11,9 +11,7 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any, Literal, cast
 
-from sigpipe.dataio.run.history import LOG_FILE, LOG_VERSION, log_entries, log_lock
-
-from paco.qc.log import made_by_now
+from paco.qc.log import LOG_FILE, LOG_VERSION, log_entries, log_lock, made_by_now
 from paco.qc.models import Stage
 
 # The log's event of the settings a call gave.

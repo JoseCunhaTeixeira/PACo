@@ -4,7 +4,7 @@ with sigpipe's loaders, and what fails, by folder.
     UV_NO_SYNC=1 uv run python scripts/load_runs.py ROOT...
 
 prints {folder: "Type: message"} as sorted JSON (a folder's failures joined by "; "). A run's
-record and QC log are read, then in each of its windows every file the loaders read: the image,
+record and QC log (PACo's reader) are read, then in each of its windows every file the loaders read: the image,
 the curves and the changes, the inversion's parameters, spreads and samples, and the
 petrophysical model, its curve and its profiles. A file a window lacks is skipped. The
 petrophysical files are read only where sigpipe's petrophysics is installed (santiludo: PAC's
@@ -31,8 +31,10 @@ from sigpipe.dataio.inversion.window import (
     load_vs_spread,
 )
 from sigpipe.dataio.run.finding import IMAGE_FILE, load_image, window_folders
-from sigpipe.dataio.run.history import log_entries, read_changes
+from sigpipe.dataio.run.history import read_changes
 from sigpipe.dataio.run.models import RunManifest
+
+from paco.qc.log import log_entries
 
 MANIFEST = "run.json"
 PETRO = importlib.util.find_spec("santiludo") is not None

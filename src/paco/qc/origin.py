@@ -4,10 +4,10 @@ inversion takes it as it is, and a step the user asks for that would change it a
 first.
 
 A window's image is a person's when the assistant made none of the window's (a run processed
-in PAC's pages); its curves are by sigpipe's rule (masw.runs.origin: changed by hand after
-their mode's last automatic pick, or of a mode no picker made); its model and its soil column are a person's
-when PAC's Seismic or Petrophysical inversion page made them (without an attempt of the
-assistant's). An automatic M0 the assistant's checks are not of (PAC's own automatic pick, or
+in PAC's pages); its curves are by sigpipe's rule (sigpipe.dataio.run.origin: changed by hand
+after their mode's last automatic pick, or of a mode no picker made); its model and its soil
+column are a person's when PAC's Seismic or Petrophysical inversion page made them (without an
+attempt of the assistant's). An automatic M0 the assistant's checks are not of (PAC's own automatic pick, or
 picked again there after them) is unjudged: judged before the inversion takes it."""
 
 from collections.abc import Iterable, Mapping, Sequence
@@ -20,9 +20,9 @@ from sigpipe.base.dispersion_curve import Mode
 from sigpipe.dataio.dispersion.picks import load_curves
 from sigpipe.dataio.run import RunManifest
 from sigpipe.dataio.run.finding import IMAGE_FILE
-from sigpipe.dataio.run.origin import JUDGED, M0, checks_current, curve_origin
+from sigpipe.dataio.run.origin import M0, auto_at, curve_origin, edited_at
 
-from paco.qc.log import attempts_of, read_attempts
+from paco.qc.log import JUDGED, attempts_of, read_attempts
 from paco.qc.models import Attempt, Stage
 
 type Maker = Literal["assistant", "user"]
@@ -100,6 +100,16 @@ def window_work(run_folder: Path, unit: str, attempts: Sequence[Attempt]) -> Win
             mode for mode in modes if mode != M0 and curve_origin(window, mode, None) == "hand"
         ),
     )
+
+
+def checks_current(window: Path, checked_at: datetime | None) -> bool:
+    """Whether the assistant's latest check of window folder `window`'s M0 (its QC log's latest
+    picking attempt, a pick or a judgement, ended at `checked_at`) is of the curve it holds now:
+    it came after the curve's last change in PAC, by hand or by PAC's automatic picking."""
+    if checked_at is None:
+        return False
+    changes = [at for at in (auto_at(window), edited_at(window, M0)) if at is not None]
+    return not changes or checked_at >= max(changes)
 
 
 def _maker(window: Path, files: str, attempts: Sequence[Attempt], stage: Stage) -> Maker | None:
