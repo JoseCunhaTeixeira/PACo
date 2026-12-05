@@ -15,15 +15,13 @@ from sigpipe.algorithms.presets import (
     stage_kwargs,
 )
 from sigpipe.algorithms.quality.measures import SignalLimits
-from sigpipe.algorithms.quality.signal import snr_reach, trace_snrs
 from sigpipe.algorithms.windowing import apply_exclusions, build_windows
 from sigpipe.algorithms.windowing.building import Geometry, window_shots
 from sigpipe.base.model import Model
-from sigpipe.base.profile import ProcessingMode, Profile, ProfileKind
+from sigpipe.base.profile import ProcessingMode, Profile
 from sigpipe.base.window import Exclusions, MASWWindow
 from sigpipe.dataio.run import RecordOutcome, RunError, load_image
 from sigpipe.runs.processing import GEOMETRIES, RECORDS_FOLDER, process_windows, window_folder
-from sigpipe.transformers.composites import shot_time_s, unmuted_record
 
 from paco.workflow.images import from_dispersion_image
 from paco.workflow.reading import (
@@ -175,41 +173,6 @@ def read_images(
         )
         readings[window.xmid] = read_ridge(image)
     return readings
-
-
-def record_snrs(
-    profile: Profile, preset: Preset, records: Sequence[RecordOutcome]
-) -> dict[str, Snrs]:
-    """Each record's traces' distance from its shot and their SNR, sigpipe's trace_snrs (before its
-    muting, its times from its shot: sigpipe's unmuted_record and shot_time_s), by file name: the
-    run's `records` that succeeded, those that leave room for a noise window. Empty on a passive
-    line, which has no shot."""
-    if profile.kind != ProfileKind.ACTIVE:
-        return {}
-    limits = SignalLimits()
-    by_name = {record.path.name: record for record in profile.records}
-    measured: dict[str, Snrs] = {}
-    for outcome in records:
-        if outcome.status != "succeeded":
-            continue
-        record = by_name[outcome.name]
-        stream = unmuted_record(preset, record, profile)
-        found = trace_snrs(
-            stream, limits.vg_min, limits.vg_max, limits.pad_s, shot_time_s(preset, record)
-        )
-        if found is not None:
-            measured[outcome.name] = found
-    return measured
-
-
-def line_reach(profile: Profile, snrs: Mapping[str, Snrs]) -> float | None:
-    """How far from the shots the line's traces carry the wave (sigpipe's snr_reach)
-    from the records' `snrs`: binned every fifteenth of the line, where their median falls under
-    reach_snr_db; None where it never does, or with no record measured."""
-    span = _line_span(profile)
-    if not snrs or span <= 0:
-        return None
-    return snr_reach(list(snrs.values()), SignalLimits().reach_snr_db, span / 15)
 
 
 def own_ranges(

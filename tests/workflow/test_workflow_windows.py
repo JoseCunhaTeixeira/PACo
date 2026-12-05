@@ -7,13 +7,17 @@ from types import SimpleNamespace
 import numpy as np
 import pytest
 from sigpipe.algorithms.presets import make_preset, resolve_preset
+from sigpipe.algorithms.quality.measures import SignalLimits
+from sigpipe.algorithms.quality.signal import snr_reach, trace_snrs
 from sigpipe.algorithms.windowing import build_windows
 from sigpipe.base.profile import ProcessingMode, Profile
 from sigpipe.base.window import Exclusions, MASWParameters, MASWWindow
 from sigpipe.base.workspace import Folders
 from sigpipe.dataio.profile import load_profile
 from sigpipe.dataio.run import RunError
+from sigpipe.runs.measuring import record_reports
 from sigpipe.runs.processing import preprocess_records, window_folder
+from sigpipe.transformers.composites import shot_time_s, unmuted_record
 from synthlines.lines import Line
 from workflow_lines import RECEIVERS, WORKERS, run_folder
 
@@ -22,10 +26,8 @@ from paco.workflow.windows import (
     LADDER,
     ladder,
     line_length,
-    line_reach,
     own_ranges,
     passive_active_range,
-    record_snrs,
     sized_slicing,
     window_range,
 )
@@ -68,14 +70,26 @@ def test_a_line_no_length_fits_is_refused(lines: Lines, tmp_path: Path) -> None:
 
 def test_active_windows_take_their_own_shot_ranges(lines: Lines, tmp_path: Path) -> None:
     run = _Chosen(lines, "active", tmp_path)
-    snrs = record_snrs(run.profile, run.preset, run.records)
+    # The records as sigpipe measured them: each trace's SNR before its muting, the line's reach.
+    reports = record_reports(run.folder, run.records)
+    snrs = {name: one.snrs for name, one in reports.items() if one.snrs is not None}
     assert set(snrs) == {record.name for record in run.records}
-    failed = (run.records[0].replace(status="failed"), *run.records[1:])
-    assert run.records[0].name not in record_snrs(run.profile, run.preset, failed)
+    reach = next(iter(reports.values())).reach_m
+    # As the workflow measured them itself before: on each record before its muting.
+    limits = SignalLimits()
+    before = [
+        trace_snrs(
+            unmuted_record(run.preset, record, run.profile),
+            limits.vg_min, limits.vg_max, limits.pad_s, shot_time_s(run.preset, record),
+        )
+        for record in run.profile.records
+    ]  # fmt: skip
+    span = run.profile.receivers[-1].x - run.profile.receivers[0].x
+    measured = [one for one in before if one is not None]
+    assert reach == pytest.approx(snr_reach(measured, limits.reach_snr_db, span / 15), abs=0.01)
     ranged, choices = own_ranges(
-        run.length.windows, run.profile, ProcessingMode.ACTIVE, run.readings, snrs,
-        line_reach(run.profile, snrs),
-    )  # fmt: skip
+        run.length.windows, run.profile, ProcessingMode.ACTIVE, run.readings, snrs, reach
+    )
     assert [window.xmid for window in ranged] == [window.xmid for window in run.length.windows]
     assert all(window.selected_files for window in ranged)
     for window in ranged:

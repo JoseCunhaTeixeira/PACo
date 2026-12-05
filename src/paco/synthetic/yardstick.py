@@ -36,8 +36,8 @@ from pathlib import Path
 
 import numpy as np
 from sigpipe.algorithms.presets import make_preset
-from sigpipe.algorithms.quality.measures import SignalLimits
-from sigpipe.algorithms.quality.signal import snr_reach, trace_snrs
+from sigpipe.algorithms.quality.measures import SignalLimits, line_reach
+from sigpipe.algorithms.quality.signal import trace_snrs
 from sigpipe.algorithms.windowing.building import build_windows
 from sigpipe.base.profile import Profile
 from sigpipe.base.window import MASWParameters, MASWWindow
@@ -161,7 +161,7 @@ def _prepared(file: LineFile, scratch: Path) -> _Line:
         if name in line.truth.sources
         and (found := trace_snrs(stream, limits.vg_min, limits.vg_max, limits.pad_s)) is not None
     }
-    reach = None if passive else snr_reach(list(measured.values()), limits.reach_snr_db, span / 15)
+    reach = None if passive else line_reach(list(measured.values()), limits, span)
     shortest = ladder(LADDER, file.receivers.count)[0]
     probe = np.linspace(band[0], band[1], 6)
     under = np.concatenate(

@@ -16,6 +16,7 @@ from sigpipe.base.window import Exclusions
 from sigpipe.base.workspace import Workspace
 from sigpipe.dataio.profile import load_profile
 from sigpipe.dataio.run import RecordOutcome, WindowOutcome
+from sigpipe.runs.measuring import record_reports
 from sigpipe.runs.processing import (
     new_run_folder,
     preprocess_records,
@@ -30,9 +31,7 @@ from paco.workflow.windows import (
     Preset,
     at_length,
     line_length,
-    line_reach,
     own_ranges,
-    record_snrs,
     slicing_choices,
 )
 
@@ -89,9 +88,11 @@ def _run(
     records = preprocess_records(preset, profile, run_folder, workers, stop=stop)
     failed = tuple(sorted(record.name for record in records if record.status == "failed"))
     exclusions = Exclusions(records=failed) if failed else None
-    snrs = record_snrs(profile, preset, records)
+    # The records as sigpipe measured them: each trace's SNR, and the line's reach.
+    reports = record_reports(run_folder, records)
+    snrs = {name: report.snrs for name, report in reports.items() if report.snrs is not None}
     line: list[Choice] = []
-    reach = line_reach(profile, snrs)
+    reach = next(iter(reports.values())).reach_m if reports else None
     if reach is not None:
         preset = resolve_preset(apply_overrides(preset, {"masw": {"distance_max": reach}}), profile)
         why = (
