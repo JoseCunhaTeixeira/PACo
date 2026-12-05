@@ -6,12 +6,12 @@ from pathlib import Path
 
 import numpy as np
 from sigpipe.algorithms.presets import make_preset, resolve_preset
-from sigpipe.masw.profiles import Profile, load_profile
-from sigpipe.masw.runs import WindowOutcome
-from sigpipe.masw.windows import Exclusions
-from sigpipe.masw.windows.building import build_windows
-from sigpipe.masw.windows.models import MASWParameters, MASWWindow
-from sigpipe.masw.workspace import Folders
+from sigpipe.algorithms.windowing.building import build_windows
+from sigpipe.base.profile import Profile
+from sigpipe.base.window import Exclusions, MASWParameters, MASWWindow
+from sigpipe.base.workspace import Folders
+from sigpipe.dataio.profile import load_profile
+from sigpipe.dataio.run import WindowOutcome
 
 from paco.qc.reading import RidgeReading
 from paco.qc.rerun import line_windows

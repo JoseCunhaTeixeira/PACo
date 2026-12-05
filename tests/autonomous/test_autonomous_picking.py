@@ -18,8 +18,8 @@ import pytest
 from autonomous_judged import JudgedLine
 from mcp import Client
 from sigpipe.algorithms.picking.dispersion.tracking import PickingParameters, pick_modes
-from sigpipe.masw.picks import CURVES_FILE
-from sigpipe.masw.runs import find_run, load_image
+from sigpipe.dataio.dispersion.picks import CURVES_FILE
+from sigpipe.dataio.run import find_run, load_image
 
 from paco.autonomous import server
 from paco.autonomous.sensors.flags import FlagClass

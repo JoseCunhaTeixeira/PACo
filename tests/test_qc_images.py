@@ -9,13 +9,13 @@ import numpy as np
 import pytest
 from sigpipe.algorithms.dispersion.phase_shift import phase_shift
 from sigpipe.algorithms.presets import make_preset
+from sigpipe.algorithms.windowing.building import build_windows
 from sigpipe.base.acquisition import LinearAcquisition
 from sigpipe.base.coordinate import Coordinate
 from sigpipe.base.stream import Stream
-from sigpipe.masw.profiles import load_profile
-from sigpipe.masw.windows.building import build_windows
-from sigpipe.masw.windows.models import MASWParameters, MASWWindow
-from sigpipe.masw.workspace import Folders
+from sigpipe.base.window import MASWParameters, MASWWindow
+from sigpipe.base.workspace import Folders
+from sigpipe.dataio.profile import load_profile
 from sigpipe.transformers.composites import window_correlations
 
 from paco.qc.images import from_dispersion_image, window_image

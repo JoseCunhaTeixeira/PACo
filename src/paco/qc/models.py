@@ -158,7 +158,7 @@ class Attempt(BaseModel):
 
     model_config = ConfigDict(frozen=True)
 
-    # The line's format (sigpipe's masw.runs.history.LOG_VERSION; a line without one, 1), its
+    # The line's format (sigpipe.dataio.run.history.LOG_VERSION; a line without one, 1), its
     # kind, and who logged it.
     version: int = 1
     event: Literal["stage", "verdict", "notes"] = "stage"

@@ -9,9 +9,10 @@ from pathlib import Path
 import numpy as np
 import pytest
 from sigpipe.base.dispersion_curve import DispersionCurve, Mode
-from sigpipe.masw.picks import load_curves, save_pick
-from sigpipe.masw.runs import RunError, find_run, load_image, load_manifest, run_processing
-from sigpipe.masw.runs.origin import JUDGED, mark_auto, mark_edited
+from sigpipe.dataio.dispersion.picks import load_curves, save_pick
+from sigpipe.dataio.run import RunError, find_run, load_image, load_manifest
+from sigpipe.dataio.run.origin import JUDGED, mark_auto, mark_edited
+from sigpipe.runs import run_processing
 
 from paco import inspection
 from paco.qc import (

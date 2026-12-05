@@ -10,8 +10,8 @@ import numpy as np
 from numpy.typing import NDArray
 from scipy.signal import find_peaks
 from sigpipe.algorithms.picking.dispersion.curve import min_resolvable_wavelength
+from sigpipe.algorithms.quality.image import noise_floor
 from sigpipe.base.dispersion_image import DispersionImage
-from sigpipe.masw.quality.image import noise_floor
 
 # The rows' frequency step (Hz), and the maxima a row keeps.
 STEP_HZ = 2.5

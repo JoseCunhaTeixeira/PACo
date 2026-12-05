@@ -15,11 +15,11 @@ from typing import Any
 import anyio
 import pytest
 from mcp import Client
-from sigpipe.masw.inversion import InversionParameters
-from sigpipe.masw.inversion.priors import MIN_LAYERS, Derived, derive_inversion
-from sigpipe.masw.inversion.window import invert_window
-from sigpipe.masw.picks import CURVES_FILE
-from sigpipe.masw.runs import find_run
+from sigpipe.algorithms.inversion.priors import MIN_LAYERS, Derived, derive_inversion
+from sigpipe.algorithms.inversion.rayleigh.seismic.parameters import InversionParameters
+from sigpipe.dataio.dispersion.picks import CURVES_FILE
+from sigpipe.dataio.inversion.window import invert_window
+from sigpipe.dataio.run import find_run
 
 from paco.autonomous import server
 from paco.autonomous.host.card import card

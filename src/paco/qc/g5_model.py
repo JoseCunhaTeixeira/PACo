@@ -14,11 +14,10 @@ from collections.abc import Iterable, Mapping
 from typing import Any
 
 from pydantic import ConfigDict, Field
-from sigpipe.algorithms.inversion.rayleigh.seismic.parameters import SAVE_EVERY
-from sigpipe.masw.inversion import InversionParameters
-from sigpipe.masw.inversion.measuring import InversionMeasures, ModeCheck, ModelFit
-from sigpipe.masw.inversion.priors import MIN_LAYERS, THICKNESS_STEP_SHARE, VS_STEP_SHARE
-from sigpipe.masw.quality.model import (
+from sigpipe.algorithms.inversion.measuring import InversionMeasures, ModeCheck, ModelFit
+from sigpipe.algorithms.inversion.priors import MIN_LAYERS, THICKNESS_STEP_SHARE, VS_STEP_SHARE
+from sigpipe.algorithms.inversion.rayleigh.seismic.parameters import SAVE_EVERY, InversionParameters
+from sigpipe.algorithms.quality.model import (
     BAND_NAMES,
     ModelLimits,
     fits_within,

@@ -12,7 +12,7 @@ from pathlib import Path
 
 import pytest
 from sigpipe.algorithms.presets import make_preset
-from sigpipe.masw.runs import find_run, load_manifest
+from sigpipe.dataio.run import find_run, load_manifest
 
 from paco.autonomous.host import answer
 from paco.autonomous.tools import commit as committing

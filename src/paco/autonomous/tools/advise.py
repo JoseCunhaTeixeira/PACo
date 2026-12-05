@@ -11,10 +11,10 @@ from functools import partial
 from pathlib import Path
 from typing import Any, Literal
 
-from sigpipe.masw.profiles import load_profile
-from sigpipe.masw.runs import RunManifest
-from sigpipe.masw.runs.writing import write_atomic
-from sigpipe.masw.windows import MASWWindow
+from sigpipe.base.window import MASWWindow
+from sigpipe.dataio.profile import load_profile
+from sigpipe.dataio.run import RunManifest
+from sigpipe.dataio.run.writing import write_atomic
 
 from paco.autonomous.tools.given import given_of, with_line
 from paco.autonomous.tools.trials import (

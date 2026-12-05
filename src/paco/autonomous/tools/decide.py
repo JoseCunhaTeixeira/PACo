@@ -22,8 +22,8 @@ from pathlib import Path
 from typing import Literal
 
 from pydantic import BaseModel, ConfigDict
-from sigpipe.masw.picks import CURVES_FILE
-from sigpipe.masw.runs import RunManifest
+from sigpipe.dataio.dispersion.picks import CURVES_FILE
+from sigpipe.dataio.run import RunManifest
 
 from paco.autonomous.sensors.flags import flag_class
 from paco.autonomous.tools.pick import Picked, manifest_of, neighbours, passing_curves, picks_of

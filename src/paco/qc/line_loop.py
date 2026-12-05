@@ -21,12 +21,13 @@ from typing import Any, Literal, cast
 
 from pydantic import BaseModel, ConfigDict, Field
 from sigpipe.algorithms.presets import ActivePreset, PassivePreset, apply_overrides, resolve_preset
-from sigpipe.masw.profiles import Profile
-from sigpipe.masw.runs import RecordOutcome, start_worker
-from sigpipe.masw.runs.processing import RECORDS_FOLDER, preprocess_records
-from sigpipe.masw.runs.stopping import finished
-from sigpipe.masw.runs.writing import write_atomic
-from sigpipe.masw.windows import Exclusions, MASWWindow
+from sigpipe.base.profile import Profile
+from sigpipe.base.window import Exclusions, MASWWindow
+from sigpipe.dataio.run import RecordOutcome
+from sigpipe.dataio.run.writing import write_atomic
+from sigpipe.runs import start_worker
+from sigpipe.runs.processing import RECORDS_FOLDER, preprocess_records
+from sigpipe.runs.stopping import finished
 from sigpipe.workers import one_thread_each
 
 from paco import stopping

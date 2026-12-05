@@ -35,10 +35,10 @@ import numpy as np
 from matplotlib.axes import Axes
 from matplotlib.figure import Figure
 from sigpipe.algorithms.dispersion.phase_shift import phase_shift
-from sigpipe.masw.profiles import load_profile
-from sigpipe.masw.windows.building import build_windows
-from sigpipe.masw.windows.models import MASWParameters, MASWWindow
-from sigpipe.masw.workspace import Folders
+from sigpipe.algorithms.windowing.building import build_windows
+from sigpipe.base.window import MASWParameters, MASWWindow
+from sigpipe.base.workspace import Folders
+from sigpipe.dataio.profile import load_profile
 
 from paco.qc.images import SEGMENT_S, virtual_shot
 from paco.synthetic.grounds import Lateral

@@ -16,8 +16,9 @@ from typing import Any
 from pydantic import ValidationError
 from sigpipe.algorithms.picking.dispersion.lasso import pick_lasso
 from sigpipe.algorithms.picking.dispersion.tracking import PickingParameters
+from sigpipe.algorithms.quality.curve import pick_of
 from sigpipe.base.dispersion_curve import DispersionCurve, Mode
-from sigpipe.masw.modes import (
+from sigpipe.dataio.dispersion.modes import (
     WAVE,
     hand_curves,
     label_run,
@@ -25,9 +26,8 @@ from sigpipe.masw.modes import (
     mode_curves,
     save_modes,
 )
-from sigpipe.masw.picks import CURVES_FILE, save_picks_figures
-from sigpipe.masw.quality.curve import pick_of
-from sigpipe.masw.runs import (
+from sigpipe.dataio.dispersion.picks import CURVES_FILE, save_picks_figures
+from sigpipe.dataio.run import (
     RunError,
     RunManifest,
     find_run,
@@ -36,8 +36,8 @@ from sigpipe.masw.runs import (
     window_folders,
     xmid_of,
 )
-from sigpipe.masw.runs.finding import IMAGE_FILE
-from sigpipe.masw.runs.origin import JUDGED
+from sigpipe.dataio.run.finding import IMAGE_FILE
+from sigpipe.dataio.run.origin import JUDGED
 
 from paco.llm.chat import chat_model
 from paco.llm.protocol import ChatModel
@@ -85,7 +85,7 @@ def pick_line(
 ) -> QCReport:
     """Pick the windows `units` of run `run_id` (every window whose image passed G2 when None;
     in a run processed in PAC's pages, every window with an image) from the line's modes, every
-    window with an image labelled together (sigpipe.masw.modes), within the band `changes`
+    window with an image labelled together (sigpipe.dataio.dispersion.modes), within the band `changes`
     gives (its fmin and fmax); then G3 on each window's M0 and G4 over the line. The labels follow
     the current rules, as PAC's Auto-pick does (the same on every run: from λmin up, no cap at
     three window lengths), the run's record of its configuration updated to them. A curve a person

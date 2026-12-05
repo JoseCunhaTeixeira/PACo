@@ -33,9 +33,9 @@ from mcp import Client
 from mcp.shared.dispatcher import ProgressFnT
 from mcp.types import CallToolResult, RequestParamsMeta, TextContent, Tool
 from openai.types.chat import ChatCompletionContentPartParam, ChatCompletionMessageParam
-from sigpipe.masw.profiles import ProfileError, load_profile
-from sigpipe.masw.runs import find_run
-from sigpipe.masw.runs.writing import write_atomic
+from sigpipe.dataio.profile import ProfileError, load_profile
+from sigpipe.dataio.run import find_run
+from sigpipe.dataio.run.writing import write_atomic
 
 from paco import inspection
 from paco.agent.answer import AnswerError

@@ -12,8 +12,8 @@ import httpx2
 import openai
 import pytest
 from openai.types.chat import ChatCompletionFunctionToolParam, ChatCompletionMessageParam
-from sigpipe.masw.profiles import load_profile
-from sigpipe.masw.runs import RunManifest
+from sigpipe.dataio.profile import load_profile
+from sigpipe.dataio.run import RunManifest
 
 from paco.agent import Filled, OpenAIChat, Reply, Step, ToolCall, ToolStep, Transcript
 from paco.agent.answer import SCHEMA as ANSWER_SCHEMA

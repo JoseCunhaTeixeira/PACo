@@ -16,7 +16,7 @@ from typing import Any, cast
 
 from openai.types.chat import ChatCompletionMessageParam
 from pydantic import Field, ValidationError
-from sigpipe.masw.runs import RunManifest, find_run
+from sigpipe.dataio.run import RunManifest, find_run
 
 from paco import prompts as paco_prompts
 from paco.agent.answer import AnswerError, AnswerForm, unfound_numbers

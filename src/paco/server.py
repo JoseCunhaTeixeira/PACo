@@ -29,11 +29,14 @@ from mcp.shared.exceptions import MCPError
 from mcp.types import ToolAnnotations
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
 from sigpipe.algorithms import presets
+from sigpipe.algorithms.inversion import priors
+from sigpipe.algorithms.inversion.rayleigh.seismic.parameters import InversionParameters
 from sigpipe.base.explaining import explain_errors
-from sigpipe.masw import profiles, runs
-from sigpipe.masw.inversion import InversionParameters, priors
-from sigpipe.masw.runs import caching
-from sigpipe.masw.runs.writing import run_lock
+from sigpipe.base.profile import MODES as PROFILE_MODES
+from sigpipe.dataio.profile import inspect_profile, load_profile
+from sigpipe.dataio.run import RunError, find_run, load_manifest
+from sigpipe.dataio.run.writing import run_lock
+from sigpipe.runs import caching
 from sigpipe.workers import one_thread_each
 
 from paco import choices, ignoring, inspection, inversion, logs, prompts, qc, stopping
@@ -139,7 +142,7 @@ def _agent_errors[**P, R](tool: Callable[P, R]) -> Callable[P, R]:
         except qc.Stuck as error:
             outcome = STUCK
             raise ToolError(f"{STUCK} {error}") from error
-        except runs.RunError as error:
+        except RunError as error:
             outcome = "[precondition]"
             raise ToolError(f"[precondition] {error}") from error
         except ValueError as error:
@@ -265,7 +268,7 @@ def run_processing(
         anyio.from_thread.run(ctx.report_progress, done, total, f"{done} of {total} windows")
 
     settings = _settings()
-    spacing = profiles.inspect_profile(profile, settings).receiver_spacing_m
+    spacing = inspect_profile(profile, settings).receiver_spacing_m
     conversation = _conversation(ctx)
     overrides = _asked_window(conversation, overrides)
     overrides, in_metres = qc.in_receivers(overrides, spacing)
@@ -288,7 +291,7 @@ def run_processing(
         overrides = {**(overrides or {}), "mode": mode}
     result = qc.process_line(profile, overrides, settings, _qc_config(settings), report)
     choices.worked(conversation, result.run_id)
-    choice = qc.read_length_choice(runs.find_run(result.run_id, settings))
+    choice = qc.read_length_choice(find_run(result.run_id, settings))
     given = qc.given_length(overrides) is not None
     processed = _stage_result(
         result,
@@ -298,9 +301,9 @@ def run_processing(
         "Processed",
     )
     lengths = qc.describe_lengths(choice) if choice is not None else ()
-    muting = qc.read_mute_choice(runs.find_run(result.run_id, settings))
+    muting = qc.read_mute_choice(find_run(result.run_id, settings))
     mutes = qc.describe_mutes(muting) if muting is not None else ()
-    manifest = runs.load_manifest(result.run_id, settings)
+    manifest = load_manifest(result.run_id, settings)
     used = qc.processing_used(manifest, overrides, (*in_metres, *_line_notes(result)))
     return processed.model_copy(
         update={"lengths": lengths, "mutes": mutes, "used": used, "ignored": ignored}
@@ -369,8 +372,8 @@ def pick(
     settings = _settings()
     with _writing(run_id, "pick"):
         conversation = _conversation(ctx)
-        run_folder = runs.find_run(run_id, settings)
-        manifest = runs.load_manifest(run_id, settings)
+        run_folder = find_run(run_id, settings)
+        manifest = load_manifest(run_id, settings)
         positions = _asked_positions(conversation, positions)
         cleaned = _typos_refused(ignoring.picking_changes(changes))
         changes, ignored = cleaned.values, cleaned.ignored
@@ -448,8 +451,8 @@ def invert(
     _parse(InversionParameters, checked, "parameters", "inversion_settings")
     with _writing(run_id, "invert"):
         conversation = _conversation(ctx)
-        run_folder = runs.find_run(run_id, settings)
-        manifest = runs.load_manifest(run_id, settings)
+        run_folder = find_run(run_id, settings)
+        manifest = load_manifest(run_id, settings)
         positions = _asked_positions(conversation, positions)
         units, read = _positions(run_id, positions, settings)
         given = _given(parameters=parameters, positions=positions)
@@ -534,8 +537,8 @@ def invert_petro(
     settings = _settings()
     with _writing(run_id, "invert_petro"):
         conversation = _conversation(ctx)
-        run_folder = runs.find_run(run_id, settings)
-        manifest = runs.load_manifest(run_id, settings)
+        run_folder = find_run(run_id, settings)
+        manifest = load_manifest(run_id, settings)
         planned = choices.soils(run_folder, manifest, conversation, model, windows, hand)
         if isinstance(planned, choices.Choice):
             return _chosen(planned)
@@ -577,8 +580,8 @@ def redo(
     settings = _settings()
     with _writing(run_id, "redo"):
         units = qc.select_windows(run_id, settings, xmids, flag)
-        run_folder = runs.find_run(run_id, settings)
-        manifest = runs.load_manifest(run_id, settings)
+        run_folder = find_run(run_id, settings)
+        manifest = load_manifest(run_id, settings)
         work = qc.run_work(run_folder, manifest)
         cleaned = (
             ignoring.picking_changes(changes)
@@ -597,8 +600,8 @@ def redo(
         if stage == "inversion":
             if hand == "keep":
                 units = [unit for unit in units if work[unit].model != "user"]
-            run_folder = runs.find_run(run_id, settings)
-            n_windows = len(runs.load_manifest(run_id, settings).windows)
+            run_folder = find_run(run_id, settings)
+            n_windows = len(load_manifest(run_id, settings).windows)
             qc.check_budget(run_id, run_folder, qc.read_qc_config(run_folder), n_windows)
             record = qc.submit_inversion(run_id, None, settings, ignored=ignored)
             JOBS.submit(
@@ -637,9 +640,7 @@ def redo(
             _after_picking(report),
             f"Redid the {stage.replace('_', ' ')} of",
         )
-        processing = qc.processing_used(
-            runs.load_manifest(run_id, settings), None, _line_notes(report)
-        )
+        processing = qc.processing_used(load_manifest(run_id, settings), None, _line_notes(report))
         return redone.model_copy(update={"used": processing + picking, "ignored": ignored})
 
 
@@ -656,7 +657,7 @@ def _images_cache() -> caching.Cache | None:
 def _writing(run_id: str, tool: str) -> AbstractContextManager[None]:
     """Run `run_id` held by PACo while `tool` writes it: PAC's pages and PACo's other
     writers are refused meanwhile; one writing it already, waited for a little, then said."""
-    run_folder = runs.find_run(run_id, get_settings())
+    run_folder = find_run(run_id, get_settings())
     return run_lock(run_folder, f"PACo ({tool})", wait_s=WRITER_WAIT_S)
 
 
@@ -737,7 +738,7 @@ def _traced(
     if not isinstance(meta, dict) or "conversation" not in meta:
         return
     try:
-        run_folder = runs.find_run(run_id, get_settings())
+        run_folder = find_run(run_id, get_settings())
         line = {
             "at": datetime.now(UTC).isoformat(timespec="seconds"),
             **{key: meta.get(key) for key in ("conversation", "turn", "prompts", "scope")},
@@ -748,7 +749,7 @@ def _traced(
         }
         with (run_folder / CALLS_FILE).open("a", encoding="utf-8") as calls:
             calls.write(json.dumps(line, default=str) + "\n")
-    except (runs.RunError, OSError) as error:
+    except (RunError, OSError) as error:
         logger.warning("No trace of %s on run %s: %s", tool, run_id, error)
 
 
@@ -760,7 +761,7 @@ def _job_status(job_id: str, settings: Settings) -> inversion.InversionStatus:
     status = inversion.summarize_inversion(record, live=live)
     if live:
         return status
-    run_folder = runs.find_run(record.run_id, settings)
+    run_folder = find_run(record.run_id, settings)
     attempts = qc.read_attempts(run_folder)
     used = qc.inversion_used(attempts, [window.folder for window in record.windows], record.given)
     update: dict[str, Any] = {"used": used}
@@ -783,7 +784,7 @@ def _line_notes(report: qc.QCReport) -> tuple[str, ...]:
 def _picking_used(
     run_id: str, settings: Settings, given: dict[str, Any] | None = None
 ) -> tuple[str, ...]:
-    run_folder = runs.find_run(run_id, settings)
+    run_folder = find_run(run_id, settings)
     # The line's modes labelled, unless the run's picks tracked M0 (a run picked before).
     picks = [
         attempt.how
@@ -819,7 +820,7 @@ def _stage_result(
     summary = qc.summarize_report(report, gates)
     summary, truncated = qc.capped(f"Positions: {read}.\n{summary}" if read else summary)
     left = qc.left_out(report, gates)
-    given = qc.given_of(runs.find_run(report.run_id, get_settings()))
+    given = qc.given_of(find_run(report.run_id, get_settings()))
     families = dict.fromkeys(qc.FAMILY[stage] for stage in stages if stage in qc.FAMILY)
     kept = tuple(leaf for family in families for leaf in qc.leaves(given.get(family, {})))
     status: qc.Status = "stuck" if next_step.stuck else ("partial" if left else "ok")
@@ -842,7 +843,7 @@ def _positions(
     """The windows at `positions` (None: the whole line) and how each position was read."""
     if not positions:
         return None, ""
-    return qc.at_positions(runs.load_manifest(run_id, settings), positions)
+    return qc.at_positions(load_manifest(run_id, settings), positions)
 
 
 def _conversation(ctx: Context) -> choices.Conversation:
@@ -972,12 +973,12 @@ def _asked_positions(
 def _taken(run_id: str, units: list[str], settings: Settings) -> tuple[list[str], list[str]]:
     """Of `units`, the windows whose curve the inversion takes, and those left out; refused
     when none is left."""
-    run_folder = runs.find_run(run_id, settings)
-    ready = qc.invertible(run_folder, runs.load_manifest(run_id, settings))
+    run_folder = find_run(run_id, settings)
+    ready = qc.invertible(run_folder, load_manifest(run_id, settings))
     taken = [unit for unit in units if unit in ready]
     if not taken:
         where = qc.stretches([_xmid(unit) for unit in units])
-        raise runs.RunError(
+        raise RunError(
             f"Run '{run_id}' has no curve the inversion takes at {where}: none there, or G3 or "
             "G4 rejected it."
         )
@@ -1017,8 +1018,8 @@ def _chosen(asked: choices.Choice, ignored: tuple[str, ...] = ()) -> StageResult
 def _judged_first(run_id: str, settings: Settings) -> tuple[str, ...]:
     """The run's automatic curves no gate judged (PAC's own automatic picks), judged before
     the inversion takes them: what G3 and G4 said, for the job's notes; none to judge, none."""
-    run_folder = runs.find_run(run_id, settings)
-    work = qc.run_work(run_folder, runs.load_manifest(run_id, settings))
+    run_folder = find_run(run_id, settings)
+    work = qc.run_work(run_folder, load_manifest(run_id, settings))
     if not any(one.m0 == "unjudged" for one in work.values()):
         return ()
     report = qc.judge_curves(run_id, settings)
@@ -1094,11 +1095,11 @@ def _after_petro(report: qc.QCReport) -> _Next:
 def _preset(profile: str, mode: str | None = None) -> str:
     """The preset for `profile` in `mode`, by default the one named after its kind; refused
     when the profile cannot be processed that way."""
-    kind = profiles.load_profile(profile, get_settings()).kind
+    kind = load_profile(profile, get_settings()).kind
     if mode is None:
         return kind.value
-    if mode not in profiles.MODES[kind]:
-        modes = ", ".join(profiles.MODES[kind])
+    if mode not in PROFILE_MODES[kind]:
+        modes = ", ".join(PROFILE_MODES[kind])
         raise ValueError(f"Profile '{profile}' is {kind}: its modes are {modes}.")
     return mode
 

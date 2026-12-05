@@ -12,9 +12,10 @@ import pytest
 from mcp import Client
 from mcp.types import CallToolResult, RequestParamsMeta, Tool
 from sigpipe.algorithms.presets import override_schema
-from sigpipe.masw.picks import load_curves
-from sigpipe.masw.runs import caching, find_run
-from sigpipe.masw.runs.writing import run_lock
+from sigpipe.dataio.dispersion.picks import load_curves
+from sigpipe.dataio.run import find_run
+from sigpipe.dataio.run.writing import run_lock
+from sigpipe.runs import caching
 
 from paco import inspection, server
 from paco.settings import Settings, get_settings

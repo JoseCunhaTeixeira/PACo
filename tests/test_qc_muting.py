@@ -10,7 +10,7 @@ from sigpipe.algorithms.presets import make_preset
 from sigpipe.base.acquisition import LinearAcquisition
 from sigpipe.base.coordinate import Coordinate
 from sigpipe.base.stream import Stream
-from sigpipe.masw.runs import find_run, list_runs
+from sigpipe.dataio.run import find_run, list_runs
 
 from paco.evaluation.defects import REFRACTED
 from paco.evaluation.defects import _refracted as refracted  # pyright: ignore[reportPrivateUsage]

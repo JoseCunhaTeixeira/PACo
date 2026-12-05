@@ -10,9 +10,9 @@ import pytest
 from sigpipe.algorithms.picking.dispersion.tracking import PickingParameters
 from sigpipe.algorithms.presets import make_preset, resolve_preset
 from sigpipe.base import Coordinate, LinearAcquisition, Stream
-from sigpipe.masw.profiles import Profile
-from sigpipe.masw.runs.processing import preprocess_records
-from sigpipe.masw.windows import Exclusions
+from sigpipe.base.profile import Profile
+from sigpipe.base.window import Exclusions
+from sigpipe.runs.processing import preprocess_records
 
 from paco.qc import segments
 from paco.qc.g1_signal import SignalThresholds

@@ -28,10 +28,13 @@ from sigpipe.algorithms.presets import (
     resolve_preset,
     stage_kwargs,
 )
-from sigpipe.masw.profiles import Profile, ProfileError, load_profile
-from sigpipe.masw.quality.measures import decay_outliers, spectral_outliers
-from sigpipe.masw.runs import RecordOutcome, RunError, RunManifest, load_image, load_manifest
-from sigpipe.masw.runs.processing import (
+from sigpipe.algorithms.quality.measures import decay_outliers, spectral_outliers
+from sigpipe.algorithms.windowing import build_windows
+from sigpipe.base.profile import Profile
+from sigpipe.base.window import Exclusions
+from sigpipe.dataio.profile import ProfileError, load_profile
+from sigpipe.dataio.run import RecordOutcome, RunError, RunManifest, load_image, load_manifest
+from sigpipe.runs.processing import (
     GEOMETRIES,
     RECORDS_FOLDER,
     ProgressCallback,
@@ -40,8 +43,7 @@ from sigpipe.masw.runs.processing import (
     process_windows,
     write_manifest,
 )
-from sigpipe.masw.runs.stopping import Stopped
-from sigpipe.masw.windows import Exclusions, build_windows
+from sigpipe.runs.stopping import Stopped
 from sigpipe.transformers.composites import PREPROCESSED, record_folder
 
 from paco import stopping

@@ -5,7 +5,7 @@ from collections.abc import Mapping, Sequence
 from itertools import pairwise
 from typing import Any, cast
 
-from sigpipe.masw.runs import RunError, RunManifest
+from sigpipe.dataio.run import RunError, RunManifest
 
 
 def shown_xmid(xmid: float) -> str:

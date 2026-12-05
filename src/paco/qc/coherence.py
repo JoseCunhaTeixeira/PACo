@@ -22,14 +22,15 @@ from sigpipe.algorithms.presets import (
     resolve_preset,
     stage_kwargs,
 )
+from sigpipe.algorithms.windowing import build_windows
+from sigpipe.algorithms.windowing.building import Geometry
 from sigpipe.base.dispersion_curve import DispersionCurve
-from sigpipe.masw.profiles import Profile
-from sigpipe.masw.runs import RecordOutcome, RunError, WindowOutcome, load_image
-from sigpipe.masw.runs.processing import RECORDS_FOLDER, process_windows
-from sigpipe.masw.runs.writing import write_atomic
-from sigpipe.masw.windows import Exclusions, MASWWindow, build_windows
-from sigpipe.masw.windows import nearest_offset as window_nearest_offset
-from sigpipe.masw.windows.building import Geometry
+from sigpipe.base.profile import Profile
+from sigpipe.base.window import Exclusions, MASWWindow
+from sigpipe.base.window import nearest_offset as window_nearest_offset
+from sigpipe.dataio.run import RecordOutcome, RunError, WindowOutcome, load_image
+from sigpipe.dataio.run.writing import write_atomic
+from sigpipe.runs.processing import RECORDS_FOLDER, process_windows
 
 from paco import stopping
 from paco.qc.g2_image import ImageThresholds, judge_image

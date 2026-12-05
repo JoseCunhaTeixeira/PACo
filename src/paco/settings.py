@@ -41,7 +41,7 @@ class Settings(BaseSettings):
     # none. Changed between runs only: a run records the values it used.
     qc_config: Path | None = None
     # The windows' images kept, to be taken again when a call makes the same image (the same
-    # code, records and settings: sigpipe.masw.runs.caching): where (None: <output_dir>/.cache),
+    # code, records and settings: sigpipe.runs.caching): where (None: <output_dir>/.cache),
     # and how many GB at most, the images used longest ago removed first; 0 keeps none. Emptied
     # when a session ends (paco.runs.clear_image_cache).
     cache_dir: Path | None = None

@@ -19,7 +19,8 @@ from collections.abc import Callable, Sequence
 from functools import partial
 from pathlib import Path
 
-from sigpipe.masw.inversion.window import (
+from sigpipe.dataio.dispersion.picks import load_curves
+from sigpipe.dataio.inversion.window import (
     PARAMETERS_FILE,
     SAMPLES_FILE,
     load_misfits,
@@ -29,10 +30,9 @@ from sigpipe.masw.inversion.window import (
     load_spread,
     load_vs_spread,
 )
-from sigpipe.masw.picks import load_curves
-from sigpipe.masw.runs.finding import IMAGE_FILE, load_image, window_folders
-from sigpipe.masw.runs.history import log_entries, read_changes
-from sigpipe.masw.runs.models import RunManifest
+from sigpipe.dataio.run.finding import IMAGE_FILE, load_image, window_folders
+from sigpipe.dataio.run.history import log_entries, read_changes
+from sigpipe.dataio.run.models import RunManifest
 
 MANIFEST = "run.json"
 PETRO = importlib.util.find_spec("santiludo") is not None
@@ -46,7 +46,7 @@ def _petro_loaders(folder: Path) -> list[Callable[[], object]]:
     """The loaders of window folder `folder`'s petrophysical files; none without santiludo."""
     if not PETRO:
         return []
-    from sigpipe.masw.petro.window import (
+    from sigpipe.dataio.petro_model.window import (
         QUANTITIES,
         load_modeled_curve,
         load_petro_model,

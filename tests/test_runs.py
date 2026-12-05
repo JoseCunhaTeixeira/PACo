@@ -7,18 +7,13 @@ from typing import Any
 
 import pytest
 from sigpipe.algorithms.presets import PresetError, make_preset, resolve_preset
-from sigpipe.masw.profiles import Profile, ProfileError, summarize
-from sigpipe.masw.runs import (
-    RunError,
-    RunManifest,
-    WindowOutcome,
-    find_run,
-    load_manifest,
-    processing,
-    run_processing,
-)
-from sigpipe.masw.runs.caching import Cache
-from sigpipe.masw.windows import MASWWindow, build_windows
+from sigpipe.algorithms.windowing import build_windows
+from sigpipe.base.profile import Profile
+from sigpipe.base.window import MASWWindow
+from sigpipe.dataio.profile import ProfileError, summarize
+from sigpipe.dataio.run import RunError, RunManifest, WindowOutcome, find_run, load_manifest
+from sigpipe.runs import processing, run_processing
+from sigpipe.runs.caching import Cache
 
 from paco.runs import PACKAGES, RunSummary, clear_image_cache, summarize_run
 from paco.settings import Settings
@@ -276,7 +271,7 @@ def test_invalid_requests_are_refused_before_writing(
 
 
 class _FrozenClock:
-    """Stands in for datetime in sigpipe.masw.runs.processing: every call is the same second."""
+    """Stands in for datetime in sigpipe.runs.processing: every call is the same second."""
 
     @staticmethod
     def now(tz: tzinfo | None = None) -> datetime:

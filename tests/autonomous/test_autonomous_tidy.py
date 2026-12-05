@@ -6,7 +6,7 @@ from pathlib import Path
 
 import numpy as np
 import pytest
-from sigpipe.masw.runs.finding import IMAGE_FILE
+from sigpipe.dataio.run.finding import IMAGE_FILE
 
 from paco.autonomous.host.loop import Host
 from paco.autonomous.sensors.scorecard import Scorecard

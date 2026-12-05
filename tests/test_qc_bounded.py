@@ -12,7 +12,7 @@ from typing import Any, cast
 import numpy as np
 import pytest
 from openai.types.chat import ChatCompletionFunctionToolParam, ChatCompletionMessageParam
-from sigpipe.masw.runs import RunManifest
+from sigpipe.dataio.run import RunManifest
 from test_qc_line_picking import _write_line  # pyright: ignore[reportPrivateUsage]
 
 from paco.llm.protocol import Filled, Reply

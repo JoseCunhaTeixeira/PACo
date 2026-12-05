@@ -13,9 +13,9 @@ from pathlib import Path
 import pytest
 from autonomous_judged import JudgedLine
 from pydantic import ValidationError
-from sigpipe.masw.inversion.priors import derive_inversion
-from sigpipe.masw.picks import CURVES_FILE
-from sigpipe.masw.runs import find_run
+from sigpipe.algorithms.inversion.priors import derive_inversion
+from sigpipe.dataio.dispersion.picks import CURVES_FILE
+from sigpipe.dataio.run import find_run
 
 from paco.autonomous.host import answer
 from paco.autonomous.host.card import card

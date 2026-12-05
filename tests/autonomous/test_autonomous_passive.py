@@ -12,7 +12,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 import pytest
-from sigpipe.masw.runs import find_run, load_manifest
+from sigpipe.dataio.run import find_run, load_manifest
 
 from paco.autonomous.host import answer
 from paco.autonomous.host.card import card

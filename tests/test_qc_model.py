@@ -6,8 +6,7 @@ and a retry's changes as one set of parameters."""
 from typing import Any
 
 import pytest
-from sigpipe.masw.inversion import InversionParameters
-from sigpipe.masw.inversion.measuring import (
+from sigpipe.algorithms.inversion.measuring import (
     USEFUL_REFERENCE,
     BandFit,
     BoundShare,
@@ -15,6 +14,7 @@ from sigpipe.masw.inversion.measuring import (
     ModeCheck,
     ModelFit,
 )
+from sigpipe.algorithms.inversion.rayleigh.seismic.parameters import InversionParameters
 
 from paco.qc.g5_model import ModelThresholds, judge_model
 from paco.qc.models import Flag, GateResult

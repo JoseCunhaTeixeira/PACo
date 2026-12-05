@@ -7,8 +7,8 @@ from pathlib import Path
 from typing import Any
 
 import pytest
-from sigpipe.masw.profiles import Profile
-from sigpipe.masw.runs import find_run, load_manifest
+from sigpipe.base.profile import Profile
+from sigpipe.dataio.run import find_run, load_manifest
 
 from paco.qc import QCConfig, latest, processing_used, read_attempts, read_report
 from paco.qc import line as line_module

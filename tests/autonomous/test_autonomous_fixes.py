@@ -10,7 +10,7 @@ from pathlib import Path
 import anyio
 import pytest
 from mcp import Client
-from sigpipe.masw.runs import find_run
+from sigpipe.dataio.run import find_run
 
 from paco.autonomous import server
 from paco.autonomous.tools.pick import picks_of

@@ -21,42 +21,32 @@ from typing import Any, NamedTuple, cast
 
 import numpy as np
 from pydantic import ValidationError
-from sigpipe.algorithms.inversion.rayleigh.seismic.mcmc import Ran
-from sigpipe.algorithms.picking.dispersion.curve import longest_reached_wavelength
-from sigpipe.base import DispersionCurve
-from sigpipe.base.dispersion_curve import Mode
-from sigpipe.masw.inversion import (
-    InversionError,
-    InversionParameters,
-    WindowSampling,
-    finish_window,
-    window_sampling,
-)
-from sigpipe.masw.inversion.measuring import InversionMeasures, measure_inversion, report_depths
-from sigpipe.masw.inversion.priors import (
+from sigpipe.algorithms.inversion.measuring import InversionMeasures, report_depths
+from sigpipe.algorithms.inversion.priors import (
     FIXED_KEYS,
     MIN_LAYERS,
     THICKNESS_STEP_SHARE,
     Derived,
+    InversionError,
     broadcast_layers,
     checkable,
     derive_inversion,
 )
-from sigpipe.masw.inversion.section import save_comparison, save_section, save_sections_file
-from sigpipe.masw.inversion.summary import save_line_summary
-from sigpipe.masw.inversion.window import M0
-from sigpipe.masw.picks import CURVES_FILE, load_curves
-from sigpipe.masw.runs import (
-    RunError,
-    RunManifest,
-    find_run,
-    load_manifest,
-    start_worker,
-    window_length,
-)
-from sigpipe.masw.runs.scheduling import Scheduler, Split
-from sigpipe.masw.runs.stopping import Stopped, commit, staging, undo
-from sigpipe.masw.runs.writing import RunBusy, run_lock, write_atomic
+from sigpipe.algorithms.inversion.rayleigh.seismic.mcmc import Ran
+from sigpipe.algorithms.inversion.rayleigh.seismic.parameters import InversionParameters
+from sigpipe.algorithms.picking.dispersion.curve import longest_reached_wavelength
+from sigpipe.base import DispersionCurve
+from sigpipe.base.dispersion_curve import Mode
+from sigpipe.dataio.dispersion.picks import CURVES_FILE, load_curves
+from sigpipe.dataio.inversion.line import save_comparison, save_section, save_sections_file
+from sigpipe.dataio.inversion.measuring import measure_inversion
+from sigpipe.dataio.inversion.summary import save_line_summary
+from sigpipe.dataio.inversion.window import M0, WindowSampling, finish_window, window_sampling
+from sigpipe.dataio.run import RunError, RunManifest, find_run, load_manifest, window_length
+from sigpipe.dataio.run.writing import RunBusy, run_lock, write_atomic
+from sigpipe.runs import start_worker
+from sigpipe.runs.scheduling import Scheduler, Split
+from sigpipe.runs.stopping import Stopped, commit, staging, undo
 from sigpipe.workers import one_thread_each
 
 from paco import stopping
@@ -1039,6 +1029,6 @@ def _finish_and_measure(
 
 def window_modes(folder: Path) -> tuple[Mode, ...]:
     """The modes a window's inversion inverts: every one picked in it, as PAC inverts them by
-    default, M0 always: the line's modes PACo labels together (sigpipe.masw.modes) and those a
+    default, M0 always: the line's modes PACo labels together (sigpipe.dataio.dispersion.modes) and those a
     person picked in PAC. G5 checks each curve against the model's modes (mode_mismatch)."""
     return tuple(sorted({curve.mode for curve in load_curves(folder) or ()} | {M0}))  # pyright: ignore[reportUnhashable]

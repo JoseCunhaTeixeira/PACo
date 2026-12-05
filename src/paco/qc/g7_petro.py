@@ -8,14 +8,14 @@ from collections.abc import Sequence
 from typing import TYPE_CHECKING
 
 from pydantic import ConfigDict
-from sigpipe.masw.quality.model import BAND_NAMES
-from sigpipe.masw.quality.soil import SoilLimits, measure_soil
+from sigpipe.algorithms.quality.model import BAND_NAMES
+from sigpipe.algorithms.quality.soil import SoilLimits, measure_soil
 
 from paco.qc.models import Flag, GateResult, Kept, Metric, Reject
 
 if TYPE_CHECKING:
     # Its module runs santiludo's rock physics: an extra (paco.qc.petro).
-    from sigpipe.masw.petro.measuring import PetroMeasures
+    from sigpipe.dataio.petro_model.measuring import PetroMeasures
 
 GATE = "G7"
 

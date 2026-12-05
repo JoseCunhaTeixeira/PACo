@@ -11,7 +11,7 @@ from typing import Any, cast
 
 from sigpipe.algorithms.picking.dispersion.tracking import PickingParameters
 from sigpipe.algorithms.presets import make_preset
-from sigpipe.masw.runs import RunManifest
+from sigpipe.dataio.run import RunManifest
 
 from paco.qc.models import Attempt
 

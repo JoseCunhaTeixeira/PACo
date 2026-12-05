@@ -15,8 +15,8 @@ from pathlib import Path
 from typing import Any, cast
 
 from pydantic import BaseModel, ConfigDict
-from sigpipe.masw.runs import RunManifest, find_run, window_length
-from sigpipe.masw.runs.writing import write_atomic
+from sigpipe.dataio.run import RunManifest, find_run, window_length
+from sigpipe.dataio.run.writing import write_atomic
 
 from paco.autonomous.host.budgets import EFFORTS, Effort, spent
 from paco.autonomous.host.phases import NAMES, Phase, phase_of

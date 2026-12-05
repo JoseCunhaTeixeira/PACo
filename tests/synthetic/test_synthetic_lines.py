@@ -16,8 +16,9 @@ import pytest
 import yaml
 from obspy import read as read_obspy
 from sigpipe.algorithms.dispersion.phase_shift import phase_shift
-from sigpipe.masw.profiles import ProfileKind, load_profile
-from sigpipe.masw.workspace import Folders
+from sigpipe.base.profile import ProfileKind
+from sigpipe.base.workspace import Folders
+from sigpipe.dataio.profile import load_profile
 
 from paco.synthetic import lines, modes
 from paco.synthetic.grounds import WATER_VP, Family, Ground, Lateral

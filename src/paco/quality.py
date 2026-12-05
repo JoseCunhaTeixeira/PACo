@@ -1,15 +1,15 @@
 """The quality of a dispersion image's M0 pick, as the curve QC (G3) reads it: sigpipe's four
 measures (sharpness against the window's resolution, prominence above the noise floor, agreement
-with the data, constant-wavelength artifact; sigpipe.masw.quality.pick), each with a threshold
+with the data, constant-wavelength artifact; sigpipe.algorithms.quality.pick), each with a threshold
 that raises a named flag. The verdict counts the flags."""
 
 from typing import Literal
 
 from pydantic import BaseModel, ConfigDict
 from sigpipe.algorithms.picking.dispersion.tracking import PickedMode
+from sigpipe.algorithms.quality.curve import PickLimits
+from sigpipe.algorithms.quality.pick import PickMeasures, measure_pick
 from sigpipe.base import DispersionImage
-from sigpipe.masw.quality.curve import PickLimits
-from sigpipe.masw.quality.pick import PickMeasures, measure_pick
 
 
 class QualityParameters(PickLimits):

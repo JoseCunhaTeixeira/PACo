@@ -7,7 +7,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 import pytest
-from sigpipe.masw.runs import RunError
+from sigpipe.dataio.run import RunError
 
 from paco.autonomous.tools.look import Mute, look_survey
 from paco.autonomous.tools.survey import Survey, describe_survey, survey

@@ -5,7 +5,7 @@ passive-active window's stacked correlations, the signal its image is made of, m
 record is (sigpipe's measure_signal, from the virtual source), and a passive window's fk segment
 selection: judged too, more of the data asked when they fall short, then rejected. The changes
 G2 asks of the records or the images are the line's to make, for every window alike (the line
-loop, qc.line_loop). The measures are sigpipe's (sigpipe.masw.quality.image, .measures); G2
+loop, qc.line_loop). The measures are sigpipe's (sigpipe.algorithms.quality.image, .measures); G2
 judges them."""
 
 from collections.abc import Mapping, Sequence
@@ -13,9 +13,9 @@ from typing import Any
 
 import numpy as np
 from pydantic import ConfigDict, Field
+from sigpipe.algorithms.quality.image import ImageLimits, measure_image
+from sigpipe.algorithms.quality.measures import Measure, SignalLimits, SignalReport, measure_signal
 from sigpipe.base import DispersionImage, Stream
-from sigpipe.masw.quality.image import ImageLimits, measure_image
-from sigpipe.masw.quality.measures import Measure, SignalLimits, SignalReport, measure_signal
 
 from paco.qc.models import Flag, GateResult, Keep, Kept, Metric, Override, Reject
 

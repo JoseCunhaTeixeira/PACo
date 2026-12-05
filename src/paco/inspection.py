@@ -7,11 +7,11 @@ from contextvars import ContextVar
 from pathlib import Path
 
 from pydantic import ValidationError
-from sigpipe.masw.inversion.measuring import InversionMeasures
-from sigpipe.masw.picks import load_curves
-from sigpipe.masw.profiles import inspect_profile, list_profiles
-from sigpipe.masw.runs import RunError, RunManifest, find_run, list_runs, load_manifest
-from sigpipe.masw.runs.finding import window_length
+from sigpipe.algorithms.inversion.measuring import InversionMeasures
+from sigpipe.dataio.dispersion.picks import load_curves
+from sigpipe.dataio.profile import inspect_profile, list_profiles
+from sigpipe.dataio.run import RunError, RunManifest, find_run, list_runs, load_manifest
+from sigpipe.dataio.run.finding import window_length
 
 from paco.qc.config import CONFIG_FILE, QCConfig, load_qc_config, read_qc_config
 from paco.qc.g4_profile import LINE

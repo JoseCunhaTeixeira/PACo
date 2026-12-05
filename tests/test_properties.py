@@ -8,8 +8,8 @@ from pathlib import Path
 
 import numpy as np
 import pytest
-from sigpipe.masw.runs import RunError, RunManifest
-from sigpipe.masw.runs.history import LOG_FILE, forget
+from sigpipe.dataio.run import RunError, RunManifest
+from sigpipe.dataio.run.history import LOG_FILE, forget
 
 from paco.qc import Attempt, Stage, append_attempt, read_attempts
 from paco.qc.positions import at_positions, in_receivers

@@ -10,9 +10,9 @@ import math
 import numpy as np
 from pydantic import ConfigDict, Field
 from sigpipe.algorithms.picking.dispersion.tracking import PickedMode, PickingParameters
+from sigpipe.algorithms.quality.curve import CurveLimits, jump_steps, measure_curve, slide_of
+from sigpipe.algorithms.quality.pick import constant_wavelength_start, strong_band
 from sigpipe.base import DispersionImage
-from sigpipe.masw.quality.curve import CurveLimits, jump_steps, measure_curve, slide_of
-from sigpipe.masw.quality.pick import constant_wavelength_start, strong_band
 
 from paco.qc.models import Flag, GateResult, Keep, Kept, Metric, Override, Reject
 from paco.quality import ImageQuality, QualityParameters, quality_of
@@ -59,7 +59,7 @@ def judge_curve(
     the distance from the window's nearest shot to its receivers. `mutable`: whether a mute of
     the line's records is there to try (the line's trials and loop); not (a window's picking, a
     passive line, which has no muting), a flag only a mute would fix rejects. `labelled`: the
-    curve is the line's M0 by its labels (sigpipe.masw.modes), where a brighter mode over it is
+    curve is the line's M0 by its labels (sigpipe.dataio.dispersion.modes), where a brighter mode over it is
     another mode, not a pick off its ridge."""
     picking = picking or PickingParameters()
     # The curve's measures, sigpipe's (PAC's alike), each saying what it covers.

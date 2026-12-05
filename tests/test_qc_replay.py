@@ -7,22 +7,17 @@ from pathlib import Path
 
 import numpy as np
 import pytest
+from sigpipe.algorithms.windowing import build_windows
 from sigpipe.base.dispersion_curve import DispersionCurve
-from sigpipe.masw.picks import save_pick
-from sigpipe.masw.profiles import Profile, load_profile
-from sigpipe.masw.runs import (
-    RunError,
-    find_run,
-    load_image,
-    load_manifest,
-    run_processing,
-    window_folders,
-)
-from sigpipe.masw.runs.caching import Cache, using
-from sigpipe.masw.runs.history import forget, log_entries
-from sigpipe.masw.runs.models import InputFile
-from sigpipe.masw.runs.origin import M0, mark_edited
-from sigpipe.masw.windows import build_windows
+from sigpipe.base.profile import Profile
+from sigpipe.dataio.dispersion.picks import save_pick
+from sigpipe.dataio.profile import load_profile
+from sigpipe.dataio.run import RunError, find_run, load_image, load_manifest, window_folders
+from sigpipe.dataio.run.history import forget, log_entries
+from sigpipe.dataio.run.models import InputFile
+from sigpipe.dataio.run.origin import M0, mark_edited
+from sigpipe.runs import run_processing
+from sigpipe.runs.caching import Cache, using
 
 from paco.qc import LINE, Attempt, QCConfig, judge_run, read_attempts
 from paco.qc import replay as replaying

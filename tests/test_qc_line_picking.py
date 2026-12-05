@@ -15,10 +15,10 @@ from openai.types.chat import ChatCompletionFunctionToolParam, ChatCompletionMes
 from sigpipe.algorithms.presets import stage_kwargs
 from sigpipe.base import Coordinate, LinearAcquisition
 from sigpipe.base.dispersion_curve import DispersionCurve, DispersionCurvesImage, Mode
+from sigpipe.dataio.dispersion.picks import load_curves, save_curves
 from sigpipe.dataio.dispersion.saving import save_dispersion_curves
-from sigpipe.masw.picks import load_curves, save_curves
-from sigpipe.masw.runs import load_image, load_manifest, window_folders
-from sigpipe.masw.runs.origin import curve_origin, mark_auto, mark_edited
+from sigpipe.dataio.run import load_image, load_manifest, window_folders
+from sigpipe.dataio.run.origin import curve_origin, mark_auto, mark_edited
 
 from paco.llm.protocol import Filled, Reply
 from paco.qc import curves as curves_module

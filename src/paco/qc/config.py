@@ -5,10 +5,10 @@ from pathlib import Path
 from typing import Any
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator
+from sigpipe.algorithms.inversion.priors import PriorRules
 from sigpipe.algorithms.picking.dispersion.lines import LineRules as ModeRules
 from sigpipe.algorithms.picking.dispersion.tracking import PickingParameters
-from sigpipe.masw.inversion.priors import PriorRules
-from sigpipe.masw.runs.writing import write_atomic
+from sigpipe.dataio.run.writing import write_atomic
 
 from paco.qc.bounded import BoundedRules
 from paco.qc.coherence import CoherenceRules

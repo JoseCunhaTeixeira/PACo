@@ -18,8 +18,8 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Any, cast
 
 from pydantic import BaseModel, ConfigDict, Field
-from sigpipe.masw.inversion.priors import PriorRules, layering_of
-from sigpipe.masw.runs.writing import write_atomic
+from sigpipe.algorithms.inversion.priors import PriorRules, layering_of
+from sigpipe.dataio.run.writing import write_atomic
 
 from paco.qc import given as paco_given
 from paco.qc.config import CONFIG_FILE, QCConfig, read_qc_config

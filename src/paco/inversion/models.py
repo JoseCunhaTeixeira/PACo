@@ -1,5 +1,5 @@
 """What a run records of its inversion job (inversion.json), and what the agent reads back
-(InversionStatus). The inversion itself is sigpipe's (sigpipe.masw.inversion)."""
+(InversionStatus). The inversion itself is sigpipe's (sigpipe.dataio.inversion.window)."""
 
 from datetime import datetime
 from typing import Any, Literal

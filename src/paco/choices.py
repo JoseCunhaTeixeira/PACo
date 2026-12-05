@@ -28,7 +28,7 @@ from pathlib import Path
 from typing import Any, Literal
 
 from pydantic import ValidationError
-from sigpipe.masw.runs import RunError, RunManifest, find_run, list_runs, load_manifest
+from sigpipe.dataio.run import RunError, RunManifest, find_run, list_runs, load_manifest
 
 from paco.qc.curves import imaged_windows
 from paco.qc.inverting import invertible

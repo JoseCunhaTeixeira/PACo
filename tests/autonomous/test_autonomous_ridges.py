@@ -8,8 +8,8 @@ from sigpipe.base.acquisition import Acquisition
 from sigpipe.base.coordinate import Coordinate
 from sigpipe.base.dispersion_curve import VelocityType
 from sigpipe.base.dispersion_image import DispersionImage
-from sigpipe.masw.picks import CURVES_FILE
-from sigpipe.masw.runs import load_image
+from sigpipe.dataio.dispersion.picks import CURVES_FILE
+from sigpipe.dataio.run import load_image
 
 from paco.autonomous.sensors.ridges import Maximum, format_ridge_table, ridge_table
 from paco.qc.judging import saved_m0

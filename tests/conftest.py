@@ -5,7 +5,8 @@ from pathlib import Path
 import matplotlib
 import pytest
 from local_lines import ACTIVE, PASSIVE, link_active, link_passive, present
-from sigpipe.masw.profiles import Profile, load_profile
+from sigpipe.base.profile import Profile
+from sigpipe.dataio.profile import load_profile
 from sigpipe.workers import one_thread_each
 
 from paco.agent.settings import AgentSettings, OutputSettings

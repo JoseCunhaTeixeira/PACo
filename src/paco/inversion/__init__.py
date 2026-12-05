@@ -1,6 +1,6 @@
 """Inversion jobs: a run's inversion, recorded in its inversion.json while it goes on, and what
 the agent reads of it. The inversion itself (sigpipe's MCMC on each window, PAC's files) is
-sigpipe.masw.inversion; paco.qc.inverting runs a job the QC way.
+sigpipe.dataio.inversion.window; paco.qc.inverting runs a job the QC way.
 """
 
 from .models import InversionRecord, InversionStatus, JobProgress, JobState, WindowInversion

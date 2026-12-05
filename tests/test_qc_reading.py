@@ -3,7 +3,7 @@ followed from its low-frequency lobe up, clean when continuous, rising into the 
 big jumps; and the line's window length, the one clean at the most xmids."""
 
 import numpy as np
-from sigpipe.masw.quality.signal import snr_reach
+from sigpipe.algorithms.quality.signal import snr_reach
 
 from paco.qc.images import WindowImage
 from paco.qc.reading import (

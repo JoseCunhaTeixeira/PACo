@@ -13,7 +13,8 @@ import anyio
 import pytest
 from mcp import Client
 from openai.types.chat import ChatCompletionFunctionToolParam, ChatCompletionMessageParam
-from sigpipe.masw.runs import Stopped, find_run, run_processing
+from sigpipe.dataio.run import find_run
+from sigpipe.runs import Stopped, run_processing
 
 from paco import stopping
 from paco.agent.loop import STOPPED, Agent

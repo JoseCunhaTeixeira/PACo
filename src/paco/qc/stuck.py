@@ -1,7 +1,7 @@
 """A request that cannot go on without the user: the agent asks them, with the options the
 message gives."""
 
-from sigpipe.masw.runs import RunError
+from sigpipe.dataio.run import RunError
 
 
 class Stuck(RunError):

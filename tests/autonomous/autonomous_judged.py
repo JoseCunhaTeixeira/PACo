@@ -6,7 +6,8 @@ from dataclasses import dataclass
 from pathlib import Path
 
 import pytest
-from sigpipe.masw.runs import find_run, run_processing, window_length
+from sigpipe.dataio.run import find_run, window_length
+from sigpipe.runs import run_processing
 
 from paco.qc import QCConfig, judge_run
 from paco.qc.log import latest, read_attempts

@@ -7,8 +7,8 @@ import secrets
 from datetime import UTC, datetime
 from pathlib import Path
 
-from sigpipe.masw.inversion import InversionError
-from sigpipe.masw.inversion.measuring import InversionMeasures
+from sigpipe.algorithms.inversion.measuring import InversionMeasures
+from sigpipe.algorithms.inversion.priors import InversionError
 
 from paco.inversion.models import InversionRecord, WindowInversion
 from paco.settings import Settings

@@ -17,10 +17,10 @@ from pathlib import Path
 from typing import Literal
 
 from sigpipe.base.dispersion_curve import Mode
-from sigpipe.masw.picks import load_curves
-from sigpipe.masw.runs import RunManifest
-from sigpipe.masw.runs.finding import IMAGE_FILE
-from sigpipe.masw.runs.origin import JUDGED, M0, checks_current, curve_origin
+from sigpipe.dataio.dispersion.picks import load_curves
+from sigpipe.dataio.run import RunManifest
+from sigpipe.dataio.run.finding import IMAGE_FILE
+from sigpipe.dataio.run.origin import JUDGED, M0, checks_current, curve_origin
 
 from paco.qc.log import attempts_of, read_attempts
 from paco.qc.models import Attempt, Stage

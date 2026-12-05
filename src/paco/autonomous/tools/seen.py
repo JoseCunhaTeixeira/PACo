@@ -8,7 +8,7 @@ from datetime import UTC, datetime
 from pathlib import Path
 
 from pydantic import BaseModel, ConfigDict
-from sigpipe.masw.runs import RunManifest
+from sigpipe.dataio.run import RunManifest
 
 from paco.autonomous.tools.trials import Study
 from paco.qc.log import latest, read_attempts

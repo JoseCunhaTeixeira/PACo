@@ -3,6 +3,7 @@ import json
 import pytest
 from pydantic import BaseModel, TypeAdapter, ValidationError
 from sigpipe.algorithms import WHITENING_METHODS
+from sigpipe.algorithms.inversion.rayleigh.seismic.parameters import InversionParameters
 from sigpipe.algorithms.picking.dispersion.tracking import PickingParameters
 from sigpipe.algorithms.presets import (
     ActivePreset,
@@ -17,9 +18,8 @@ from sigpipe.algorithms.presets import (
 )
 from sigpipe.base import LinearAcquisition, Stream
 from sigpipe.base.explaining import explain_errors
-from sigpipe.masw.inversion import InversionParameters
-from sigpipe.masw.profiles import Profile
-from sigpipe.masw.windows import MASWParameters
+from sigpipe.base.profile import Profile
+from sigpipe.base.window import MASWParameters
 from sigpipe.transformers import Filter, Load, Slice
 
 # PAC's form defaults (ActiveConfigForm.tsx and PassiveConfigForm.tsx): the shots' distances left

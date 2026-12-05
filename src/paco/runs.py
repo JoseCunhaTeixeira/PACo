@@ -1,11 +1,11 @@
 """The short description of a run that the agent reads. Runs themselves are sigpipe's
-(sigpipe.masw.runs): processed, found and read there."""
+(sigpipe.runs): processed, found and read there."""
 
 from pathlib import Path
 
 from pydantic import BaseModel, ConfigDict
-from sigpipe.masw.runs import RunManifest
-from sigpipe.masw.runs.caching import Cache
+from sigpipe.dataio.run import RunManifest
+from sigpipe.runs.caching import Cache
 
 from paco.settings import Settings
 

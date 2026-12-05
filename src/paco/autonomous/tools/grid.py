@@ -30,20 +30,21 @@ from sigpipe.algorithms.picking.dispersion.curve import (
     min_resolvable_wavelength,
 )
 from sigpipe.algorithms.presets import stage_kwargs, transformer_kwargs
+from sigpipe.algorithms.selection.scores import selection_scores
 from sigpipe.algorithms.selection.stream.fk import fk_ratios
 from sigpipe.algorithms.stacking.stream.phase_weighted import (
     instantaneous_phase,
     stack_phase_weighted_given,
 )
+from sigpipe.algorithms.windowing import apply_exclusions
 from sigpipe.base import Stream
-from sigpipe.dataio.selection_plotting import selection_scores
-from sigpipe.masw.picks import CURVES_FILE
-from sigpipe.masw.profiles import Profile
-from sigpipe.masw.runs import WindowOutcome, load_image
-from sigpipe.masw.runs.processing import GEOMETRIES, RECORDS_FOLDER
-from sigpipe.masw.runs.stopping import finished
-from sigpipe.masw.runs.writing import write_atomic
-from sigpipe.masw.windows import Exclusions, MASWWindow, apply_exclusions
+from sigpipe.base.profile import Profile
+from sigpipe.base.window import Exclusions, MASWWindow
+from sigpipe.dataio.dispersion.picks import CURVES_FILE
+from sigpipe.dataio.run import WindowOutcome, load_image
+from sigpipe.dataio.run.writing import write_atomic
+from sigpipe.runs.processing import GEOMETRIES, RECORDS_FOLDER
+from sigpipe.runs.stopping import finished
 from sigpipe.transformers import (
     ActiveShotCorrelation,
     Apodize,

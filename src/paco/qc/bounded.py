@@ -41,24 +41,26 @@ from sigpipe.algorithms.picking.dispersion.curve import longest_reached_waveleng
 from sigpipe.algorithms.picking.dispersion.lines import WindowLabels
 from sigpipe.algorithms.picking.dispersion.tracking import PickingParameters
 from sigpipe.algorithms.presets import ActivePreset, PassivePreset, apply_overrides, resolve_preset
+from sigpipe.algorithms.quality.curve import pick_of
+from sigpipe.algorithms.windowing import apply_exclusions
+from sigpipe.algorithms.windowing.building import build_windows
 from sigpipe.base.dispersion_curve import DispersionCurve, Mode
-from sigpipe.masw.modes import WAVE, hand_curves, label_run, labels_said, mode_curves, save_modes
-from sigpipe.masw.picks import load_curves
-from sigpipe.masw.profiles import load_profile
-from sigpipe.masw.quality.curve import pick_of
-from sigpipe.masw.runs import (
-    RunManifest,
-    find_run,
-    load_image,
-    load_manifest,
-    start_worker,
-    xmid_of,
+from sigpipe.base.window import MASWParameters, MASWWindow
+from sigpipe.dataio.dispersion.modes import (
+    WAVE,
+    hand_curves,
+    label_run,
+    labels_said,
+    mode_curves,
+    save_modes,
 )
-from sigpipe.masw.runs.processing import GEOMETRIES, RECORDS_FOLDER
-from sigpipe.masw.runs.stopping import finished
-from sigpipe.masw.runs.writing import write_atomic
-from sigpipe.masw.windows import MASWParameters, MASWWindow, apply_exclusions
-from sigpipe.masw.windows.building import build_windows
+from sigpipe.dataio.dispersion.picks import load_curves
+from sigpipe.dataio.profile import load_profile
+from sigpipe.dataio.run import RunManifest, find_run, load_image, load_manifest, xmid_of
+from sigpipe.dataio.run.writing import write_atomic
+from sigpipe.runs import start_worker
+from sigpipe.runs.processing import GEOMETRIES, RECORDS_FOLDER
+from sigpipe.runs.stopping import finished
 from sigpipe.transformers import Save
 from sigpipe.transformers.composites import image_of
 from sigpipe.workers import one_thread_each

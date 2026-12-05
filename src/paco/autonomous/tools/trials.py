@@ -44,29 +44,25 @@ from sigpipe.algorithms.presets import (
     make_preset,
     resolve_preset,
 )
+from sigpipe.algorithms.quality.measures import measure_signal, selection_measures
+from sigpipe.algorithms.windowing import build_windows
 from sigpipe.base.dispersion_curve import DispersionCurvesImage
+from sigpipe.base.profile import MODES, Profile
+from sigpipe.base.window import Exclusions, MASWWindow
+from sigpipe.dataio.dispersion.picks import CURVES_FILE
 from sigpipe.dataio.dispersion.saving import save_dispersion_curves
+from sigpipe.dataio.profile import load_profile
+from sigpipe.dataio.run import RecordOutcome, RunError, WindowOutcome, load_image, xmid_of
+from sigpipe.dataio.run.writing import write_atomic
 from sigpipe.dataio.selection_plotting import load_selection
 from sigpipe.dataio.signal_plotting import SPECTRA_STEM
-from sigpipe.masw.picks import CURVES_FILE
-from sigpipe.masw.profiles import MODES, Profile, load_profile
-from sigpipe.masw.quality.measures import measure_signal, selection_measures
-from sigpipe.masw.runs import (
-    RecordOutcome,
-    RunError,
-    WindowOutcome,
-    caching,
-    load_image,
-    xmid_of,
-)
-from sigpipe.masw.runs.processing import (
+from sigpipe.runs import caching
+from sigpipe.runs.processing import (
     RECORDS_FOLDER,
     new_run_folder,
     preprocess_records,
     process_windows,
 )
-from sigpipe.masw.runs.writing import write_atomic
-from sigpipe.masw.windows import Exclusions, MASWWindow, build_windows
 from sigpipe.transformers.composites import PREPROCESSED
 
 from paco import stopping

@@ -26,10 +26,10 @@ from sigpipe.algorithms.inversion.rayleigh.petro.silex_catalog import (
     range_gaps,
 )
 from sigpipe.base import DispersionCurve
-from sigpipe.masw.picks import CURVES_FILE
-from sigpipe.masw.runs import RunError, RunManifest, find_run, load_manifest, window_length
-from sigpipe.masw.runs.stopping import Stopped
-from sigpipe.masw.runs.writing import write_atomic
+from sigpipe.dataio.dispersion.picks import CURVES_FILE
+from sigpipe.dataio.run import RunError, RunManifest, find_run, load_manifest, window_length
+from sigpipe.dataio.run.writing import write_atomic
+from sigpipe.runs.stopping import Stopped
 
 from paco import stopping
 from paco.qc.attempts import invalidate, restore, set_aside
@@ -54,8 +54,8 @@ from paco.qc.report import QCReport, build_report, write_report
 from paco.settings import Settings
 
 if TYPE_CHECKING:
-    from sigpipe.masw.petro.line import PetroOutcome
-    from sigpipe.masw.petro.measuring import PetroMeasures
+    from sigpipe.dataio.petro_model.measuring import PetroMeasures
+    from sigpipe.runs.petro import PetroOutcome
 
 MEASURES_FILE = "PetroInversion_Measures_0000.json"  # what G7 judged, and G8 compares
 # In words, for the agent: how a curve falls outside a model's range.
@@ -186,8 +186,8 @@ def invert_petro_line(
             "installed with this PACo: install PACo with its petro extra (uv sync --extra petro), "
             "or use PAC's agent, which has them."
         )
-    from sigpipe.masw.petro import invert_line_petro, save_line_sections
-    from sigpipe.masw.petro.measuring import measure_petro
+    from sigpipe.dataio.petro_model.measuring import measure_petro
+    from sigpipe.runs.petro import invert_line_petro, save_line_sections
 
     for unit in covered:
         if work[unit].soils == "user":
@@ -343,7 +343,7 @@ def _archive(
 
 def _measures_in_place(run_folder: Path, manifest: RunManifest) -> dict[str, PetroMeasures]:
     """The measures of the soil columns the run's windows hold now, by window."""
-    from sigpipe.masw.petro.measuring import PetroMeasures
+    from sigpipe.dataio.petro_model.measuring import PetroMeasures
 
     found: dict[str, PetroMeasures] = {}
     for window in manifest.windows:

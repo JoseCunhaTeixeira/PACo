@@ -10,11 +10,13 @@ from typing import cast
 from pydantic import ValidationError
 from sigpipe.algorithms.picking.dispersion.tracking import PickingParameters
 from sigpipe.algorithms.presets import ActivePreset, PassivePreset, apply_overrides, resolve_preset
-from sigpipe.masw.profiles import Profile, load_profile
-from sigpipe.masw.runs import RunError, WindowOutcome, find_run, load_image, load_manifest
-from sigpipe.masw.runs.processing import process_windows
-from sigpipe.masw.runs.stopping import Stopped
-from sigpipe.masw.windows import MASWWindow, build_windows
+from sigpipe.algorithms.windowing import build_windows
+from sigpipe.base.profile import Profile
+from sigpipe.base.window import MASWWindow
+from sigpipe.dataio.profile import load_profile
+from sigpipe.dataio.run import RunError, WindowOutcome, find_run, load_image, load_manifest
+from sigpipe.runs.processing import process_windows
+from sigpipe.runs.stopping import Stopped
 
 from paco import stopping
 from paco.qc.attempts import invalidate, restore

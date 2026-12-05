@@ -10,7 +10,7 @@ from pathlib import Path
 
 # The stages' files in a window's folder, and the stages after each that use its results: sigpipe's,
 # which PAC erases a window's history with too.
-from sigpipe.masw.runs.history import ATTEMPTS_FOLDER, STAGE_FILES, downstream
+from sigpipe.dataio.run.history import ATTEMPTS_FOLDER, STAGE_FILES, downstream
 
 from paco.qc.models import Stage
 

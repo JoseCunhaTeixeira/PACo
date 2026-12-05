@@ -7,9 +7,9 @@ import numpy as np
 import pytest
 from sigpipe.algorithms.picking.dispersion.tracking import PickingParameters, pick_modes
 from sigpipe.algorithms.presets import make_preset, resolve_preset
+from sigpipe.algorithms.windowing import build_windows
 from sigpipe.base import DispersionImage
-from sigpipe.masw.profiles import Profile
-from sigpipe.masw.windows import build_windows
+from sigpipe.base.profile import Profile
 from sigpipe.transformers import Load
 from sigpipe.transformers.composites import RecordPreprocessing, record_folder, window_imaging
 

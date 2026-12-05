@@ -8,8 +8,8 @@ from pathlib import Path
 from typing import Literal
 
 import numpy as np
-from sigpipe.masw.picks import CURVES_FILE
-from sigpipe.masw.runs import RunManifest
+from sigpipe.dataio.dispersion.picks import CURVES_FILE
+from sigpipe.dataio.run import RunManifest
 
 from paco.qc.config import QCConfig
 from paco.qc.g4_profile import LINE

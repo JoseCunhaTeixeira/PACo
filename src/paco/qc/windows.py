@@ -4,11 +4,11 @@ shot range, its nearest and farthest shot."""
 from collections.abc import Iterable, Sequence
 
 import numpy as np
-from sigpipe.masw.profiles import Profile
-from sigpipe.masw.runs import WindowOutcome
-from sigpipe.masw.windows import Exclusions, apply_exclusions
-from sigpipe.masw.windows.building import Geometry, window_shots
-from sigpipe.masw.windows.models import MASWWindow
+from sigpipe.algorithms.windowing import apply_exclusions
+from sigpipe.algorithms.windowing.building import Geometry, window_shots
+from sigpipe.base.profile import Profile
+from sigpipe.base.window import Exclusions, MASWWindow
+from sigpipe.dataio.run import WindowOutcome
 
 from paco.qc.reading import RidgeReading, farthest_shot, nearest_shot
 

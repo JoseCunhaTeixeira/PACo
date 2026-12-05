@@ -17,7 +17,7 @@ from sigpipe.algorithms.dispersion.phase_shift import phase_shift
 from sigpipe.algorithms.stacking.stream.phase_weighted import pws
 from sigpipe.base.dispersion_image import DispersionImage
 from sigpipe.base.stream import Stream
-from sigpipe.masw.windows.models import MASWWindow
+from sigpipe.base.window import MASWWindow
 from sigpipe.transformers import ActiveShotCorrelation, Apodize, Stack
 
 type Stacking = Literal["linear", "root", "phase_weighted"]

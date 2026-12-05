@@ -1,5 +1,5 @@
 """The windows of the test profiles against the ones PAC's own build_windows gives; their own
-tests, on synthetic lines, are sigpipe's (sigpipe.masw.windows)."""
+tests, on synthetic lines, are sigpipe's (sigpipe.algorithms.windowing)."""
 
 import json
 import logging
@@ -7,12 +7,9 @@ from pathlib import Path
 from typing import TypedDict
 
 import pytest
-from sigpipe.masw.profiles import load_profile
-from sigpipe.masw.windows import (
-    MASWParameters,
-    MASWWindow,
-    build_windows,
-)
+from sigpipe.algorithms.windowing import build_windows
+from sigpipe.base.window import MASWParameters, MASWWindow
+from sigpipe.dataio.profile import load_profile
 
 from paco.qc.coherence import near_field_windows
 from paco.settings import Settings

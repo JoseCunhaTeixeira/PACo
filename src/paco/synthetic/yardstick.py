@@ -35,15 +35,16 @@ from pathlib import Path
 
 import numpy as np
 from sigpipe.algorithms.presets import make_preset
+from sigpipe.algorithms.quality.measures import SignalLimits
+from sigpipe.algorithms.quality.signal import snr_reach, trace_snrs
+from sigpipe.algorithms.windowing.building import build_windows
 from sigpipe.base.acquisition import LinearAcquisition
 from sigpipe.base.coordinate import Coordinate
+from sigpipe.base.profile import Profile
 from sigpipe.base.stream import Stream
-from sigpipe.masw.profiles import Profile, load_profile
-from sigpipe.masw.quality.measures import SignalLimits
-from sigpipe.masw.quality.signal import snr_reach, trace_snrs
-from sigpipe.masw.windows.building import build_windows
-from sigpipe.masw.windows.models import MASWParameters, MASWWindow
-from sigpipe.masw.workspace import Folders
+from sigpipe.base.window import MASWParameters, MASWWindow
+from sigpipe.base.workspace import Folders
+from sigpipe.dataio.profile import load_profile
 
 from paco.qc.images import ACTIVE_STACKINGS, PASSIVE_STACKINGS, Stacking, WindowImage, window_image
 from paco.qc.reading import RidgeReading, choose_line_length, read_ridge

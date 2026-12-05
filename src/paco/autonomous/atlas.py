@@ -24,10 +24,10 @@ from matplotlib.figure import Figure, SubFigure
 from PIL import Image, ImageColor
 from sigpipe.algorithms.dispersion.phase_shift import phase_shift
 from sigpipe.algorithms.inversion.rayleigh.seismic.forward import fwd_seismic_phase
+from sigpipe.algorithms.quality.image import ImageLimits, measure_image
 from sigpipe.base import Coordinate, DispersionImage, LinearAcquisition, VelocityType
 from sigpipe.base.stream import Stream
 from sigpipe.dataio.stream.plotting import draw_stream
-from sigpipe.masw.quality.image import ImageLimits, measure_image
 
 from paco.autonomous import prompts
 from paco.autonomous.tools.look import DPI, Mute, draw_correlations, draw_image, draw_lines

@@ -5,20 +5,20 @@ import math
 
 import numpy as np
 import pytest
-from sigpipe.base import Coordinate, DispersionImage, LinearAcquisition, VelocityType
-from sigpipe.dataio.selection_plotting import SelectionScores
-from sigpipe.masw.quality.image import (
+from sigpipe.algorithms.quality.image import (
     coherent_columns,
     competing_ridges,
     edge_peaks,
     noise_floor,
 )
-from sigpipe.masw.quality.measures import (
+from sigpipe.algorithms.quality.measures import (
     Measure,
     SignalLimits,
     SignalReport,
     selection_measures,
 )
+from sigpipe.algorithms.selection.scores import SelectionScores
+from sigpipe.base import Coordinate, DispersionImage, LinearAcquisition, VelocityType
 
 from paco.qc.g2_image import ImageThresholds, judge_image, more_data
 from paco.qc.models import GateResult, Override

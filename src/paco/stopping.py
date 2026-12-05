@@ -5,7 +5,7 @@ runs in (a later answer's cannot restart it), and a background job keeps the eve
 that started it (the agent follows a job to its end within that answer).
 
 The work reads the event where it waits on its tasks: sigpipe's loops, and PACo's own
-(sigpipe.masw.runs.stopping): at once, what finished kept, nothing half-written, a window redone
+(sigpipe.runs.stopping): at once, what finished kept, nothing half-written, a window redone
 given back its previous attempt. Without a host that sets a Signal (the terminal, the MCP
 server alone, the evaluation) nothing can stop."""
 
@@ -16,7 +16,7 @@ import threading
 from collections.abc import Callable
 from dataclasses import dataclass, field
 
-from sigpipe.masw.runs.stopping import Stopped
+from sigpipe.runs.stopping import Stopped
 
 __all__ = ["SIGNAL", "Signal", "Stopped", "bound", "check", "current", "pin"]
 

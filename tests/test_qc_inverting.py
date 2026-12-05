@@ -11,15 +11,16 @@ from typing import Any, cast
 
 import numpy as np
 import pytest
+from sigpipe.algorithms.inversion.measuring import InversionMeasures
+from sigpipe.algorithms.inversion.priors import Derived
+from sigpipe.algorithms.inversion.rayleigh.seismic.parameters import InversionParameters
 from sigpipe.base import Coordinate, DispersionCurve, LinearAcquisition, Mode, VelocityType
 from sigpipe.base.acquisition import UNKNOWN_ACQUISITION
 from sigpipe.dataio.dispersion.loading import load_dispersion_curves
-from sigpipe.masw.inversion import InversionParameters
-from sigpipe.masw.inversion.measuring import InversionMeasures
-from sigpipe.masw.inversion.priors import Derived
-from sigpipe.masw.inversion.window import SAMPLES_FILE
-from sigpipe.masw.picks import CURVES_FILE, load_curves
-from sigpipe.masw.runs import RunError, find_run, run_processing
+from sigpipe.dataio.dispersion.picks import CURVES_FILE, load_curves
+from sigpipe.dataio.inversion.window import SAMPLES_FILE
+from sigpipe.dataio.run import RunError, find_run
+from sigpipe.runs import run_processing
 
 from paco.qc import (
     Attempt,

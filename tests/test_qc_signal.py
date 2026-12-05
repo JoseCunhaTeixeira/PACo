@@ -1,12 +1,12 @@
 """G1 on synthetic records with a known answer: a surface wave of known velocity and known noise,
 with defects planted one at a time. The measures themselves are sigpipe's, tested there
-(sigpipe.masw.quality.signal)."""
+(sigpipe.algorithms.quality.signal)."""
 
 import numpy as np
 import pytest
+from sigpipe.algorithms.quality.measures import decay_outliers
+from sigpipe.algorithms.quality.signal import signal_windows
 from sigpipe.base import Coordinate, LinearAcquisition, Stream
-from sigpipe.masw.quality.measures import decay_outliers
-from sigpipe.masw.quality.signal import signal_windows
 from sigpipe.transformers import Shift
 
 from paco.qc.g1_signal import (

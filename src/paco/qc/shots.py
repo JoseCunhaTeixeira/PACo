@@ -8,8 +8,8 @@ from statistics import median
 from typing import Any
 
 from pydantic import BaseModel
-from sigpipe.masw.profiles import Profile
-from sigpipe.masw.windows import MASWWindow
+from sigpipe.base.profile import Profile
+from sigpipe.base.window import MASWWindow
 
 from paco.qc.loops import deep_merge
 from paco.qc.models import Attempt

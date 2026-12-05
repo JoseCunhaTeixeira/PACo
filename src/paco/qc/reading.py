@@ -20,7 +20,7 @@ from dataclasses import dataclass
 from itertools import pairwise
 
 import numpy as np
-from sigpipe.masw.quality.signal import snr_reach
+from sigpipe.algorithms.quality.signal import snr_reach
 
 from paco.qc.images import WindowImage
 

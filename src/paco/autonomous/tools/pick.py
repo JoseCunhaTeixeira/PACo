@@ -26,8 +26,8 @@ from pydantic import BaseModel, ConfigDict, Field, ValidationError, model_valida
 from sigpipe.algorithms.picking.dispersion.lasso import pick_lasso
 from sigpipe.algorithms.picking.dispersion.tracking import PickingParameters
 from sigpipe.base.dispersion_curve import Mode
-from sigpipe.masw.picks import CURVES_FILE, save_picks_figures
-from sigpipe.masw.runs import RunManifest, load_image, window_folders
+from sigpipe.dataio.dispersion.picks import CURVES_FILE, save_picks_figures
+from sigpipe.dataio.run import RunManifest, load_image, window_folders
 
 from paco.autonomous.sensors.flags import FlagClass, flag_class
 from paco.autonomous.tools.trials import Study, check_open

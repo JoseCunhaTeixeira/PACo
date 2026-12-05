@@ -14,10 +14,11 @@ from sigpipe.algorithms.presets import (
     stage_kwargs,
     transformer_kwargs,
 )
+from sigpipe.algorithms.windowing import build_windows
 from sigpipe.base import LinearAcquisition, Pipeline, Transformer
+from sigpipe.base.profile import Profile, Record
+from sigpipe.base.window import MASWWindow
 from sigpipe.dataio.stream.loading import read_seismic_header
-from sigpipe.masw.profiles import Profile, Record
-from sigpipe.masw.windows import MASWWindow, build_windows
 from sigpipe.transformers import (
     ActiveShotCorrelation,
     Apodize,

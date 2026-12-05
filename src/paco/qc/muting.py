@@ -2,7 +2,7 @@
 mute makes better dispersion images, measured once the line's window length is chosen, at that
 length: a mute changes the images, never the windows.
 
-The cone comes from the shots' gathers (sigpipe's masw.quality.cone: the interquartile range
+The cone comes from the shots' gathers (sigpipe.algorithms.quality.signal: the interquartile range
 of the traces' envelope peaks, from the shot, and their median). Five candidates, from the
 least cutting to the most, each on the same windows spread along the line, their records
 preprocessed with it, imaged, picked and judged by G3 as the window-length ladder does: no
@@ -25,11 +25,12 @@ from typing import Any, Literal, cast
 import numpy as np
 from pydantic import BaseModel, ConfigDict, Field
 from sigpipe.algorithms.presets import ActivePreset, PassivePreset, apply_overrides, resolve_preset
-from sigpipe.masw.profiles import Profile
-from sigpipe.masw.runs import RecordOutcome
-from sigpipe.masw.runs.processing import RECORDS_FOLDER, preprocess_records
-from sigpipe.masw.runs.writing import write_atomic
-from sigpipe.masw.windows import Exclusions, build_windows
+from sigpipe.algorithms.windowing import build_windows
+from sigpipe.base.profile import Profile
+from sigpipe.base.window import Exclusions
+from sigpipe.dataio.run import RecordOutcome
+from sigpipe.dataio.run.writing import write_atomic
+from sigpipe.runs.processing import RECORDS_FOLDER, preprocess_records
 from sigpipe.transformers.composites import shot_time_s, unmuted_record
 
 from paco import stopping

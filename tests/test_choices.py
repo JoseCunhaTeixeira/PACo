@@ -18,9 +18,9 @@ from mcp import Client
 from mcp.shared.exceptions import MCPError
 from mcp.types import CallToolResult, RequestParamsMeta, TextResourceContents
 from sigpipe.base.dispersion_curve import DispersionCurve, Mode
-from sigpipe.masw.picks import CURVES_FILE, load_curves, save_pick
-from sigpipe.masw.runs import RunError, find_run, load_image, load_manifest
-from sigpipe.masw.runs.origin import mark_edited
+from sigpipe.dataio.dispersion.picks import CURVES_FILE, load_curves, save_pick
+from sigpipe.dataio.run import RunError, find_run, load_image, load_manifest
+from sigpipe.dataio.run.origin import mark_edited
 
 from paco import choices, inspection, server
 from paco.agent.conversion import result_for_model

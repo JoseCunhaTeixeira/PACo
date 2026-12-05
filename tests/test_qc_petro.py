@@ -10,16 +10,17 @@ from pathlib import Path
 import numpy as np
 import pytest
 from local_lines import ACTIVE, PROFILE_SHOTS, link_active, present
-from sigpipe.masw.runs import RunError, find_run, run_processing
-from sigpipe.masw.runs.history import forget
+from sigpipe.dataio.run import RunError, find_run
+from sigpipe.dataio.run.history import forget
+from sigpipe.runs import run_processing
 
 from paco.qc.lateral import Series
 
 if not all(importlib.util.find_spec(name) for name in ("santiludo", "keras", "keras_nlp")):
     pytest.skip("needs PACo's petro extra", allow_module_level=True)
 
-from sigpipe.masw.inversion.measuring import BandFit, ModelFit
-from sigpipe.masw.petro.measuring import PetroMeasures
+from sigpipe.algorithms.inversion.measuring import BandFit, ModelFit
+from sigpipe.dataio.petro_model.measuring import PetroMeasures
 
 from paco.qc import (
     Budgets,

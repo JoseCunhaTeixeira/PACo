@@ -9,8 +9,8 @@ from pathlib import Path
 from typing import Any
 
 import pytest
-from sigpipe.masw.profiles import load_profile
-from sigpipe.masw.windows import MASWWindow
+from sigpipe.base.window import MASWWindow
+from sigpipe.dataio.profile import load_profile
 
 from paco.autonomous.tools import trials
 from paco.autonomous.tools.look import look_experiment

@@ -2,7 +2,7 @@
 traces; amplitudes off the decay with offset; the usable band, and the SNR and the lateral
 coherence in it, from a surface-wave window against a noise window; the trigger. On a passive
 record, only the checks that need no shot. The measures are sigpipe's
-(sigpipe.masw.quality.measures, PAC's alike); G1 judges them. A trace off the decay in one record
+(sigpipe.algorithms.quality.measures, PAC's alike); G1 judges them. A trace off the decay in one record
 is reported, not left out: G1 over the line (`judge_receivers`) leaves out the receivers off it
 in most of the records that reach them, a bad geophone.
 
@@ -18,11 +18,8 @@ from typing import Any
 
 import numpy as np
 from pydantic import ConfigDict, Field
+from sigpipe.algorithms.quality.measures import SignalLimits, measure_signal
 from sigpipe.base import Stream
-from sigpipe.masw.quality.measures import (
-    SignalLimits,
-    measure_signal,
-)
 
 from paco.qc.cone import fast_share
 from paco.qc.models import (

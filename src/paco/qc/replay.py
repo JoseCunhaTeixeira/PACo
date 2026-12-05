@@ -22,21 +22,23 @@ from typing import Any
 import numpy as np
 from sigpipe.algorithms.picking.dispersion.tracking import PickingParameters, pick_modes
 from sigpipe.algorithms.presets import ActivePreset, PassivePreset, apply_overrides, resolve_preset
+from sigpipe.algorithms.windowing import build_windows
+from sigpipe.base.profile import Profile
 from sigpipe.base.stream import Stream
-from sigpipe.masw.picks import CURVES_FILE, save_pick
-from sigpipe.masw.profiles import Profile, load_profile
-from sigpipe.masw.runs import RunError, RunManifest, find_run, load_image, load_manifest
-from sigpipe.masw.runs.caching import using
-from sigpipe.masw.runs.history import log_entries
-from sigpipe.masw.runs.origin import JUDGED, checks_current
-from sigpipe.masw.runs.processing import (
+from sigpipe.base.window import MASWWindow
+from sigpipe.dataio.dispersion.picks import CURVES_FILE, save_pick
+from sigpipe.dataio.profile import load_profile
+from sigpipe.dataio.run import RunError, RunManifest, find_run, load_image, load_manifest
+from sigpipe.dataio.run.history import log_entries
+from sigpipe.dataio.run.origin import JUDGED, checks_current
+from sigpipe.runs.caching import using
+from sigpipe.runs.processing import (
     RECORDS_FOLDER,
     input_files,
     package_versions,
     preprocess_records,
     process_windows,
 )
-from sigpipe.masw.windows import MASWWindow, build_windows
 from sigpipe.transformers import Load
 from sigpipe.transformers.composites import PREPROCESSED, record_folder
 

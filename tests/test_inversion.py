@@ -13,19 +13,23 @@ import h5py
 import numpy as np
 import pytest
 from pydantic import ValidationError
+from sigpipe.algorithms.inversion.priors import Derived, InversionError, PriorRules
+from sigpipe.algorithms.inversion.rayleigh.seismic.parameters import (
+    InversionParameters,
+    ThicknessLayer,
+    VsLayer,
+)
 from sigpipe.base import DispersionCurve
 from sigpipe.base.dispersion_curve import Mode
-from sigpipe.masw.inversion import InversionError, InversionParameters, ThicknessLayer, VsLayer
-from sigpipe.masw.inversion.priors import Derived, PriorRules
-from sigpipe.masw.inversion.section import (
+from sigpipe.dataio.inversion.line import (
     COMPARISON_FIGURE,
     SECTION_FIGURE,
     SECTION_FILE,
     save_comparison,
     save_section,
 )
-from sigpipe.masw.runs import RunError
-from sigpipe.masw.runs.writing import run_lock
+from sigpipe.dataio.run import RunError
+from sigpipe.dataio.run.writing import run_lock
 
 from paco import logs
 from paco.inversion import (

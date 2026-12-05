@@ -15,7 +15,7 @@ import pytest
 import yaml
 from mcp import Client
 from mcp.types import CallToolResult, ImageContent
-from sigpipe.masw.profiles import load_profile
+from sigpipe.dataio.profile import load_profile
 
 from paco.autonomous import server
 from paco.autonomous.host import budgets

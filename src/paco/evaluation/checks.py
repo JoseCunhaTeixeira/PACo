@@ -7,8 +7,8 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
-from sigpipe.masw.picks import load_curves
-from sigpipe.masw.runs import RunManifest
+from sigpipe.dataio.dispersion.picks import load_curves
+from sigpipe.dataio.run import RunManifest
 
 from paco.agent.record import ToolStep, Transcript
 from paco.agent.scope import SCOPE_REFUSAL

@@ -11,14 +11,15 @@ import numpy as np
 import pytest
 from sigpipe.algorithms.picking.dispersion.tracking import PickingParameters
 from sigpipe.algorithms.presets import make_preset, stage_kwargs
+from sigpipe.algorithms.windowing.building import build_windows
 from sigpipe.base.acquisition import UNKNOWN_ACQUISITION
 from sigpipe.base.dispersion_curve import VelocityType
 from sigpipe.base.dispersion_image import DispersionImage
-from sigpipe.masw.profiles import Profile, load_profile
-from sigpipe.masw.runs import find_run, load_manifest
-from sigpipe.masw.windows.building import build_windows
-from sigpipe.masw.windows.models import Exclusions, MASWParameters, MASWWindow
-from sigpipe.masw.workspace import Folders
+from sigpipe.base.profile import Profile
+from sigpipe.base.window import Exclusions, MASWParameters, MASWWindow
+from sigpipe.base.workspace import Folders
+from sigpipe.dataio.profile import load_profile
+from sigpipe.dataio.run import find_run, load_manifest
 
 from paco.qc import QCConfig, coherence, latest, read_attempts, summarize_report
 from paco.qc.coherence import (

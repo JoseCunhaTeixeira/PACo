@@ -7,7 +7,7 @@ import re
 from collections.abc import Mapping
 from pathlib import Path
 
-from sigpipe.masw.runs import RunManifest
+from sigpipe.dataio.run import RunManifest
 
 from paco.qc.log import latest, read_attempts
 from paco.qc.models import Attempt, GateResult

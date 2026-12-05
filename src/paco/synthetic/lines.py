@@ -70,7 +70,7 @@ import numpy as np
 import yaml
 from obspy import Stream, Trace, UTCDateTime
 from scipy.signal.windows import tukey
-from sigpipe.masw.profiles import RECEIVER_POSITIONS_FILE, SOURCE_POSITIONS_FILE
+from sigpipe.dataio.profile import RECEIVER_POSITIONS_FILE, SOURCE_POSITIONS_FILE
 
 from paco.synthetic.grounds import (
     MIN_LINE_M,
@@ -495,7 +495,7 @@ def clean_twin(spec: LineSpec) -> LineSpec:
 
 
 def write_profile(line: SyntheticLine, folder: Path) -> None:
-    """Write `line` into `folder` (made if it does not exist) as sigpipe.masw.profiles reads a
+    """Write `line` into `folder` (made if it does not exist) as sigpipe.dataio.profile reads a
     profile: each record as MiniSEED under its name (one trace a receiver, float32, from time 0),
     receiver_positions.yaml, and, for shots, source_positions.yaml (none for a passive line).
     z is 0 everywhere."""

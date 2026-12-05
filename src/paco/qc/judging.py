@@ -18,24 +18,19 @@ from sigpipe.algorithms.presets import (
     apply_overrides,
     resolve_preset,
 )
+from sigpipe.algorithms.quality.measures import measure_signal, selection_measures
+from sigpipe.algorithms.quality.signal import snr_reach, trace_snrs
 from sigpipe.base import DispersionCurve, DispersionImage, Stream
+from sigpipe.base.profile import Profile
+from sigpipe.base.window import MASWWindow
 from sigpipe.dataio.dispersion.loading import load_dispersion_curves
+from sigpipe.dataio.dispersion.picks import CURVES_FILE, save_pick
+from sigpipe.dataio.profile import ProfileError, load_profile
+from sigpipe.dataio.run import RecordOutcome, RunManifest, find_run, load_image, load_manifest
 from sigpipe.dataio.selection_plotting import load_selection
-from sigpipe.masw.picks import CURVES_FILE, save_pick
-from sigpipe.masw.profiles import Profile, ProfileError, load_profile
-from sigpipe.masw.quality.measures import measure_signal, selection_measures
-from sigpipe.masw.quality.signal import snr_reach, trace_snrs
-from sigpipe.masw.quality.spectra import save_record_spectra
-from sigpipe.masw.runs import (
-    RecordOutcome,
-    RunManifest,
-    find_run,
-    load_image,
-    load_manifest,
-    start_worker,
-)
-from sigpipe.masw.runs.stopping import finished
-from sigpipe.masw.windows import MASWWindow
+from sigpipe.dataio.signal_plotting import save_spectra
+from sigpipe.runs import start_worker
+from sigpipe.runs.stopping import finished
 from sigpipe.transformers import Load
 from sigpipe.transformers.composites import (
     PREPROCESSED,
@@ -251,9 +246,9 @@ def image_band(values: Mapping[str, Any]) -> tuple[float, float] | None:
 
 def draw_spectra(stream: Stream, folder: Path, band: tuple[float, float] | None) -> None:
     """Preprocessed record `stream`'s spectra beside it in `folder`, G1's usable band (`band`)
-    dashed (sigpipe's save_record_spectra). Best effort."""
+    dashed (sigpipe's save_spectra). Best effort."""
     try:
-        save_record_spectra(stream, folder, band)
+        save_spectra(stream, folder, band)
     except Exception:
         logger.exception("Could not draw the spectra of %s", folder)
 

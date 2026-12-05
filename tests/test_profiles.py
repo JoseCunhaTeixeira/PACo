@@ -4,11 +4,11 @@ from pathlib import Path
 import pytest
 import yaml
 from sigpipe.base import Coordinate
-from sigpipe.masw.profiles import (
+from sigpipe.base.profile import ProfileKind
+from sigpipe.dataio.profile import (
     RECEIVER_POSITIONS_FILE,
     SOURCE_POSITIONS_FILE,
     ProfileError,
-    ProfileKind,
     inspect_profile,
     list_profiles,
     load_profile,

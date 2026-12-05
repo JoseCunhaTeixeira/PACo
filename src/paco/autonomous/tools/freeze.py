@@ -14,9 +14,9 @@ from pathlib import Path
 from typing import Any
 
 from pydantic import BaseModel, ConfigDict
-from sigpipe.masw.picks import CURVES_FILE
-from sigpipe.masw.runs import RunError, window_length
-from sigpipe.masw.runs.writing import write_atomic
+from sigpipe.dataio.dispersion.picks import CURVES_FILE
+from sigpipe.dataio.run import RunError, window_length
+from sigpipe.dataio.run.writing import write_atomic
 
 from paco.autonomous.sensors.checks import median_known, window_checks
 from paco.autonomous.sensors.flags import flag_class

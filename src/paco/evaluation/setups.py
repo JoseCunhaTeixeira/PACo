@@ -4,9 +4,10 @@ PAC's pages or the assistant in an earlier conversation, in the scenario's outpu
 import numpy as np
 from sigpipe.algorithms.picking.dispersion.tracking import PickingParameters, pick_modes
 from sigpipe.base.dispersion_curve import DispersionCurve
-from sigpipe.masw.picks import save_pick
-from sigpipe.masw.runs import find_run, load_image, load_manifest, run_processing
-from sigpipe.masw.runs.origin import M0, mark_edited
+from sigpipe.dataio.dispersion.picks import save_pick
+from sigpipe.dataio.run import find_run, load_image, load_manifest
+from sigpipe.dataio.run.origin import M0, mark_edited
+from sigpipe.runs import run_processing
 
 from paco import qc
 from paco.settings import Settings

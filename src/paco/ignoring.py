@@ -14,6 +14,7 @@ from dataclasses import dataclass
 from typing import Any, cast
 
 from pydantic import ValidationError
+from sigpipe.algorithms.inversion.rayleigh.seismic.parameters import InversionParameters
 from sigpipe.algorithms.picking.dispersion.tracking import PickingParameters
 from sigpipe.algorithms.presets import (
     ActivePreset,
@@ -22,7 +23,6 @@ from sigpipe.algorithms.presets import (
     apply_overrides,
     make_preset,
 )
-from sigpipe.masw.inversion import InversionParameters
 
 # Names a model gives the workers: PACo takes them from the user's message alone.
 WORKERS = frozenset(
