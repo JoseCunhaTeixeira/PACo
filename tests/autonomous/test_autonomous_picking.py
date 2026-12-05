@@ -541,7 +541,7 @@ def test_on_a_lasso_a_fix_that_steers_the_tracker_asks_a_new_lasso() -> None:
 @pytest.mark.slow
 def test_the_soils_come_from_the_frozen_curves(played: Played) -> None:
     # Last: it writes the run's soil columns. With PACo's petro extra only.
-    if not all(importlib.util.find_spec(name) for name in ("santiludo", "keras", "keras_nlp")):
+    if not all(importlib.util.find_spec(name) for name in ("keras", "keras_nlp")):
         pytest.skip("needs PACo's petro extra")
     frozen = json.loads((played.study.folder / "curves.json").read_text(encoding="utf-8"))
     accepted = {curve["unit"] for curve in frozen["curves"]}

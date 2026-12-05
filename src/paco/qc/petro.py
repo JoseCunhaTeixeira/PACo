@@ -5,8 +5,8 @@ outside), each inverted in worker processes; G7 on each, G8 along the line over 
 and PAC's sections over the windows both passed. Every window's
 attempt goes to the QC log.
 
-The model runs only with sigpipe's silex and santiludo extras (PACo's petro extra, or PAC's own
-install); choosing one needs neither."""
+The model runs only with sigpipe's silex extra (PACo's petro extra, or PAC's own install);
+choosing one needs none."""
 
 import importlib.util
 from collections import Counter, defaultdict
@@ -180,9 +180,9 @@ def invert_petro_line(
             f"invert: {_left_out(card, gaps)}. Choose another model with petro_models, or tell "
             "the user."
         )
-    if not all(importlib.util.find_spec(name) for name in ("santiludo", "keras", "keras_nlp")):
+    if not all(importlib.util.find_spec(name) for name in ("keras", "keras_nlp")):
         raise RunError(
-            "The petrophysical inversion needs sigpipe's silex and santiludo extras, not "
+            "The petrophysical inversion needs sigpipe's silex extra, not "
             "installed with this PACo: install PACo with its petro extra (uv sync --extra petro), "
             "or use PAC's agent, which has them."
         )

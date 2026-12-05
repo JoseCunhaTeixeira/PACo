@@ -14,7 +14,7 @@ from sigpipe.algorithms.quality.soil import SoilLimits, measure_soil
 from paco.qc.models import Flag, GateResult, Kept, Metric, Reject
 
 if TYPE_CHECKING:
-    # Its module runs santiludo's rock physics: an extra (paco.qc.petro).
+    # Its module needs sigpipe's silex extra (paco.qc.petro).
     from sigpipe.dataio.petro_model.measuring import PetroMeasures
 
 GATE = "G7"

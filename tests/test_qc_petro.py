@@ -1,7 +1,7 @@
 """The petrophysical inversion the QC way: the range check, G7 on each window, G8 along the line,
 on made-up measures, then the whole flow on active_test_profile's 25 shots, where the one bundled
 Silex model covers one of the two curves G4 passes (the other starts above the 22 Hz and ends
-below the 43 Hz it needs). Needs sigpipe's silex and santiludo extras."""
+below the 43 Hz it needs). Needs sigpipe's silex extra."""
 
 import importlib.util
 import shutil
@@ -15,7 +15,7 @@ from sigpipe.runs import run_processing
 
 from paco.qc.lateral import Series
 
-if not all(importlib.util.find_spec(name) for name in ("santiludo", "keras", "keras_nlp")):
+if not all(importlib.util.find_spec(name) for name in ("keras", "keras_nlp")):
     pytest.skip("needs PACo's petro extra", allow_module_level=True)
 
 from sigpipe.algorithms.inversion.measuring import BandFit, ModelFit

@@ -339,6 +339,24 @@ wheels = [
 ]
 
 [[package]]
+name = "fastapi"
+version = "0.165.2"
+source = { registry = "https://pypi.org/simple" }
+dependencies = [
+    { name = "annotated-doc" },
+    { name = "anyio" },
+    { name = "opentelemetry-api" },
+    { name = "pydantic" },
+    { name = "starlette" },
+    { name = "typing-extensions" },
+    { name = "typing-inspection" },
+]
+sdist = { url = "https://files.pythonhosted.org/packages/a4/c9/de721ad29209ed50c8a364d119462c02ff49e53c9116f31586f2b8443766/fastapi-0.165.2.tar.gz", hash = "sha256:ffafd88c235d7b710f37f4192ad1cb66ec893ca58dc4af7df7d40914ea703f16", size = 558982, upload-time = "2026-12-05T12:53:15.935Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/47/8b/384714796410f3b953ecd5487ba70d0df8ee5dd9021dd9165e598f962e16/fastapi-0.165.2-py3-none-any.whl", hash = "sha256:152bb705f68001b485d84082cd542b33629515ec6c17038e4bc868581de8a8c1", size = 160295, upload-time = "2026-12-05T12:53:14.663Z" },
+]
+
+[[package]]
 name = "filelock"
 version = "4.0.3"
 source = { registry = "https://pypi.org/simple" }
@@ -1155,11 +1173,12 @@ dependencies = [
     { name = "pyyaml" },
     { name = "scipy" },
     { name = "sigpipe" },
+    { name = "synthlines" },
 ]
 
 [package.optional-dependencies]
 petro = [
-    { name = "sigpipe", extra = ["santiludo", "silex"] },
+    { name = "sigpipe", extra = ["silex"] },
     { name = "torch", version = "2.14.0", source = { registry = "https://pypi.org/simple" }, marker = "sys_platform != 'linux'" },
     { name = "torch", version = "2.14.1+cpu", source = { registry = "https://download.pytorch.org/whl/cpu" }, marker = "sys_platform == 'linux'" },
 ]
@@ -1187,7 +1206,8 @@ requires-dist = [
     { name = "pyyaml", specifier = ">=6.0.3" },
     { name = "scipy", specifier = ">=1.18" },
     { name = "sigpipe", git = "https://github.com/JoseCunhaTeixeira/sigpipe" },
-    { name = "sigpipe", extras = ["silex", "santiludo"], marker = "extra == 'petro'", git = "https://github.com/JoseCunhaTeixeira/sigpipe" },
+    { name = "sigpipe", extras = ["silex"], marker = "extra == 'petro'", git = "https://github.com/JoseCunhaTeixeira/sigpipe" },
+    { name = "synthlines", editable = "../synthlines" },
     { name = "torch", marker = "sys_platform == 'linux' and extra == 'petro'", index = "https://download.pytorch.org/whl/cpu" },
     { name = "torch", marker = "sys_platform != 'linux' and extra == 'petro'" },
 ]
@@ -1684,22 +1704,6 @@ wheels = [
 ]
 
 [[package]]
-name = "santiludo"
-version = "0.2.0"
-source = { registry = "https://josecunhateixeira.github.io/santiludo/simple/" }
-dependencies = [
-    { name = "matplotlib" },
-    { name = "numpy" },
-    { name = "sigpipe-core" },
-]
-wheels = [
-    { url = "https://github.com/JoseCunhaTeixeira/santiludo/releases/download/v0.2.0/santiludo-0.2.0-cp314-cp314-macosx_10_15_x86_64.whl", hash = "sha256:9b1f288a9ec04d2f9624f01182f15a359698490c40a92c8fad9bcf56d6744116" },
-    { url = "https://github.com/JoseCunhaTeixeira/santiludo/releases/download/v0.2.0/santiludo-0.2.0-cp314-cp314-macosx_11_0_arm64.whl", hash = "sha256:8cda414cd0b448b6eedfacd9cee7bd4b90ee4ca23b491a2c6da64090db99e0df" },
-    { url = "https://github.com/JoseCunhaTeixeira/santiludo/releases/download/v0.2.0/santiludo-0.2.0-cp314-cp314-manylinux_2_24_x86_64.manylinux_2_28_x86_64.whl", hash = "sha256:625af59d626366ea7be3916380f7a45eda212d47ba39b550ae0f308de9a36f32" },
-    { url = "https://github.com/JoseCunhaTeixeira/santiludo/releases/download/v0.2.0/santiludo-0.2.0-cp314-cp314-win_amd64.whl", hash = "sha256:a782c52ec9e41e76fa2fe54e54fca312b2ad57c55305b3f8b73b2da27d9ef4c4" },
-]
-
-[[package]]
 name = "scipy"
 version = "1.18.1"
 source = { registry = "https://pypi.org/simple" }
@@ -1778,9 +1782,6 @@ dependencies = [
 ]
 
 [package.optional-dependencies]
-santiludo = [
-    { name = "santiludo" },
-]
 silex = [
     { name = "keras" },
     { name = "keras-nlp", version = "0.19.0", source = { registry = "https://pypi.org/simple" }, marker = "sys_platform != 'win32'" },
@@ -1890,6 +1891,47 @@ dependencies = [
 sdist = { url = "https://files.pythonhosted.org/packages/83/d3/803453b36afefb7c2bb238361cd4ae6125a569b4db67cd9e79846ba2d68c/sympy-1.14.0.tar.gz", hash = "sha256:d3d3fe8df1e5a0b42f0e7bdf50541697dbe7d23746e894990c030e2b05e72517", size = 7793921, upload-time = "2025-04-27T18:05:01.611Z" }
 wheels = [
     { url = "https://files.pythonhosted.org/packages/a2/09/77d55d46fd61b4a135c444fc97158ef34a095e5681d0a6c10b75bf356191/sympy-1.14.0-py3-none-any.whl", hash = "sha256:e091cc3e99d2141a0ba2847328f5479b05d94a6635cb96148ccb3f34671bd8f5", size = 6299353, upload-time = "2025-04-27T18:04:59.103Z" },
+]
+
+[[package]]
+name = "synthlines"
+version = "0.1.0"
+source = { editable = "../synthlines" }
+dependencies = [
+    { name = "fastapi" },
+    { name = "h5py" },
+    { name = "numpy" },
+    { name = "obspy" },
+    { name = "pillow" },
+    { name = "pydantic" },
+    { name = "pyyaml" },
+    { name = "scipy" },
+    { name = "sigpipe" },
+    { name = "uvicorn" },
+]
+
+[package.metadata]
+requires-dist = [
+    { name = "fastapi" },
+    { name = "h5py" },
+    { name = "numpy" },
+    { name = "obspy" },
+    { name = "pillow" },
+    { name = "pydantic", specifier = ">=2.13.5" },
+    { name = "pyyaml" },
+    { name = "scipy" },
+    { name = "sigpipe", git = "https://github.com/JoseCunhaTeixeira/sigpipe" },
+    { name = "uvicorn" },
+]
+
+[package.metadata.requires-dev]
+dev = [
+    { name = "httpx2" },
+    { name = "pre-commit", specifier = ">=4" },
+    { name = "pyright", specifier = ">=1.1" },
+    { name = "pytest", specifier = ">=8" },
+    { name = "pytest-xdist", specifier = ">=3.8" },
+    { name = "ruff", specifier = ">=0.14" },
 ]
 
 [[package]]
@@ -2036,8 +2078,8 @@ name = "uvicorn"
 version = "0.54.0"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
-    { name = "click", marker = "sys_platform != 'emscripten'" },
-    { name = "h11", marker = "sys_platform != 'emscripten'" },
+    { name = "click" },
+    { name = "h11" },
 ]
 sdist = { url = "https://files.pythonhosted.org/packages/da/34/30e9280707135d2cfc589dfff3cb796bd07a3aeb1a3e415ba09dd89d7bb4/uvicorn-0.54.0.tar.gz", hash = "sha256:a2e33cbfaa0306f8e6b0c13e0cb89d7d7a2da3e62b90c66e18c33d9807b28620", size = 112283, upload-time = "2026-09-25T06:52:37.601Z" }
 wheels = [

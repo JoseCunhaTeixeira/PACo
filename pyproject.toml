@@ -25,10 +25,10 @@ dependencies = [
 ]
 
 [project.optional-dependencies]
-# The petrophysical inversion (invert_petro): sigpipe's Silex models and santiludo's rock physics,
+# The petrophysical inversion (invert_petro): sigpipe's Silex models and its rock physics,
 # with torch. PAC installs them itself; PACo alone needs this extra.
 petro = [
-    "sigpipe[silex,santiludo] @ git+https://github.com/JoseCunhaTeixeira/sigpipe",
+    "sigpipe[silex] @ git+https://github.com/JoseCunhaTeixeira/sigpipe",
     # Named here only to take its CPU build (tool.uv.sources): sigpipe's Silex model runs on it.
     "torch",
 ]

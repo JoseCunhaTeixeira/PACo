@@ -35,7 +35,7 @@ Artifacts in [ ], gates in < >.
 
     Only when the user asks for soils or the water table, from the curves not rejected:
       range check: the curves the chosen Silex model's trained band and velocities cover; the others are reported, never inverted
-      S5 petrophysical inversion, per xmid (Silex: soils, N values, water table; santiludo's rock physics)
+      S5 petrophysical inversion, per xmid (Silex: soils, N values, water table; sigpipe's rock physics)
     [petrophysical model per xmid]
       <G7 petrophysical model QC, per xmid>
       <G8 petrophysical profile QC, whole line>
