@@ -109,7 +109,7 @@ def _run(
         chosen.windows, profile, mode, readings, snrs, preset.masw.distance_max, exclusions
     )
     outcomes = process_windows(
-        preset, windows, records, run_folder, workers, exclusions=exclusions, stop=stop
+        preset, profile, windows, records, run_folder, workers, exclusions=exclusions, stop=stop
     )
     write_manifest(
         run_id, run_folder, profile, preset, started_at, records, outcomes,

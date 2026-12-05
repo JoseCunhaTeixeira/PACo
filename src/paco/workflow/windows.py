@@ -151,6 +151,7 @@ def read_images(
     folder.mkdir(parents=True, exist_ok=True)
     outcomes = process_windows(
         preset,
+        profile,
         windows,
         records,
         folder,
