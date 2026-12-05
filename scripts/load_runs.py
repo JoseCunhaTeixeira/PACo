@@ -6,15 +6,11 @@ with sigpipe's loaders, and what fails, by folder.
 prints {folder: "Type: message"} as sorted JSON (a folder's failures joined by "; "). A run's
 record and QC log (PACo's reader) are read, then in each of its windows every file the loaders read: the image,
 the curves and the changes, the inversion's parameters, spreads and samples, and the
-petrophysical model, its curve and its profiles. A file a window lacks is skipped. The
-petrophysical files are read only where sigpipe's petrophysics is installed (santiludo: PAC's
-environment has it, PACo's not), so run it from PAC to read them all.
+petrophysical model, its curve and its profiles. A file a window lacks is skipped.
 """
 
 import argparse
-import importlib.util
 import json
-import sys
 from collections.abc import Callable, Sequence
 from functools import partial
 from pathlib import Path
@@ -30,6 +26,12 @@ from sigpipe.dataio.inversion.window import (
     load_spread,
     load_vs_spread,
 )
+from sigpipe.dataio.petro_model.window import (
+    QUANTITIES,
+    load_modeled_curve,
+    load_petro_model,
+    load_profile,
+)
 from sigpipe.dataio.run.finding import IMAGE_FILE, load_image, window_folders
 from sigpipe.dataio.run.history import read_changes
 from sigpipe.dataio.run.models import RunManifest
@@ -37,29 +39,10 @@ from sigpipe.dataio.run.models import RunManifest
 from paco.qc.log import log_entries
 
 MANIFEST = "run.json"
-PETRO = importlib.util.find_spec("santiludo") is not None
 
 
 def _manifest(run: Path) -> RunManifest:
     return RunManifest.model_validate_json((run / MANIFEST).read_text(encoding="utf-8"))
-
-
-def _petro_loaders(folder: Path) -> list[Callable[[], object]]:
-    """The loaders of window folder `folder`'s petrophysical files; none without santiludo."""
-    if not PETRO:
-        return []
-    from sigpipe.dataio.petro_model.window import (
-        QUANTITIES,
-        load_modeled_curve,
-        load_petro_model,
-        load_profile,
-    )
-
-    return [
-        partial(load_petro_model, folder),
-        partial(load_modeled_curve, folder),
-        *(partial(load_profile, folder, quantity) for quantity in QUANTITIES),
-    ]
 
 
 def _window_loaders(folder: Path) -> list[Callable[[], object]]:
@@ -74,7 +57,9 @@ def _window_loaders(folder: Path) -> list[Callable[[], object]]:
         partial(read_changes, folder),
         partial(load_spread, folder),
         partial(load_vs_spread, folder),
-        *_petro_loaders(folder),
+        partial(load_petro_model, folder),
+        partial(load_modeled_curve, folder),
+        *(partial(load_profile, folder, quantity) for quantity in QUANTITIES),
     ]
     if image.exists():
         loaders.append(partial(load_image, folder))
@@ -114,8 +99,6 @@ def main() -> None:
     parser = argparse.ArgumentParser(description=(__doc__ or "").splitlines()[0])
     parser.add_argument("roots", type=Path, nargs="+")
     arguments = parser.parse_args()
-    if not PETRO:
-        print("santiludo is not installed: the petrophysical files are not read", file=sys.stderr)
     print(json.dumps(load_failures(arguments.roots), indent=1, sort_keys=True))
 
 
