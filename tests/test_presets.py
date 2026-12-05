@@ -5,6 +5,7 @@ from pydantic import BaseModel, TypeAdapter, ValidationError
 from sigpipe.algorithms import WHITENING_METHODS
 from sigpipe.algorithms.picking.dispersion.tracking import PickingParameters
 from sigpipe.base import LinearAcquisition, Stream
+from sigpipe.base.explaining import explain_errors
 from sigpipe.masw.inversion import InversionParameters
 from sigpipe.masw.pipelines.common import transformer_kwargs
 from sigpipe.masw.presets import (
@@ -12,7 +13,6 @@ from sigpipe.masw.presets import (
     PassivePreset,
     Preset,
     PresetError,
-    explain_parameters,
     make_preset,
     override_schema,
     resolve_preset,
@@ -416,7 +416,7 @@ def test_invalid_parameters_are_explained_for_the_agent(
     with pytest.raises(ValidationError) as caught:
         model.model_validate(values)
 
-    assert explain_parameters(caught.value, model, "parameters") == [line]
+    assert explain_errors(caught.value, model, "parameters") == [line]
 
 
 # ---------------------------------------------------------------- resolution against a profile

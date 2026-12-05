@@ -28,6 +28,7 @@ from mcp.server.transport_security import TransportSecuritySettings
 from mcp.shared.exceptions import MCPError
 from mcp.types import ToolAnnotations
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
+from sigpipe.base.explaining import explain_errors
 from sigpipe.masw import presets, profiles, runs
 from sigpipe.masw.inversion import InversionParameters, priors
 from sigpipe.masw.runs import caching
@@ -1111,7 +1112,7 @@ def _parse[M: BaseModel](
     try:
         return model.model_validate(values)
     except ValidationError as error:
-        lines = presets.explain_parameters(error, model, argument)
+        lines = explain_errors(error, model, argument)
         problems = "\n".join(f"- {line}" for line in lines)
         raise ValueError(f"Invalid {argument} (see {described_by}):\n{problems}") from error
 
