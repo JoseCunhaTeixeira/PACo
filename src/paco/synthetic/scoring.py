@@ -31,7 +31,7 @@ import numpy as np
 from sigpipe.base.velocity_model import VelocityModel
 from synthlines.lines import LineTruth
 
-from paco.qc.images import WindowImage
+from paco.workflow.images import WindowImage
 
 # The error "within 5 %" allows: 5 %, and the rounding of floats.
 WITHIN_5 = 0.05 + 1e-9
@@ -190,7 +190,7 @@ def ridge_error(image: WindowImage | None, true_vs: np.ndarray, fs: np.ndarray) 
     interior peak along velocity above its noise floor, a person's M0 there. The error is 1 minus
     the share of those frequencies where that peak lies within RIDGE_WITHIN of the truth: a
     frequency outside the image's band, or with no peak above the floor, counts against it. It
-    shares nothing with the workflow's reading (paco.qc.reading). 1 for no image; NaN where
+    shares nothing with the workflow's reading (paco.workflow.reading). 1 for no image; NaN where
     the truth holds no finite frequency."""
     truth = np.asarray(true_vs, dtype=np.float64)
     at = np.asarray(fs, dtype=np.float64)

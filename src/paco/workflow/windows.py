@@ -1,6 +1,6 @@
 """A line's windows as the workflow sets them (step 1's design): the line's length, the one of the
 ladder's whose images read clean at the most xmids, each image read without the truth
-(paco.qc.reading); and each window's own shot range."""
+(paco.workflow.reading); and each window's own shot range."""
 
 import threading
 from collections.abc import Mapping, Sequence
@@ -17,6 +17,7 @@ from sigpipe.algorithms.presets import (
 from sigpipe.algorithms.quality.measures import SignalLimits
 from sigpipe.algorithms.quality.signal import snr_reach, trace_snrs
 from sigpipe.algorithms.windowing import apply_exclusions, build_windows
+from sigpipe.algorithms.windowing.building import Geometry, window_shots
 from sigpipe.base.model import Model
 from sigpipe.base.profile import ProcessingMode, Profile, ProfileKind
 from sigpipe.base.window import Exclusions, MASWWindow
@@ -24,8 +25,8 @@ from sigpipe.dataio.run import RecordOutcome, RunError, load_image
 from sigpipe.runs.processing import GEOMETRIES, RECORDS_FOLDER, process_windows, window_folder
 from sigpipe.transformers.composites import shot_time_s, unmuted_record
 
-from paco.qc.images import from_dispersion_image
-from paco.qc.reading import (
+from paco.workflow.images import from_dispersion_image
+from paco.workflow.reading import (
     RidgeReading,
     choose_line_length,
     farthest_shot,
@@ -33,11 +34,9 @@ from paco.qc.reading import (
     nearest_shot,
     read_ridge,
 )
-from paco.qc.segments import SegmentRules, sized_slicing
-from paco.qc.windows import ladder, with_shot_range
 from paco.workflow.record import Choice
 
-# The lengths a line tries (receivers): those up to half its receivers (paco.qc.windows.ladder).
+# The lengths a line tries (receivers): those up to half its receivers (ladder, below).
 LADDER = (5, 7, 9, 11, 13, 15, 17, 21, 25, 33, 41, 47)
 # Inside the run's folder: each length's images, <length>/xmid_<x>/.
 TRIALS_FOLDER = "trials"
@@ -117,10 +116,10 @@ def line_length(
 
 def at_length(preset: Preset, profile: Profile, length: int) -> Preset:
     """`preset` with windows of `length` receivers; a passive line's segments sized to them
-    (paco.qc.segments.sized_slicing: the slowest wave crossing the window ten times)."""
+    (sized_slicing: the slowest wave crossing the window ten times)."""
     changes: dict[str, object] = {"masw": {"length": length}}
     if isinstance(preset, PassivePreset):
-        changes |= sized_slicing(length, profile, SegmentRules(), SignalLimits().vg_min)
+        changes |= sized_slicing(length, profile, SignalLimits().vg_min)
     return resolve_preset(apply_overrides(preset, changes), profile)
 
 
@@ -149,7 +148,7 @@ def read_images(
     stop: threading.Event | None = None,
 ) -> dict[float, RidgeReading]:
     """`windows` imaged from the run's preprocessed `records` into `folder`, the run's
-    `exclusions` left out, each image read (paco.qc.reading.read_ridge), by xmid; a window whose
+    `exclusions` left out, each image read (paco.workflow.reading.read_ridge), by xmid; a window whose
     image failed reads no ridge."""
     folder.mkdir(parents=True, exist_ok=True)
     outcomes = process_windows(
@@ -325,3 +324,102 @@ def _geometry(window: MASWWindow, profile: Profile) -> tuple[float, float]:
     if x.size < 2:
         return 0.0, 0.0
     return float(np.median(np.abs(np.diff(x)))), float(abs(x[-1] - x[0]))
+
+
+# The segments a passive window's line is sliced into: the slowest wave crosses the window this
+# many times in one segment.
+SEGMENT_CROSSINGS = 10.0
+
+
+def sized_slicing(length: int, profile: Profile, vmin: float) -> dict[str, dict[str, float]]:
+    """Segments for windows of `length` receivers, end to end, as long as the slowest wave takes
+    to cross such a window `SEGMENT_CROSSINGS` times, within a tenth of a second and the
+    shortest record."""
+    xs = sorted(receiver.x for receiver in profile.receivers)
+    spacing = float(np.median(np.diff(xs))) if len(xs) > 1 else 0.0
+    shortest = min(record.duration_s for record in profile.records)
+    seconds = min(max(round(SEGMENT_CROSSINGS * (length - 1) * spacing / vmin, 2), 0.1), shortest)
+    return {"slicing": {"segment_duration": seconds, "segment_step": seconds}}
+
+
+def ladder(lengths: Sequence[int], receivers: int) -> tuple[int, ...]:
+    """The window lengths of `lengths` (receivers) a line of `receivers` receivers tries, shortest
+    first: those up to half its receivers, longer ones losing the lateral detail the line was shot
+    for; a line too short for any, the shortest that fits it."""
+    fits = sorted(length for length in lengths if length <= receivers)
+    return tuple(length for length in fits if length <= receivers // 2) or tuple(fits[:1])
+
+
+def with_shot_range(
+    window: MASWWindow,
+    profile: Profile,
+    distance_min: float | None,
+    distance_max: float | None,
+) -> MASWWindow:
+    """`window` with the shots build_windows keeps at the bounds `distance_min` and `distance_max`
+    (m from its middle; None: no bound), the bounds recorded on it: a window's own shot range, its
+    receivers and middle unchanged. Its record_receivers go, made for its former records:
+    exclusions are applied after it."""
+    receivers = tuple(profile.receivers[i] for i in window.receiver_indices)
+    files, acquisitions = window_shots(profile, receivers, window.xmid, distance_min, distance_max)
+    return window.model_copy(
+        update={
+            "selected_files": files,
+            "acquisitions": acquisitions,
+            "record_receivers": None,
+            "distance_min": distance_min,
+            "distance_max": distance_max,
+        }
+    )
+
+
+def window_range(
+    window: MASWWindow,
+    profile: Profile,
+    reading: RidgeReading,
+    own: Sequence[tuple[np.ndarray, np.ndarray]],
+    threshold_db: float,
+    bin_m: float,
+    line_far: float | None,
+    *,
+    exclusions: Exclusions | None = None,
+    geometry: Geometry = "per_record",
+) -> MASWWindow:
+    """`window` with its own shot range (with_shot_range): its nearest shot from its image's
+    `reading` (nearest_shot), its farthest how far its own traces still carry the wave
+    (farthest_shot, G1's rule on `own`, each of its records' offsets and SNRs at its receivers,
+    binned every `bin_m` m), `line_far` where they never fall under `threshold_db`. A range that
+    would leave it no shot the run's `exclusions` keep (its records shared as `geometry` shares
+    them) leaves `window` as it is."""
+    far = farthest_shot(own, threshold_db, bin_m) if own else None
+    ranged = with_shot_range(
+        window, profile, nearest_shot(reading), far if far is not None else line_far
+    )
+    return _kept(ranged, window, exclusions, geometry)
+
+
+def passive_active_range(
+    window: MASWWindow,
+    profile: Profile,
+    *,
+    exclusions: Exclusions | None = None,
+    geometry: Geometry = "shared",
+) -> MASWWindow:
+    """A passive-active `window` (its shots imaged through their correlations) with its own shot
+    range (with_shot_range): its shots one to two window lengths from its middle, the best range
+    on the step-1 library (its image worse there with nearer or farther shots). A range that
+    would leave it no shot the run's `exclusions` keep (its records shared as `geometry` shares
+    them) leaves `window` as it is."""
+    x = [profile.receivers[i].x for i in window.receiver_indices]
+    span = max(x) - min(x)
+    return _kept(with_shot_range(window, profile, span, 2 * span), window, exclusions, geometry)
+
+
+def _kept(
+    ranged: MASWWindow, window: MASWWindow, exclusions: Exclusions | None, geometry: Geometry
+) -> MASWWindow:
+    """`ranged`, or `window` as it is where `ranged` holds no shot the run's `exclusions` keep."""
+    usable = bool(ranged.selected_files) and (
+        exclusions is None or apply_exclusions(ranged, exclusions, geometry) is not None
+    )
+    return ranged if usable else window

@@ -2,26 +2,32 @@
 the one read clean at the most xmids kept; each window's own shot range."""
 
 from pathlib import Path
+from types import SimpleNamespace
 
 import numpy as np
 import pytest
 from sigpipe.algorithms.presets import make_preset, resolve_preset
 from sigpipe.algorithms.windowing import build_windows
 from sigpipe.base.profile import ProcessingMode, Profile
+from sigpipe.base.window import Exclusions, MASWParameters, MASWWindow
 from sigpipe.base.workspace import Folders
+from sigpipe.dataio.profile import load_profile
 from sigpipe.dataio.run import RunError
 from sigpipe.runs.processing import preprocess_records, window_folder
 from synthlines.lines import Line
 from workflow_lines import RECEIVERS, WORKERS, run_folder
 
-from paco.qc.reading import RidgeReading
-from paco.qc.windows import ladder
+from paco.workflow.reading import RidgeReading
 from paco.workflow.windows import (
     LADDER,
+    ladder,
     line_length,
     line_reach,
     own_ranges,
+    passive_active_range,
     record_snrs,
+    sized_slicing,
+    window_range,
 )
 
 Lines = dict[str, tuple[Line, Profile, Folders]]
@@ -114,7 +120,12 @@ def test_a_range_leaving_no_shot_keeps_the_window(lines: Lines) -> None:
     window = build_windows(profile, resolve_preset(make_preset("active", None), profile).masw)[0]
     # Its longest wavelength 2 km: its nearest shot 1 km away, past the line's end.
     far_off = RidgeReading(
-        np.array([5.0, 10.0]), np.array([10_000.0, 10_000.0]), 1.0, 0, True, True
+        fs=np.array([5.0, 10.0]),
+        vs=np.array([10_000.0, 10_000.0]),
+        covered=1.0,
+        jumps=0,
+        rises=True,
+        clean=True,
     )
     ranged, choices = own_ranges(
         [window], profile, ProcessingMode.ACTIVE, {window.xmid: far_off}, {}, None
@@ -123,3 +134,95 @@ def test_a_range_leaving_no_shot_keeps_the_window(lines: Lines) -> None:
     made = choices[window_folder(window.xmid)]
     assert [choice.value for choice in made] == ["none", "none"]
     assert all("leaves it no shot" in choice.why for choice in made)
+
+
+# A ridge whose longest wavelength is 60 m (300 m/s at 5 Hz): a nearest shot 30 m from the middle.
+READ = RidgeReading(
+    fs=np.array([5.0, 10.0]),
+    vs=np.array([300.0, 250.0]),
+    covered=1.0,
+    jumps=0,
+    rises=True,
+    clean=True,
+)
+
+
+def test_a_line_tries_the_ladders_lengths_up_to_half_its_receivers() -> None:
+    # Longer windows lose the lateral detail the line was shot for; a line too short for any
+    # takes the shortest that fits it.
+    lengths = (5, 7, 9, 11, 13, 15, 17, 21, 25, 33, 41, 47)
+    assert ladder(lengths, 96) == lengths
+    assert ladder(lengths, 48) == (5, 7, 9, 11, 13, 15, 17, 21)
+    assert ladder(lengths, 24) == (5, 7, 9, 11)
+    assert ladder(lengths, 8) == (5,)
+    assert ladder(lengths, 4) == ()
+
+
+def _window(demo_input_dir: Path) -> tuple[Profile, MASWWindow]:
+    profile = load_profile(
+        "active_test_profile", Folders(input_dir=demo_input_dir, output_dir=demo_input_dir)
+    )
+    return profile, build_windows(profile, MASWParameters(length=11, step=24))[1]
+
+
+def test_a_window_whose_traces_carry_the_wave_throughout_takes_the_lines_reach(
+    demo_input_dir: Path,
+) -> None:
+    profile, window = _window(demo_input_dir)
+
+    ranged = window_range(window, profile, READ, [], 10.0, 5.0, 80.0)
+
+    assert (ranged.distance_min, ranged.distance_max) == (30.0, 80.0)
+
+
+def test_a_range_that_would_leave_no_shot_leaves_the_window_as_it_is(
+    demo_input_dir: Path,
+) -> None:
+    # The line's reach 1 m from the middle, inside the window: no shot lies in the range.
+    profile, window = _window(demo_input_dir)
+
+    ranged = window_range(window, profile, READ, [], 10.0, 5.0, 1.0)
+
+    assert ranged.selected_files == window.selected_files
+    assert (ranged.distance_min, ranged.distance_max) == (window.distance_min, window.distance_max)
+
+
+def test_a_passive_active_window_takes_its_shots_one_to_two_window_lengths_away(
+    demo_input_dir: Path,
+) -> None:
+    # Its shots imaged through their correlations: those one to two window lengths from its
+    # middle, the step-1 library's best range (11 receivers 1.5 m apart: 15 to 30 m).
+    profile, window = _window(demo_input_dir)
+
+    ranged = passive_active_range(window, profile)
+
+    assert (ranged.distance_min, ranged.distance_max) == (15.0, 30.0)
+    assert [path.name for path in ranged.selected_files] == ["117.dat", "149.dat"]
+
+
+def test_a_passive_active_range_whose_shots_are_left_out_keeps_the_windows_shots(
+    demo_input_dir: Path,
+) -> None:
+    profile, window = _window(demo_input_dir)
+    excluded = Exclusions(records=("117.dat", "149.dat"))
+
+    ranged = passive_active_range(window, profile, exclusions=excluded, geometry="shared")
+
+    assert ranged.selected_files == window.selected_files
+    assert (ranged.distance_min, ranged.distance_max) == (window.distance_min, window.distance_max)
+
+
+def test_the_length_trial_slices_each_length_as_its_window_asks() -> None:
+    # 15 receivers 1.5 m apart, 21 m: at 80 m/s ten crossings make 2.62 s; 61 receivers would ask
+    # 11.25 s, held to the shortest record's 10 s.
+    profile = SimpleNamespace(
+        receivers=[SimpleNamespace(x=1.5 * k) for k in range(96)],
+        records=[SimpleNamespace(duration_s=10.0)],
+    )
+
+    def seconds(length: int) -> object:
+        sliced = sized_slicing(length, profile, 80.0)  # pyright: ignore[reportArgumentType]
+        return sliced["slicing"]
+
+    assert seconds(15) == {"segment_duration": 2.62, "segment_step": 2.62}
+    assert seconds(61) == {"segment_duration": 10.0, "segment_step": 10.0}

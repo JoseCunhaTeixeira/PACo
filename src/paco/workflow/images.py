@@ -9,13 +9,13 @@ its shot and the correlations stacked, phase-weighted or linearly."""
 
 import math
 from collections.abc import Mapping
-from dataclasses import dataclass
 from typing import Literal
 
 import numpy as np
 from sigpipe.algorithms.dispersion.phase_shift import phase_shift
 from sigpipe.algorithms.stacking.stream.phase_weighted import pws
 from sigpipe.base.dispersion_image import DispersionImage
+from sigpipe.base.model import Array, Model
 from sigpipe.base.stream import Stream
 from sigpipe.base.window import MASWWindow
 from sigpipe.transformers import ActiveShotCorrelation, Apodize, Stack
@@ -28,16 +28,15 @@ PASSIVE_STACKINGS: tuple[Stacking, ...] = ("phase_weighted", "linear")
 SEGMENT_S = 2.0
 
 
-@dataclass(frozen=True, slots=True)
-class WindowImage:
+class WindowImage(Model):
     """A window's image: its frequencies `fs` (Hz), velocities `vs` (m/s) and `values`
     (frequencies by velocities), made of `traces` traces a shot (the fewest of its shots); the
     window's receiver spacing `spacing_m` and span `span_m` (m, its first receiver to its
     last), which bound the wavelengths it resolves (0: not known)."""
 
-    fs: np.ndarray
-    vs: np.ndarray
-    values: np.ndarray
+    fs: Array
+    vs: Array
+    values: Array
     traces: int
     spacing_m: float = 0.0
     span_m: float = 0.0
@@ -55,12 +54,12 @@ def from_dispersion_image(
     the phase shift's scale: each shot's image over its traces, stacked as their mean), made of
     `traces` traces a shot, over receivers `spacing_m` apart spanning `span_m` (m)."""
     return WindowImage(
-        np.asarray(image.fs, dtype=np.float64),
-        np.asarray(image.vs, dtype=np.float64),
-        np.asarray(image.fv_map, dtype=np.float64),
-        traces,
-        spacing_m,
-        span_m,
+        fs=np.asarray(image.fs, dtype=np.float64),
+        vs=np.asarray(image.vs, dtype=np.float64),
+        values=np.asarray(image.fv_map, dtype=np.float64),
+        traces=traces,
+        spacing_m=spacing_m,
+        span_m=span_m,
     )
 
 
@@ -129,7 +128,12 @@ def _correlated_image(
     )  # fmt: skip
     spacing = float(np.median(np.abs(np.diff(x)))) if x.size > 1 else 0.0
     return WindowImage(
-        np.asarray(fs), np.asarray(vs), values, int(keep.sum()), spacing, float(abs(x[-1] - x[0]))
+        fs=np.asarray(fs),
+        vs=np.asarray(vs),
+        values=values,
+        traces=int(keep.sum()),
+        spacing_m=spacing,
+        span_m=float(abs(x[-1] - x[0])),
     )
 
 
@@ -184,5 +188,10 @@ def window_image(
     values = np.mean(np.sqrt(cube), axis=0) ** 2 if method == "root" else cube.mean(axis=0)
     spacing = float(np.median(np.abs(np.diff(x)))) if x.size > 1 else 0.0
     return WindowImage(
-        np.asarray(fs), np.asarray(vs), values, traces, spacing, float(abs(x[-1] - x[0]))
+        fs=np.asarray(fs),
+        vs=np.asarray(vs),
+        values=values,
+        traces=traces,
+        spacing_m=spacing,
+        span_m=float(abs(x[-1] - x[0])),
     )

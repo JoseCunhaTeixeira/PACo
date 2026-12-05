@@ -46,9 +46,9 @@ from paco.qc.judging import saved_m0
 from paco.qc.log import JUDGED, latest, log_entries, read_attempts
 from paco.qc.models import Attempt, Stage
 from paco.qc.origin import checks_current
-from paco.qc.windows import own_ranges
 from paco.runs import PACKAGES
 from paco.settings import Settings, get_settings
+from paco.workflow.windows import own_ranges
 
 # Where the replays go, in the output folder: on disk, beside the runs.
 REPLAYS = "replays"

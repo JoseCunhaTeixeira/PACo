@@ -2,7 +2,7 @@
 scored by the truth (scoring.ridge_error), and code's choices scored against it.
 
 A line's windows are compared at the xmids every length of the ladder holds (those of its longest
-length; the lengths the workflow tries, paco.qc.windows.ladder: up to half the line's receivers),
+length; the lengths the workflow tries, paco.workflow.windows.ladder: up to half the line's receivers),
 so that no length is favoured by the number of its windows, every `sample`-th of them:
 - each length's image at each xmid, with every shot off the window out to the line's reach (G1's
   rule, quality.snr_reach) and PAC's stacking; the best single length the one whose mean error
@@ -13,9 +13,9 @@ so that no length is favoured by the number of its windows, every `sample`-th of
   best range for each stacking. A passive line has no shot: its lengths alone.
 
 Code's choices (code_score) are made as the workflow makes them, on images on PAC's grid (the
-preset's band to the records' Nyquist, its velocities; paco.qc.images, the window's geometry
+preset's band to the records' Nyquist, its velocities; paco.workflow.images, the window's geometry
 read): the length choose_line_length takes from their readings, then at each xmid the range
-the workflow sets (paco.qc.windows: window_range, the line's reach where the window's own traces
+the workflow sets (paco.workflow.windows: window_range, the line's reach where the window's own traces
 carry the wave throughout; a passive-active window's passive_active_range). They are scored
 against the best length (scoring.length_ratio) and each xmid's best range at that length, PAC's
 stacking; and, so that the best is not flattered by its own noise (the least of many tries is
@@ -48,10 +48,16 @@ from synthlines.config import LineFile
 from synthlines.dataio.run import write_run
 from synthlines.lines import Line, make_line
 
-from paco.qc.images import ACTIVE_STACKINGS, PASSIVE_STACKINGS, Stacking, WindowImage, window_image
-from paco.qc.reading import RidgeReading, choose_line_length, read_ridge
-from paco.qc.windows import ladder, passive_active_range, window_range, with_shot_range
 from paco.synthetic import scoring
+from paco.workflow.images import (
+    ACTIVE_STACKINGS,
+    PASSIVE_STACKINGS,
+    Stacking,
+    WindowImage,
+    window_image,
+)
+from paco.workflow.reading import RidgeReading, choose_line_length, read_ridge
+from paco.workflow.windows import ladder, passive_active_range, window_range, with_shot_range
 
 LADDER = (5, 7, 9, 11, 13, 15, 17, 21, 25, 33, 41, 47)
 # The nearest and farthest shot searched, times the window's length (m); None: no nearest, and

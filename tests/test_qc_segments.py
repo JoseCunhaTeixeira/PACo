@@ -3,7 +3,6 @@ selection, judged by the M0 pick their images give, the correlograms converged."
 
 import json
 from pathlib import Path
-from types import SimpleNamespace
 
 import numpy as np
 import pytest
@@ -86,19 +85,3 @@ def test_converged_halves_agree_over_their_arrivals() -> None:
 
     assert agreed == pytest.approx(1.0)
     assert noisy is not None and abs(noisy) < 0.3
-
-
-def test_the_length_trial_slices_each_length_as_its_window_asks() -> None:
-    # 15 receivers 1.5 m apart, 21 m: at 80 m/s ten crossings make 2.62 s; 61 receivers would ask
-    # 11.25 s, held to the shortest record's 10 s.
-    profile = SimpleNamespace(
-        receivers=[SimpleNamespace(x=1.5 * k) for k in range(96)],
-        records=[SimpleNamespace(duration_s=10.0)],
-    )
-
-    def seconds(length: int) -> object:
-        sliced = segments.sized_slicing(length, profile, SegmentRules(), 80.0)  # pyright: ignore[reportArgumentType]
-        return sliced["slicing"]
-
-    assert seconds(15) == {"segment_duration": 2.62, "segment_step": 2.62}
-    assert seconds(61) == {"segment_duration": 10.0, "segment_step": 10.0}

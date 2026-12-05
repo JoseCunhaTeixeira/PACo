@@ -16,7 +16,6 @@ from synthlines.grounds.columns import column
 from synthlines.grounds.kinds import Lateral
 from synthlines.lines import Line, make_line
 
-from paco.qc.images import WindowImage
 from paco.synthetic.scoring import (
     M0Score,
     MuteScore,
@@ -30,6 +29,7 @@ from paco.synthetic.scoring import (
     vs_score,
     windows_within_5,
 )
+from paco.workflow.images import WindowImage
 
 NAN = math.nan
 
@@ -644,7 +644,7 @@ def _image(*ridges: tuple[np.ndarray, float, np.ndarray | None]) -> WindowImage:
         held = np.ones(RIDGE_FS.size, bool) if where is None else where
         bump = height * np.exp(-(((RIDGE_VS[None, :] - velocity[:, None]) / 5.0) ** 2))
         values = np.where(held[:, None], np.maximum(values, bump), values)
-    return WindowImage(RIDGE_FS, RIDGE_VS, values, RIDGE_TRACES)
+    return WindowImage(fs=RIDGE_FS, vs=RIDGE_VS, values=values, traces=RIDGE_TRACES)
 
 
 def test_the_yardstick_reads_the_slowest_ridge_above_the_noise() -> None:

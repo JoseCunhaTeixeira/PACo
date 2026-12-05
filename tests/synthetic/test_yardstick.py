@@ -91,7 +91,7 @@ def test_a_passive_active_line_is_scored_through_its_shots_correlations(tmp_path
 def test_code_s_range_takes_the_lines_reach_where_a_windows_traces_never_fade(
     tmp_path: Path,
 ) -> None:
-    # Code's range as the workflow sets it (paco.qc.windows.window_range): never every shot of a
+    # Code's range as the workflow sets it (paco.workflow.windows.window_range): never every shot of a
     # line whose wave fades within it, the line's reach where a window's own traces never fade.
     stick = measured(NOISY, tmp_path)
     score = code_score(NOISY, stick, tmp_path)
@@ -103,7 +103,7 @@ def test_code_s_range_takes_the_lines_reach_where_a_windows_traces_never_fade(
 def test_code_s_range_on_a_passive_active_line_is_one_to_two_window_lengths_away(
     tmp_path: Path,
 ) -> None:
-    # As the workflow sets it (paco.qc.windows.passive_active_range): each window's shots one to
+    # As the workflow sets it (paco.workflow.windows.passive_active_range): each window's shots one to
     # two window lengths from its middle, a window with none there keeping its shots.
     line = PASSIVE_ACTIVE
     stick = measured(line, tmp_path)

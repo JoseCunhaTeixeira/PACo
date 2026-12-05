@@ -16,13 +16,13 @@ once, for every line: none is fitted to a line or to the truth."""
 
 import math
 from collections.abc import Mapping, Sequence
-from dataclasses import dataclass
 from itertools import pairwise
 
 import numpy as np
 from sigpipe.algorithms.quality.signal import snr_reach
+from sigpipe.base.model import Array, Model
 
-from paco.qc.images import WindowImage
+from paco.workflow.images import WindowImage
 
 # A reading is clean where it covers at least this share of the band...
 CLEAN_COVER = 0.7
@@ -39,14 +39,13 @@ RISE = 0.02
 RIDGE_ROWS = GAP_STEPS + 1
 
 
-@dataclass(frozen=True, slots=True)
-class RidgeReading:
+class RidgeReading(Model):
     """An image's slowest ridge: `vs` (m/s) at `fs` (Hz), NaN where it holds none; the share of
     the band it `covered`, its `jumps` (its breaks: big jumps and gaps inside the band), whether
     it `rises` into a low-frequency lobe, and whether it reads `clean`."""
 
-    fs: np.ndarray
-    vs: np.ndarray
+    fs: Array
+    vs: Array
     covered: float
     jumps: int
     rises: bool
@@ -118,7 +117,7 @@ def read_ridge(image: WindowImage | None) -> RidgeReading:
     clean. An image with no ridge, or none, reads no ridge and is not clean."""
     if image is None:
         empty = np.empty(0)
-        return RidgeReading(empty, empty, 0.0, 0, False, False)
+        return RidgeReading(fs=empty, vs=empty, covered=0.0, jumps=0, rises=False, clean=False)
     peaks = _on_ridges(_peaks(image))
     held = np.array([row.size > 0 for row in peaks], dtype=bool)
     vs = np.full(image.fs.size, np.nan)
@@ -143,7 +142,9 @@ def read_ridge(image: WindowImage | None) -> RidgeReading:
         np.median(kept[-third:])
     )
     clean = covered >= CLEAN_COVER and jumps == 0 and rises
-    return RidgeReading(image.fs, vs, covered, jumps, bool(rises), bool(clean))
+    return RidgeReading(
+        fs=image.fs, vs=vs, covered=covered, jumps=jumps, rises=bool(rises), clean=bool(clean)
+    )
 
 
 def _inconsistency(readings: Sequence[RidgeReading]) -> float:

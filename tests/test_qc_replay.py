@@ -24,8 +24,8 @@ from paco.qc.judging import saved_m0
 from paco.qc.log import forget, log_entries
 from paco.qc.models import Stage
 from paco.qc.replay import REPLAYS, replay_run
-from paco.qc.windows import with_shot_range
 from paco.settings import Settings
+from paco.workflow.windows import with_shot_range
 
 SMALL_WINDOWS = {"masw": {"length": 24, "step": 24}}
 

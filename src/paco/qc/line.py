@@ -122,9 +122,9 @@ from paco.qc.shots import (
     window_muted,
 )
 from paco.qc.stuck import Stuck
-from paco.qc.windows import passive_active_range
 from paco.runs import PACKAGES
 from paco.settings import Settings
+from paco.workflow.windows import passive_active_range
 
 type Bands = dict[str, tuple[float, float] | None]  # each record's usable band, from G1
 

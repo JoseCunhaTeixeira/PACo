@@ -34,8 +34,8 @@ from paco.qc.log import (
     starts_afresh,
 )
 from paco.qc.models import Attempt, GateResult
-from paco.qc.windows import own_ranges
 from paco.settings import Settings
+from paco.workflow.windows import own_ranges
 
 
 def rerun_phase_shift(

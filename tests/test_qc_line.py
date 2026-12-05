@@ -38,11 +38,11 @@ from paco.qc.coherence import (
 )
 from paco.qc.g3_curve import CurveThresholds
 from paco.qc.line import process_line
-from paco.qc.reading import RidgeReading
 from paco.qc.report import QCReport
 from paco.qc.segments import SEGMENTS_FILE
-from paco.qc.windows import with_shot_range
 from paco.settings import Settings
+from paco.workflow.reading import RidgeReading
+from paco.workflow.windows import with_shot_range
 
 # Three rungs and three trial windows: the ladder of the test line in a few seconds.
 QUICK = QCConfig(coherence=CoherenceRules(lengths=(5, 24, 32), trials=3))

@@ -1,12 +1,12 @@
-"""The workflow's reading of an image without the truth (paco.qc.reading): the slowest ridge
+"""The workflow's reading of an image without the truth (paco.workflow.reading): the slowest ridge
 followed from its low-frequency lobe up, clean when continuous, rising into the lobe and free of
 big jumps; and the line's window length, the one clean at the most xmids."""
 
 import numpy as np
 from sigpipe.algorithms.quality.signal import snr_reach
 
-from paco.qc.images import WindowImage
-from paco.qc.reading import (
+from paco.workflow.images import WindowImage
+from paco.workflow.reading import (
     RidgeReading,
     choose_line_length,
     farthest_shot,
@@ -29,7 +29,7 @@ def image(*ridges: tuple[np.ndarray, float, np.ndarray | None]) -> WindowImage:
         held = np.ones(FS.size, bool) if where is None else where
         bump = height * np.exp(-(((VS[None, :] - velocity[:, None]) / 6.0) ** 2))
         values = np.where(held[:, None], np.maximum(values, bump), values)
-    return WindowImage(FS, VS, values, TRACES)
+    return WindowImage(fs=FS, vs=VS, values=values, traces=TRACES)
 
 
 def test_a_continuous_ridge_rising_into_its_lobe_is_clean() -> None:
@@ -95,7 +95,16 @@ def test_aliased_and_unresolved_peaks_are_not_read() -> None:
     ripples = 0.85 + 0.1 * np.sin(WIDE_VS[None, :] / 7.0) * np.ones((WIDE_FS.size, 1))
     values = np.where(unresolved, ripples, values)
 
-    reading = read_ridge(WindowImage(WIDE_FS, WIDE_VS, values, WIDE_TRACES, SPACING, SPAN))
+    reading = read_ridge(
+        WindowImage(
+            fs=WIDE_FS,
+            vs=WIDE_VS,
+            values=values,
+            traces=WIDE_TRACES,
+            spacing_m=SPACING,
+            span_m=SPAN,
+        )
+    )
 
     resolved = (m0 / WIDE_FS <= SPAN) & (m0 / WIDE_FS >= 2 * SPACING)  # 10 to 55 Hz
     np.testing.assert_allclose(reading.vs[resolved], m0[resolved], atol=1.0)
@@ -110,7 +119,16 @@ def test_the_band_past_where_m0_aliases_is_not_held_against_it() -> None:
     m0 = 100.0 + 400.0 / WIDE_FS
     values = wide_image((m0, 0.8), (3.0 * m0, 0.8))
 
-    reading = read_ridge(WindowImage(WIDE_FS, WIDE_VS, values, WIDE_TRACES, SPACING, SPAN))
+    reading = read_ridge(
+        WindowImage(
+            fs=WIDE_FS,
+            vs=WIDE_VS,
+            values=values,
+            traces=WIDE_TRACES,
+            spacing_m=SPACING,
+            span_m=SPAN,
+        )
+    )
 
     readable = (m0 / WIDE_FS >= 2 * SPACING) & (m0 / WIDE_FS <= SPAN)
     np.testing.assert_allclose(reading.vs[readable], m0[readable], atol=1.0)
@@ -144,7 +162,7 @@ def test_a_length_missing_the_low_end_another_reads_is_not_clean_there() -> None
 
 
 def _reading(velocity: np.ndarray, clean: bool) -> RidgeReading:
-    return RidgeReading(FS, velocity, 1.0, 0, True, clean)
+    return RidgeReading(fs=FS, vs=velocity, covered=1.0, jumps=0, rises=True, clean=clean)
 
 
 def test_the_length_clean_at_most_xmids_is_chosen() -> None:
@@ -170,13 +188,25 @@ def test_a_tie_goes_to_the_most_consistent_length() -> None:
 
 def test_the_nearest_shot_is_half_the_longest_wavelength_read() -> None:
     reading = RidgeReading(
-        np.array([10.0, 20.0, 40.0]), np.array([400.0, 300.0, 250.0]), 1.0, 0, True, True
+        fs=np.array([10.0, 20.0, 40.0]),
+        vs=np.array([400.0, 300.0, 250.0]),
+        covered=1.0,
+        jumps=0,
+        rises=True,
+        clean=True,
     )
     assert nearest_shot(reading) == 20.0  # 400 m/s at 10 Hz: 40 m
 
 
 def test_without_a_ridge_no_nearest_shot_is_asked() -> None:
-    assert nearest_shot(RidgeReading(FS, np.full(FS.size, np.nan), 0.0, 0, False, False)) is None
+    assert (
+        nearest_shot(
+            RidgeReading(
+                fs=FS, vs=np.full(FS.size, np.nan), covered=0.0, jumps=0, rises=False, clean=False
+            )
+        )
+        is None
+    )
     assert nearest_shot(read_ridge(None)) is None
 
 

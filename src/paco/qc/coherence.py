@@ -1,6 +1,6 @@
 """The coherence rules for S2 (docs/qc_workflow.md), checked before the phase shift runs: the
 image's band within what G1 found usable in the records, and one window length for the whole
-line, the one whose images read clean at the most positions (paco.qc.reading: the slowest
+line, the one whose images read clean at the most positions (paco.workflow.reading: the slowest
 ridge continuous and rising into its low-frequency lobe), the most consistent between
 neighbouring positions on a tie, then the shorter; no curve is picked to choose it. Each window
 then gets its own shot range (shot_ranges), unless the user gave one."""
@@ -35,16 +35,16 @@ from sigpipe.runs.processing import RECORDS_FOLDER, process_windows
 from paco import stopping
 from paco.qc.g2_image import ImageThresholds, judge_image
 from paco.qc.g3_curve import CurveThresholds, judge_curve
-from paco.qc.images import from_dispersion_image
 from paco.qc.loops import deep_merge
 from paco.qc.models import GateResult, Override
-from paco.qc.reading import (
+from paco.workflow.images import from_dispersion_image
+from paco.workflow.reading import (
     RidgeReading,
     choose_line_length,
     line_verdicts,
     read_ridge,
 )
-from paco.qc.windows import ladder, window_range
+from paco.workflow.windows import ladder, window_range
 
 TRIALS_FOLDER = "coherence"  # inside the run folder: the ladder's trial windows, by length
 COHERENCE_FILE = "coherence.json"
@@ -58,7 +58,7 @@ class CoherenceRules(BaseModel):
     lengths: tuple[int, ...] = Field(
         default=(5, 7, 9, 11, 13, 15, 17, 21, 25, 33, 41, 47),
         description="Window lengths tried, in receivers, shortest first (the autonomous search's), "
-        "those up to half the line's receivers (paco.qc.windows.ladder): every window of each "
+        "those up to half the line's receivers (paco.workflow.windows.ladder): every window of each "
         "imaged, and the one whose images read clean at the most positions kept, the most "
         "consistent on a tie, then the shorter.",
     )
@@ -184,7 +184,7 @@ def choose_length(
     """The window length, one for the whole line: every length of the ladder up to half the line's
     receivers tried (ladder), each of its windows imaged and read (_try_length), and the one whose
     images read clean
-    at the most positions kept (paco.qc.reading.choose_line_length, at the positions the
+    at the most positions kept (paco.workflow.reading.choose_line_length, at the positions the
     longest length holds, each length's nearest window there), the most consistent on a tie,
     then the shorter; or `first`, a length given (by the user or the agent), kept as it is with
     its images' reading (the ladder proposes, a length given decides). `slicing`: a passive
@@ -445,7 +445,7 @@ def read_windows(
     exclusions: Exclusions | None = None,
 ) -> list[RidgeReading]:
     """S2 on `windows` from the preprocessed records in `records_folder`, into `folder` (made
-    afresh), their grids fixed as G2 asks, and each image read (paco.qc.reading), in the
+    afresh), their grids fixed as G2 asks, and each image read (paco.workflow.reading), in the
     windows' order; a window whose image failed reads no ridge. No curve is picked."""
     shutil.rmtree(folder, ignore_errors=True)
     folder.mkdir(parents=True)

@@ -1,5 +1,5 @@
-"""A window's dispersion image at given settings, from records in memory (paco.qc.images),
-and a window's own shot range (paco.qc.windows.with_shot_range)."""
+"""A window's dispersion image at given settings, from records in memory (paco.workflow.images),
+and a window's own shot range (paco.workflow.windows.with_shot_range)."""
 
 from pathlib import Path
 
@@ -22,8 +22,8 @@ from synthlines.config import DrawnGround, LineFile, Noise, Receivers, Record, S
 from synthlines.dataio.run import write_run
 from synthlines.lines import Line, make_line
 
-from paco.qc.images import from_dispersion_image, window_image
-from paco.qc.windows import with_shot_range
+from paco.workflow.images import from_dispersion_image, window_image
+from paco.workflow.windows import with_shot_range
 
 # A quiet line shot at every receiver, M0 alone.
 SHOTS = LineFile(

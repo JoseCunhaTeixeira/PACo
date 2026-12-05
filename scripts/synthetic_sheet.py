@@ -46,8 +46,8 @@ from synthlines.dataio.run import write_run
 from synthlines.grounds.kinds import Lateral, LineGround
 from synthlines.lines import Line, make_line
 
-from paco.qc.images import SEGMENT_S, virtual_shot
 from paco.synthetic.library import drawn, library, smoke
+from paco.workflow.images import SEGMENT_S, virtual_shot
 
 FIGURE_INCHES = (19.0, 11.5)
 DPI = 110
