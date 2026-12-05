@@ -16,7 +16,8 @@ from sigpipe.dataio.profile import load_profile
 from sigpipe.transformers.composites import window_correlations
 from synthlines.algorithms.drawing import Family
 from synthlines.algorithms.passive import NoiseField
-from synthlines.algorithms.shots import ShotContent, Wavelet
+from synthlines.algorithms.shots import ShotContent
+from synthlines.algorithms.wavelets import BandWavelet
 from synthlines.config import DrawnGround, LineFile, Noise, Receivers, Record, Shots, Source
 from synthlines.dataio.run import write_run
 from synthlines.lines import Line, make_line
@@ -30,7 +31,7 @@ SHOTS = LineFile(
     receivers=Receivers(count=24, spacing_m=2.0),
     shots=Shots(every=1),
     record=Record(duration_s=1.0, sampling_hz=500.0),
-    source=Source(wavelet=Wavelet(fmin=4.0, fmax=80.0), content=ShotContent()),
+    source=Source(wavelet=BandWavelet(fmin=4.0, fmax=80.0), content=ShotContent()),
     noise=Noise(snr_db=200.0),
     seed=3,
 )

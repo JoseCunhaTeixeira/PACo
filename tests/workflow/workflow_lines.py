@@ -4,7 +4,7 @@ each mode (synthlines), as sigpipe loads it; and what the tests share."""
 from pathlib import Path
 
 from synthlines.algorithms.passive import NoiseField
-from synthlines.algorithms.shots import Wavelet
+from synthlines.algorithms.wavelets import BandWavelet
 from synthlines.config import LineFile, Receivers, Record, Shots, Source
 from synthlines.grounds.kinds import Layers
 
@@ -16,7 +16,7 @@ ACTIVE = LineFile(
     receivers=Receivers(count=24, spacing_m=2.0),
     shots=Shots(every=6),
     record=Record(duration_s=1.5, sampling_hz=500.0),
-    source=Source(wavelet=Wavelet(fmin=5.0, fmax=50.0)),
+    source=Source(wavelet=BandWavelet(fmin=5.0, fmax=50.0)),
     seed=1,
 )
 FILES = {

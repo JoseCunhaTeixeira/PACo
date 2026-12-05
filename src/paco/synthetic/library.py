@@ -18,7 +18,7 @@ where the plan gives none, in realistic ones within the modules' limits:
 - Shots (not on a passive line): interior shots every 1, 2, 3, 4, 6 or 8 receivers
   (`shots_every`, besides the two end shots), between receivers on half the lines (half a
   spacing off them, as P2's) and at them on the others; a wavelet of fmin 2 to 10 Hz and fmax 40
-  to 66.6 Hz, so that its top edge ends inside GRID (Wavelet.top_hz: the modes are known up to
+  to 66.6 Hz, so that its top edge ends inside GRID (BandWavelet.top_hz: the modes are known up to
   120 Hz, and a wavelet reaching past it loses its top in the surface waves, which then start
   before their arrival, by a sixth of their peak on the nearest traces at 120 Hz: see
   synthlines.algorithms.shots);
@@ -60,7 +60,8 @@ import numpy as np
 from synthlines.algorithms.drawing import Family
 from synthlines.algorithms.modes import GRID
 from synthlines.algorithms.passive import NoiseField
-from synthlines.algorithms.shots import ShotContent, Wavelet
+from synthlines.algorithms.shots import ShotContent
+from synthlines.algorithms.wavelets import BandWavelet, Wavelet
 from synthlines.config import (
     DrawnGround,
     LineFile,
@@ -167,7 +168,7 @@ _HIGH_HZ = (20.0, 60.0)
 _M0: tuple[int, float, float, float] = (0, 1.0, float(GRID[0]), float(GRID[-1]))
 # A passive line's content is M0 alone, and its wavelet a nominal one that no shot uses (a
 # line's file has one): its field's sources excite M0 and M1 whatever its content says.
-_PASSIVE_WAVELET = Wavelet(fmin=5.0, fmax=80.0)
+_PASSIVE_WAVELET = BandWavelet(fmin=5.0, fmax=80.0)
 
 # What a line costs to make, in seconds (about): a fit, on the logarithm of the times, to the
 # times synthlines' `make_line` took on the library's 260 lines, on one core, four lines at a time, before the
@@ -282,7 +283,7 @@ def _draw(mode: LineMode, family: Family, lateral: Lateral, rng: np.random.Gener
         every = _pick(rng, _SHOTS_EVERY)
         between = bool(rng.random() < _BETWEEN)
         shots = Shots(every=every, between=between)
-        wavelet = Wavelet(fmin=_uniform(rng, _FMIN_HZ, 1), fmax=_uniform(rng, _FMAX_HZ, 1))
+        wavelet = BandWavelet(fmin=_uniform(rng, _FMIN_HZ, 1), fmax=_uniform(rng, _FMAX_HZ, 1))
         content = _content(rng, wavelet)
         trigger = _trigger(rng)
     snr = _pick(rng, _SNR_DB)

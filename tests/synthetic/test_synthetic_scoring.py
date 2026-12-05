@@ -9,7 +9,8 @@ from functools import cache
 import numpy as np
 import pytest
 from synthlines.algorithms.drawing import Family
-from synthlines.algorithms.shots import ShotContent, Wavelet
+from synthlines.algorithms.shots import ShotContent
+from synthlines.algorithms.wavelets import BandWavelet
 from synthlines.config import DrawnGround, LineFile, Noise, Receivers, Record, Source
 from synthlines.grounds.columns import column
 from synthlines.grounds.kinds import Lateral
@@ -224,7 +225,7 @@ SPEC = LineFile(
     ground=DrawnGround(family=Family.GRADIENT),
     receivers=Receivers(count=12, spacing_m=2.0),
     record=Record(duration_s=1.0, sampling_hz=500.0),
-    source=Source(wavelet=Wavelet(fmin=4.0, fmax=80.0), content=CONTENT),
+    source=Source(wavelet=BandWavelet(fmin=4.0, fmax=80.0), content=CONTENT),
     noise=Noise(snr_db=200.0, bad_traces=(("dead", DEAD),)),
     seed=2,
 )

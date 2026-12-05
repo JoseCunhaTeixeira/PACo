@@ -7,7 +7,8 @@ from pathlib import Path
 import numpy as np
 from synthlines.algorithms.drawing import Family
 from synthlines.algorithms.passive import NoiseField
-from synthlines.algorithms.shots import ShotContent, Wavelet
+from synthlines.algorithms.shots import ShotContent
+from synthlines.algorithms.wavelets import BandWavelet
 from synthlines.config import (
     DrawnGround,
     LineFile,
@@ -29,7 +30,7 @@ SHOTS = LineFile(
     shots=Shots(every=2),
     record=Record(duration_s=1.0, sampling_hz=500.0),
     source=Source(
-        wavelet=Wavelet(fmin=5.0, fmax=60.0),
+        wavelet=BandWavelet(fmin=5.0, fmax=60.0),
         content=ShotContent(excitation=((0, 1.0, 1.0, 120.0),), direct_p=0.1),
     ),
     noise=Noise(snr_db=10.0),

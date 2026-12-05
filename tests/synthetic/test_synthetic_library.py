@@ -17,7 +17,8 @@ from sigpipe.base.model import Model
 from synthlines.algorithms.drawing import Family
 from synthlines.algorithms.modes import GRID
 from synthlines.algorithms.passive import NoiseField
-from synthlines.algorithms.shots import AIR_HIGH_PASS, ShotContent, Wavelet
+from synthlines.algorithms.shots import AIR_HIGH_PASS, ShotContent
+from synthlines.algorithms.wavelets import BandWavelet
 from synthlines.config import DrawnGround, LineFile, Noise, Receivers, Record, Shots, Source
 from synthlines.grounds.kinds import Lateral
 from synthlines.lines import Line, make_line
@@ -121,9 +122,11 @@ def test_every_line_is_one_of_its_own_made_of_python_values() -> None:
 # generator, must fail here and be pinned anew on purpose. Pinned under numpy PINNED_NUMPY when the
 # library moved onto synthlines' files, its 260 lines then compared key by key with the old
 # generator's specs, all equal (the set last redrawn with lines varying along them, shots between
-# receivers on half of them and Q drawn per line); pinned again when synthlines' files gained their
-# specfem2d section, each of the 260 then equal to the one before but that section, at its defaults.
-FINGERPRINT = "15ac12895dab76fee74e33000718988997cb642c00109f03dfc7d6362ea5c598"
+# receivers on half of them and Q drawn per line); pinned again each time synthlines' files gain
+# fields, the 260 then compared key by key with the ones before, equal but those fields at their
+# defaults (last: the receivers' positions, the record's quantity, the wavelet's kind and
+# SPECFEM2D's options, which a modal line does not use).
+FINGERPRINT = "cf6356a544fecabd50d768401b5669bba28fe1d1138685dce87a65322cdd5d20"
 PINNED_NUMPY = "2.5.3"
 
 
@@ -409,7 +412,7 @@ HEAVY = LineFile(
     shots=Shots(every=8),
     record=Record(duration_s=4.0, sampling_hz=2_000.0),
     source=Source(
-        wavelet=Wavelet(fmin=5.0, fmax=80.0),
+        wavelet=BandWavelet(fmin=5.0, fmax=80.0),
         content=ShotContent(
             excitation=((0, 1.0, 5.0, 80.0), (1, 0.8, 15.0, 70.0), (2, 0.6, 30.0, 80.0)),
             direct_p=0.5,
