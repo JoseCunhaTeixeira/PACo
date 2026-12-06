@@ -26,7 +26,7 @@ from paco.synthetic.scoring import (
     m0_score,
     mute_score,
     ridge_error,
-    vs_score,
+    shear_velocity_score,
     windows_within_5,
 )
 from paco.workflow.images import WindowImage
@@ -522,92 +522,97 @@ GROUND = column(
 DEPTHS = np.arange(0.0, 10.0, 0.1)
 
 
-def true_vs(depths: np.ndarray) -> np.ndarray:
+def true_shear_velocities(depths: np.ndarray) -> np.ndarray:
     """GROUND's Vs at `depths`, an interface belonging to the layer below."""
     return np.where(depths < 2.0, 200.0, np.where(depths < 5.0, 300.0, 500.0))
 
 
-def test_vs_score_is_the_median_error_of_the_model_down_to_the_informed_depth() -> None:
-    truth = true_vs(DEPTHS)
-    assert vs_score(DEPTHS, truth * 1.1, GROUND, 8.0) == pytest.approx(0.1)
-    assert vs_score(DEPTHS, truth, GROUND, 8.0) == 0.0
-    assert vs_score(DEPTHS, truth / 2, GROUND, 8.0) == pytest.approx(0.5)  # |0.5 - 1|
+def test_shear_velocity_score_is_the_median_error_of_the_model_down_to_the_informed_depth() -> None:
+    truth = true_shear_velocities(DEPTHS)
+    assert shear_velocity_score(DEPTHS, truth * 1.1, GROUND, 8.0) == pytest.approx(0.1)
+    assert shear_velocity_score(DEPTHS, truth, GROUND, 8.0) == 0.0
+    assert shear_velocity_score(DEPTHS, truth / 2, GROUND, 8.0) == pytest.approx(0.5)  # |0.5 - 1|
 
 
-def test_vs_score_ignores_what_lies_deeper_than_the_informed_depth() -> None:
+def test_shear_velocity_score_ignores_what_lies_deeper_than_the_informed_depth() -> None:
     depths = np.array([1.0, 3.0, 8.0, 9.0])
-    model = true_vs(depths) * np.array([1.0, 1.0, 2.0, 2.0])  # twice the truth under 5 m
-    assert vs_score(depths, model, GROUND, 5.0) == 0.0
-    assert vs_score(depths, model, GROUND, 9.0) == pytest.approx(0.5)  # 0, 0, 1, 1
+    # Twice the truth under 5 m.
+    model = true_shear_velocities(depths) * np.array([1.0, 1.0, 2.0, 2.0])
+    assert shear_velocity_score(depths, model, GROUND, 5.0) == 0.0
+    assert shear_velocity_score(depths, model, GROUND, 9.0) == pytest.approx(0.5)  # 0, 0, 1, 1
 
 
-def test_vs_score_counts_the_informed_depth_itself() -> None:
+def test_shear_velocity_score_counts_the_informed_depth_itself() -> None:
     depths, model = np.array([1.0, 5.0]), np.array([200.0, 1_000.0])  # 5 m: 500 m/s, not 1000
-    assert vs_score(depths, model, GROUND, 5.0) == pytest.approx(0.5)  # 0 and 1: both counted
-    assert vs_score(depths, model, GROUND, 4.99) == 0.0
+    # 0 and 1: both counted.
+    assert shear_velocity_score(depths, model, GROUND, 5.0) == pytest.approx(0.5)
+    assert shear_velocity_score(depths, model, GROUND, 4.99) == 0.0
 
 
-def test_vs_score_is_the_median_not_the_mean() -> None:
+def test_shear_velocity_score_is_the_median_not_the_mean() -> None:
     depths = np.array([1.0, 1.5, 3.0, 4.0, 4.5])
-    model = true_vs(depths) * np.array([1.0, 1.0, 1.0, 1.0, 3.0])  # one depth far off
-    assert vs_score(depths, model, GROUND, 5.0) == 0.0
+    model = true_shear_velocities(depths) * np.array([1.0, 1.0, 1.0, 1.0, 3.0])  # one depth far off
+    assert shear_velocity_score(depths, model, GROUND, 5.0) == 0.0
 
 
 def test_an_interface_belongs_to_the_layer_below() -> None:
     at_2, at_5 = np.array([2.0]), np.array([5.0])
-    assert vs_score(at_2, np.array([300.0]), GROUND, 10.0) == 0.0  # not the 200 m/s above it
-    assert vs_score(at_2, np.array([200.0]), GROUND, 10.0) == pytest.approx(1 / 3)
-    assert vs_score(at_5, np.array([500.0]), GROUND, 10.0) == 0.0  # the half-space's
-    assert vs_score(np.array([4.999]), np.array([300.0]), GROUND, 10.0) == 0.0
+    # Not the 200 m/s above it.
+    assert shear_velocity_score(at_2, np.array([300.0]), GROUND, 10.0) == 0.0
+    assert shear_velocity_score(at_2, np.array([200.0]), GROUND, 10.0) == pytest.approx(1 / 3)
+    assert shear_velocity_score(at_5, np.array([500.0]), GROUND, 10.0) == 0.0  # the half-space's
+    assert shear_velocity_score(np.array([4.999]), np.array([300.0]), GROUND, 10.0) == 0.0
 
 
-def test_vs_score_reads_the_half_space_at_any_depth_under_the_last_interface() -> None:
+def test_shear_velocity_score_reads_the_half_space_at_any_depth_under_the_last_interface() -> None:
     depths = np.array([6.0, 50.0, 5_000.0])  # the half-space's thickness is ignored
-    assert vs_score(depths, np.array([500.0, 500.0, 500.0]), GROUND, 1e6) == 0.0
+    assert shear_velocity_score(depths, np.array([500.0, 500.0, 500.0]), GROUND, 1e6) == 0.0
 
 
-def test_vs_score_leaves_out_a_depth_where_the_model_has_no_vs() -> None:
+def test_shear_velocity_score_leaves_out_a_depth_where_the_model_has_none() -> None:
     depths = np.array([1.0, 3.0, 4.0])
-    assert vs_score(depths, np.array([NAN, 330.0, 330.0]), GROUND, 5.0) == pytest.approx(0.1)
+    model = np.array([NAN, 330.0, 330.0])
+    assert shear_velocity_score(depths, model, GROUND, 5.0) == pytest.approx(0.1)
 
 
-def test_vs_score_with_no_depth_to_score_is_nan() -> None:
+def test_shear_velocity_score_with_no_depth_to_score_is_nan() -> None:
     depths, model = np.array([6.0, 7.0]), np.array([500.0, 500.0])
-    assert math.isnan(vs_score(depths, model, GROUND, 5.0))  # all under the informed depth
-    assert math.isnan(vs_score(depths[:0], model[:0], GROUND, 5.0))
-    assert math.isnan(vs_score(depths, np.full(2, NAN), GROUND, 10.0))
+    # All under the informed depth.
+    assert math.isnan(shear_velocity_score(depths, model, GROUND, 5.0))
+    assert math.isnan(shear_velocity_score(depths[:0], model[:0], GROUND, 5.0))
+    assert math.isnan(shear_velocity_score(depths, np.full(2, NAN), GROUND, 10.0))
 
 
-def test_vs_score_is_refused_depths_and_a_model_that_do_not_fit_together() -> None:
+def test_shear_velocity_score_is_refused_depths_and_a_model_that_do_not_fit_together() -> None:
     with pytest.raises(ValueError, match="one 1D shape"):
-        vs_score(DEPTHS, np.ones(DEPTHS.size - 1), GROUND, 5.0)
+        shear_velocity_score(DEPTHS, np.ones(DEPTHS.size - 1), GROUND, 5.0)
     with pytest.raises(ValueError, match="one 1D shape"):
-        vs_score(DEPTHS.reshape(2, -1), np.ones(DEPTHS.size), GROUND, 5.0)
+        shear_velocity_score(DEPTHS.reshape(2, -1), np.ones(DEPTHS.size), GROUND, 5.0)
     with pytest.raises(ValueError, match="one 1D shape"):  # the same shape, but not 1D
-        vs_score(DEPTHS.reshape(2, -1), np.ones((2, DEPTHS.size // 2)), GROUND, 5.0)
+        shear_velocity_score(DEPTHS.reshape(2, -1), np.ones((2, DEPTHS.size // 2)), GROUND, 5.0)
     for bad in (np.array([-0.1, 1.0]), np.array([NAN, 1.0]), np.array([math.inf, 1.0])):
         with pytest.raises(ValueError, match="depths must be finite and >= 0"):
-            vs_score(bad, np.array([200.0, 200.0]), GROUND, 5.0)
+            shear_velocity_score(bad, np.array([200.0, 200.0]), GROUND, 5.0)
 
 
 def test_the_truth_s_own_ground_sampled_every_tenth_of_a_metre_scores_zero() -> None:
     ground = built().truth.column_at(10.0)
     depths = np.arange(0.0, 20.0, 0.1)
 
-    def layer_vs(z: float) -> float:
+    def layer_shear_velocity(depth: float) -> float:
         top = 0.0
-        for thickness, vs in zip(
-            ground.thickness[:-1].tolist(), ground.vs[:-1].tolist(), strict=True
+        for thickness, shear_velocity in zip(
+            ground.thicknesses[:-1].tolist(), ground.shear_velocities[:-1].tolist(), strict=True
         ):
-            if z < top + thickness:
-                return vs
+            if depth < top + thickness:
+                return shear_velocity
             top += thickness
-        return float(ground.vs[-1])
+        return float(ground.shear_velocities[-1])
 
-    model = np.array([layer_vs(z) for z in depths.tolist()])
+    model = np.array([layer_shear_velocity(depth) for depth in depths.tolist()])
     assert len(set(model.tolist())) > 2  # a layered ground
-    assert vs_score(depths, model, ground, 15.0) == 0.0
-    assert vs_score(depths, model * 1.03, ground, 15.0) == pytest.approx(0.03)
+    assert shear_velocity_score(depths, model, ground, 15.0) == 0.0
+    assert shear_velocity_score(depths, model * 1.03, ground, 15.0) == pytest.approx(0.03)
 
 
 @cache

@@ -9,7 +9,10 @@ from synthlines.config import LineFile, Receivers, Record, Shots, Source
 from synthlines.grounds.kinds import Layers
 
 LAYERS = Layers(
-    thickness=(4.0, 1_000.0), vs=(180.0, 400.0), vp=(360.0, 800.0), rho=(1_800.0, 2_000.0)
+    thicknesses=(4.0, 1_000.0),
+    shear_velocities=(180.0, 400.0),
+    compressional_velocities=(360.0, 800.0),
+    densities=(1_800.0, 2_000.0),
 )
 ACTIVE = LineFile(
     ground=LAYERS,

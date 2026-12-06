@@ -19,12 +19,12 @@ from sigpipe.dataio.dispersion.picks import load_curves
 from sigpipe.dataio.inversion.files import (
     PARAMETERS_FILE,
     SAMPLES_FILE,
+    load_dispersion_spread,
     load_misfits,
     load_parameters,
     load_profiles,
     load_samples,
-    load_spread,
-    load_vs_spread,
+    load_shear_velocity_spread,
 )
 from sigpipe.dataio.petro_model.files import (
     load_modeled_curve,
@@ -52,8 +52,8 @@ def _window_loaders(folder: Path) -> list[Callable[[], object]]:
     loaders: list[Callable[[], object]] = [
         partial(load_curves, folder),
         partial(read_changes, folder),
-        partial(load_spread, folder),
-        partial(load_vs_spread, folder),
+        partial(load_dispersion_spread, folder),
+        partial(load_shear_velocity_spread, folder),
         partial(load_petro_model, folder),
         partial(load_modeled_curve, folder),
         partial(load_rock_physics, folder),

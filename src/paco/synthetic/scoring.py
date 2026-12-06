@@ -1,7 +1,7 @@
 """The scores every step of the project is judged by on the synthetic library, each against the
 truth synthlines' `make_line` records (`synthlines.lines.LineTruth`): the mute (`mute_score`), M0 (`m0_score`,
 `windows_within_5`), the window length (`length_ratio`), the image's band and grid (`band_kept`,
-`grid_kept`) and the inversion's Vs (`vs_score`).
+`grid_kept`) and the inversion's Vs (`shear_velocity_score`).
 
 What they share:
 - A share or a median of nothing is NaN, not a 0 or a 1: a shot with no body wave outside the
@@ -232,15 +232,18 @@ def length_ratio(errors_by_length: Mapping[int, float], chosen: int) -> float:
     return math.inf if best == 0 else error / best
 
 
-def vs_score(
-    depths: np.ndarray, vs: np.ndarray, true_ground: VelocityModel, informed_m: float
+def shear_velocity_score(
+    depths: np.ndarray,
+    shear_velocities: np.ndarray,
+    true_ground: VelocityModel,
+    informed_m: float,
 ) -> float:
     """The median of |Vs / true - 1| of a model down to the depth informed, `informed_m` (m,
-    itself included). `vs` (m/s) is the model's Vs at each of `depths` (m, finite and >= 0), which
-    the caller samples as it likes, every 0.1 m say: each depth counts once, so evenly spaced ones
-    weigh each metre alike. The truth at a depth is the Vs of its layer in `true_ground`, the
-    half-space's under the last interface; at an interface's own depth, the layer below it. The
-    depths where the model has no Vs (NaN) are left out; with none left, NaN.
+    itself included). `shear_velocities` (m/s) are the model's at each of `depths` (m, finite and
+    >= 0), which the caller samples as it likes, every 0.1 m say: each depth counts once, so
+    evenly spaced ones weigh each metre alike. The truth at a depth is the Vs of its layer in
+    `true_ground`, the half-space's under the last interface; at an interface's own depth, the
+    layer below it. The depths where the model has no Vs (NaN) are left out; with none left, NaN.
 
     The truth is the elastic Vs of the ground. The attenuation's dispersion makes the records' M0
     faster than the elastic one above Q_REFERENCE_HZ (10 Hz) and slower below it, by about
@@ -251,17 +254,23 @@ def vs_score(
     step's: each line's Q is its truth's (LineTruth.q, 10 to 60 on shot lines, 30 to 60 on
     passive ones). ValueError on depths and a model that are not one 1D shape, or depths that are
     not finite and >= 0."""
-    z, v = np.asarray(depths, dtype=np.float64), np.asarray(vs, dtype=np.float64)
-    if z.ndim != 1 or z.shape != v.shape:
-        raise ValueError(f"depths and vs must be one 1D shape, got shapes {z.shape} and {v.shape}")
-    if not (np.isfinite(z) & (z >= 0)).all():
+    depths = np.asarray(depths, dtype=np.float64)
+    shear_velocities = np.asarray(shear_velocities, dtype=np.float64)
+    if depths.ndim != 1 or depths.shape != shear_velocities.shape:
+        raise ValueError(
+            "depths and shear_velocities must be one 1D shape, got shapes "
+            f"{depths.shape} and {shear_velocities.shape}"
+        )
+    if not (np.isfinite(depths) & (depths >= 0)).all():
         raise ValueError(f"The depths must be finite and >= 0, got {depths}")
-    interfaces = np.cumsum(true_ground.thickness[:-1])  # the half-space's thickness is ignored
-    true = true_ground.vs[np.searchsorted(interfaces, z, side="right")]
-    scored = (z <= informed_m) & ~np.isnan(v)
+    interfaces = np.cumsum(true_ground.thicknesses[:-1])  # the half-space's thickness is ignored
+    layers = np.searchsorted(interfaces, depths, side="right")
+    true_shear_velocities = true_ground.shear_velocities[layers]
+    scored = (depths <= informed_m) & ~np.isnan(shear_velocities)
     if not scored.any():
         return math.nan
-    return float(np.median(np.abs(v[scored] / true[scored] - 1)))
+    errors = shear_velocities[scored] / true_shear_velocities[scored] - 1
+    return float(np.median(np.abs(errors)))
 
 
 def band_kept(image_band: tuple[float, float], true_fs: np.ndarray) -> float:
