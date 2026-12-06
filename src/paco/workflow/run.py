@@ -1,7 +1,8 @@
 """A line's run end to end, as the workflow makes it (the skeleton: step 1's windows, PAC's
 defaults elsewhere): its records preprocessed, the line's window length, each window's shot range,
 the images and each window's M0, in a run folder PAC's pages open (sigpipe's run.json, records/,
-xmid_<x>/ and their picks), the workflow's choices and failures in workflow.json."""
+xmid_<x>/ and their picks, the line saved with its figures), the workflow's choices and failures
+in workflow.json."""
 
 import shutil
 import threading
@@ -16,6 +17,7 @@ from sigpipe.base.window import Exclusions
 from sigpipe.base.workspace import Workspace
 from sigpipe.dataio.profile import load_profile
 from sigpipe.dataio.run import RecordOutcome, WindowOutcome
+from sigpipe.runs.line import save_line, save_line_figures
 from sigpipe.runs.measuring import record_reports
 from sigpipe.runs.processing import (
     new_run_folder,
@@ -116,6 +118,7 @@ def _run(
         exclusions=exclusions, packages=PACKAGES,
     )  # fmt: skip
     picks = pick_m0(run_folder, windows)
+    save_line_figures(run_folder, save_line(run_folder))
     return WorkflowRun(
         profile=profile.name,
         mode=mode,

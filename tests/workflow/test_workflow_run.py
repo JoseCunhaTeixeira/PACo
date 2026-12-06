@@ -7,11 +7,13 @@ from pathlib import Path
 import pytest
 from obspy import read
 from sigpipe.algorithms.presets import PresetError
+from sigpipe.base.dispersion_curve import pseudo_section
 from sigpipe.base.profile import ProcessingMode, Profile
 from sigpipe.base.workspace import Folders
-from sigpipe.dataio.dispersion.picks import load_curves
-from sigpipe.dataio.run import RunManifest
+from sigpipe.dataio.dispersion.picks import PseudoSections, load_curves
+from sigpipe.dataio.run import RunManifest, window_folders, xmid_of
 from sigpipe.dataio.run.finding import IMAGE_FILE
+from sigpipe.dataio.run.products import load_product
 from sigpipe.runs.stopping import Stopped
 from synthlines.config import Receivers
 from synthlines.dataio.run import write_run
@@ -55,6 +57,16 @@ def test_a_line_runs_end_to_end(lines: Lines, mode: str, tmp_path: Path) -> None
         )
     failed = {window.folder for window in manifest.windows if window.status == "failed"}
     assert {failure.where for failure in run.failures} == failed
+    # The line saved as the run left it: M0's pseudo-section over the windows' picks.
+    units = window_folders(folder)
+    m0 = [
+        next((one for one in load_curves(folder / unit) or () if one.mode.number == 0), None)
+        for unit in units
+    ]
+    sections = load_product(folder, PseudoSections)
+    assert sections is not None and sum(one is not None for one in m0) >= 2
+    expected = pseudo_section([xmid_of(unit) for unit in units], m0)
+    assert sections.sections["M0"].model_dump_json() == expected.model_dump_json()
 
 
 def test_a_failing_record_is_recorded_and_left_out(lines: Lines, tmp_path: Path) -> None:
