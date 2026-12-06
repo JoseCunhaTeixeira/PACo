@@ -159,7 +159,13 @@ def _prepared(file: LineFile, scratch: Path) -> _Line:
         name: found
         for name, stream in line.records.items()
         if name in line.truth.sources
-        and (found := trace_snrs(stream, limits.vg_min, limits.vg_max, limits.pad_s)) is not None
+        # From each shot's time in its record, its trigger error, as the truth knows it.
+        and (
+            found := trace_snrs(
+                stream, limits.vg_min, limits.vg_max, limits.pad_s, line.truth.shot_time(name)
+            )
+        )
+        is not None
     }
     reach = None if passive else line_reach(list(measured.values()), limits, span)
     shortest = ladder(LADDER, file.receivers.count)[0]

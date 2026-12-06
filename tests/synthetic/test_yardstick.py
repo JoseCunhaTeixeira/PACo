@@ -35,6 +35,7 @@ SHOTS = LineFile(
     ),
     noise=Noise(snr_db=10.0),
     seed=4,
+    mode="active",
 )
 SHORT = SHOTS.replace(receivers=Receivers(count=16, spacing_m=2.0))
 # Its wave fades within the line: a reach; and on this draw (seed 11) three of the windows

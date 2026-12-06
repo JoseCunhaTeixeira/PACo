@@ -426,6 +426,7 @@ HEAVY = LineFile(
     ),
     noise=Noise(bursts=2, spikes=1),
     seed=1,
+    mode="active",
 )
 HEAVY_PASSIVE = changed(
     HEAVY,

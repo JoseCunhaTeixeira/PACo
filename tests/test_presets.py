@@ -346,7 +346,7 @@ def test_every_problem_gets_its_own_line() -> None:
     ]
 
 
-INVERSION_NAMES = "layering, free, n_layers, vs_layers, thickness_layers, max_vs_drop, n_iterations, n_burnin_iterations, n_chains"
+INVERSION_NAMES = "layering, free, n_layers, vs_layers, thickness_layers, max_vs_drop, compressional_to_shear_ratio, n_iterations, n_burnin_iterations, n_chains"
 
 # The tools' other arguments (picking, thresholds, parameters) get the same explanations.
 INVALID_PARAMETERS = [

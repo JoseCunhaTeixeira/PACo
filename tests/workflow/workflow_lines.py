@@ -21,6 +21,7 @@ ACTIVE = LineFile(
     record=Record(duration_s=1.5, sampling_hz=500.0),
     source=Source(wavelet=BandWavelet(fmin=5.0, fmax=50.0)),
     seed=1,
+    mode="active",
 )
 FILES = {
     "active": ACTIVE,

@@ -34,6 +34,7 @@ SHOTS = LineFile(
     source=Source(wavelet=BandWavelet(fmin=4.0, fmax=80.0), content=ShotContent()),
     noise=Noise(snr_db=200.0),
     seed=3,
+    mode="active",
 )
 SAMPLING_HZ = SHOTS.record.sampling_hz
 # A field along the line's axis (40 degrees about it), as most of the library's: an isotropic one

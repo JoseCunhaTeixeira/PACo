@@ -228,6 +228,7 @@ SPEC = LineFile(
     source=Source(wavelet=BandWavelet(fmin=4.0, fmax=80.0), content=CONTENT),
     noise=Noise(snr_db=200.0, bad_traces=(("dead", DEAD),)),
     seed=2,
+    mode="active",
 )
 SAMPLING_HZ_OF_SPEC = SPEC.record.sampling_hz
 
@@ -517,7 +518,11 @@ def test_a_range_must_run_from_low_to_high(kept: Kept) -> None:
 
 # 2 m at 200 m/s, 3 m at 300 m/s, then 500 m/s from 5 m down.
 GROUND = column(
-    (2.0, 3.0, 1_000.0), (200.0, 300.0, 500.0), (500.0, 700.0, 1_200.0), (1_800.0, 1_900.0, 2_000.0)
+    (2.0, 3.0, 1_000.0),
+    (200.0, 300.0, 500.0),
+    (500.0, 700.0, 1_200.0),
+    (1_800.0, 1_900.0, 2_000.0),
+    x=0.0,
 )
 DEPTHS = np.arange(0.0, 10.0, 0.1)
 
