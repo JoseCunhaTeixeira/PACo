@@ -29,7 +29,7 @@ def image(*ridges: tuple[np.ndarray, float, np.ndarray | None]) -> WindowImage:
         held = np.ones(FS.size, bool) if where is None else where
         bump = height * np.exp(-(((VS[None, :] - velocity[:, None]) / 6.0) ** 2))
         values = np.where(held[:, None], np.maximum(values, bump), values)
-    return WindowImage(fs=FS, vs=VS, values=values, traces=TRACES)
+    return WindowImage(frequencies=FS, velocities=VS, energies=values, trace_count=TRACES)
 
 
 def test_a_continuous_ridge_rising_into_its_lobe_is_clean() -> None:
@@ -97,10 +97,10 @@ def test_aliased_and_unresolved_peaks_are_not_read() -> None:
 
     reading = read_ridge(
         WindowImage(
-            fs=WIDE_FS,
-            vs=WIDE_VS,
-            values=values,
-            traces=WIDE_TRACES,
+            frequencies=WIDE_FS,
+            velocities=WIDE_VS,
+            energies=values,
+            trace_count=WIDE_TRACES,
             spacing_m=SPACING,
             span_m=SPAN,
         )
@@ -121,10 +121,10 @@ def test_the_band_past_where_m0_aliases_is_not_held_against_it() -> None:
 
     reading = read_ridge(
         WindowImage(
-            fs=WIDE_FS,
-            vs=WIDE_VS,
-            values=values,
-            traces=WIDE_TRACES,
+            frequencies=WIDE_FS,
+            velocities=WIDE_VS,
+            energies=values,
+            trace_count=WIDE_TRACES,
             spacing_m=SPACING,
             span_m=SPAN,
         )

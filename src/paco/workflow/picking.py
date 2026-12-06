@@ -6,10 +6,10 @@ from pathlib import Path
 
 from sigpipe.algorithms.picking.dispersion.lines import LineRules, WindowLabels
 from sigpipe.algorithms.picking.dispersion.tracking import PickingParameters
-from sigpipe.base.dispersion_curve import DispersionCurve
 from sigpipe.base.window import MASWWindow
 from sigpipe.dataio.dispersion.modes import label_run, labels_said, mode_curves, save_modes
 from sigpipe.dataio.run.finding import IMAGE_FILE
+from sigpipe.objects.dispersion import DispersionCurve
 from sigpipe.runs.processing import window_folder
 
 from paco.workflow.record import Choice
@@ -51,7 +51,7 @@ def _choice(labels: WindowLabels | None, curves: Sequence[DispersionCurve]) -> C
     else:
         (m0,) = curves
         margin = labels_said(labels)["modes"]["M0"].get("margin")
-        band = f"{float(min(m0.fs)):.3g} to {float(max(m0.fs)):.3g} Hz"
+        band = f"{float(min(m0.frequencies)):.3g} to {float(max(m0.frequencies)):.3g} Hz"
         why = "read as M0 with the line's windows (PAC's Auto-pick), " + (
             f"by a margin of {margin:g} over the next labelling"
             if margin is not None

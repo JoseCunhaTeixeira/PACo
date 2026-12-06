@@ -553,6 +553,6 @@ def test_default_windows_agree_within_rounding(
     split = _datasets(built.window_folder / "DispersionImage_0000.hdf5")
     single = _datasets(reference / "DispersionImage_0000.hdf5")
     assert len(built.window.receiver_indices) == 5
-    assert np.array_equal(split["fs"], single["fs"])
-    assert np.array_equal(split["vs"], single["vs"])
-    assert np.allclose(split["fv_map"][1:], single["fv_map"][1:], rtol=1e-5, atol=1e-6)
+    assert np.array_equal(split["frequencies"], single["frequencies"])
+    assert np.array_equal(split["velocities"], single["velocities"])
+    assert np.allclose(split["energies"][1:], single["energies"][1:], rtol=1e-5, atol=1e-6)

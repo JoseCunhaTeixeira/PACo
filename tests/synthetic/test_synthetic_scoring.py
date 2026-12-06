@@ -646,7 +646,9 @@ def _image(*ridges: tuple[np.ndarray, float, np.ndarray | None]) -> WindowImage:
         held = np.ones(RIDGE_FS.size, bool) if where is None else where
         bump = height * np.exp(-(((RIDGE_VS[None, :] - velocity[:, None]) / 5.0) ** 2))
         values = np.where(held[:, None], np.maximum(values, bump), values)
-    return WindowImage(fs=RIDGE_FS, vs=RIDGE_VS, values=values, traces=RIDGE_TRACES)
+    return WindowImage(
+        frequencies=RIDGE_FS, velocities=RIDGE_VS, energies=values, trace_count=RIDGE_TRACES
+    )
 
 
 def test_the_yardstick_reads_the_slowest_ridge_above_the_noise() -> None:

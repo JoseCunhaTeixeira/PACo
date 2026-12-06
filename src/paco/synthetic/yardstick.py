@@ -233,8 +233,8 @@ def _error(line: _Line, window: MASWWindow, image: WindowImage | None) -> float:
     if image is None:
         return 1.0
     x = line.line.receivers[np.array(window.receiver_indices)]
-    truth = line.line.truth.m0_under(float(x[0]), float(x[-1]), image.fs)
-    error = scoring.ridge_error(image, truth, image.fs)
+    truth = line.line.truth.m0_under(float(x[0]), float(x[-1]), image.frequencies)
+    error = scoring.ridge_error(image, truth, image.frequencies)
     return 1.0 if math.isnan(error) else error
 
 

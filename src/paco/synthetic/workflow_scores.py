@@ -80,13 +80,15 @@ def _scored(line: Line, folder: Path, half: float, probes: np.ndarray) -> tuple[
     xmid = xmid_of(folder.name)
     truth = line.truth.m0_under(xmid - half, xmid + half, probes)
     curves = load_curves(folder)
-    m0 = next((c for c in curves.dispersion_curves if c.mode.number == 0), None) if curves else None
+    m0 = next((curve for curve in curves if curve.mode.number == 0), None) if curves else None
     if m0 is None:
         return m0_score(probes, np.full(probes.size, np.nan), truth), math.nan
-    fs, vs = np.asarray(m0.fs, dtype=np.float64), np.asarray(m0.vs, dtype=np.float64)
-    order = np.argsort(fs)
-    fs, vs = fs[order], vs[order]
-    score = m0_score(probes, np.interp(probes, fs, vs, left=np.nan, right=np.nan), truth)
-    span = fs[-1] - fs[0]
-    beyond = max(0.0, probes[0] - fs[0]) + max(0.0, fs[-1] - probes[-1])
+    order = np.argsort(m0.frequencies)
+    frequencies = np.asarray(m0.frequencies[order], dtype=np.float64)
+    velocities = np.asarray(m0.velocities[order], dtype=np.float64)
+    score = m0_score(
+        probes, np.interp(probes, frequencies, velocities, left=np.nan, right=np.nan), truth
+    )
+    span = frequencies[-1] - frequencies[0]
+    beyond = max(0.0, probes[0] - frequencies[0]) + max(0.0, frequencies[-1] - probes[-1])
     return score, min(1.0, beyond / span) if span > 0 else 0.0

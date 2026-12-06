@@ -14,9 +14,9 @@ from typing import Literal
 import numpy as np
 from sigpipe.algorithms.dispersion.phase_shift import phase_shift
 from sigpipe.algorithms.stacking.stream.phase_weighted import pws
-from sigpipe.base.dispersion_image import DispersionImage
 from sigpipe.base.stream import Stream
 from sigpipe.base.window import MASWWindow
+from sigpipe.objects.dispersion import DispersionImage
 from sigpipe.objects.model import Array, Model
 from sigpipe.transformers import ActiveShotCorrelation, Apodize, Stack
 
@@ -29,35 +29,35 @@ SEGMENT_S = 2.0
 
 
 class WindowImage(Model):
-    """A window's image: its frequencies `fs` (Hz), velocities `vs` (m/s) and `values`
-    (frequencies by velocities), made of `traces` traces a shot (the fewest of its shots); the
+    """A window's image: its `energies` by frequency (Hz, `frequencies`) and phase velocity
+    (m/s, `velocities`), made of `trace_count` traces a shot (the fewest of its shots); the
     window's receiver spacing `spacing_m` and span `span_m` (m, its first receiver to its
     last), which bound the wavelengths it resolves (0: not known)."""
 
-    fs: Array
-    vs: Array
-    values: Array
-    traces: int
+    frequencies: Array
+    velocities: Array
+    energies: Array
+    trace_count: int
     spacing_m: float = 0.0
     span_m: float = 0.0
 
     @property
     def noise_floor(self) -> float:
-        """The level noise alone reaches in an image of `traces` traces: 2/√traces."""
-        return 2.0 / math.sqrt(self.traces)
+        """The level noise alone reaches in an image of `trace_count` traces: 2/√trace_count."""
+        return 2.0 / math.sqrt(self.trace_count)
 
 
 def from_dispersion_image(
-    image: DispersionImage, traces: int, spacing_m: float = 0.0, span_m: float = 0.0
+    image: DispersionImage, trace_count: int, spacing_m: float = 0.0, span_m: float = 0.0
 ) -> WindowImage:
-    """A window's image as PAC's pipeline saved it (`image`, its fv_map frequencies by velocities,
-    the phase shift's scale: each shot's image over its traces, stacked as their mean), made of
-    `traces` traces a shot, over receivers `spacing_m` apart spanning `span_m` (m)."""
+    """A window's image as PAC's pipeline saved it (`image`, its energies by frequency and
+    velocity, the phase shift's scale: each shot's image over its traces, stacked as their mean),
+    made of `trace_count` traces a shot, over receivers `spacing_m` apart spanning `span_m` (m)."""
     return WindowImage(
-        fs=np.asarray(image.fs, dtype=np.float64),
-        vs=np.asarray(image.vs, dtype=np.float64),
-        values=np.asarray(image.fv_map, dtype=np.float64),
-        traces=traces,
+        frequencies=np.asarray(image.frequencies, dtype=np.float64),
+        velocities=np.asarray(image.velocities, dtype=np.float64),
+        energies=np.asarray(image.energies, dtype=np.float64),
+        trace_count=trace_count,
         spacing_m=spacing_m,
         span_m=span_m,
     )
@@ -128,10 +128,10 @@ def _correlated_image(
     )  # fmt: skip
     spacing = float(np.median(np.abs(np.diff(x)))) if x.size > 1 else 0.0
     return WindowImage(
-        fs=np.asarray(fs),
-        vs=np.asarray(vs),
-        values=values,
-        traces=int(keep.sum()),
+        frequencies=np.asarray(fs),
+        velocities=np.asarray(vs),
+        energies=values,
+        trace_count=int(keep.sum()),
         spacing_m=spacing,
         span_m=float(abs(x[-1] - x[0])),
     )
@@ -188,10 +188,10 @@ def window_image(
     values = np.mean(np.sqrt(cube), axis=0) ** 2 if method == "root" else cube.mean(axis=0)
     spacing = float(np.median(np.abs(np.diff(x)))) if x.size > 1 else 0.0
     return WindowImage(
-        fs=np.asarray(fs),
-        vs=np.asarray(vs),
-        values=values,
-        traces=traces,
+        frequencies=np.asarray(fs),
+        velocities=np.asarray(vs),
+        energies=values,
+        trace_count=traces,
         spacing_m=spacing,
         span_m=float(abs(x[-1] - x[0])),
     )

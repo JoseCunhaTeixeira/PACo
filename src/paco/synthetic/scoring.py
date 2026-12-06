@@ -199,13 +199,17 @@ def ridge_error(image: WindowImage | None, true_vs: np.ndarray, fs: np.ndarray) 
         return math.nan
     if image is None:
         return 1.0
-    v = image.values
+    v = image.energies
     peak = (v[:, 1:-1] > v[:, :-2]) & (v[:, 1:-1] >= v[:, 2:]) & (v[:, 1:-1] > image.noise_floor)
-    slowest = np.where(peak.any(axis=1), image.vs[peak.argmax(axis=1) + 1], np.nan)
+    slowest = np.where(peak.any(axis=1), image.velocities[peak.argmax(axis=1) + 1], np.nan)
     asked, true_there = at[held], truth[held]
-    half_step = 0.5 * float(np.median(np.diff(image.fs))) if image.fs.size > 1 else 0.0
-    inside = (asked >= image.fs[0] - half_step) & (asked <= image.fs[-1] + half_step)
-    read = slowest[np.abs(image.fs[None, :] - asked[:, None]).argmin(axis=1)]
+    half_step = (
+        0.5 * float(np.median(np.diff(image.frequencies))) if image.frequencies.size > 1 else 0.0
+    )
+    inside = (asked >= image.frequencies[0] - half_step) & (
+        asked <= image.frequencies[-1] + half_step
+    )
+    read = slowest[np.abs(image.frequencies[None, :] - asked[:, None]).argmin(axis=1)]
     hit = inside & np.isfinite(read) & (np.abs(read / true_there - 1) <= RIDGE_WITHIN)
     return float(1.0 - hit.mean())
 

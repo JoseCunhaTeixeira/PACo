@@ -9,7 +9,6 @@ from sigpipe.base.profile import Profile
 from sigpipe.base.window import MASWWindow
 from sigpipe.base.workspace import Folders
 from sigpipe.dataio.dispersion.picks import load_curves
-from sigpipe.dataio.dispersion.saving import save_dispersion_image
 from sigpipe.dataio.run import load_image
 from sigpipe.dataio.run.finding import IMAGE_FILE
 from sigpipe.runs.processing import preprocess_records, window_folder
@@ -41,14 +40,15 @@ def test_m0_is_picked_within_5_percent_on_a_clean_line(lines: Lines, tmp_path: P
     for window in windows:
         (made,) = choices[window_folder(window.xmid)]
         assert made.setting == "M0" and made.value != "none"
-        curves = load_curves(folder / window_folder(window.xmid))
-        assert curves is not None
-        (m0,) = curves.dispersion_curves  # M0 alone: the skeleton stops at M0
+        # M0 alone: the skeleton stops at M0.
+        (m0,) = load_curves(folder / window_folder(window.xmid))
         assert m0.mode.number == 0
-        order = np.argsort(m0.fs)
-        fs, vs = np.asarray(m0.fs)[order], np.asarray(m0.vs)[order]
+        order = np.argsort(m0.frequencies)
+        frequencies, velocities = m0.frequencies[order], m0.velocities[order]
         x = [profile.receivers[i].x for i in window.receiver_indices]
-        scores.append(m0_score(fs, vs, line.truth.m0_under(min(x), max(x), fs)))
+        scores.append(
+            m0_score(frequencies, velocities, line.truth.m0_under(min(x), max(x), frequencies))
+        )
     assert windows_within_5(scores) >= 0.8
 
 
@@ -56,11 +56,11 @@ def test_a_window_without_a_ridge_has_no_curve_and_a_reason(lines: Lines, tmp_pa
     _, _, folder, windows = _imaged(lines, tmp_path)
     flat, missing = (folder / window_folder(window.xmid) for window in windows[1:3])
     image = load_image(flat)
-    save_dispersion_image(image.replace(fv_map=np.zeros_like(image.fv_map)), flat / IMAGE_FILE)
+    image.replace(energies=np.zeros_like(image.energies)).save(flat / IMAGE_FILE)
     (missing / IMAGE_FILE).unlink()
     choices = pick_m0(folder, windows)
     for where, reason in ((flat, "holds no ridge"), (missing, "no image")):
         (made,) = choices[where.name]
         assert made.value == "none" and reason in made.why
-        assert load_curves(where) is None
+        assert load_curves(where) == ()
     assert sum(made.value != "none" for (made,) in choices.values()) == len(windows) - 2

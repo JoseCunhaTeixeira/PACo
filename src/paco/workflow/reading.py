@@ -55,12 +55,12 @@ class RidgeReading(Model):
 def _peaks(image: WindowImage) -> list[np.ndarray]:
     """Each frequency's interior peaks along velocity above the image's noise floor (m/s,
     slowest first), at the wavelengths the window resolves."""
-    v = image.values
+    v = image.energies
     peak = (v[:, 1:-1] > v[:, :-2]) & (v[:, 1:-1] >= v[:, 2:]) & (v[:, 1:-1] > image.noise_floor)
-    inner = image.vs[1:-1]
+    inner = image.velocities[1:-1]
     with np.errstate(divide="ignore"):
-        wavelengths = inner[None, :] / image.fs[:, None]
-    peak &= (image.fs > 0)[:, None]
+        wavelengths = inner[None, :] / image.frequencies[:, None]
+    peak &= (image.frequencies > 0)[:, None]
     if image.spacing_m > 0:
         peak &= wavelengths >= 2 * image.spacing_m
     if image.span_m > 0:
@@ -120,14 +120,14 @@ def read_ridge(image: WindowImage | None) -> RidgeReading:
         return RidgeReading(fs=empty, vs=empty, covered=0.0, jumps=0, rises=False, clean=False)
     peaks = _on_ridges(_peaks(image))
     held = np.array([row.size > 0 for row in peaks], dtype=bool)
-    vs = np.full(image.fs.size, np.nan)
+    vs = np.full(image.frequencies.size, np.nan)
     band = held.copy()
     if held.any():
         start = int(np.flatnonzero(held)[0])
         last = float(peaks[start][0])
         vs[start] = last
-        for k in range(start + 1, image.fs.size):
-            if image.spacing_m > 0 and last / image.fs[k] < 2 * image.spacing_m:
+        for k in range(start + 1, image.frequencies.size):
+            if image.spacing_m > 0 and last / image.frequencies[k] < 2 * image.spacing_m:
                 band[k:] = False  # M0 aliases from here: nothing it can be read in
                 break
             if peaks[k].size:
@@ -143,7 +143,12 @@ def read_ridge(image: WindowImage | None) -> RidgeReading:
     )
     clean = covered >= CLEAN_COVER and jumps == 0 and rises
     return RidgeReading(
-        fs=image.fs, vs=vs, covered=covered, jumps=jumps, rises=bool(rises), clean=bool(clean)
+        fs=image.frequencies,
+        vs=vs,
+        covered=covered,
+        jumps=jumps,
+        rises=bool(rises),
+        clean=bool(clean),
     )
 
 

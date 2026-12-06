@@ -9,7 +9,6 @@ from pathlib import Path
 import pytest
 from obspy import read
 from sigpipe.algorithms.presets import PresetError
-from sigpipe.base.dispersion_curve import pseudo_section
 from sigpipe.base.profile import ProcessingMode, Profile
 from sigpipe.base.window import MASWWindow
 from sigpipe.base.workspace import Folders
@@ -18,6 +17,7 @@ from sigpipe.dataio.run import RunManifest, window_folders, xmid_of
 from sigpipe.dataio.run.finding import IMAGE_FILE
 from sigpipe.dataio.run.products import load_product
 from sigpipe.dataio.run.writing import RunBusy, run_lock
+from sigpipe.objects.dispersion import pseudo_section
 from sigpipe.runs.stopping import Stopped
 from synthlines.config import Receivers
 from synthlines.dataio.run import write_run
@@ -52,7 +52,7 @@ def test_a_line_runs_end_to_end(lines: Lines, mode: str, tmp_path: Path) -> None
     assert all((folder / record.folder).is_dir() for record in manifest.records)
     imaged = [window for window in manifest.windows if window.status == "succeeded"]
     assert imaged and all((folder / window.folder / IMAGE_FILE).exists() for window in imaged)
-    assert any(load_curves(folder / window.folder) is not None for window in imaged)
+    assert any(load_curves(folder / window.folder) for window in imaged)
     assert set(run.windows) == {window.folder for window in manifest.windows}
     for window in manifest.windows:
         settings = [choice.setting for choice in run.windows[window.folder]]
@@ -64,7 +64,7 @@ def test_a_line_runs_end_to_end(lines: Lines, mode: str, tmp_path: Path) -> None
     # The line saved as the run left it: M0's pseudo-section over the windows' picks.
     units = window_folders(folder)
     m0 = [
-        next((one for one in load_curves(folder / unit) or () if one.mode.number == 0), None)
+        next((one for one in load_curves(folder / unit) if one.mode.number == 0), None)
         for unit in units
     ]
     sections = load_product(folder, PseudoSections)

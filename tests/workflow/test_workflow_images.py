@@ -110,9 +110,9 @@ def test_the_image_of_one_mode_peaks_on_its_velocity(stacking: str) -> None:
 
     image = window_image(records, x, window, 1_000.0, (15.0, 50.0), (100.0, 400.0, 301), stacking)  # pyright: ignore[reportArgumentType]
 
-    assert image is not None and image.traces == 12
+    assert image is not None and image.trace_count == 12
     assert (image.spacing_m, image.span_m) == (2.0, 22.0)  # the wavelengths it resolves
-    peaks = image.vs[np.argmax(image.values, axis=1)]
+    peaks = image.velocities[np.argmax(image.energies, axis=1)]
     assert np.all(np.abs(peaks - 200.0) <= 1.0), peaks
     assert image.noise_floor == pytest.approx(2 / np.sqrt(12))
 
@@ -139,9 +139,9 @@ def test_a_passive_window_is_imaged_from_its_virtual_shot(tmp_path: Path, stacki
         stacking, passive=True,  # pyright: ignore[reportArgumentType]
     )  # fmt: skip
 
-    assert image is not None and np.isfinite(image.values).all()
-    at_20 = int(np.argmin(np.abs(image.fs - 20.0)))
-    assert abs(image.vs[np.argmax(image.values[at_20])] / true - 1) < 0.15
+    assert image is not None and np.isfinite(image.energies).all()
+    at_20 = int(np.argmin(np.abs(image.frequencies - 20.0)))
+    assert abs(image.velocities[np.argmax(image.energies[at_20])] / true - 1) < 0.15
 
 
 # The same shots, processed as PAC processes a passive-active line: their correlations.
@@ -175,23 +175,25 @@ def test_a_passive_active_window_is_imaged_from_its_shots_correlations(
         stacked.xt[1:], SAMPLING_HZ, np.abs(x - x[0])[1:], fmin=8.0, fmax=40.0, vmin=80.0,
         vmax=800.0, nv=361,
     )  # fmt: skip
-    assert image is not None and image.traces == x.size - 1
-    np.testing.assert_allclose(image.values, expected, rtol=1e-6, atol=1e-9)
+    assert image is not None and image.trace_count == x.size - 1
+    np.testing.assert_allclose(image.energies, expected, rtol=1e-6, atol=1e-9)
 
 
 def test_a_saved_image_reads_as_the_window_image_it_is() -> None:
-    from sigpipe.base.dispersion_curve import VelocityType
-    from sigpipe.base.dispersion_image import DispersionImage
     from sigpipe.objects.acquisition import UNKNOWN_ACQUISITION
+    from sigpipe.objects.dispersion import DispersionImage
 
-    fs, vs = np.linspace(5.0, 50.0, 10), np.linspace(100.0, 500.0, 41)
-    values = np.random.default_rng(0).random((fs.size, vs.size)).astype(np.float32)
+    frequencies, velocities = np.linspace(5.0, 50.0, 10), np.linspace(100.0, 500.0, 41)
+    values = np.random.default_rng(0).random((frequencies.size, velocities.size)).astype(np.float32)
     saved = DispersionImage(
-        fv_map=values, fs=fs, vs=vs, type=VelocityType.PHASE, acquisition=UNKNOWN_ACQUISITION
+        energies=values,
+        frequencies=frequencies,
+        velocities=velocities,
+        acquisition=UNKNOWN_ACQUISITION,
     )
 
     image = from_dispersion_image(saved, 12, 1.5, 16.5)
 
-    np.testing.assert_array_equal(image.values, values)
-    assert image.values.shape == (fs.size, vs.size) and image.traces == 12
+    np.testing.assert_array_equal(image.energies, values)
+    assert image.energies.shape == (frequencies.size, velocities.size) and image.trace_count == 12
     assert (image.spacing_m, image.span_m) == (1.5, 16.5)

@@ -19,7 +19,7 @@ from pathlib import Path
 from types import ModuleType
 
 import numpy as np
-from sigpipe.dataio.dispersion.loading import load_dispersion_curves
+from sigpipe.objects.dispersion import DispersionCurves
 from synthlines.config import LineFile
 from synthlines.lines import LineTruth, line_ground, path_step
 
@@ -64,13 +64,13 @@ def p2_change(run: Path) -> float:
     """The largest over the smallest of the run's picked M0 at FREQUENCY_HZ, over its xmids that
     picked it there."""
     values = []
-    for path in sorted(run.glob("xmid_*/DispersionCurves_0000.csv")):
-        for curve in load_dispersion_curves([path])[0]:
-            fs, vs = np.asarray(curve.fs, dtype=float), np.asarray(curve.vs, dtype=float)
-            order = np.argsort(fs)
-            fs, vs = fs[order], vs[order]
-            if curve.mode.number == 0 and fs[0] <= FREQUENCY_HZ <= fs[-1]:
-                values.append(float(np.interp(FREQUENCY_HZ, fs, vs)))
+    for path in sorted(run.glob("xmid_*/DispersionCurves_0000.json")):
+        for curve in DispersionCurves.load(path).curves:
+            order = np.argsort(curve.frequencies)
+            frequencies = np.asarray(curve.frequencies[order], dtype=float)
+            velocities = np.asarray(curve.velocities[order], dtype=float)
+            if curve.mode.number == 0 and frequencies[0] <= FREQUENCY_HZ <= frequencies[-1]:
+                values.append(float(np.interp(FREQUENCY_HZ, frequencies, velocities)))
     return max(values) / min(values) if values else math.nan
 
 
