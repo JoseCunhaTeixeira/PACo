@@ -2,6 +2,8 @@
 each window's M0, in a run folder PAC's pages open, the workflow's choices in workflow.json."""
 
 import shutil
+import threading
+from collections.abc import Sequence
 from pathlib import Path
 
 import pytest
@@ -9,11 +11,13 @@ from obspy import read
 from sigpipe.algorithms.presets import PresetError
 from sigpipe.base.dispersion_curve import pseudo_section
 from sigpipe.base.profile import ProcessingMode, Profile
+from sigpipe.base.window import MASWWindow
 from sigpipe.base.workspace import Folders
 from sigpipe.dataio.dispersion.picks import PseudoSections, load_curves
 from sigpipe.dataio.run import RunManifest, window_folders, xmid_of
 from sigpipe.dataio.run.finding import IMAGE_FILE
 from sigpipe.dataio.run.products import load_product
+from sigpipe.dataio.run.writing import RunBusy, run_lock
 from sigpipe.runs.stopping import Stopped
 from synthlines.config import Receivers
 from synthlines.dataio.run import write_run
@@ -21,7 +25,7 @@ from synthlines.lines import Line, make_line
 from workflow_lines import FILES, WORKERS
 
 from paco.workflow import run as running
-from paco.workflow.record import read_record
+from paco.workflow.record import Choice, read_record
 from paco.workflow.run import run_line
 
 Lines = dict[str, tuple[Line, Profile, Folders]]
@@ -97,6 +101,38 @@ def test_a_stopped_run_leaves_nothing(
     with pytest.raises(Stopped):
         run_line("line", ProcessingMode.ACTIVE, None, workspace)
     assert list((workspace.output_dir / "line").iterdir()) == []
+
+
+def test_the_run_is_held_while_the_workflow_writes_it(
+    lines: Lines, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # PAC's writers (sigpipe's run_lock, shared) are refused while the workflow writes the run,
+    # and find it free once the run is made.
+    workspace = _output(lines["active"][2], tmp_path)
+    refused: list[str] = []
+    pick = running.pick_m0
+
+    def picking(run_folder: Path, windows: Sequence[MASWWindow]) -> dict[str, tuple[Choice, ...]]:
+        def pac() -> None:
+            try:
+                with run_lock(run_folder, "PAC", shared=True):
+                    pass
+            except RunBusy as error:
+                refused.append(str(error))
+
+        thread = threading.Thread(target=pac)
+        thread.start()
+        thread.join()
+        return pick(run_folder, windows)
+
+    monkeypatch.setattr(running, "pick_m0", picking)
+    run = run_line("line", ProcessingMode.ACTIVE, None, workspace)
+
+    assert len(refused) == 1 and refused[0].endswith(
+        f"written by {running.OWNER}: try again when it ends."
+    )
+    with run_lock(workspace.output_dir / "line" / run.run_id, "PAC", shared=True):
+        pass
 
 
 def test_a_line_too_short_for_a_window_is_refused_before_its_run(tmp_path: Path) -> None:

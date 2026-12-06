@@ -17,6 +17,7 @@ from sigpipe.base.window import Exclusions
 from sigpipe.base.workspace import Workspace
 from sigpipe.dataio.profile import load_profile
 from sigpipe.dataio.run import RecordOutcome, WindowOutcome
+from sigpipe.dataio.run.writing import run_lock
 from sigpipe.runs.line import save_line, save_line_figures
 from sigpipe.runs.measuring import record_reports
 from sigpipe.runs.processing import (
@@ -39,6 +40,8 @@ from paco.workflow.windows import (
 
 # Whose versions run.json records beside sigpipe's.
 PACKAGES = ("paco",)
+# Who writes the run, as its lock names the workflow to the writers it refuses.
+OWNER = "PACo's workflow"
 # The settings the workflow chooses, by stage: a user's value for one is refused until the chat's
 # constraints meet the workflow's choices (the switch).
 CHOSEN = {
@@ -61,15 +64,17 @@ def run_line(
     A record or a window that fails does not stop the run: a failed record is left out of the
     windows (the run's exclusions), every failure in the record. A line no window length fits,
     or whose windows hold no shot, raises RunError; a run stopped (`stop` set) raises Stopped.
-    A run that does not finish leaves nothing."""
+    A run that does not finish leaves nothing. The run is held for the workflow until it is made
+    (OWNER: another writer is refused meanwhile)."""
     _refuse_chosen(overrides)
     loaded = load_profile(profile, workspace)
     preset = resolve_preset(make_preset(str(mode), overrides), loaded)
     check(stop)
     run_id, run_folder = new_run_folder(workspace.output_dir / profile)
     try:
-        run = _run(loaded, mode, preset, run_id, run_folder, workspace.workers, stop)
-        write_record(run, run_folder)
+        with run_lock(run_folder, OWNER):
+            run = _run(loaded, mode, preset, run_id, run_folder, workspace.workers, stop)
+            write_record(run, run_folder)
     except BaseException:
         shutil.rmtree(run_folder, ignore_errors=True)
         raise
