@@ -7,6 +7,7 @@ from collections.abc import Sequence
 from pathlib import Path
 from types import ModuleType
 
+import h5py
 import numpy as np
 
 SCRIPTS = Path(__file__).resolve().parents[1] / "scripts"
@@ -21,8 +22,8 @@ def _script(name: str) -> ModuleType:
     return module
 
 
-def differences(before: Path, after: Path) -> list[str]:
-    return _script("same_outputs").differences(before, after)
+def differences(before: Path, after: Path, atol: float = 0.0) -> list[str]:
+    return _script("same_outputs").differences(before, after, atol)
 
 
 def load_failures(roots: Sequence[Path]) -> dict[str, str]:
@@ -65,6 +66,26 @@ def test_same_outputs_takes_a_file_numpy_cannot_read_as_a_whole(tmp_path: Path) 
     assert differences(tmp_path / "a", tmp_path / "b") == []
     np.savez(tmp_path / "b" / "g3.npz", f=np.array([1.0]))
     assert differences(tmp_path / "a", tmp_path / "b") == ["g3.npz: differs"]
+
+
+def test_same_outputs_compares_numbers_within_atol_dtype_aside(tmp_path: Path) -> None:
+    # JSON and HDF5 numbers (an HDF5 object's fields held as JSON in its attributes too).
+    for side, value, dtype in (("a", 2.0, np.float32), ("b", 2.000_000_4, np.float64)):
+        (tmp_path / side).mkdir()
+        with h5py.File(tmp_path / side / "grid.hdf5", "w") as file:
+            file["vs"] = np.array([1.0, value, np.nan], dtype=dtype)
+            file.attrs["position"] = json.dumps({"x": value, "kind": "grid"})
+        model = {"vs": [1.0, value], "n": 3, "kind": "column"}
+        (tmp_path / side / "model.json").write_text(json.dumps(model))
+    assert differences(tmp_path / "a", tmp_path / "b") == [
+        "grid.hdf5: @position differs",
+        "grid.hdf5: vs differs",
+        "model.json: differs",
+    ]
+    assert differences(tmp_path / "a", tmp_path / "b", atol=1e-6) == []
+    model = {"vs": [1.0, 2.000_01], "n": 3, "kind": "column"}
+    (tmp_path / "b" / "model.json").write_text(json.dumps(model))
+    assert differences(tmp_path / "a", tmp_path / "b", atol=1e-6) == ["model.json: differs"]
 
 
 def test_load_runs_reports_a_manifest_that_does_not_load(tmp_path: Path) -> None:

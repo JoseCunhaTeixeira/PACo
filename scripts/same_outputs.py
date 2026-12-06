@@ -2,7 +2,7 @@
 path in the other tree, times, run IDs and each tree's own root aside, so that a run made again
 compares equal.
 
-    UV_NO_SYNC=1 uv run python scripts/same_outputs.py BEFORE AFTER
+    UV_NO_SYNC=1 uv run python scripts/same_outputs.py BEFORE AFTER [--atol ATOL]
 
 prints each difference and exits 1 if there is any.
 - A folder named as a run ID pairs with the run-ID folder at the same place in the other tree,
@@ -11,6 +11,8 @@ prints each difference and exits 1 if there is any.
   files as their parsed values, without the keys `run_id`, `duration_s` and `*_at`.
 - NumPy and HDF5 files are compared array by array (dtype and values, NaN equal to NaN), and
   HDF5 attributes likewise; every other file byte for byte.
+- With --atol, numbers (in JSON, NumPy and HDF5 files, and JSON held in HDF5 strings) compare
+  within it, whatever their type.
 """
 
 import argparse
@@ -69,15 +71,36 @@ def _stripped(value: object) -> object:
     return value
 
 
-def _json(text: str) -> str:
-    """JSON text as its parsed value without the volatile keys, written in one form (NaN kept)."""
-    return json.dumps(_stripped(json.loads(text)), sort_keys=True)
+def _close(before: object, after: object, atol: float) -> bool:
+    """Two parsed JSON values alike, their numbers within `atol` whatever their type (NaN equal
+    to NaN)."""
+    if isinstance(before, dict) and isinstance(after, dict):
+        return before.keys() == after.keys() and all(
+            _close(before[key], after[key], atol) for key in before
+        )
+    if isinstance(before, list) and isinstance(after, list):
+        return len(before) == len(after) and all(
+            _close(one, other, atol) for one, other in zip(before, after, strict=True)
+        )
+    if isinstance(before, int | float) and isinstance(after, int | float):
+        return bool(np.isclose(before, after, rtol=0, atol=atol, equal_nan=True))
+    return before == after
 
 
-def _same_texts(name: str, before: str, after: str) -> bool:
+def _same_json(before: str, after: str, atol: float) -> bool:
+    """Two JSON texts alike as their parsed values without the volatile keys: written in one form
+    (NaN kept), or their numbers within `atol` when it is not 0. Raises ValueError for a text
+    that does not parse."""
+    one, other = _stripped(json.loads(before)), _stripped(json.loads(after))
+    if json.dumps(one, sort_keys=True) == json.dumps(other, sort_keys=True):
+        return True
+    return atol > 0 and _close(one, other, atol)
+
+
+def _same_texts(name: str, before: str, after: str, atol: float) -> bool:
     if name.endswith(".json"):
         try:
-            return _json(before) == _json(after)
+            return _same_json(before, after, atol)
         except ValueError:
             pass
     if name.endswith(".jsonl"):
@@ -86,7 +109,7 @@ def _same_texts(name: str, before: str, after: str) -> bool:
             return False
         for one, other in zip(*lines, strict=True):
             try:
-                if _json(one) != _json(other):
+                if not _same_json(one, other, atol):
                     return False
             except ValueError:
                 if one != other:
@@ -95,19 +118,30 @@ def _same_texts(name: str, before: str, after: str) -> bool:
     return before == after
 
 
-def _same_values(before: object, after: object, roots: tuple[Path, Path]) -> bool:
+def _same_values(before: object, after: object, roots: tuple[Path, Path], atol: float) -> bool:
     """Two arrays or values read from NumPy or HDF5 files: the same dtype and values, NaN equal to
-    NaN, strings with their volatile parts replaced."""
+    NaN, strings with their volatile parts replaced; when `atol` is not 0, numbers within it
+    whatever their dtype, and strings holding JSON compared as JSON files are."""
     if isinstance(before, bytes) and isinstance(after, bytes):
         before, after = before.decode("utf-8", "replace"), after.decode("utf-8", "replace")
     if isinstance(before, str) and isinstance(after, str):
-        return _text(before, roots[0]) == _text(after, roots[1])
+        texts = _text(before, roots[0]), _text(after, roots[1])
+        if texts[0] == texts[1] or not atol:
+            return texts[0] == texts[1]
+        try:
+            return _same_json(*texts, atol)
+        except ValueError:
+            return False
     one, other = np.asarray(before), np.asarray(after)
-    if one.dtype != other.dtype or one.shape != other.shape:
+    if one.shape != other.shape:
+        return False
+    if atol and one.dtype.kind in "iufc" and other.dtype.kind in "iufc":
+        return bool(np.allclose(one, other, rtol=0, atol=atol, equal_nan=True))
+    if one.dtype != other.dtype:
         return False
     if one.dtype.kind == "O":
         return all(
-            _same_values(a, b, roots) for a, b in zip(one.ravel(), other.ravel(), strict=True)
+            _same_values(a, b, roots, atol) for a, b in zip(one.ravel(), other.ravel(), strict=True)
         )
     return bool(np.array_equal(one, other, equal_nan=one.dtype.kind in "fc"))
 
@@ -134,7 +168,9 @@ def _hdf5_items(path: Path) -> dict[str, object]:
     return items
 
 
-def _compare(name: str, before: Path, after: Path, roots: tuple[Path, Path]) -> list[str]:
+def _compare(
+    name: str, before: Path, after: Path, roots: tuple[Path, Path], atol: float
+) -> list[str]:
     """What differs between two files at the same place: nothing when their bytes are equal; a
     numpy or HDF5 file item by item, as a whole when it cannot be read."""
     one, other = before.read_bytes(), after.read_bytes()
@@ -152,18 +188,18 @@ def _compare(name: str, before: Path, after: Path, roots: tuple[Path, Path]) -> 
             for key in sorted(first.keys() | second.keys())
             if key not in first
             or key not in second
-            or not _same_values(first[key], second[key], roots)
+            or not _same_values(first[key], second[key], roots, atol)
         ]
     try:
         texts = _text(one.decode("utf-8"), roots[0]), _text(other.decode("utf-8"), roots[1])
     except UnicodeDecodeError:
         return [f"{name}: differs"]
-    return [] if _same_texts(name, *texts) else [f"{name}: differs"]
+    return [] if _same_texts(name, *texts, atol) else [f"{name}: differs"]
 
 
-def differences(before: Path, after: Path) -> list[str]:
+def differences(before: Path, after: Path, atol: float = 0.0) -> list[str]:
     """Each difference between the trees `before` and `after`, by path within `before` (within
-    `after` for a file only there)."""
+    `after` for a file only there), numbers compared within `atol`."""
     one, other = _files(before), _files(after)
     found: list[str] = []
     for key in sorted(one.keys() | other.keys()):
@@ -173,7 +209,7 @@ def differences(before: Path, after: Path) -> list[str]:
             found.append(f"{other[key].relative_to(after)}: only in after")
         else:
             name = str(one[key].relative_to(before))
-            found.extend(_compare(name, one[key], other[key], (before, after)))
+            found.extend(_compare(name, one[key], other[key], (before, after), atol))
     return found
 
 
@@ -181,8 +217,9 @@ def main() -> None:
     parser = argparse.ArgumentParser(description=(__doc__ or "").splitlines()[0])
     parser.add_argument("before", type=Path)
     parser.add_argument("after", type=Path)
+    parser.add_argument("--atol", type=float, default=0.0)
     arguments = parser.parse_args()
-    found = differences(arguments.before, arguments.after)
+    found = differences(arguments.before, arguments.after, arguments.atol)
     for line in found:
         print(line)
     sys.exit(1 if found else 0)
