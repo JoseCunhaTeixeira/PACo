@@ -8,10 +8,10 @@ import pytest
 from sigpipe.algorithms.dispersion.phase_shift import phase_shift
 from sigpipe.algorithms.presets import make_preset
 from sigpipe.algorithms.windowing.building import build_windows
-from sigpipe.base.acquisition import LinearAcquisition
 from sigpipe.base.window import MASWParameters, MASWWindow
 from sigpipe.base.workspace import Folders
 from sigpipe.dataio.profile import load_profile
+from sigpipe.objects.acquisition import LinearAcquisition
 from sigpipe.objects.coordinate import Coordinate
 from sigpipe.transformers.composites import window_correlations
 from synthlines.algorithms.drawing import Family
@@ -180,9 +180,9 @@ def test_a_passive_active_window_is_imaged_from_its_shots_correlations(
 
 
 def test_a_saved_image_reads_as_the_window_image_it_is() -> None:
-    from sigpipe.base.acquisition import UNKNOWN_ACQUISITION
     from sigpipe.base.dispersion_curve import VelocityType
     from sigpipe.base.dispersion_image import DispersionImage
+    from sigpipe.objects.acquisition import UNKNOWN_ACQUISITION
 
     fs, vs = np.linspace(5.0, 50.0, 10), np.linspace(100.0, 500.0, 41)
     values = np.random.default_rng(0).random((fs.size, vs.size)).astype(np.float32)

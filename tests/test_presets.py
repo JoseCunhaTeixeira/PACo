@@ -16,11 +16,11 @@ from sigpipe.algorithms.presets import (
     schema_size,
     transformer_kwargs,
 )
-from sigpipe.base.acquisition import LinearAcquisition
 from sigpipe.base.explaining import explain_errors
 from sigpipe.base.profile import Profile
 from sigpipe.base.stream import Stream
 from sigpipe.base.window import MASWParameters
+from sigpipe.objects.acquisition import LinearAcquisition
 from sigpipe.transformers import Filter, Load, Slice
 
 # PAC's form defaults (ActiveConfigForm.tsx and PassiveConfigForm.tsx): the shots' distances left
