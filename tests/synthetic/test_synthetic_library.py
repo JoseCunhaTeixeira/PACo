@@ -358,9 +358,10 @@ def test_the_smoke_lines_are_light_and_come_in_the_librarys_order() -> None:
 # the core finds M0 on it, and the shots are placed and timed inside make_line. The records' bytes
 # are not pinned: they are not the same from one machine's floats to another's. Pinned anew when
 # the lines moved onto synthlines, whose end shots and trigger errors draw from streams of their
-# own (the grounds are the old ones: synthlines' tests compare them).
+# own (the grounds are the old ones: synthlines' tests compare them); and when sigpipe's columns
+# renamed their fields (the same draws: under the old names and order, the old pin).
 SMOKE_INDICES = [13, 21, 26, 51, 81, 134, 138, 163, 181, 194, 204, 243]
-SMOKE_DRAWS = "caaad0e992dbbf4c6708c3a8061e77e2bd6d59f785587d63107fd12c5a28a76e"
+SMOKE_DRAWS = "9935d539d9de548cb54510fe5cc0d62475ea96e306ea86e403c6461a8e2eb771"
 
 
 @cache

@@ -296,12 +296,12 @@ def draw_section(fig: Figure, ax: Axes, line: Line) -> None:
     table."""
     xs = np.linspace(0.0, float(line.receivers[-1]), SECTION_COLUMNS)
     grounds = [line.truth.column_at(float(x)) for x in xs]
-    bottom = SECTION_DEPTH_SHARE * max(sum(ground.thicknesses[:-1]) for ground in grounds)
+    bottom = SECTION_DEPTH_SHARE * max(sum(ground.thickness[:-1].tolist()) for ground in grounds)
     depths = np.linspace(0.0, bottom, SECTION_ROWS)
     vs = np.empty((depths.size, xs.size))
     for column, ground in enumerate(grounds):
-        layer = np.searchsorted(np.cumsum(ground.thicknesses[:-1]), depths, side="right")
-        vs[:, column] = np.asarray(ground.vs_s)[layer]
+        layer = np.searchsorted(np.cumsum(ground.thickness[:-1]), depths, side="right")
+        vs[:, column] = ground.vs[layer]
     mesh = ax.pcolormesh(xs, depths, vs, cmap="viridis_r", shading="nearest")
     fig.colorbar(mesh, ax=ax, pad=0.01, fraction=0.035).set_label("Vs [m/s]", fontsize=FONT_PT)
     water = drawn(line.file).water_table_m

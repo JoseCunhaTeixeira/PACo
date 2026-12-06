@@ -6,7 +6,7 @@ with sigpipe's loaders, and what fails, by folder.
 prints {folder: "Type: message"} as sorted JSON (a folder's failures joined by "; "). A run's
 record is read, then in each of its windows every file the loaders read: the image, the curves
 and the changes, the inversion's parameters, spreads and samples, and the petrophysical model,
-its curve and its profiles. A file a window lacks is skipped.
+its curve and its rock physics. A file a window lacks is skipped.
 """
 
 import argparse
@@ -27,10 +27,9 @@ from sigpipe.dataio.inversion.files import (
     load_vs_spread,
 )
 from sigpipe.dataio.petro_model.files import (
-    QUANTITIES,
     load_modeled_curve,
     load_petro_model,
-    load_profile,
+    load_rock_physics,
 )
 from sigpipe.dataio.run.finding import IMAGE_FILE, load_image, window_folders
 from sigpipe.dataio.run.history import read_changes
@@ -57,7 +56,7 @@ def _window_loaders(folder: Path) -> list[Callable[[], object]]:
         partial(load_vs_spread, folder),
         partial(load_petro_model, folder),
         partial(load_modeled_curve, folder),
-        *(partial(load_profile, folder, quantity) for quantity in QUANTITIES),
+        partial(load_rock_physics, folder),
     ]
     if image.exists():
         loaders.append(partial(load_image, folder))

@@ -28,7 +28,7 @@ from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 
 import numpy as np
-from sigpipe.base.velocity_model import VelocityModel
+from sigpipe.objects.velocity_model import VelocityModel
 from synthlines.lines import LineTruth
 
 from paco.workflow.images import WindowImage
@@ -252,8 +252,8 @@ def vs_score(
         raise ValueError(f"depths and vs must be one 1D shape, got shapes {z.shape} and {v.shape}")
     if not (np.isfinite(z) & (z >= 0)).all():
         raise ValueError(f"The depths must be finite and >= 0, got {depths}")
-    interfaces = np.cumsum(true_ground.thicknesses[:-1])  # the half-space's thickness is ignored
-    true = np.asarray(true_ground.vs_s)[np.searchsorted(interfaces, z, side="right")]
+    interfaces = np.cumsum(true_ground.thickness[:-1])  # the half-space's thickness is ignored
+    true = true_ground.vs[np.searchsorted(interfaces, z, side="right")]
     scored = (z <= informed_m) & ~np.isnan(v)
     if not scored.any():
         return math.nan

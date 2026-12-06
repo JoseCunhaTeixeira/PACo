@@ -80,5 +80,5 @@ def test_load_runs_reads_a_windows_petrophysical_model(tmp_path: Path) -> None:
     window = run / "xmid_12.5"
     window.mkdir(parents=True)
     (run / "run.json").write_text("{}")
-    (window / "PetroInversion_Model_0000.csv").write_text("not a model\n")
+    (window / "PetroInversion_Model_0000.json").write_text("not a model\n")
     assert str(window) in load_failures([tmp_path])

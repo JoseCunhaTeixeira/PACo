@@ -596,11 +596,13 @@ def test_the_truth_s_own_ground_sampled_every_tenth_of_a_metre_scores_zero() -> 
 
     def layer_vs(z: float) -> float:
         top = 0.0
-        for thickness, vs in zip(ground.thicknesses[:-1], ground.vs_s[:-1], strict=True):
+        for thickness, vs in zip(
+            ground.thickness[:-1].tolist(), ground.vs[:-1].tolist(), strict=True
+        ):
             if z < top + thickness:
                 return vs
             top += thickness
-        return ground.vs_s[-1]
+        return float(ground.vs[-1])
 
     model = np.array([layer_vs(z) for z in depths.tolist()])
     assert len(set(model.tolist())) > 2  # a layered ground
