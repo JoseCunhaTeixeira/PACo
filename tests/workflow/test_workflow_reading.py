@@ -17,7 +17,7 @@ from paco.workflow.reading import (
 
 FS = np.linspace(8.0, 60.0, 53)
 VS = np.linspace(80.0, 800.0, 721)
-M0 = 180.0 + 2_400.0 / FS  # m/s: rising into its lobe at the low frequencies
+MODE_0 = 180.0 + 2_400.0 / FS  # m/s: rising into its lobe at the low frequencies
 TRACES = 16  # a noise floor of 0.5
 
 
@@ -33,29 +33,29 @@ def image(*ridges: tuple[np.ndarray, float, np.ndarray | None]) -> WindowImage:
 
 
 def test_a_continuous_ridge_rising_into_its_lobe_is_clean() -> None:
-    reading = read_ridge(image((M0, 0.8, None)))
+    reading = read_ridge(image((MODE_0, 0.8, None)))
     assert reading.clean and reading.rises and reading.jumps == 0 and reading.covered == 1.0
-    np.testing.assert_allclose(reading.vs, M0, atol=1.0)
+    np.testing.assert_allclose(reading.vs, MODE_0, atol=1.0)
 
 
 def test_a_ridge_that_leaps_onto_a_brighter_blob_and_back_is_not_clean() -> None:
     gap = (FS > 30.0) & (FS < 36.0)
-    reading = read_ridge(image((M0, 0.8, ~gap), (M0 * 1.6, 0.9, gap)))
+    reading = read_ridge(image((MODE_0, 0.8, ~gap), (MODE_0 * 1.6, 0.9, gap)))
     assert reading.jumps >= 1 and not reading.clean
 
 
 def test_a_small_smooth_bump_stays_clean() -> None:
     bump = 1 + 0.05 * np.exp(-(((FS - 35.0) / 4.0) ** 2))
-    assert read_ridge(image((M0 * bump, 0.8, None))).clean
+    assert read_ridge(image((MODE_0 * bump, 0.8, None))).clean
 
 
 def test_the_slowest_ridge_is_read_not_the_brightest() -> None:
-    reading = read_ridge(image((M0, 0.6, None), (M0 * 1.7, 0.95, None)))
-    np.testing.assert_allclose(reading.vs, M0, atol=1.0)
+    reading = read_ridge(image((MODE_0, 0.6, None), (MODE_0 * 1.7, 0.95, None)))
+    np.testing.assert_allclose(reading.vs, MODE_0, atol=1.0)
 
 
 def test_an_image_without_energy_reads_no_ridge() -> None:
-    quiet = read_ridge(image((M0, 0.3, None)))  # under the floor
+    quiet = read_ridge(image((MODE_0, 0.3, None)))  # under the floor
     assert not quiet.clean and quiet.covered == 0.0 and np.isnan(quiet.vs).all()
     nothing = read_ridge(None)
     assert not nothing.clean and nothing.covered == 0.0
@@ -64,9 +64,9 @@ def test_an_image_without_energy_reads_no_ridge() -> None:
 def test_a_lone_peak_does_not_start_the_ridge() -> None:
     # A slower peak at the lowest frequency alone, with no neighbour at the next ones.
     first = np.arange(FS.size) == 0
-    reading = read_ridge(image((M0, 0.8, None), (0.6 * M0, 0.8, first)))
+    reading = read_ridge(image((MODE_0, 0.8, None), (0.6 * MODE_0, 0.8, first)))
     assert reading.clean and reading.jumps == 0
-    np.testing.assert_allclose(reading.vs, M0, atol=1.0)
+    np.testing.assert_allclose(reading.vs, MODE_0, atol=1.0)
 
 
 # A window of 24 receivers 2 m apart, imaged as PAC images it (velocities from 5 m/s, the band
@@ -86,11 +86,11 @@ def wide_image(*ridges: tuple[np.ndarray, float]) -> np.ndarray:
 
 
 def test_aliased_and_unresolved_peaks_are_not_read() -> None:
-    m0 = 180.0 + 2_400.0 / WIDE_FS
-    # The aliases of the energy arriving at once (wavelengths of one spacing), brighter than M0,
+    mode_0 = 180.0 + 2_400.0 / WIDE_FS
+    # The aliases of the energy arriving at once (wavelengths of one spacing), brighter than mode 0,
     # and, under 8 Hz, the unresolved stripes: rows bright and rippled at the wavelengths longer
     # than the window.
-    values = wide_image((m0, 0.8), (WIDE_FS * SPACING, 0.95))
+    values = wide_image((mode_0, 0.8), (WIDE_FS * SPACING, 0.95))
     unresolved = (WIDE_FS[:, None] < 8.0) & (WIDE_VS[None, :] > WIDE_FS[:, None] * SPAN)
     ripples = 0.85 + 0.1 * np.sin(WIDE_VS[None, :] / 7.0) * np.ones((WIDE_FS.size, 1))
     values = np.where(unresolved, ripples, values)
@@ -106,18 +106,18 @@ def test_aliased_and_unresolved_peaks_are_not_read() -> None:
         )
     )
 
-    resolved = (m0 / WIDE_FS <= SPAN) & (m0 / WIDE_FS >= 2 * SPACING)  # 10 to 55 Hz
-    np.testing.assert_allclose(reading.vs[resolved], m0[resolved], atol=1.0)
+    resolved = (mode_0 / WIDE_FS <= SPAN) & (mode_0 / WIDE_FS >= 2 * SPACING)  # 10 to 55 Hz
+    np.testing.assert_allclose(reading.vs[resolved], mode_0[resolved], atol=1.0)
     assert np.isnan(reading.vs[~resolved]).all()
     assert reading.clean and reading.jumps == 0
 
 
-def test_the_band_past_where_m0_aliases_is_not_held_against_it() -> None:
+def test_the_band_past_where_mode_0_aliases_is_not_held_against_it() -> None:
     # Slow enough to alias past about 27 Hz on receivers 2 m apart, a faster mode readable over
-    # the whole band: M0 read to where it aliases, not continued onto the faster one, and all of
+    # the whole band: mode 0 read to where it aliases, not continued onto the faster one, and all of
     # the band it can be read in.
-    m0 = 100.0 + 400.0 / WIDE_FS
-    values = wide_image((m0, 0.8), (3.0 * m0, 0.8))
+    mode_0 = 100.0 + 400.0 / WIDE_FS
+    values = wide_image((mode_0, 0.8), (3.0 * mode_0, 0.8))
 
     reading = read_ridge(
         WindowImage(
@@ -130,32 +130,32 @@ def test_the_band_past_where_m0_aliases_is_not_held_against_it() -> None:
         )
     )
 
-    readable = (m0 / WIDE_FS >= 2 * SPACING) & (m0 / WIDE_FS <= SPAN)
-    np.testing.assert_allclose(reading.vs[readable], m0[readable], atol=1.0)
+    readable = (mode_0 / WIDE_FS >= 2 * SPACING) & (mode_0 / WIDE_FS <= SPAN)
+    np.testing.assert_allclose(reading.vs[readable], mode_0[readable], atol=1.0)
     assert np.isnan(reading.vs[~readable]).all()
     assert reading.jumps == 0 and reading.covered == 1.0 and reading.clean
 
 
 def test_isolated_peaks_past_the_ridges_end_are_not_followed() -> None:
-    # M0 up to 40 Hz, then peaks above the floor at single frequencies, scattered: noise.
+    # Mode 0 up to 40 Hz, then peaks above the floor at single frequencies, scattered: noise.
     ends = FS <= 40.0
     noise = [
         (np.isclose(FS, f), v)
         for f, v in ((44.0, 300.0), (47.0, 150.0), (51.0, 420.0), (55.0, 200.0))
     ]
     reading = read_ridge(
-        image((M0, 0.8, ends), *((np.full(FS.size, v), 0.8, at) for at, v in noise))
+        image((MODE_0, 0.8, ends), *((np.full(FS.size, v), 0.8, at) for at, v in noise))
     )
     assert np.isnan(reading.vs[~ends]).all() and reading.jumps == 0
     assert reading.covered == 1.0 and reading.clean
 
 
 def test_a_length_missing_the_low_end_another_reads_is_not_clean_there() -> None:
-    # At one position, the longer window reads M0 from 8 Hz, the shorter from 30 Hz only (its span
-    # resolves no longer wavelengths): each image clean on its own, the shorter not beside it.
+    # At one position, the longer window reads mode 0 from 8 Hz, the shorter from 30 Hz only (its
+    # span resolves no longer wavelengths): each image clean on its own, the shorter not beside it.
     low = FS < 30.0
-    long_reading = read_ridge(image((M0, 0.8, None)))
-    short_reading = read_ridge(image((M0, 0.8, ~low)))
+    long_reading = read_ridge(image((MODE_0, 0.8, None)))
+    short_reading = read_ridge(image((MODE_0, 0.8, ~low)))
     assert long_reading.clean and short_reading.clean
     assert line_verdicts({9: [short_reading], 24: [long_reading]}) == {9: [False], 24: [True]}
     assert choose_line_length({9: [short_reading], 24: [long_reading]}) == 24
@@ -167,18 +167,18 @@ def _reading(velocity: np.ndarray, clean: bool) -> RidgeReading:
 
 def test_the_length_clean_at_most_xmids_is_chosen() -> None:
     readings = {
-        5: [_reading(M0, True), _reading(M0, True), _reading(M0, False)],
-        9: [_reading(M0, True), _reading(M0, True), _reading(M0, True)],
-        13: [_reading(M0, False), _reading(M0, True), _reading(M0, True)],
+        5: [_reading(MODE_0, True), _reading(MODE_0, True), _reading(MODE_0, False)],
+        9: [_reading(MODE_0, True), _reading(MODE_0, True), _reading(MODE_0, True)],
+        13: [_reading(MODE_0, False), _reading(MODE_0, True), _reading(MODE_0, True)],
     }
     assert choose_line_length(readings) == 9
 
 
 def test_a_tie_goes_to_the_most_consistent_length() -> None:
     readings = {
-        5: [_reading(M0, True), _reading(M0 * 1.3, True)],
-        9: [_reading(M0, True), _reading(M0 * 1.02, True)],
-        13: [_reading(M0, True), _reading(M0 * 1.02, True)],
+        5: [_reading(MODE_0, True), _reading(MODE_0 * 1.3, True)],
+        9: [_reading(MODE_0, True), _reading(MODE_0 * 1.02, True)],
+        13: [_reading(MODE_0, True), _reading(MODE_0 * 1.02, True)],
     }
     assert choose_line_length(readings) == 9  # as consistent as 13, and shorter
 

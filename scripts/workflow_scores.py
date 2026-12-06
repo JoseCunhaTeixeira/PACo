@@ -1,12 +1,13 @@
-"""The workflow's M0 scores on the library's sample (paco.synthetic.library.smoke: 12 lines that
-cover every family, lateral kind and mode) and their clean twins: the M0 bar's measures.
+"""The workflow's mode 0 scores on the library's sample (paco.synthetic.library.smoke: 12 lines that
+cover every family, lateral kind and mode) and their clean twins: the mode 0 bar's measures.
 
-    uv run --no-sync python scripts/workflow_scores.py OUT [--lines 0,5] [--all] [--workers W] [--resume]
+    uv run --no-sync python scripts/workflow_scores.py OUT [--lines 0,5] [--all] [--workers W]
+    [--resume]
 
 writes OUT/lines/<index>.json (the line's and its twin's scores, window by window; <index> its
 place in the library) and OUT/summary.json: on the lines and on their twins, by mode and over
-all, the windows' share whose M0 is within 5 % (the bar: 95 %), the median of their median
-errors, the median share of the source's band they cover, the windows without M0 and the mean
+all, the windows' share whose mode 0 is within 5 % (the bar: 95 %), the median of their median
+errors, the median share of the source's band they cover, the windows without mode 0 and the mean
 share of the picks' span outside the band. The lines run one after the other, each on W cores,
 in scratch folders under OUT, each removed when its line is done.
 """
@@ -54,7 +55,7 @@ def _measures(windows: list[dict[str, Any]]) -> dict[str, float]:
         "within_5": sum(w["median_error"] <= WITHIN_5 for w in windows) / len(windows),
         "median_error": statistics.median(errors) if errors else math.nan,
         "covered": statistics.median(w["covered"] for w in windows),
-        "without_m0": len(windows) - len(errors),
+        "without_mode_0": len(windows) - len(errors),
         "outside": statistics.fmean(outside) if outside else math.nan,
     }
 

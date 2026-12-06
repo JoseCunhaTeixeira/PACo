@@ -21,6 +21,7 @@ from sigpipe.base.profile import ProcessingMode, Profile
 from sigpipe.base.window import Exclusions, MASWWindow
 from sigpipe.dataio.run import RecordOutcome, RunError, load_image
 from sigpipe.dataio.run.finding import RECORDS_FOLDER
+from sigpipe.objects.dispersion import WaveType
 from sigpipe.objects.model import Model
 from sigpipe.runs.processing import GEOMETRIES, process_windows, window_folder
 
@@ -39,6 +40,8 @@ from paco.workflow.record import Choice
 LADDER = (5, 7, 9, 11, 13, 15, 17, 21, 25, 33, 41, 47)
 # Inside the run's folder: each length's images, <length>/xmid_<x>/.
 TRIALS_FOLDER = "trials"
+# The waves the workflow's lines are of, its images': PAC's, Rayleigh waves.
+WAVE_TYPE: WaveType = "rayleigh"
 
 type Preset = ActivePreset | PassivePreset
 # A record's traces: their distance from its shot (m) and their SNR (dB), sigpipe's trace_snrs.
@@ -146,9 +149,9 @@ def read_images(
     exclusions: Exclusions | None = None,
     stop: threading.Event | None = None,
 ) -> dict[float, RidgeReading]:
-    """`windows` imaged from the run's preprocessed `records` into `folder`, the run's
-    `exclusions` left out, each image read (paco.workflow.reading.read_ridge), by xmid; a window whose
-    image failed reads no ridge."""
+    """`windows` imaged from the run's preprocessed `records` into `folder`, the run's `exclusions`
+    left out, each image read (paco.workflow.reading.read_ridge), by xmid; a window whose image
+    failed reads no ridge."""
     folder.mkdir(parents=True, exist_ok=True)
     outcomes = process_windows(
         preset,
@@ -157,6 +160,7 @@ def read_images(
         records,
         folder,
         workers,
+        wave_type=WAVE_TYPE,
         records_folder=run_folder / RECORDS_FOLDER,
         exclusions=exclusions,
         stop=stop,

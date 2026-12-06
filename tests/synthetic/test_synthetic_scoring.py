@@ -1,4 +1,4 @@
-"""The synthetic scores (paco.synthetic.scoring): the mute's shares, M0's error, the window
+"""The synthetic scores (paco.synthetic.scoring): the mute's shares, mode 0's error, the window
 length's ratio, the band's and grid's shares and the inversion's Vs error, on arrays whose answers
 are known and on a real shot of `make_line`."""
 
@@ -17,13 +17,13 @@ from synthlines.grounds.kinds import Lateral
 from synthlines.lines import Line, make_line
 
 from paco.synthetic.scoring import (
-    M0Score,
+    Mode0Score,
     MuteScore,
     band_kept,
     grid_kept,
     length_ratio,
-    m0_change,
-    m0_score,
+    mode_0_change,
+    mode_0_score,
     mute_score,
     ridge_error,
     shear_velocity_score,
@@ -330,42 +330,42 @@ def test_a_dead_trace_of_a_real_shot_is_left_out() -> None:
         assert s.other_removed == pytest.approx(alone.other_removed, abs=1e-12)
 
 
-# --- M0
+# --- mode 0
 
 FS = np.linspace(5, 50, 46)
 TRUE = 200 + 1_000 / FS
 
 
-def test_m0_score_on_a_curve_5_percent_off() -> None:
-    s = m0_score(FS, TRUE * 1.05, TRUE)
+def test_mode_0_score_on_a_curve_5_percent_off() -> None:
+    s = mode_0_score(FS, TRUE * 1.05, TRUE)
     # 1.05 * v / v - 1 is 0.05000000000000004 in floats: 5 % is within 5 %.
     assert s.median_error == pytest.approx(0.05) and s.within_5 == pytest.approx(1.0)
 
 
-def test_m0_score_counts_far_off_points_in_the_share_but_not_the_median() -> None:
+def test_mode_0_score_counts_far_off_points_in_the_share_but_not_the_median() -> None:
     off = np.full(FS.size, 1.01)
     off[:6] = 1.5  # 6 of 46 points far off
-    s = m0_score(FS, TRUE * off, TRUE)
+    s = mode_0_score(FS, TRUE * off, TRUE)
     assert s.median_error == pytest.approx(0.01)
     assert s.within_5 == pytest.approx(40 / 46)
-    assert m0_score(FS, TRUE * 1.0501, TRUE).within_5 == 0.0  # just over is out
+    assert mode_0_score(FS, TRUE * 1.0501, TRUE).within_5 == 0.0  # just over is out
 
 
-def test_m0_score_is_the_error_of_the_curve_over_the_truth_whichever_way_it_is_off() -> None:
-    assert m0_score(FS, TRUE * 0.9, TRUE).median_error == pytest.approx(0.1)
-    assert m0_score(FS, TRUE / 0.9, TRUE).median_error == pytest.approx(1 / 0.9 - 1)
-    assert m0_score(FS, TRUE, TRUE) == M0Score(0.0, 1.0, 1.0)
+def test_mode_0_score_is_the_error_of_the_curve_over_the_truth_whichever_way_it_is_off() -> None:
+    assert mode_0_score(FS, TRUE * 0.9, TRUE).median_error == pytest.approx(0.1)
+    assert mode_0_score(FS, TRUE / 0.9, TRUE).median_error == pytest.approx(1 / 0.9 - 1)
+    assert mode_0_score(FS, TRUE, TRUE) == Mode0Score(0.0, 1.0, 1.0)
 
 
-def test_m0_score_leaves_out_the_points_where_either_curve_is_nan() -> None:
+def test_mode_0_score_leaves_out_the_points_where_either_curve_is_nan() -> None:
     vs, true = TRUE * 1.02, TRUE.copy()
     vs[:10] = NAN  # where nothing was picked
-    true[40:] = NAN  # where the truth has no M0
-    s = m0_score(FS, vs, true)  # 30 points left, all 2 % off
+    true[40:] = NAN  # where the truth has no mode 0
+    s = mode_0_score(FS, vs, true)  # 30 points left, all 2 % off
     assert s.median_error == pytest.approx(0.02) and s.within_5 == pytest.approx(1.0)
     wrong = vs.copy()
     wrong[10:30] = TRUE[10:30] * 2
-    assert m0_score(FS, wrong, true).within_5 == pytest.approx(10 / 30)
+    assert mode_0_score(FS, wrong, true).within_5 == pytest.approx(10 / 30)
 
 
 def test_a_curve_picked_at_3_of_46_points_is_covered_at_3_of_46() -> None:
@@ -374,14 +374,14 @@ def test_a_curve_picked_at_3_of_46_points_is_covered_at_3_of_46() -> None:
     picked = [5, 20, 40]
     vs = np.full(FS.size, NAN)
     vs[picked] = TRUE[picked]
-    s = m0_score(FS, vs, TRUE)
+    s = mode_0_score(FS, vs, TRUE)
     assert s.median_error == 0.0 and s.within_5 == 1.0
     assert s.covered == pytest.approx(3 / 46)
 
 
 def test_a_full_curve_is_covered_at_1_whatever_its_error() -> None:
-    assert m0_score(FS, TRUE, TRUE).covered == 1.0
-    assert m0_score(FS, TRUE * 1.5, TRUE).covered == 1.0  # covering is not being right
+    assert mode_0_score(FS, TRUE, TRUE).covered == 1.0
+    assert mode_0_score(FS, TRUE * 1.5, TRUE).covered == 1.0  # covering is not being right
 
 
 def test_an_infinite_pick_is_no_pick_neither_covered_nor_scored() -> None:
@@ -389,53 +389,53 @@ def test_an_infinite_pick_is_no_pick_neither_covered_nor_scored() -> None:
     for no_pick in (math.inf, -math.inf, NAN):
         vs = TRUE * 1.02
         vs[3] = no_pick
-        s = m0_score(FS, vs, TRUE)
+        s = mode_0_score(FS, vs, TRUE)
         assert s.covered == pytest.approx(45 / 46)
         assert s.within_5 == 1.0 and s.median_error == pytest.approx(0.02)
 
 
 def test_a_nan_in_the_truth_is_not_counted_against_the_curve() -> None:
     true = TRUE.copy()
-    true[40:] = NAN  # no M0 on the last 6 of 46 points
+    true[40:] = NAN  # no mode 0 on the last 6 of 46 points
     stopping = TRUE.copy()
     stopping[40:] = NAN  # the curve stops where the truth does
-    assert m0_score(FS, stopping, true).covered == 1.0
-    assert m0_score(FS, TRUE, true).covered == 1.0  # picked where there is no truth: no more
+    assert mode_0_score(FS, stopping, true).covered == 1.0
+    assert mode_0_score(FS, TRUE, true).covered == 1.0  # picked where there is no truth: no more
     skipping = stopping.copy()
     skipping[:10] = NAN  # skips 10 of the 40 points the truth has
-    assert m0_score(FS, skipping, true).covered == pytest.approx(30 / 40)
+    assert mode_0_score(FS, skipping, true).covered == pytest.approx(30 / 40)
 
 
-def test_m0_score_with_no_point_left_has_no_error() -> None:
+def test_mode_0_score_with_no_point_left_has_no_error() -> None:
     # A curve that picked nothing: no error to give, and none of the truth covered.
-    picked_nothing = m0_score(FS, np.full(FS.size, NAN), TRUE)
+    picked_nothing = mode_0_score(FS, np.full(FS.size, NAN), TRUE)
     assert math.isnan(picked_nothing.median_error) and math.isnan(picked_nothing.within_5)
     assert picked_nothing.covered == 0.0
     # No finite truth: nothing to score, and nothing to cover.
-    for s in (m0_score(FS, TRUE, np.full(FS.size, NAN)), m0_score(FS[:0], FS[:0], FS[:0])):
+    for s in (mode_0_score(FS, TRUE, np.full(FS.size, NAN)), mode_0_score(FS[:0], FS[:0], FS[:0])):
         assert math.isnan(s.median_error) and math.isnan(s.within_5) and math.isnan(s.covered)
 
 
-def test_m0_score_is_refused_curves_that_are_not_at_the_same_frequencies() -> None:
+def test_mode_0_score_is_refused_curves_that_are_not_at_the_same_frequencies() -> None:
     for fs, vs, true in ((FS, TRUE[:-1], TRUE), (FS, TRUE, TRUE[:-1]), (FS[:-1], TRUE, TRUE)):
         with pytest.raises(ValueError, match="must be one shape"):
-            m0_score(fs, vs, true)
+            mode_0_score(fs, vs, true)
 
 
 def test_the_share_of_windows_within_5_percent_counts_their_median_errors() -> None:
     scores = [
-        m0_score(FS, TRUE * 1.01, TRUE),
-        m0_score(FS, TRUE * 1.05, TRUE),  # 5 % off, as the points are
-        m0_score(FS, TRUE * 1.2, TRUE),
-        m0_score(FS, TRUE * 0.7, TRUE),
+        mode_0_score(FS, TRUE * 1.01, TRUE),
+        mode_0_score(FS, TRUE * 1.05, TRUE),  # 5 % off, as the points are
+        mode_0_score(FS, TRUE * 1.2, TRUE),
+        mode_0_score(FS, TRUE * 0.7, TRUE),
     ]
     assert windows_within_5(scores) == pytest.approx(0.5)
 
 
 def test_a_window_with_no_median_error_is_not_within_5_percent() -> None:
     # A window nothing was picked in is a miss, not a window left out.
-    empty = m0_score(FS, np.full(FS.size, NAN), TRUE)
-    assert windows_within_5([m0_score(FS, TRUE, TRUE), empty]) == pytest.approx(0.5)
+    empty = mode_0_score(FS, np.full(FS.size, NAN), TRUE)
+    assert windows_within_5([mode_0_score(FS, TRUE, TRUE), empty]) == pytest.approx(0.5)
     assert windows_within_5([empty]) == 0.0
 
 
@@ -445,7 +445,7 @@ def test_a_window_is_within_5_percent_by_the_points_its_curve_holds_whatever_it_
     picked = [5, 20, 40]
     vs = np.full(FS.size, NAN)
     vs[picked] = TRUE[picked]
-    sparse = m0_score(FS, vs, TRUE)
+    sparse = mode_0_score(FS, vs, TRUE)
     assert windows_within_5([sparse]) == 1.0
     assert sparse.covered == pytest.approx(3 / 46)
 
@@ -621,25 +621,25 @@ def built_as(lateral: Lateral) -> Line:
     return make_line(SPEC.replace(ground=DrawnGround(family=Family.GRADIENT, lateral=lateral)))
 
 
-def test_m0_change_is_the_spread_of_the_true_m0_under_the_windows() -> None:
+def test_mode_0_change_is_the_spread_of_the_true_mode_0_under_the_windows() -> None:
     fs = np.array([15.0])
     unchanged = built()
-    assert m0_change(unchanged.truth, unchanged.receivers, 5) == pytest.approx(1.0, abs=1e-9)
+    assert mode_0_change(unchanged.truth, unchanged.receivers, 5) == pytest.approx(1.0, abs=1e-9)
     for lateral in (Lateral.VARYING, Lateral.FAULT):
         line = built_as(lateral)
         x = line.receivers
-        under = [line.truth.m0_under(x[i], x[i + 4], fs)[0] for i in range(x.size - 4)]
-        change = m0_change(line.truth, x, 5)
+        under = [line.truth.mode_0_under(x[i], x[i + 4], fs)[0] for i in range(x.size - 4)]
+        change = mode_0_change(line.truth, x, 5)
         assert change == pytest.approx(max(under) / min(under), rel=1e-12)
         assert change >= max(under[0], under[-1]) / min(under[0], under[-1])
-    assert math.isnan(m0_change(unchanged.truth, unchanged.receivers, 13))  # no window fits
+    assert math.isnan(mode_0_change(unchanged.truth, unchanged.receivers, 13))  # no window fits
 
 
 # The yardstick's reading of an image (ridge_error), on images built with known ridges.
 
 RIDGE_FS = np.linspace(10.0, 50.0, 41)
 RIDGE_VS = np.linspace(100.0, 500.0, 401)
-RIDGE_TRUE = 300.0 - 3.0 * RIDGE_FS  # m/s, the true M0
+RIDGE_TRUE = 300.0 - 3.0 * RIDGE_FS  # m/s, the true mode 0
 RIDGE_TRACES = 16  # a noise floor of 2/√16 = 0.5
 
 

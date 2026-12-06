@@ -1,5 +1,5 @@
-"""Each window's M0, as PAC's Auto-pick picks it: the line's windows labelled together, a
-window without M0 left without a curve, with its reason."""
+"""Each window's mode 0, as PAC's Auto-pick picks it: the line's windows labelled together, a
+window without mode 0 left without a curve, with its reason."""
 
 from pathlib import Path
 
@@ -15,8 +15,8 @@ from sigpipe.runs.processing import preprocess_records, window_folder
 from synthlines.lines import Line
 from workflow_lines import WORKERS, run_folder
 
-from paco.synthetic.scoring import M0Score, m0_score, windows_within_5
-from paco.workflow.picking import pick_m0
+from paco.synthetic.scoring import Mode0Score, mode_0_score, windows_within_5
+from paco.workflow.picking import pick_mode_0
 from paco.workflow.windows import TRIALS_FOLDER, line_length
 
 Lines = dict[str, tuple[Line, Profile, Folders]]
@@ -33,21 +33,23 @@ def _imaged(lines: Lines, tmp_path: Path) -> tuple[Line, Profile, Path, list[MAS
     return line, profile, folder / TRIALS_FOLDER / f"{chosen.length}", list(chosen.windows)
 
 
-def test_m0_is_picked_within_5_percent_on_a_clean_line(lines: Lines, tmp_path: Path) -> None:
+def test_mode_0_is_picked_within_5_percent_on_a_clean_line(lines: Lines, tmp_path: Path) -> None:
     line, profile, folder, windows = _imaged(lines, tmp_path)
-    choices = pick_m0(folder, windows)
-    scores: list[M0Score] = []
+    choices = pick_mode_0(folder, windows)
+    scores: list[Mode0Score] = []
     for window in windows:
         (made,) = choices[window_folder(window.xmid)]
-        assert made.setting == "M0" and made.value != "none"
-        # M0 alone: the skeleton stops at M0.
-        (m0,) = load_curves(folder / window_folder(window.xmid))
-        assert m0.mode.number == 0
-        order = np.argsort(m0.frequencies)
-        frequencies, velocities = m0.frequencies[order], m0.velocities[order]
+        assert made.setting == "rayleigh_0" and made.value != "none"
+        # Mode 0 alone: the skeleton stops at mode 0.
+        (mode_0,) = load_curves(folder / window_folder(window.xmid))
+        assert mode_0.mode == 0
+        order = np.argsort(mode_0.frequencies)
+        frequencies, velocities = mode_0.frequencies[order], mode_0.velocities[order]
         x = [profile.receivers[i].x for i in window.receiver_indices]
         scores.append(
-            m0_score(frequencies, velocities, line.truth.m0_under(min(x), max(x), frequencies))
+            mode_0_score(
+                frequencies, velocities, line.truth.mode_0_under(min(x), max(x), frequencies)
+            )
         )
     assert windows_within_5(scores) >= 0.8
 
@@ -58,7 +60,7 @@ def test_a_window_without_a_ridge_has_no_curve_and_a_reason(lines: Lines, tmp_pa
     image = load_image(flat)
     image.replace(energies=np.zeros_like(image.energies)).save(flat / IMAGE_FILE)
     (missing / IMAGE_FILE).unlink()
-    choices = pick_m0(folder, windows)
+    choices = pick_mode_0(folder, windows)
     for where, reason in ((flat, "holds no ridge"), (missing, "no image")):
         (made,) = choices[where.name]
         assert made.value == "none" and reason in made.why

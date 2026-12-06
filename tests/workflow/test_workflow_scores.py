@@ -1,4 +1,4 @@
-"""The workflow's scores on a synthetic line: its run's M0 at each window against the truth."""
+"""The workflow's scores on a synthetic line: its run's mode 0 at each window against the truth."""
 
 import math
 from pathlib import Path

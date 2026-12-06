@@ -196,12 +196,12 @@ def test_the_content_is_drawn_in_the_plans_ranges() -> None:
         assert 0.1 < values.count(0.0) / len(values) < 0.4 and max(values) > 0
 
 
-def test_m0_is_excited_over_all_of_grid_and_m1_and_m2_over_high_bands_of_the_wavelet() -> None:
+def test_mode_0_is_excited_over_grid_and_modes_1_and_2_over_the_wavelets_high_bands() -> None:
     for s in SHOT_LINES:
-        m0, *higher = s.source.content.excitation
-        assert m0 == (0, 1.0, float(GRID[0]), float(GRID[-1]))  # the wavelet alone shapes it
+        mode_0, *higher = s.source.content.excitation
+        assert mode_0 == (0, 1.0, float(GRID[0]), float(GRID[-1]))  # the wavelet alone shapes it
         modes = [mode for mode, *_ in higher]
-        # No mode above M2: the modes' cache holds no more curves of the longest line.
+        # No mode above mode 2: the modes' cache holds no more curves of the longest line.
         assert modes == sorted(set(modes)) and set(modes) <= {1, 2}
         for _, strength, low, high in higher:
             assert 0 < strength <= 1.2 and 0 < low < high <= s.source.wavelet.fmax
@@ -224,8 +224,9 @@ def test_the_wavelet_and_the_record_fit_each_other() -> None:
         assert s.source.content.air_wave == 0 or wavelet.fmax > AIR_HIGH_PASS
 
 
-def test_a_passive_line_s_content_is_m0_alone_and_holds_no_shot() -> None:
-    # Its field's sources excite M0 and M1 whatever its content says: the content gives its Q.
+def test_a_passive_line_s_content_is_mode_0_alone_and_holds_no_shot() -> None:
+    # Its field's sources excite mode 0 and mode 1 whatever its content says: the content gives its
+    # Q.
     for s in PASSIVE:
         content = s.source.content
         assert content.excitation == ((0, 1.0, float(GRID[0]), float(GRID[-1])),)
@@ -307,7 +308,7 @@ def test_a_passive_field_lies_far_beyond_the_line() -> None:
 
 
 def test_every_passive_field_covers_the_lines_axis() -> None:
-    """A field missing the axis shows c / cos(theta) in its correlations, not M0."""
+    """A field missing the axis shows c / cos(theta) in its correlations, not mode 0."""
     narrow = 0
     for s in PASSIVE:
         assert s.field is not None
@@ -352,15 +353,15 @@ def test_the_smoke_lines_are_light_and_come_in_the_librarys_order() -> None:
 
 
 # The smoke set, pinned: later steps' fast tests and the user's sheets are built on its lines, and
-# smoke() picks them with a fitted cost model (_estimated_s) that a re-fit could move. Their
-# indices in the library, and a digest of what make_line draws for them (the ground, the shots'
-# places and times), which the files' fingerprint does not pin: the ground is drawn again until
-# the core finds M0 on it, and the shots are placed and timed inside make_line. The records' bytes
-# are not pinned: they are not the same from one machine's floats to another's. Pinned anew when
-# the lines moved onto synthlines, whose end shots and trigger errors draw from streams of their
-# own (the grounds are the old ones: synthlines' tests compare them); and each time the grounds'
-# fields were renamed, by sigpipe's columns and then in full (the same draws: under the names
-# before, the pin before).
+# smoke() picks them with a fitted cost model (_estimated_s) that a re-fit could move. Their indices
+# in the library, and a digest of what make_line draws for them (the ground, the shots' places and
+# times), which the files' fingerprint does not pin: the ground is drawn again until the core finds
+# mode 0 on it, and the shots are placed and timed inside make_line. The records' bytes are not
+# pinned: they are not the same from one machine's floats to another's. Pinned anew when the lines
+# moved onto synthlines, whose end shots and trigger errors draw from streams of their own (the
+# grounds are the old ones: synthlines' tests compare them); and each time the grounds' fields were
+# renamed, by sigpipe's columns and then in full (the same draws: under the names before, the pin
+# before).
 SMOKE_INDICES = [13, 21, 26, 51, 81, 134, 138, 163, 181, 194, 204, 243]
 SMOKE_DRAWS = "df01e66826b7b6761817422cc203ab3291a455a3310ceb220b0fa46301c0f47f"
 
@@ -405,8 +406,8 @@ def test_each_smoke_line_is_made_as_its_spec_says() -> None:
 
 # What a line costs to make.
 
-# Heavy lines of the ranges: 96 receivers 5 m apart, 2 kHz, 4 s, M0 to M2 with every body wave, a
-# gradient ground; timed four at a time once the core scanned every period, on threads. The
+# Heavy lines of the ranges: 96 receivers 5 m apart, 2 kHz, 4 s, mode 0 to mode 2 with every body
+# wave, a gradient ground; timed four at a time once the core scanned every period, on threads. The
 # estimate, fitted on the library's own times before that, is within a factor 2 of them.
 HEAVY = LineFile(
     ground=DrawnGround(family=Family.GRADIENT, lateral=Lateral.VARYING),
@@ -460,8 +461,8 @@ def test_a_vehicle_a_mode_and_a_shot_each_cost_more() -> None:
     light = changed(HEAVY, receivers__count=24, shots__every=None, ground__lateral=Lateral.NONE)
     assert estimated_s(changed(light, noise__traffic=1.0)) > estimated_s(light)
     assert estimated_s(changed(light, shots__every=4)) > estimated_s(light)
-    only_m0 = ShotContent(excitation=((0, 1.0, 5.0, 80.0),), direct_p=0.5)
-    assert estimated_s(changed(light, source__content=only_m0)) < estimated_s(light)
+    only_mode_0 = ShotContent(excitation=((0, 1.0, 5.0, 80.0),), direct_p=0.5)
+    assert estimated_s(changed(light, source__content=only_mode_0)) < estimated_s(light)
 
 
 def test_no_line_is_estimated_to_take_more_than_three_minutes_to_make() -> None:

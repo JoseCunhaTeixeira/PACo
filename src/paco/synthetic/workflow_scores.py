@@ -1,6 +1,6 @@
 """The workflow's scores on synthetic lines: a line made (synthlines), run by the workflow
-(paco.workflow.run) and each window's M0 scored against the line's truth, for the M0 bar (within
-5 % in 95 % of windows)."""
+(paco.workflow.run) and each window's mode 0 scored against the line's truth, for the mode 0 bar
+(within 5 % in 95 % of windows)."""
 
 import math
 import time
@@ -17,34 +17,34 @@ from synthlines.config import LineFile
 from synthlines.dataio.run import write_run
 from synthlines.lines import Line, make_line
 
-from paco.synthetic.scoring import M0Score, m0_score, windows_within_5
+from paco.synthetic.scoring import Mode0Score, mode_0_score, windows_within_5
 from paco.workflow.run import run_line
 
-# The frequencies a window's M0 is scored at: so many, evenly over the line's source band.
+# The frequencies a window's mode 0 is scored at: so many, evenly over the line's source band.
 PROBES = 50
 
 
 class LineScores(Model):
-    """A line's run scored: its window `length` (receivers), its windows' `xmids`, their M0's
-    `scores` (m0_score over the line's source band: a window without M0 scores NaN, covering
-    none of it) and the share of each M0's frequency span `outside` that band (where the
-    records hold no energy: NaN, no M0), and the run's `seconds`."""
+    """A line's run scored: its window `length` (receivers), its windows' `xmids`, their mode 0's
+    `scores` (mode_0_score over the line's source band: a window without mode 0 scores NaN, covering
+    none of it) and the share of each mode 0's frequency span `outside` that band (where the
+    records hold no energy: NaN, no mode 0), and the run's `seconds`."""
 
     length: int
     xmids: tuple[float, ...]
-    scores: tuple[M0Score, ...]
+    scores: tuple[Mode0Score, ...]
     outside: tuple[float, ...]
     seconds: float
 
     @property
     def within_5(self) -> float:
-        """The share of its windows whose M0's median error is within 5 % (windows_within_5)."""
+        """The share of its windows whose mode 0's median error is within 5 % (windows_within_5)."""
         return windows_within_5(self.scores)
 
 
 def score_line(file: LineFile, scratch: Path, workers: int = 1) -> LineScores:
     """`file`'s line made in `scratch` (input/, output/; left there), run by the workflow on
-    `workers` cores, each window's M0 (its picks) scored against the line's truth under the
+    `workers` cores, each window's mode 0 (its picks) scored against the line's truth under the
     window's receivers at PROBES frequencies over the source's band (its wavelet's; a passive
     line's noise field's), the curve read between its points."""
     line = make_line(file)
@@ -73,20 +73,20 @@ def score_line(file: LineFile, scratch: Path, workers: int = 1) -> LineScores:
     )
 
 
-def _scored(line: Line, folder: Path, half: float, probes: np.ndarray) -> tuple[M0Score, float]:
-    """The M0 picked in window `folder` against the truth under its receivers (`half` its span
+def _scored(line: Line, folder: Path, half: float, probes: np.ndarray) -> tuple[Mode0Score, float]:
+    """The mode 0 picked in window `folder` against the truth under its receivers (`half` its span
     either side of its middle), at `probes` (the source's band), the curve read between its
     points; and the share of its frequency span outside the band."""
     xmid = xmid_of(folder.name)
-    truth = line.truth.m0_under(xmid - half, xmid + half, probes)
+    truth = line.truth.mode_0_under(xmid - half, xmid + half, probes)
     curves = load_curves(folder)
-    m0 = next((curve for curve in curves if curve.mode.number == 0), None) if curves else None
-    if m0 is None:
-        return m0_score(probes, np.full(probes.size, np.nan), truth), math.nan
-    order = np.argsort(m0.frequencies)
-    frequencies = m0.frequencies[order]
-    velocities = m0.velocities[order]
-    score = m0_score(
+    mode_0 = next((curve for curve in curves if curve.mode == 0), None) if curves else None
+    if mode_0 is None:
+        return mode_0_score(probes, np.full(probes.size, np.nan), truth), math.nan
+    order = np.argsort(mode_0.frequencies)
+    frequencies = mode_0.frequencies[order]
+    velocities = mode_0.velocities[order]
+    score = mode_0_score(
         probes, np.interp(probes, frequencies, velocities, left=np.nan, right=np.nan), truth
     )
     span = frequencies[-1] - frequencies[0]

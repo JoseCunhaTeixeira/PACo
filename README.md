@@ -9,7 +9,7 @@ to, and the MASW workflow it is built to run, on
 - **The server** (`paco-server`): an [MCP](https://modelcontextprotocol.io) server, the frame the
   workflow's tools go in. It has none yet.
 - **The workflow** (`paco.workflow`): one window length for a line, each window's shot range, and
-  each window's M0 read from its image. It is built step by step and scored on synthetic lines
+  each window's mode 0 read from its image. It is built step by step and scored on synthetic lines
   with known answers (`paco.synthetic`: the library, the scores and the yardstick; `scripts/`
   holds their reports).
 

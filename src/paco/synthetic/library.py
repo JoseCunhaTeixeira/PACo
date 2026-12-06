@@ -15,24 +15,23 @@ where the plan gives none, in realistic ones within the modules' limits:
   by 60 Hz, and a 2 kHz record holds twice the samples for nothing); duration 1 to 4 s for shots,
   at least the time waves of 100 m/s take to cross the receivers' span where 4 s allows, and 60 to
   300 s, in tens, for a passive line.
-- Shots (not on a passive line): interior shots every 1, 2, 3, 4, 6 or 8 receivers
-  (`shots_every`, besides the two end shots), between receivers on half the lines (half a
-  spacing off them, as P2's) and at them on the others; a wavelet of fmin 2 to 10 Hz and fmax 40
-  to 66.6 Hz, so that its top edge ends inside GRID (BandWavelet.top_hz: the modes are known up to
-  120 Hz, and a wavelet reaching past it loses its top in the surface waves, which then start
-  before their arrival, by a sixth of their peak on the nearest traces at 120 Hz: see
-  synthlines.algorithms.shots);
-  M0 at strength 1 over all of GRID (1 to 120 Hz), so that the wavelet alone shapes its spectrum
-  (over the wavelet's band its edges would apply twice); M1 and M2, each absent on one line in
-  four and else 0 to 1.2 times M0's over a high band of the wavelet's (M1 from 15 to 50 % of fmax
-  up to 60 to 100 %, M2 from 30 to 60 % up to 70 to 100 %; no mode above M2, the most the modes'
-  cache holds for the longest line); direct P 0.05 to 0.8; head waves 0 to 0.6, reflections 0 to
-  0.2 and the air wave 0 to 0.5, each absent on one line in four; Q log-uniform from 10 to 60
+- Shots (not on a passive line): interior shots every 1, 2, 3, 4, 6 or 8 receivers (`shots_every`,
+  besides the two end shots), between receivers on half the lines (half a spacing off them, as P2's)
+  and at them on the others; a wavelet of fmin 2 to 10 Hz and fmax 40 to 66.6 Hz, so that its top
+  edge ends inside GRID (BandWavelet.top_hz: the modes are known up to 120 Hz, and a wavelet
+  reaching past it loses its top in the surface waves, which then start before their arrival, by a
+  sixth of their peak on the nearest traces at 120 Hz: see synthlines.algorithms.shots); mode 0 at
+  strength 1 over all of GRID (1 to 120 Hz), so that the wavelet alone shapes its spectrum (over the
+  wavelet's band its edges would apply twice); mode 1 and mode 2, each absent on one line in four
+  and else 0 to 1.2 times mode 0's over a high band of the wavelet's (mode 1 from 15 to 50 % of fmax
+  up to 60 to 100 %, mode 2 from 30 to 60 % up to 70 to 100 %; no mode above mode 2, the most the
+  modes' cache holds for the longest line); direct P 0.05 to 0.8; head waves 0 to 0.6, reflections 0
+  to 0.2 and the air wave 0 to 0.5, each absent on one line in four; Q log-uniform from 10 to 60
   (rounded to 0.1); a trigger error on one line in three, half of them constant (1 to 20 ms) and
-  half varying (the least 1 to 10 ms, the most 5 ms or more above it, up to 20 ms). A passive
-  line's content is M0 alone, its Q log-uniform from 30 to 60, and its wavelet a nominal one: it
-  holds no shot, and its field's sources excite M0 and M1 (synthlines' M1_STRENGTH) whatever its
-  content says, which gives the field its Q only.
+  half varying (the least 1 to 10 ms, the most 5 ms or more above it, up to 20 ms). A passive line's
+  content is mode 0 alone, its Q log-uniform from 30 to 60, and its wavelet a nominal one: it holds
+  no shot, and its field's sources excite mode 0 and mode 1 (synthlines' MODE_1_STRENGTH) whatever
+  its content says, which gives the field its Q only.
 - Noise: SNR 10, 20 or 40 dB; 0 to 3 bursts and 0 to 3 spikes; traffic on one line in four, 0.5
   to 3 levels; 0 to 3 bad traces, each of a random kind at a receiver of its own; white noise on
   two lines in three and, on one in three, noise limited to a band like machinery's or wind's (a
@@ -42,7 +41,7 @@ where the plan gives none, in realistic ones within the modules' limits:
 - A passive line's field: 50 to 400 sources spread over 30° to 360°, around a direction that
   covers the line's axis (a spread under 180° is centred within 0.4 of its spread of 0° or 180°,
   a wider one covers one of them whichever way it points: otherwise its correlations show
-  c / cos θ, not M0); the nearest 1 to 2 times the line's length out (at least 100 m), the
+  c / cos θ, not mode 0); the nearest 1 to 2 times the line's length out (at least 100 m), the
   farthest 2 to 4 times as far as that; a band from 1 to 5 Hz up to 20 to 60 Hz.
 - The spec's own seed.
 
@@ -112,11 +111,11 @@ _PASSIVE_S = (60.0, 300.0)
 _SLOWEST_MPS = 100.0
 
 # Shots: every so many spacings (shots_every), between receivers on _BETWEEN of the lines, the
-# quality factor's range on shot lines and on passive lines (log-uniform), the wavelet's band
-# (Hz), the share of the lines each of M1, M2, the head waves, the reflections and the air wave is
-# absent from, and the strengths of M1 and M2 (the most, relative to M0's) and of the arrivals
-# (relative to M0's peak). M1's and M2's bands are drawn as shares of the wavelet's fmax: their
-# low edge, then their high.
+# quality factor's range on shot lines and on passive lines (log-uniform), the wavelet's band (Hz),
+# the share of the lines each of mode 1, mode 2, the head waves, the reflections and the air wave is
+# absent from, and the strengths of mode 1 and mode 2 (the most, relative to mode 0's) and of the
+# arrivals (relative to mode 0's peak). Mode 1's and mode 2's bands are drawn as shares of the
+# wavelet's fmax: their low edge, then their high.
 _SHOTS_EVERY = (1, 2, 3, 4, 6, 8)
 _BETWEEN = 0.5
 _Q = (10.0, 60.0)
@@ -163,24 +162,24 @@ _NEAREST_MIN_M = 100.0
 _FARTHEST = (2.0, 4.0)
 _LOW_HZ = (1.0, 5.0)
 _HIGH_HZ = (20.0, 60.0)
-# M0's excitation: strength 1 over every frequency of GRID, so the wavelet alone shapes its spectrum
-# (a band as wide as the wavelet's would make its edges apply twice).
-_M0: tuple[int, float, float, float] = (0, 1.0, float(GRID[0]), float(GRID[-1]))
-# A passive line's content is M0 alone, and its wavelet a nominal one that no shot uses (a
-# line's file has one): its field's sources excite M0 and M1 whatever its content says.
+# Mode 0's excitation: strength 1 over every frequency of GRID, so the wavelet alone shapes its
+# spectrum (a band as wide as the wavelet's would make its edges apply twice).
+_MODE_0: tuple[int, float, float, float] = (0, 1.0, float(GRID[0]), float(GRID[-1]))
+# A passive line's content is mode 0 alone, and its wavelet a nominal one that no shot uses (a
+# line's file has one): its field's sources excite mode 0 and mode 1 whatever its content says.
 _PASSIVE_WAVELET = BandWavelet(fmin=5.0, fmax=80.0)
 
-# What a line costs to make, in seconds (about): a fit, on the logarithm of the times, to the
-# times synthlines' `make_line` took on the library's 260 lines, on one core, four lines at a time, before the
-# core scanned every period (see _estimated_s); kept, so that the smoke set and the library's
+# What a line costs to make, in seconds (about): a fit, on the logarithm of the times, to the times
+# synthlines' `make_line` took on the library's 260 lines, on one core, four lines at a time, before
+# the core scanned every period (see _estimated_s); kept, so that the smoke set and the library's
 # guard stay as pinned.
 _HANKEL_S = 4.8e-7  # a shot's mode at one receiver and one frequency of its record
 _CURVE_S = 3.5e-6  # a mode's curve of one ground at one frequency of a shot's record
 _VEHICLE_S = 7.3e-3  # a vehicle, per receiver and second of the record it is made over
 _FIELD_S = 1.2e-7  # a field's source at one receiver and one frequency bin of its band
-# A shot's record is padded (synthlines' shots) for waves a tenth as slow as the line's slowest Vs, about
-# 100 m/s, to cross the farthest shot's distance, and holds the wavelet's tail (about 2 s) too; its
-# frequencies fill GRID's span (1 to 120 Hz) as finely as its length says.
+# A shot's record is padded (synthlines' shots) for waves a tenth as slow as the line's slowest Vs,
+# about 100 m/s, to cross the farthest shot's distance, and holds the wavelet's tail (about 2 s)
+# too; its frequencies fill GRID's span (1 to 120 Hz) as finely as its length says.
 _PADDED_MPS = 10.0
 _TAIL_S = 2.0
 _FREQUENCIES_HZ = 119
@@ -276,7 +275,7 @@ def _draw(mode: LineMode, family: Family, lateral: Lateral, rng: np.random.Gener
     if passive:
         duration = _uniform(rng, _PASSIVE_S, -1)
         shots, wavelet, trigger = Shots(), _PASSIVE_WAVELET, (0.0, 0.0)
-        content = ShotContent(excitation=(_M0,), q=_log_uniform(rng, _PASSIVE_Q))
+        content = ShotContent(excitation=(_MODE_0,), q=_log_uniform(rng, _PASSIVE_Q))
     else:
         crossing = math.ceil(span / _SLOWEST_MPS * 10) / 10
         duration = min(_SHOT_S[1], max(_uniform(rng, _SHOT_S, 1), crossing))
@@ -326,10 +325,10 @@ def _noise_band(rng: np.random.Generator) -> tuple[float, float] | None:
 
 
 def _content(rng: np.random.Generator, wavelet: Wavelet) -> ShotContent:
-    """M0 over all of GRID, M1 and M2 over high bands of the wavelet's, the body waves and the air
-    wave, and Q. M1's and M2's strengths and bands are drawn for every line, absent or not (a
-    strength of 0 leaves the mode out); M0's is not drawn."""
-    excitation = [_M0]
+    """Mode 0 over all of GRID, mode 1 and mode 2 over high bands of the wavelet's, the body waves
+    and the air wave, and Q. Mode 1's and mode 2's strengths and bands are drawn for every line,
+    absent or not (a strength of 0 leaves the mode out); mode 0's is not drawn."""
+    excitation = [_MODE_0]
     for mode, (low, high) in enumerate(_HIGHER_BANDS, start=1):
         strength = _sometimes(rng, (0.0, _HIGHER_MAX))
         band = (

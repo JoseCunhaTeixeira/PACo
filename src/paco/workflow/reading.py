@@ -1,5 +1,5 @@
 """The workflow's reading of a window's image, without the truth: the slowest ridge followed from
-its low-frequency lobe up (M0, the slowest ridge everywhere: a wide lobe at the low frequencies,
+its low-frequency lobe up (mode 0, the slowest ridge everywhere: a wide lobe at the low frequencies,
 thinning at the high ones), and whether it reads clean: covering most of the band, rising into
 its lobe at the low frequencies, with no break, that is, neither a big jump (a leap its
 neighbouring frequencies do not share: onto another mode or a blob of noise, and back) nor a gap
@@ -7,7 +7,7 @@ inside the band. A small smooth bump (a velocity inversion) is kept, a smooth or
 as clean as a sharp one, and nothing rewards sharpness, depth or a setting. Only what the
 window resolves is read: wavelengths from twice its receiver spacing (shorter ones alias) to its
 span (longer ones it does not resolve), and only peaks on a ridge (a lone peak above the floor is
-noise); the band is where the image holds a ridge, up to where M0 would alias. The line's window
+noise); the band is where the image holds a ridge, up to where mode 0 would alias. The line's window
 length is the one whose images read clean at the most xmids, an image clean where it also reads
 most of what the other lengths read there, the most consistent between neighbouring xmids on a
 tie, then the shorter. The yardstick's reading against the truth
@@ -128,7 +128,7 @@ def read_ridge(image: WindowImage | None) -> RidgeReading:
         vs[start] = last
         for k in range(start + 1, image.frequencies.size):
             if image.spacing_m > 0 and last / image.frequencies[k] < 2 * image.spacing_m:
-                band[k:] = False  # M0 aliases from here: nothing it can be read in
+                band[k:] = False  # Mode 0 aliases from here: nothing it can be read in
                 break
             if peaks[k].size:
                 last = _nearest(peaks[k], last)
@@ -168,8 +168,8 @@ def _inconsistency(readings: Sequence[RidgeReading]) -> float:
 def line_verdicts(readings: Mapping[int, Sequence[RidgeReading]]) -> dict[int, list[bool]]:
     """Each length's verdict at each xmid (`readings`, each length's by xmid along the line, the
     same xmids): clean where its image reads clean and reads CLEAN_COVER at least of the
-    frequencies any length reads there, the band the line's images show M0 in at that xmid (a
-    window too short for M0's longest wavelengths there is not clean beside a longer one)."""
+    frequencies any length reads there, the band the line's images show mode 0 in at that xmid (a
+    window too short for mode 0's longest wavelengths there is not clean beside a longer one)."""
     counts = {len(found) for found in readings.values()}
     if len(counts) != 1:
         raise ValueError("every length is read at the same xmids")

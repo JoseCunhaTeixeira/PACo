@@ -7,7 +7,7 @@ writes one PNG per line of `smoke()` into <folder> (made if it does not exist). 
 - a header: the line's family and kind, its geometry, its shots (how many, at receivers or between
   them), Q, the modes, the noise and the defects;
 - the Vs section along the line (x against depth, Vs in colour) and its water table;
-- the true M0 along the line, a pseudo-section of the windows' middles against frequency: M0
+- the true mode 0 along the line, a pseudo-section of the windows' middles against frequency: mode 0
   under each window of W receivers (W = max(5, min(12, receivers // 4))), sliding by one;
 - one gather: the first record that hears the line's traffic, else the first end shot's, each
   trace to its own peak, with every trace's true surface-wave window and the arrivals the shot
@@ -18,11 +18,11 @@ writes one PNG per line of `smoke()` into <folder> (made if it does not exist). 
 - the images of the first, middle and last windows as PAC builds them (`build_windows` on the
   line's run, written to a folder in ~/tmp): each the mean of its shots' phase-shift images (a
   passive line's: of its window's virtual shot), each frequency's row to its own peak, with the
-  true M0 under the window dashed over it, and under it the mean image's peak at each frequency
+  true mode 0 under the window dashed over it, and under it the mean image's peak at each frequency
   (a coherence, 0 to 1) against a shot's of noise alone, which says where it holds energy.
 
-Body waves must show as separate arrivals, the surface waves inside their window, and the true M0
-on each image's slowest ridge where it holds energy.
+Body waves must show as separate arrivals, the surface waves inside their window, and the true mode
+0 on each image's slowest ridge where it holds energy.
 """
 
 import argparse
@@ -40,7 +40,7 @@ from sigpipe.base.window import MASWParameters, MASWWindow
 from sigpipe.base.workspace import Folders
 from sigpipe.dataio.profile import load_profile
 from synthlines.algorithms.modes import GRID
-from synthlines.algorithms.passive import M1_STRENGTH, NoiseField
+from synthlines.algorithms.passive import MODE_1_STRENGTH, NoiseField
 from synthlines.config import LineFile
 from synthlines.dataio.run import write_run
 from synthlines.grounds.kinds import Lateral, LineGround
@@ -58,20 +58,20 @@ WIGGLE_SPACINGS = 1.0
 # this much (and 10 ms) after the last arrival.
 LATE_SHARE = 1.3
 EARLY_SHARE = 1.1
-# An image's velocities: from this share of the slowest true M0 under its window to this share of
-# the fastest (so that the higher modes above M0 show), and how many (on a log axis).
+# An image's velocities: from this share of the slowest true mode 0 under its window to this share
+# of the fastest (so that the higher modes above mode 0 show), and how many (on a log axis).
 SLOWEST_SHARE = 0.7
 FASTEST_SHARE = 2.0
 VELOCITIES = 600
 VELOCITY_TICKS = (50, 75, 100, 150, 200, 300, 400, 500, 700, 1_000, 1_500, 2_000, 3_000, 5_000)
-# The frequencies the true M0 and the images are drawn at, in the band.
+# The frequencies the true mode 0 and the images are drawn at, in the band.
 FREQUENCIES = 160
 # The Vs section's columns along the line and rows down to 1.25 times its deepest interface.
 SECTION_COLUMNS = 240
 SECTION_ROWS = 200
 SECTION_DEPTH_SHARE = 1.25
 # A passive record's segments (s), and its virtual shot's lags, shown to this many times the time
-# the slowest M0 takes to cross the line.
+# the slowest mode 0 takes to cross the line.
 LAG_SHARE = 1.5
 # The kinds of arrival: what their names start with, their colour and their name in the legend.
 ARRIVALS = (
@@ -82,7 +82,7 @@ ARRIVALS = (
     ("air", "tab:purple", "air wave"),
 )
 WINDOW_COLOR = "deeppink"
-M0_COLOR = "dodgerblue"
+MODE_0_COLOR = "dodgerblue"
 WATER_COLOR = "tab:cyan"
 # The images' windows: the first, the middle and the last, by these names.
 WINDOW_NAMES = ("first", "middle", "last")
@@ -91,7 +91,8 @@ WINDOW_NAMES = ("first", "middle", "last")
 def main() -> None:
     parser = argparse.ArgumentParser(
         description="Draw a sheet for each smoke line of the synthetic library: its Vs section, "
-        "its true M0 along it, a gather with its truth, and three windows' images with the true M0."
+        "its true mode 0 along it, a gather with its truth, and three windows' images with the "
+        "true mode 0."
     )
     parser.add_argument("folder", type=Path, help="where the PNGs are written (made if missing)")
     folder: Path = parser.parse_args().folder.expanduser()
@@ -146,7 +147,7 @@ def draw_sheet(line: Line, library_index: int, number: int, of: int, scratch: Pa
     windows = chosen_windows(line, w, scratch)
 
     draw_section(fig, fig.add_subplot(top[0]), line)
-    draw_m0_section(fig, fig.add_subplot(top[1]), line, w, frequencies, windows)
+    draw_mode_0_section(fig, fig.add_subplot(top[1]), line, w, frequencies, windows)
     first_x, last_x = float(line.receivers[0]), float(line.receivers[-1])
     record = gathered(line)
     if file.mode != "passive":
@@ -155,14 +156,14 @@ def draw_sheet(line: Line, library_index: int, number: int, of: int, scratch: Pa
         early_ax = fig.add_subplot(gather_grid[1], sharex=full_ax)
         draw_shot_gather(full_ax, early_ax, line, record)
     else:
-        m0 = line.truth.m0_under(first_x, last_x, frequencies)
+        mode_0 = line.truth.mode_0_under(first_x, last_x, frequencies)
         sampling_hz = file.record.sampling_hz
         draw_virtual_shot(
             fig.add_subplot(bottom[0]),
             virtual_shot(line.records[record].xt, sampling_hz, band, SEGMENT_S, "linear"),
             line.receivers - first_x,
             file,
-            min(SEGMENT_S, LAG_SHARE * (last_x - first_x) / float(np.nanmin(m0))),
+            min(SEGMENT_S, LAG_SHARE * (last_x - first_x) / float(np.nanmin(mode_0))),
         )
     slots = [bottom[i] for i in range(1, 4)]
     for slot, window, name in zip(slots, windows, WINDOW_NAMES, strict=True):
@@ -240,7 +241,7 @@ def describe(line: Line, name: str) -> list[str]:
         )
         geometry += f"; windows of {window_length(file)} receivers"
         content = (
-            f"Q {content_of.q:g}; M0 and M1 ({M1_STRENGTH:g} of M0's at every source); "
+            f"Q {content_of.q:g}; mode 0 and mode 1 ({MODE_1_STRENGTH:g} of mode 0's at every source); "
             f"{field.sources} noise sources "
             f"{field.distance_m[0]:g} to {field.distance_m[1]:g} m away, over "
             f"{field.azimuth_spread_deg:g} degrees around {field.azimuth_deg:g} (0: beyond the end "
@@ -271,7 +272,7 @@ def describe(line: Line, name: str) -> list[str]:
 
 
 def modes(file: LineFile) -> str:
-    """The modes a shot excites, each with its strength and band (M0's is all of the grid's)."""
+    """The modes a shot excites, each with its strength and band (mode 0's is all of the grid's)."""
     return ", ".join(
         f"M{mode}" if mode == 0 else f"M{mode} {level:g} in {low:g} to {high:g} Hz"
         for mode, level, low, high in file.source.content.excitation
@@ -323,7 +324,7 @@ def draw_section(fig: Figure, ax: Axes, line: Line) -> None:
     ax.set_title("Vs along the line", fontsize=FONT_PT + 1)
 
 
-def draw_m0_section(
+def draw_mode_0_section(
     fig: Figure,
     ax: Axes,
     line: Line,
@@ -331,18 +332,20 @@ def draw_m0_section(
     frequencies: np.ndarray,
     windows: list[MASWWindow],
 ) -> None:
-    """The true M0 under each window of `w` receivers sliding by one, its middle against
+    """The true mode 0 under each window of `w` receivers sliding by one, its middle against
     frequency, and the middles of the windows imaged."""
     x = line.receivers
     middles = (x[: x.size - w + 1] + x[w - 1 :]) / 2
-    m0 = np.array(
+    mode_0 = np.array(
         [
-            line.truth.m0_under(float(x[i]), float(x[i + w - 1]), frequencies)
+            line.truth.mode_0_under(float(x[i]), float(x[i + w - 1]), frequencies)
             for i in range(x.size - w + 1)
         ]
     )
-    mesh = ax.pcolormesh(middles, frequencies, m0.T, cmap="viridis_r", shading="nearest")
-    fig.colorbar(mesh, ax=ax, pad=0.01, fraction=0.035).set_label("true M0 [m/s]", fontsize=FONT_PT)
+    mesh = ax.pcolormesh(middles, frequencies, mode_0.T, cmap="viridis_r", shading="nearest")
+    fig.colorbar(mesh, ax=ax, pad=0.01, fraction=0.035).set_label(
+        "true mode 0 [m/s]", fontsize=FONT_PT
+    )
     for window, name in zip(windows, WINDOW_NAMES, strict=True):
         ax.axvline(window.xmid, color="white", linestyle=":", linewidth=1.2)
         ax.text(
@@ -359,7 +362,7 @@ def draw_m0_section(
     ax.set_xlim(float(x[0]), float(x[-1]))
     ax.set_xlabel(f"Middle of the window of {w} receivers [m]", fontsize=FONT_PT)
     ax.set_ylabel("Frequency [Hz]", fontsize=FONT_PT)
-    ax.set_title("True M0 along the line", fontsize=FONT_PT + 1)
+    ax.set_title("True mode 0 along the line", fontsize=FONT_PT + 1)
 
 
 def draw_shot_gather(full_ax: Axes, early_ax: Axes, line: Line, record: str) -> None:
@@ -461,12 +464,12 @@ def draw_window_image(
     frequencies: np.ndarray,
 ) -> None:
     """The mean of the phase-shift images of `window`'s shots over `band` (a passive line's: of its
-    window's virtual shot), each frequency to its own peak, with the true M0 under the window over
-    it, and under it the mean image's peak at each frequency."""
+    window's virtual shot), each frequency to its own peak, with the true mode 0 under the window
+    over it, and under it the mean image's peak at each frequency."""
     passive, sampling_hz = line.file.mode == "passive", line.file.record.sampling_hz
     receivers = np.array(window.receiver_indices)
     x = line.receivers[receivers]
-    m0 = line.truth.m0_under(float(x[0]), float(x[-1]), frequencies)
+    mode_0 = line.truth.mode_0_under(float(x[0]), float(x[-1]), frequencies)
     images: list[np.ndarray] = []
     fs = vs = np.empty(0)
     traces = 0
@@ -485,8 +488,8 @@ def draw_window_image(
             offsets[keep],
             fmin=band[0],
             fmax=band[1],
-            vmin=SLOWEST_SHARE * float(np.nanmin(m0)),
-            vmax=FASTEST_SHARE * float(np.nanmax(m0)),
+            vmin=SLOWEST_SHARE * float(np.nanmin(mode_0)),
+            vmax=FASTEST_SHARE * float(np.nanmax(mode_0)),
             nv=VELOCITIES,
         )
         images.append(image)
@@ -494,7 +497,9 @@ def draw_window_image(
     rows = image - image.min(axis=1, keepdims=True)
     rows /= image.max(axis=1, keepdims=True) - image.min(axis=1, keepdims=True) + 1e-12
     ax.pcolormesh(fs, vs, rows.T, cmap="gist_stern_r", shading="auto", vmin=0.0, vmax=1.0)
-    ax.plot(frequencies, m0, color=M0_COLOR, linestyle="--", linewidth=1.2, label="true M0")
+    ax.plot(
+        frequencies, mode_0, color=MODE_0_COLOR, linestyle="--", linewidth=1.2, label="true mode 0"
+    )
     ax.set_yscale("log")
     ticks = [v for v in VELOCITY_TICKS if vs[0] <= v <= vs[-1]]
     ax.set_yticks(ticks, [f"{v}" for v in ticks])

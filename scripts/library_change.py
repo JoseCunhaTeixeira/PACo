@@ -1,7 +1,7 @@
-"""How much the true M0 changes along the library's lines, against P2's picked M0: each line's
-`m0_change` at 15 Hz under the sheets' windows (W receivers, one apart; scripts/synthetic_sheet.py),
-from its ground as make_line draws it first (no record is made), and the same ratio of P2's picked
-M0 at 15 Hz along its run, read only.
+"""How much the true mode 0 changes along the library's lines, against P2's picked mode 0: each
+line's `mode_0_change` at 15 Hz under the sheets' windows (W receivers, one apart;
+scripts/synthetic_sheet.py), from its ground as make_line draws it first (no record is made), and
+the same ratio of P2's picked mode 0 at 15 Hz along its run, read only.
 
     uv run --no-sync python scripts/library_change.py OUT [--p2 RUN] [--workers N]
 
@@ -24,7 +24,7 @@ from synthlines.config import LineFile
 from synthlines.lines import LineTruth, line_ground, path_step
 
 from paco.synthetic.library import drawn, library
-from paco.synthetic.scoring import m0_change
+from paco.synthetic.scoring import mode_0_change
 
 SCRIPT = Path(__file__).resolve()
 P2_RUN = SCRIPT.parents[2] / "PAC" / "data" / "output" / "active_p2" / "20261201-123632-f14a"
@@ -49,7 +49,7 @@ def _sheet_window(file: LineFile) -> int:
 
 
 def line_change(file: LineFile) -> float:
-    """`m0_change` at FREQUENCY_HZ of the line `file` makes, from its ground alone (drawn as
+    """`mode_0_change` at FREQUENCY_HZ of the line `file` makes, from its ground alone (drawn as
     make_line draws it first), then a truth with no shot."""
     receiver_x = np.arange(file.receivers.count) * file.receivers.spacing_m
     step_m = path_step(file.receivers.spacing_m, file.shots.between)
@@ -57,11 +57,11 @@ def line_change(file: LineFile) -> float:
     truth = LineTruth(
         receivers=tuple(receiver_x.tolist()), ground=ground, q=file.source.content.q, step_m=step_m
     )
-    return m0_change(truth, receiver_x, _sheet_window(file), FREQUENCY_HZ)
+    return mode_0_change(truth, receiver_x, _sheet_window(file), FREQUENCY_HZ)
 
 
 def p2_change(run: Path) -> float:
-    """The largest over the smallest of the run's picked M0 at FREQUENCY_HZ, over its xmids that
+    """The largest over the smallest of the run's picked mode 0 at FREQUENCY_HZ, over its xmids that
     picked it there."""
     values = []
     for path in sorted(run.glob("xmid_*/DispersionCurves_0000.json")):
@@ -69,7 +69,7 @@ def p2_change(run: Path) -> float:
             order = np.argsort(curve.frequencies)
             frequencies = np.asarray(curve.frequencies[order], dtype=float)
             velocities = np.asarray(curve.velocities[order], dtype=float)
-            if curve.mode.number == 0 and frequencies[0] <= FREQUENCY_HZ <= frequencies[-1]:
+            if curve.mode == 0 and frequencies[0] <= FREQUENCY_HZ <= frequencies[-1]:
                 values.append(float(np.interp(FREQUENCY_HZ, frequencies, velocities)))
     return max(values) / min(values) if values else math.nan
 

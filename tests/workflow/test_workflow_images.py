@@ -25,7 +25,7 @@ from synthlines.lines import Line, make_line
 from paco.workflow.images import from_dispersion_image, window_image
 from paco.workflow.windows import with_shot_range
 
-# A quiet line shot at every receiver, M0 alone.
+# A quiet line shot at every receiver, mode 0 alone.
 SHOTS = LineFile(
     ground=DrawnGround(family=Family.GRADIENT),
     receivers=Receivers(count=24, spacing_m=2.0),
@@ -132,7 +132,7 @@ def test_a_passive_window_is_imaged_from_its_virtual_shot(tmp_path: Path, stacki
     line, windows = line_and_windows(PASSIVE, tmp_path, 12)
     window = windows[6]
     x = line.receivers[np.array(window.receiver_indices)]
-    true = line.truth.m0_under(float(x[0]), float(x[-1]), np.array([20.0]))[0]
+    true = line.truth.mode_0_under(float(x[0]), float(x[-1]), np.array([20.0]))[0]
 
     image = window_image(
         traces(line), line.receivers, window, SAMPLING_HZ, (8.0, 40.0), (80.0, 800.0, 361),
@@ -189,6 +189,8 @@ def test_a_saved_image_reads_as_the_window_image_it_is() -> None:
         energies=values,
         frequencies=frequencies,
         velocities=velocities,
+        wave_type="rayleigh",
+        velocity_type="phase",
         acquisition=UNKNOWN_ACQUISITION,
     )
 

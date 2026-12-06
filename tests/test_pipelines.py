@@ -154,7 +154,9 @@ def _build(profile: Profile, name: str, overrides: dict[str, Any], folder: Path)
         profile=profile,
         output_folder=record_folder(records_folder, record),
     ).pipeline()
-    image = window_imaging(preset, window, records_folder, folder / "window").pipeline()
+    image = window_imaging(
+        preset, window, records_folder, folder / "window", wave_type="rayleigh"
+    ).pipeline()
     return Built(profile, preset, window, preprocessing, image, records_folder, folder / "window")
 
 
@@ -210,7 +212,10 @@ def _single_pipeline(
     if isinstance(preset, ActivePreset):
         return (
             head
-            >> Dispersion(method="phase", **transformer_kwargs(preset, "dispersion"))
+            >> Dispersion(
+                method="phase",
+                **transformer_kwargs(preset, "dispersion", wave_type="rayleigh"),
+            )
             >> Stack(method="linear")
             >> Plot(folder_path=output_folder, params={"normalize": True})
             >> Save(folder_path=output_folder)
@@ -225,7 +230,10 @@ def _single_pipeline(
         >> Correlate(method="cross", params={"virtual_source_index": 0, "part": "causal"})
         >> Stack(**transformer_kwargs(preset, "stacking"))
         >> Save(folder_path=output_folder)
-        >> Dispersion(method="phase", **transformer_kwargs(preset, "dispersion"))
+        >> Dispersion(
+            method="phase",
+            **transformer_kwargs(preset, "dispersion", wave_type="rayleigh"),
+        )
         >> Plot(folder_path=output_folder, params={"normalize": True})
         >> Save(folder_path=output_folder)
     )
@@ -398,9 +406,17 @@ def test_active_preset_values_reach_the_transformers(
         "method": "iir",
         "params": {"fmin": 0.0, "fmax": 950.0, "order": 4},
     }
+    # The wave the line is of too, the pipeline's to set (PAC's lines: Rayleigh waves).
     assert vars(_only(built.image, Dispersion)) == {
         "method": "phase",
-        "params": {"fmin": 5.0, "fmax": 60.0, "vmin": 50.0, "vmax": 500.0, "nv": 200},
+        "params": {
+            "fmin": 5.0,
+            "fmax": 60.0,
+            "vmin": 50.0,
+            "vmax": 500.0,
+            "nv": 200,
+            "wave_type": "rayleigh",
+        },
     }
 
 
@@ -431,7 +447,14 @@ def test_passive_preset_values_reach_the_transformers(
     assert vars(_only(built.image, Stack)) == {"method": "phase_weighted", "params": {"nu": 3}}
     assert vars(_only(built.image, Dispersion)) == {
         "method": "phase",
-        "params": {"fmin": 0.0, "fmax": 60.0, "vmin": 1.0, "vmax": 1_000.0, "nv": 1_000},
+        "params": {
+            "fmin": 0.0,
+            "fmax": 60.0,
+            "vmin": 1.0,
+            "vmax": 1_000.0,
+            "nv": 1_000,
+            "wave_type": "rayleigh",
+        },
     }
 
 
@@ -464,7 +487,7 @@ def test_an_unresolved_preset_is_refused(
         RecordPreprocessing(
             preset=preset, record=record, profile=profiles[profile], output_folder=tmp_path
         ).pipeline()
-        window_imaging(preset, window, tmp_path, tmp_path).pipeline()
+        window_imaging(preset, window, tmp_path, tmp_path, wave_type="rayleigh").pipeline()
 
 
 # ---------------------------------------------------------------- real runs on a test window

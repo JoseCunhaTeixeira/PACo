@@ -1,6 +1,6 @@
 """A line's run end to end, as the workflow makes it (the skeleton: step 1's windows, PAC's
 defaults elsewhere): its records preprocessed, the line's window length, each window's shot range,
-the images and each window's M0, in a run folder PAC's pages open (sigpipe's run.json, records/,
+the images and each window's mode 0, in a run folder PAC's pages open (sigpipe's run.json, records/,
 xmid_<x>/ and their picks, the line saved with its figures), the workflow's choices and failures
 in workflow.json."""
 
@@ -28,9 +28,10 @@ from sigpipe.runs.processing import (
 )
 from sigpipe.runs.stopping import check
 
-from paco.workflow.picking import pick_m0
+from paco.workflow.picking import pick_mode_0
 from paco.workflow.record import Choice, Failure, WorkflowRun, write_record
 from paco.workflow.windows import (
+    WAVE_TYPE,
     Preset,
     at_length,
     line_length,
@@ -116,13 +117,21 @@ def _run(
         chosen.windows, profile, mode, readings, snrs, preset.masw.distance_max, exclusions
     )
     outcomes = process_windows(
-        preset, profile, windows, records, run_folder, workers, exclusions=exclusions, stop=stop
+        preset,
+        profile,
+        windows,
+        records,
+        run_folder,
+        workers,
+        wave_type=WAVE_TYPE,
+        exclusions=exclusions,
+        stop=stop,
     )
     write_manifest(
         run_id, run_folder, profile, preset, started_at, records, outcomes,
         exclusions=exclusions, packages=PACKAGES,
     )  # fmt: skip
-    picks = pick_m0(run_folder, windows)
+    picks = pick_mode_0(run_folder, windows)
     save_line_figures(run_folder, save_line(run_folder))
     return WorkflowRun(
         profile=profile.name,

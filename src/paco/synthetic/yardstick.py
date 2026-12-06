@@ -2,8 +2,8 @@
 scored by the truth (scoring.ridge_error), and code's choices scored against it.
 
 A line's windows are compared at the xmids every length of the ladder holds (those of its longest
-length; the lengths the workflow tries, paco.workflow.windows.ladder: up to half the line's receivers),
-so that no length is favoured by the number of its windows, every `sample`-th of them:
+length; the lengths the workflow tries, paco.workflow.windows.ladder: up to half the line's
+receivers), so that no length is favoured by the number of its windows, every `sample`-th of them:
 - each length's image at each xmid, with every shot off the window out to the line's reach
   (sigpipe's snr_reach) and PAC's stacking; the best single length the one whose mean error is the
   least (the shorter on a tie);
@@ -14,16 +14,16 @@ so that no length is favoured by the number of its windows, every `sample`-th of
 
 Code's choices (code_score) are made as the workflow makes them, on images on PAC's grid (the
 preset's band to the records' Nyquist, its velocities; paco.workflow.images, the window's geometry
-read): the length choose_line_length takes from their readings, then at each xmid the range
-the workflow sets (paco.workflow.windows: window_range, the line's reach where the window's own traces
-carry the wave throughout; a passive-active window's passive_active_range). They are scored
-against the best length (scoring.length_ratio) and each xmid's best range at that length, PAC's
-stacking; and, so that the best is not flattered by its own noise (the least of many tries is
-partly the luckiest), both are scored again on the line drawn with other noise (its file's
-noise.draw), the choices made on the first draw.
+read): the length choose_line_length takes from their readings, then at each xmid the range the
+workflow sets (paco.workflow.windows: window_range, the line's reach where the window's own traces
+carry the wave throughout; a passive-active window's passive_active_range). They are scored against
+the best length (scoring.length_ratio) and each xmid's best range at that length, PAC's stacking;
+and, so that the best is not flattered by its own noise (the least of many tries is partly the
+luckiest), both are scored again on the line drawn with other noise (its file's noise.draw), the
+choices made on the first draw.
 
 The yardstick's images' band is the wavelet's (a passive line's, its field's) and their
-velocities cover the true M0 under the line's windows with room: the harness's grid, the same
+velocities cover the true mode 0 under the line's windows with room: the harness's grid, the same
 for every image it scores, not a setting a step chooses (step 5 chooses the band and the grid)."""
 
 import hashlib
@@ -64,7 +64,7 @@ LADDER = (5, 7, 9, 11, 13, 15, 17, 21, 25, 33, 41, 47)
 # the line's reach for the farthest.
 NEARER: tuple[float | None, ...] = (None, 0.25, 0.5, 1.0, 2.0)
 FARTHER: tuple[float | None, ...] = (1.0, 2.0, 4.0, None)
-# An image's velocities, and their room about the true M0 under the line's windows.
+# An image's velocities, and their room about the true mode 0 under the line's windows.
 VELOCITIES = 400
 ROOM = (0.6, 1.8)
 
@@ -166,7 +166,7 @@ def _prepared(file: LineFile, scratch: Path) -> _Line:
     probe = np.linspace(band[0], band[1], 6)
     under = np.concatenate(
         [
-            line.truth.m0_under(float(x[i]), float(x[i + shortest - 1]), probe)
+            line.truth.mode_0_under(float(x[i]), float(x[i + shortest - 1]), probe)
             for i in range(x.size - shortest + 1)
         ]
     )
@@ -233,7 +233,7 @@ def _error(line: _Line, window: MASWWindow, image: WindowImage | None) -> float:
     if image is None:
         return 1.0
     x = line.line.receivers[np.array(window.receiver_indices)]
-    truth = line.line.truth.m0_under(float(x[0]), float(x[-1]), image.frequencies)
+    truth = line.line.truth.mode_0_under(float(x[0]), float(x[-1]), image.frequencies)
     error = scoring.ridge_error(image, truth, image.frequencies)
     return 1.0 if math.isnan(error) else error
 

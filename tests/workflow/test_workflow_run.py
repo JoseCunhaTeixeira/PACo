@@ -1,5 +1,5 @@
 """A line's run end to end: its records, its length, each window's shot range, the images and
-each window's M0, in a run folder PAC's pages open, the workflow's choices in workflow.json."""
+each window's mode 0, in a run folder PAC's pages open, the workflow's choices in workflow.json."""
 
 import shutil
 import threading
@@ -57,20 +57,21 @@ def test_a_line_runs_end_to_end(lines: Lines, mode: str, tmp_path: Path) -> None
     for window in manifest.windows:
         settings = [choice.setting for choice in run.windows[window.folder]]
         assert settings == (
-            ["M0"] if mode == "passive" else ["masw.distance_min", "masw.distance_max", "M0"]
+            ["rayleigh_0"]
+            if mode == "passive"
+            else ["masw.distance_min", "masw.distance_max", "rayleigh_0"]
         )
     failed = {window.folder for window in manifest.windows if window.status == "failed"}
     assert {failure.where for failure in run.failures} == failed
-    # The line saved as the run left it: M0's pseudo-section over the windows' picks.
+    # The line saved as the run left it: mode 0's pseudo-section over the windows' picks.
     units = window_folders(folder)
-    m0 = [
-        next((one for one in load_curves(folder / unit) if one.mode.number == 0), None)
-        for unit in units
+    mode_0 = [
+        next((one for one in load_curves(folder / unit) if one.mode == 0), None) for unit in units
     ]
     sections = load_product(folder, PseudoSections)
-    assert sections is not None and sum(one is not None for one in m0) >= 2
-    expected = pseudo_section([xmid_of(unit) for unit in units], m0)
-    assert sections.sections["M0"].model_dump_json() == expected.model_dump_json()
+    assert sections is not None and sum(one is not None for one in mode_0) >= 2
+    expected = pseudo_section([xmid_of(unit) for unit in units], mode_0)
+    assert sections.sections["rayleigh_0"].model_dump_json() == expected.model_dump_json()
 
 
 def test_a_failing_record_is_recorded_and_left_out(lines: Lines, tmp_path: Path) -> None:
@@ -97,7 +98,7 @@ def test_a_stopped_run_leaves_nothing(
     def stopped(*_: object) -> None:
         raise Stopped()
 
-    monkeypatch.setattr(running, "pick_m0", stopped)
+    monkeypatch.setattr(running, "pick_mode_0", stopped)
     with pytest.raises(Stopped):
         run_line("line", ProcessingMode.ACTIVE, None, workspace)
     assert list((workspace.output_dir / "line").iterdir()) == []
@@ -110,7 +111,7 @@ def test_the_run_is_held_while_the_workflow_writes_it(
     # and find it free once the run is made.
     workspace = _output(lines["active"][2], tmp_path)
     refused: list[str] = []
-    pick = running.pick_m0
+    pick = running.pick_mode_0
 
     def picking(run_folder: Path, windows: Sequence[MASWWindow]) -> dict[str, tuple[Choice, ...]]:
         def pac() -> None:
@@ -125,7 +126,7 @@ def test_the_run_is_held_while_the_workflow_writes_it(
         thread.join()
         return pick(run_folder, windows)
 
-    monkeypatch.setattr(running, "pick_m0", picking)
+    monkeypatch.setattr(running, "pick_mode_0", picking)
     run = run_line("line", ProcessingMode.ACTIVE, None, workspace)
 
     assert len(refused) == 1 and refused[0].endswith(
