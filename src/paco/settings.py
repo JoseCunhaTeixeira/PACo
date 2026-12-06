@@ -11,7 +11,7 @@ class Settings(BaseSettings):
     model_config = SettingsConfigDict(
         env_prefix="PACO_",
         env_file=".env",
-        # .env also holds the agent's PACO_LLM_* settings (paco.agent), which are not the server's.
+        # .env also holds the chat's PACO_LLM_* settings (paco.llm), which are not the server's.
         extra="ignore",
         frozen=True,
     )
