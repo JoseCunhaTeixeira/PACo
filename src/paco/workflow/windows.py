@@ -268,7 +268,7 @@ def _line_span(profile: Profile) -> float:
 
 def _nearest(readings: dict[float, RidgeReading], x: float) -> RidgeReading:
     """The reading of the window whose xmid is nearest `x` (m)."""
-    xmids = np.fromiter(readings, dtype=np.float64)
+    xmids = np.fromiter(readings, dtype=float)
     return readings[float(xmids[np.argmin(np.abs(xmids - x))])]
 
 
@@ -285,7 +285,7 @@ def _traces(window: MASWWindow, passive: bool) -> int:
 
 def _geometry(window: MASWWindow, profile: Profile) -> tuple[float, float]:
     """A window's receiver spacing and span (m), which bound the wavelengths its image resolves."""
-    x = np.array([profile.receivers[i].x for i in window.receiver_indices], dtype=np.float64)
+    x = np.array([profile.receivers[i].x for i in window.receiver_indices])
     if x.size < 2:
         return 0.0, 0.0
     return float(np.median(np.abs(np.diff(x)))), float(abs(x[-1] - x[0]))

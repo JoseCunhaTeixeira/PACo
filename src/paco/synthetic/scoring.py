@@ -90,7 +90,7 @@ def mute_score(
     shape (receivers, samples), a window that is not (receivers, 2), a sampling rate that is not
     finite and > 0."""
     raw, muted, surface, body, window = (
-        np.asarray(x, dtype=np.float64) for x in (raw, muted, surface, body, window)
+        np.asarray(x, dtype=float) for x in (raw, muted, surface, body, window)
     )
     if not (raw.ndim == 2 and raw.shape == muted.shape == surface.shape == body.shape):
         raise ValueError(
@@ -134,7 +134,7 @@ def m0_score(fs: np.ndarray, vs: np.ndarray, true_vs_at_fs: np.ndarray) -> M0Sco
     must not reward skipping reads `covered` beside the error. A NaN in the truth is no point to
     cover. With no point of both curves, the error and its share are NaN; with no finite truth
     point, `covered` is NaN too. ValueError on curves that are not one shape."""
-    f, v, true = (np.asarray(x, dtype=np.float64) for x in (fs, vs, true_vs_at_fs))
+    f, v, true = (np.asarray(x) for x in (fs, vs, true_vs_at_fs))
     if not f.shape == v.shape == true.shape:
         raise ValueError(
             f"fs, vs and true_vs_at_fs must be one shape, got shapes {f.shape}, {v.shape} and "
@@ -167,7 +167,7 @@ def m0_change(
     """How much the true M0 at `frequency_hz` changes along a line: the largest over the smallest
     of its values under the windows of `window` receivers (`receiver_x`, m, in their order) one
     receiver apart. NaN where it is missing under every window, or where no window fits."""
-    x = np.asarray(receiver_x, dtype=np.float64)
+    x = np.asarray(receiver_x)
     fs = np.array([frequency_hz])
     under = np.array(
         [
@@ -192,8 +192,8 @@ def ridge_error(image: WindowImage | None, true_vs: np.ndarray, fs: np.ndarray) 
     frequency outside the image's band, or with no peak above the floor, counts against it. It
     shares nothing with the workflow's reading (paco.workflow.reading). 1 for no image; NaN where
     the truth holds no finite frequency."""
-    truth = np.asarray(true_vs, dtype=np.float64)
-    at = np.asarray(fs, dtype=np.float64)
+    truth = np.asarray(true_vs)
+    at = np.asarray(fs)
     held = np.isfinite(truth)
     if not held.any():
         return math.nan
@@ -254,8 +254,8 @@ def shear_velocity_score(
     step's: each line's Q is its truth's (LineTruth.q, 10 to 60 on shot lines, 30 to 60 on
     passive ones). ValueError on depths and a model that are not one 1D shape, or depths that are
     not finite and >= 0."""
-    depths = np.asarray(depths, dtype=np.float64)
-    shear_velocities = np.asarray(shear_velocities, dtype=np.float64)
+    depths = np.asarray(depths)
+    shear_velocities = np.asarray(shear_velocities)
     if depths.ndim != 1 or depths.shape != shear_velocities.shape:
         raise ValueError(
             "depths and shear_velocities must be one 1D shape, got shapes "
@@ -302,7 +302,7 @@ def _share_inside(span: tuple[float, float], values: np.ndarray, name: str) -> f
     low, high = span
     if not low <= high:
         raise ValueError(f"{name} must be (low, high) with low <= high, got {span}")
-    kept = np.asarray(values, dtype=np.float64)
+    kept = np.asarray(values)
     kept = kept[~np.isnan(kept)]
     if kept.size == 0:
         return math.nan

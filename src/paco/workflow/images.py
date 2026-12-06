@@ -17,7 +17,7 @@ from sigpipe.algorithms.stacking.stream.phase_weighted import pws
 from sigpipe.base.stream import Stream
 from sigpipe.base.window import MASWWindow
 from sigpipe.objects.dispersion import DispersionImage
-from sigpipe.objects.model import Array, Model
+from sigpipe.objects.model import Array, Float32Array, Model
 from sigpipe.transformers import ActiveShotCorrelation, Apodize, Stack
 
 type Stacking = Literal["linear", "root", "phase_weighted"]
@@ -36,7 +36,7 @@ class WindowImage(Model):
 
     frequencies: Array
     velocities: Array
-    energies: Array
+    energies: Float32Array
     trace_count: int
     spacing_m: float = 0.0
     span_m: float = 0.0
@@ -54,9 +54,9 @@ def from_dispersion_image(
     velocity, the phase shift's scale: each shot's image over its traces, stacked as their mean),
     made of `trace_count` traces a shot, over receivers `spacing_m` apart spanning `span_m` (m)."""
     return WindowImage(
-        frequencies=np.asarray(image.frequencies, dtype=np.float64),
-        velocities=np.asarray(image.velocities, dtype=np.float64),
-        energies=np.asarray(image.energies, dtype=np.float64),
+        frequencies=image.frequencies,
+        velocities=image.velocities,
+        energies=image.energies,
         trace_count=trace_count,
         spacing_m=spacing_m,
         span_m=span_m,

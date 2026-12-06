@@ -84,8 +84,8 @@ def _scored(line: Line, folder: Path, half: float, probes: np.ndarray) -> tuple[
     if m0 is None:
         return m0_score(probes, np.full(probes.size, np.nan), truth), math.nan
     order = np.argsort(m0.frequencies)
-    frequencies = np.asarray(m0.frequencies[order], dtype=np.float64)
-    velocities = np.asarray(m0.velocities[order], dtype=np.float64)
+    frequencies = m0.frequencies[order]
+    velocities = m0.velocities[order]
     score = m0_score(
         probes, np.interp(probes, frequencies, velocities, left=np.nan, right=np.nan), truth
     )
