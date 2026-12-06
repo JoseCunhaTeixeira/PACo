@@ -9,10 +9,10 @@ from sigpipe.algorithms.dispersion.phase_shift import phase_shift
 from sigpipe.algorithms.presets import make_preset
 from sigpipe.algorithms.windowing.building import build_windows
 from sigpipe.base.acquisition import LinearAcquisition
-from sigpipe.base.coordinate import Coordinate
 from sigpipe.base.window import MASWParameters, MASWWindow
 from sigpipe.base.workspace import Folders
 from sigpipe.dataio.profile import load_profile
+from sigpipe.objects.coordinate import Coordinate
 from sigpipe.transformers.composites import window_correlations
 from synthlines.algorithms.drawing import Family
 from synthlines.algorithms.passive import NoiseField

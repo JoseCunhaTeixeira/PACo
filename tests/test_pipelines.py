@@ -15,8 +15,9 @@ from sigpipe.algorithms.presets import (
     transformer_kwargs,
 )
 from sigpipe.algorithms.windowing import build_windows
-from sigpipe.base import LinearAcquisition, Pipeline, Transformer
+from sigpipe.base.acquisition import LinearAcquisition
 from sigpipe.base.profile import Profile, Record
+from sigpipe.base.transformer import Pipeline, Transformer
 from sigpipe.base.window import MASWWindow
 from sigpipe.dataio.stream.loading import read_seismic_header
 from sigpipe.transformers import (

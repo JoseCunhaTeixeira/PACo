@@ -13,7 +13,7 @@ from typing import Any
 
 import numpy as np
 import pytest
-from sigpipe.base.model import Model
+from sigpipe.objects.model import Model
 from synthlines.algorithms.drawing import Family
 from synthlines.algorithms.modes import GRID
 from synthlines.algorithms.passive import NoiseField

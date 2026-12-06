@@ -3,7 +3,6 @@ from pathlib import Path
 
 import pytest
 import yaml
-from sigpipe.base import Coordinate
 from sigpipe.base.profile import ProfileKind
 from sigpipe.base.workspace import Folders
 from sigpipe.dataio.profile import (
@@ -14,6 +13,7 @@ from sigpipe.dataio.profile import (
     list_profiles,
     load_profile,
 )
+from sigpipe.objects.coordinate import Coordinate
 
 # Signature of the `copy_demo` fixture from conftest.py.
 type CopyDemo = Callable[[str, str], Path]

@@ -17,11 +17,11 @@ from sigpipe.algorithms.presets import (
 from sigpipe.algorithms.quality.measures import SignalLimits
 from sigpipe.algorithms.windowing import apply_exclusions, build_windows
 from sigpipe.algorithms.windowing.building import Geometry, window_shots
-from sigpipe.base.model import Model
 from sigpipe.base.profile import ProcessingMode, Profile
 from sigpipe.base.window import Exclusions, MASWWindow
 from sigpipe.dataio.run import RecordOutcome, RunError, load_image
 from sigpipe.dataio.run.finding import RECORDS_FOLDER
+from sigpipe.objects.model import Model
 from sigpipe.runs.processing import GEOMETRIES, process_windows, window_folder
 
 from paco.workflow.images import from_dispersion_image
