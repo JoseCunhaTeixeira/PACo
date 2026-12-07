@@ -8,7 +8,7 @@ What they share:
   surface waves' window has none for its mute to remove, a true mode 0 with no frequency has none
   for a band to hold. A caller averaging scores over lines leaves the NaN out (np.nanmean).
 - The points where a curve is not finite (mode 0 where the image holds no energy; the truth where
-  the ground's mode 0 is not found, which is drawn to exist on synthlines' GRID and searched for
+  the ground's mode 0 is not found, which is drawn to exist on sigpipe's GRID and searched for
   elsewhere)
   are left out of the mode 0 error, which then says nothing of the points a curve skips:
   `Mode0Score.covered`, the share of the truth's finite points the curve holds, counts them against
@@ -246,14 +246,14 @@ def shear_velocity_score(
     layer below it. The depths where the model has no Vs (NaN) are left out; with none left, NaN.
 
     The truth is the elastic Vs of the ground. The attenuation's dispersion makes the records' mode
-    0 faster than the elastic one above Q_REFERENCE_HZ (10 Hz) and slower below it, by about
-    gamma·(c/U)·ln(f / 10 Hz) (synthlines.algorithms.shots.attenuated_phase_velocities; at 120 Hz,
-    2.7 % faster at Q 30 and 8.2 % at Q 10 where mode 0 is not dispersive, more where it is steep):
-    an elastic inversion of these lines reads the layers the high frequencies inform high, by
-    several % on the lines of low Q, and the deep ones informed below 10 Hz a little low. Allowing
-    for it is the inversion step's: each line's Q is its truth's (LineTruth.q, 10 to 60 on shot
-    lines, 30 to 60 on passive ones). ValueError on depths and a model that are not one 1D shape, or
-    depths that are not finite and >= 0."""
+    0 faster than the elastic one above Q_REFERENCE_FREQUENCY (10 Hz) and slower below it, by about
+    gamma·(c/U)·ln(f / 10 Hz) (sigpipe.algorithms.forward.modal.attenuated_phase_velocities; at 120
+    Hz, 2.7 % faster at Q 30 and 8.2 % at Q 10 where mode 0 is not dispersive, more where it is
+    steep): an elastic inversion of these lines reads the layers the high frequencies inform high,
+    by several % on the lines of low Q, and the deep ones informed below 10 Hz a little low.
+    Allowing for it is the inversion step's: each line's Q is its truth's
+    (LineTruth.quality_factor, 10 to 60 on shot lines, 30 to 60 on passive ones). ValueError on
+    depths and a model that are not one 1D shape, or depths that are not finite and >= 0."""
     depths = np.asarray(depths)
     shear_velocities = np.asarray(shear_velocities)
     if depths.ndim != 1 or depths.shape != shear_velocities.shape:

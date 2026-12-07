@@ -5,7 +5,7 @@ the same ratio of P2's picked mode 0 at 15 Hz along its run, read only.
 
     uv run --no-sync python scripts/library_change.py OUT [--p2 RUN] [--workers N]
 
-writes OUT/library_change.json (each line's change, by mode and lateral kind, the quartiles and
+writes OUT/library_change.json (each line's change, by mode and lateral change, the quartiles and
 the shares past 1.5 and 2 times) and prints the summary.
 """
 
@@ -21,7 +21,7 @@ from types import ModuleType
 import numpy as np
 from sigpipe.objects.dispersion import DispersionCurves
 from synthlines.config import LineFile
-from synthlines.lines import LineTruth, line_ground, path_step
+from synthlines.lines import LineTruth, lattice_step, line_ground
 
 from paco.synthetic.library import drawn, library
 from paco.synthetic.scoring import mode_0_change
@@ -51,11 +51,14 @@ def _sheet_window(file: LineFile) -> int:
 def line_change(file: LineFile) -> float:
     """`mode_0_change` at FREQUENCY_HZ of the line `file` makes, from its ground alone (drawn as
     make_line draws it first), then a truth with no shot."""
-    receiver_x = np.arange(file.receivers.count) * file.receivers.spacing_m
-    step_m = path_step(file.receivers.spacing_m, file.shots.between)
-    ground = line_ground(file, float(receiver_x[-1]), step_m)
+    receiver_x = np.arange(file.receivers.count) * file.receivers.spacing
+    path_step = lattice_step(file.receivers.spacing, file.shots.between)
+    ground = line_ground(file, float(receiver_x[-1]), path_step)
     truth = LineTruth(
-        receivers=tuple(receiver_x.tolist()), ground=ground, q=file.source.content.q, step_m=step_m
+        receiver_positions=tuple(receiver_x.tolist()),
+        ground=ground,
+        quality_factor=file.quality_factor,
+        path_step=path_step,
     )
     return mode_0_change(truth, receiver_x, _sheet_window(file), FREQUENCY_HZ)
 
@@ -84,16 +87,19 @@ def main() -> None:
     with ProcessPoolExecutor(args.workers) as pool:
         changes = list(pool.map(line_change, files, chunksize=4))
     finite = np.array([c for c in changes if math.isfinite(c)])
-    by_kind: dict[str, list[float]] = {}
+    by_lateral_change: dict[str, list[float]] = {}
     for file, change in zip(files, changes, strict=True):
-        by_kind.setdefault(f"{file.mode}/{drawn(file).lateral.value}", []).append(change)
+        key = f"{file.mode}/{drawn(file).change.value}"
+        by_lateral_change.setdefault(key, []).append(change)
     summary = {
         "frequency_hz": FREQUENCY_HZ,
         "lines": len(files),
         "quartiles": np.quantile(finite, [0.0, 0.25, 0.5, 0.75, 1.0]).round(3).tolist(),
         "share_past_1_5": float(np.mean(finite > 1.5)),
         "share_past_2": float(np.mean(finite > 2.0)),
-        "median_by_kind": {k: float(np.nanmedian(v)) for k, v in sorted(by_kind.items())},
+        "median_by_lateral_change": {
+            k: float(np.nanmedian(v)) for k, v in sorted(by_lateral_change.items())
+        },
         "p2": p2_change(args.p2) if args.p2.exists() else math.nan,
     }
     args.out.mkdir(parents=True, exist_ok=True)

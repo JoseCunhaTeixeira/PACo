@@ -8,12 +8,13 @@ from functools import cache
 
 import numpy as np
 import pytest
+from sigpipe.objects.coordinate import Coordinate
+from sigpipe.objects.ground import LateralChange
+from sigpipe.objects.modeling import ModeExcitation, ShotContent
+from sigpipe.objects.velocity_model import VelocityModel
+from sigpipe.objects.wavelet import BandWavelet
 from synthlines.algorithms.drawing import Family
-from synthlines.algorithms.shots import ShotContent
-from synthlines.algorithms.wavelets import BandWavelet
 from synthlines.config import DrawnGround, LineFile, Noise, Receivers, Record, Source
-from synthlines.grounds.columns import column
-from synthlines.grounds.kinds import Lateral
 from synthlines.lines import Line, make_line
 
 from paco.synthetic.scoring import (
@@ -213,24 +214,27 @@ def test_a_mute_is_refused_arrays_that_do_not_fit_together(
 # their energy) outside its surface waves' window, white noise 200 dB under the signal (so the
 # record is its truth), and a dead trace.
 CONTENT = ShotContent(
-    excitation=((0, 1.0, 1.0, 120.0), (1, 0.6, 12.0, 80.0)),
-    direct_p=0.4,
+    mode_excitations=(
+        ModeExcitation(mode=0, strength=1.0, min_frequency=1.0, max_frequency=120.0),
+        ModeExcitation(mode=1, strength=0.6, min_frequency=12.0, max_frequency=80.0),
+    ),
+    direct_p_wave=0.4,
     head_waves=0.3,
     reflections=0.1,
     air_wave=0.2,
-    q=30.0,
+    quality_factor=30.0,
 )
 DEAD = 3
 SPEC = LineFile(
     ground=DrawnGround(family=Family.GRADIENT),
-    receivers=Receivers(count=12, spacing_m=2.0),
-    record=Record(duration_s=1.0, sampling_hz=500.0),
-    source=Source(wavelet=BandWavelet(fmin=4.0, fmax=80.0), content=CONTENT),
+    receivers=Receivers(count=12, spacing=2.0),
+    record=Record(duration=1.0, sampling_frequency=500.0),
+    source=Source(wavelet=BandWavelet(min_frequency=4.0, max_frequency=80.0), content=CONTENT),
     noise=Noise(snr_db=200.0, bad_traces=(("dead", DEAD),)),
     seed=2,
     mode="active",
 )
-SAMPLING_HZ_OF_SPEC = SPEC.record.sampling_hz
+SAMPLING_FREQUENCY_OF_SPEC = SPEC.record.sampling_frequency
 
 
 @cache
@@ -241,8 +245,8 @@ def built() -> Line:
 def window_mute(raw: np.ndarray, window: np.ndarray, pad: int) -> np.ndarray:
     """`raw` from `pad` samples before each trace's window to `pad` after it (a negative `pad`
     narrows the window), 0 elsewhere."""
-    first = np.rint(window[:, :1] * SAMPLING_HZ_OF_SPEC) - pad
-    last = np.rint(window[:, 1:] * SAMPLING_HZ_OF_SPEC) + pad
+    first = np.rint(window[:, :1] * SAMPLING_FREQUENCY_OF_SPEC) - pad
+    last = np.rint(window[:, 1:] * SAMPLING_FREQUENCY_OF_SPEC) + pad
     n = np.arange(raw.shape[1])[None, :]
     return np.where((n >= first) & (n <= last), raw, 0.0)
 
@@ -255,7 +259,7 @@ def scored(name: str, pad: int | None) -> MuteScore:
     surface, body = truth.parts(name)
     window = truth.surface_window(name)
     muted = raw if pad is None else window_mute(raw, window, pad)
-    return mute_score(raw, muted, surface, body, window, SAMPLING_HZ_OF_SPEC)
+    return mute_score(raw, muted, surface, body, window, SAMPLING_FREQUENCY_OF_SPEC)
 
 
 def test_parts_are_the_shot_s_surface_and_body_waves_whose_sum_is_the_clean_record() -> None:
@@ -317,14 +321,14 @@ def test_a_dead_trace_of_a_real_shot_is_left_out() -> None:
         surface, body = line.truth.parts(name)
         window = line.truth.surface_window(name)
         muted = window_mute(raw, window, 5)
-        s = mute_score(raw, muted, surface, body, window, SAMPLING_HZ_OF_SPEC)
+        s = mute_score(raw, muted, surface, body, window, SAMPLING_FREQUENCY_OF_SPEC)
         alone = mute_score(
             raw[alive],
             muted[alive],
             surface[alive],
             body[alive],
             window[alive],
-            SAMPLING_HZ_OF_SPEC,
+            SAMPLING_FREQUENCY_OF_SPEC,
         )
         assert s.surface_kept < 1.0 and 0.0 < s.other_removed < 1.0  # neither perfect nor useless
         assert s.surface_kept == pytest.approx(alone.surface_kept, abs=1e-12)
@@ -517,12 +521,13 @@ def test_a_range_must_run_from_low_to_high(kept: Kept) -> None:
 # --- Vs
 
 # 2 m at 200 m/s, 3 m at 300 m/s, then 500 m/s from 5 m down.
-GROUND = column(
-    (2.0, 3.0, 1_000.0),
-    (200.0, 300.0, 500.0),
-    (500.0, 700.0, 1_200.0),
-    (1_800.0, 1_900.0, 2_000.0),
-    x=0.0,
+GROUND = VelocityModel(
+    thicknesses=np.array([2.0, 3.0, 1_000.0]),
+    shear_velocities=np.array([200.0, 300.0, 500.0]),
+    compressional_velocities=np.array([500.0, 700.0, 1_200.0]),
+    densities=np.array([1_800.0, 1_900.0, 2_000.0]),
+    shear_velocity_stds=np.zeros(3),
+    position=Coordinate(x=0.0, y=0.0, z=0.0),
 )
 DEPTHS = np.arange(0.0, 10.0, 0.1)
 
@@ -621,23 +626,29 @@ def test_the_truth_s_own_ground_sampled_every_tenth_of_a_metre_scores_zero() -> 
 
 
 @cache
-def built_as(lateral: Lateral) -> Line:
-    """SPEC's line, its ground changing as `lateral` says."""
-    return make_line(SPEC.replace(ground=DrawnGround(family=Family.GRADIENT, lateral=lateral)))
+def built_as(lateral_change: LateralChange) -> Line:
+    """SPEC's line, its ground changing as `lateral_change` says."""
+    return make_line(
+        SPEC.replace(ground=DrawnGround(family=Family.GRADIENT, change=lateral_change))
+    )
 
 
 def test_mode_0_change_is_the_spread_of_the_true_mode_0_under_the_windows() -> None:
     fs = np.array([15.0])
     unchanged = built()
-    assert mode_0_change(unchanged.truth, unchanged.receivers, 5) == pytest.approx(1.0, abs=1e-9)
-    for lateral in (Lateral.VARYING, Lateral.FAULT):
-        line = built_as(lateral)
-        x = line.receivers
+    assert mode_0_change(unchanged.truth, unchanged.receiver_positions, 5) == pytest.approx(
+        1.0, abs=1e-9
+    )
+    for lateral_change in (LateralChange.VARYING, LateralChange.FAULT):
+        line = built_as(lateral_change)
+        x = line.receiver_positions
         under = [line.truth.mode_0_under(x[i], x[i + 4], fs)[0] for i in range(x.size - 4)]
         change = mode_0_change(line.truth, x, 5)
         assert change == pytest.approx(max(under) / min(under), rel=1e-12)
         assert change >= max(under[0], under[-1]) / min(under[0], under[-1])
-    assert math.isnan(mode_0_change(unchanged.truth, unchanged.receivers, 13))  # no window fits
+    assert math.isnan(
+        mode_0_change(unchanged.truth, unchanged.receiver_positions, 13)
+    )  # no window fits
 
 
 # The yardstick's reading of an image (ridge_error), on images built with known ridges.

@@ -54,7 +54,7 @@ def run_line(index: int, file: LineFile, out: Path, sample: int) -> dict[str, An
     scratch.mkdir(parents=True, exist_ok=True)
     ground = drawn(file)
     found: dict[str, Any] = {"index": index, "mode": file.mode, "family": ground.family.value,
-                             "lateral": ground.lateral.value, "receivers": file.receivers.count}  # fmt: skip
+                             "change": ground.change.value, "receivers": file.receivers.count}  # fmt: skip
     for name, line_file in (("line", file), ("twin", clean_twin(file))):
         stick = yardstick(line_file, scratch, sample)
         found[name] = {

@@ -9,6 +9,7 @@ from pathlib import Path
 import pytest
 from obspy import read
 from sigpipe.algorithms.presets import PresetError
+from sigpipe.base.stopping import Stopped
 from sigpipe.base.workspace import Folders
 from sigpipe.dataio.dispersion.picks import PseudoSections, load_curves
 from sigpipe.dataio.run import RunManifest, window_folders, xmid_of
@@ -18,7 +19,6 @@ from sigpipe.dataio.run.writing import RunBusy, run_lock
 from sigpipe.objects.dispersion import pseudo_section
 from sigpipe.objects.profile import ProcessingMode, Profile
 from sigpipe.objects.window import Window
-from sigpipe.runs.stopping import Stopped
 from synthlines.config import Receivers
 from synthlines.dataio.run import write_run
 from synthlines.lines import Line, make_line
@@ -138,7 +138,7 @@ def test_the_run_is_held_while_the_workflow_writes_it(
 
 def test_a_line_too_short_for_a_window_is_refused_before_its_run(tmp_path: Path) -> None:
     write_run(
-        make_line(FILES["active"].replace(receivers=Receivers(count=4, spacing_m=4.0))),
+        make_line(FILES["active"].replace(receivers=Receivers(count=4, spacing=4.0))),
         tmp_path / "input" / "line",
     )
     workspace = Folders(input_dir=tmp_path / "input", output_dir=tmp_path / "output", workers=2)

@@ -2,7 +2,7 @@
 
 The mode 0 bar (the spec's): mode 0 within 5 % of the truth in 95 % of the windows. Each step is
 measured by `scripts/workflow_scores.py` on the library's sample (`paco.synthetic.library.smoke`: 12
-lines covering every family, lateral kind and mode) and its clean twins: each window's mode 0
+lines covering every family, lateral change and mode) and its clean twins: each window's mode 0
 against the truth under its receivers, over the source's band (the wavelet's; a passive line's noise
 field's).
 

@@ -5,10 +5,11 @@ xmid, and code's choices scored against them."""
 from pathlib import Path
 
 import numpy as np
+from sigpipe.objects.ground import LateralChange
+from sigpipe.objects.modeling import ModeExcitation, ShotContent
+from sigpipe.objects.wavelet import BandWavelet
 from synthlines.algorithms.drawing import Family
 from synthlines.algorithms.passive import NoiseField
-from synthlines.algorithms.shots import ShotContent
-from synthlines.algorithms.wavelets import BandWavelet
 from synthlines.config import (
     DrawnGround,
     LineFile,
@@ -19,32 +20,36 @@ from synthlines.config import (
     Source,
     clean_twin,
 )
-from synthlines.grounds.kinds import Lateral
 
 from paco.synthetic import scoring
 from paco.synthetic.yardstick import LineYardstick, code_score, yardstick
 
 SHOTS = LineFile(
-    ground=DrawnGround(family=Family.GRADIENT, lateral=Lateral.VARYING),
-    receivers=Receivers(count=24, spacing_m=2.0),
+    ground=DrawnGround(family=Family.GRADIENT, change=LateralChange.VARYING),
+    receivers=Receivers(count=24, spacing=2.0),
     shots=Shots(every=2),
-    record=Record(duration_s=1.0, sampling_hz=500.0),
+    record=Record(duration=1.0, sampling_frequency=500.0),
     source=Source(
-        wavelet=BandWavelet(fmin=5.0, fmax=60.0),
-        content=ShotContent(excitation=((0, 1.0, 1.0, 120.0),), direct_p=0.1),
+        wavelet=BandWavelet(min_frequency=5.0, max_frequency=60.0),
+        content=ShotContent(
+            mode_excitations=(
+                ModeExcitation(mode=0, strength=1.0, min_frequency=1.0, max_frequency=120.0),
+            ),
+            direct_p_wave=0.1,
+        ),
     ),
     noise=Noise(snr_db=10.0),
     seed=4,
     mode="active",
 )
-SHORT = SHOTS.replace(receivers=Receivers(count=16, spacing_m=2.0))
+SHORT = SHOTS.replace(receivers=Receivers(count=16, spacing=2.0))
 # Its wave fades within the line: a reach; and on this draw (seed 11) three of the windows
 # compared hold traces that carry the wave throughout.
 NOISY = SHOTS.replace(noise=Noise(snr_db=3.0), seed=11)
 PASSIVE = SHOTS.replace(
     mode="passive",
     shots=Shots(),
-    record=Record(duration_s=40.0, sampling_hz=500.0),
+    record=Record(duration=40.0, sampling_frequency=500.0),
     field=NoiseField(azimuth_spread_deg=40.0),
 )
 PASSIVE_ACTIVE = SHOTS.replace(mode="passive-active")
@@ -109,7 +114,7 @@ def test_code_s_range_on_a_passive_active_line_is_one_to_two_window_lengths_away
     line = PASSIVE_ACTIVE
     stick = measured(line, tmp_path)
     score = code_score(line, stick, tmp_path)
-    span = (score.length - 1) * line.receivers.spacing_m
+    span = (score.length - 1) * line.receivers.spacing
     assert (span, 2 * span) in score.ranges
     assert all(near in (span, None) for near, _ in score.ranges)
 
@@ -136,7 +141,7 @@ def test_code_reads_images_as_the_workflow_makes_them(tmp_path: Path) -> None:
         assert len(readings) == len(stick.xmids)
         for reading in readings:
             assert reading.fs.min() == 0.0
-            assert reading.fs.max() <= min(100.0, SHOTS.record.sampling_hz / 2)
+            assert reading.fs.max() <= min(100.0, SHOTS.record.sampling_frequency / 2)
 
 
 def test_the_choices_are_scored_on_another_noise_draw(tmp_path: Path) -> None:

@@ -1,5 +1,5 @@
 """The workflow's mode 0 scores on the library's sample (paco.synthetic.library.smoke: 12 lines that
-cover every family, lateral kind and mode) and their clean twins: the mode 0 bar's measures.
+cover every family, lateral change and mode) and their clean twins: the mode 0 bar's measures.
 
     uv run --no-sync python scripts/workflow_scores.py OUT [--lines 0,5] [--all] [--workers W]
     [--resume]
@@ -86,7 +86,7 @@ def main() -> None:
         ground = drawn(file)
         found: dict[str, Any] = {
             "index": index, "mode": file.mode, "family": ground.family.value,
-            "lateral": ground.lateral.value, "receivers": file.receivers.count,
+            "change": ground.change.value, "receivers": file.receivers.count,
         }  # fmt: skip
         for name, line_file in (("line", file), ("twin", clean_twin(file))):
             scratch = args.out / "scratch" / f"{index}-{name}"

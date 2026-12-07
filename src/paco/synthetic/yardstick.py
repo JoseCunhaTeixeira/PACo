@@ -151,14 +151,18 @@ def _prepared(file: LineFile, scratch: Path) -> _Line:
     )
     passive = file.mode == "passive"
     wavelet = file.source.wavelet
-    band = (file.field or NoiseField()).band if passive else (wavelet.fmin, wavelet.fmax)
-    x = line.receivers
+    band = (
+        (file.field or NoiseField()).band
+        if passive
+        else (wavelet.min_frequency, wavelet.max_frequency)
+    )
+    x = line.receiver_positions
     span = float(x[-1] - x[0])
     limits = SignalLimits()
     measured = {
         name: found
         for name, stream in line.records.items()
-        if name in line.truth.sources
+        if name in line.truth.source_positions
         # From each shot's time in its record, its trigger error, as the truth knows it.
         and (
             found := trace_snrs(
@@ -179,7 +183,10 @@ def _prepared(file: LineFile, scratch: Path) -> _Line:
     found = under[np.isfinite(under)]
     velocities = (ROOM[0] * float(found.min()), ROOM[1] * float(found.max()), VELOCITIES)
     grid = make_preset(file.mode, None).model_dump()["dispersion"]  # PAC's, as cap_band reads it
-    workflow_band = (float(grid["fmin"]), min(float(grid["fmax"]), file.record.sampling_hz / 2))
+    workflow_band = (
+        float(grid["fmin"]),
+        min(float(grid["fmax"]), file.record.sampling_frequency / 2),
+    )
     workflow_velocities = (float(grid["vmin"]), float(grid["vmax"]), int(grid["nv"]))
     records = {name: stream.amplitudes for name, stream in line.records.items()}
     return _Line(
@@ -204,9 +211,9 @@ def _windows(line: _Line, length: int) -> dict[float, Window]:
 def _image(line: _Line, window: Window, stacking: Stacking | None = None) -> WindowImage | None:
     return window_image(
         line.records,
-        line.line.receivers,
+        line.line.receiver_positions,
         window,
-        line.line.file.record.sampling_hz,
+        line.line.file.record.sampling_frequency,
         line.band,
         line.velocities,
         stacking,
@@ -225,9 +232,9 @@ def _workflow_image(line: _Line, window: Window) -> WindowImage | None:
     """The window's image as the workflow makes it: PAC's grid, PAC's stacking."""
     return window_image(
         line.records,
-        line.line.receivers,
+        line.line.receiver_positions,
         window,
-        line.line.file.record.sampling_hz,
+        line.line.file.record.sampling_frequency,
         line.workflow_band,
         line.workflow_velocities,
         passive=line.passive,
@@ -238,28 +245,29 @@ def _workflow_image(line: _Line, window: Window) -> WindowImage | None:
 def _error(line: _Line, window: Window, image: WindowImage | None) -> float:
     if image is None:
         return 1.0
-    x = line.line.receivers[np.array(window.receiver_indices)]
+    x = line.line.receiver_positions[np.array(window.receiver_indices)]
     truth = line.line.truth.mode_0_under(float(x[0]), float(x[-1]), image.frequencies)
     error = scoring.ridge_error(image, truth, image.frequencies)
     return 1.0 if math.isnan(error) else error
 
 
-def _ranges(window_m: float, reach: float | None) -> list[tuple[float | None, float | None]]:
-    """The shot ranges searched for a window `window_m` long: each nearest under each farthest."""
+def _ranges(window_span: float, reach: float | None) -> list[tuple[float | None, float | None]]:
+    """The shot ranges searched for a window `window_span` (m) long: each nearest under each
+    farthest."""
     pairs = []
     for near in NEARER:
         for far in FARTHER:
-            low = None if near is None else near * window_m
-            high = reach if far is None else far * window_m
+            low = None if near is None else near * window_span
+            high = reach if far is None else far * window_span
             if low is None or high is None or low < high:
                 pairs.append((low, high))
     return pairs
 
 
 def _best_range(line: _Line, window: Window, length: int, stacking: Stacking) -> ShotChoice:
-    window_m = (length - 1) * line.line.file.receivers.spacing_m
+    window_span = (length - 1) * line.line.file.receivers.spacing
     best: ShotChoice | None = None
-    for low, high in _ranges(window_m, line.reach):
+    for low, high in _ranges(window_span, line.reach):
         ranged = with_shot_range(window, line.profile, low, high)
         error = _error(line, ranged, _image(line, ranged, stacking))
         if best is None or error < best.error:
@@ -332,7 +340,7 @@ def code_score(file: LineFile, stick: LineYardstick, scratch: Path) -> CodeScore
     chosen = []
     if not line.passive:
         windows = _windows(line, length)
-        span = float(line.line.receivers[-1] - line.line.receivers[0])
+        span = float(line.line.receiver_positions[-1] - line.line.receiver_positions[0])
         fixed = _stackings(line)[0]
         for i, x in enumerate(stick.xmids):
             window = windows[x]

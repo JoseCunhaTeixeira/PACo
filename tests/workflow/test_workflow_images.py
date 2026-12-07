@@ -12,12 +12,12 @@ from sigpipe.base.workspace import Folders
 from sigpipe.dataio.profile import load_profile
 from sigpipe.objects.acquisition import LinearAcquisition
 from sigpipe.objects.coordinate import Coordinate
+from sigpipe.objects.modeling import ShotContent
+from sigpipe.objects.wavelet import BandWavelet
 from sigpipe.objects.window import Window, Windowing
 from sigpipe.transformers.composites import window_correlations
 from synthlines.algorithms.drawing import Family
 from synthlines.algorithms.passive import NoiseField
-from synthlines.algorithms.shots import ShotContent
-from synthlines.algorithms.wavelets import BandWavelet
 from synthlines.config import DrawnGround, LineFile, Noise, Receivers, Record, Shots, Source
 from synthlines.dataio.run import write_run
 from synthlines.lines import Line, make_line
@@ -28,21 +28,23 @@ from paco.workflow.windows import with_shot_range
 # A quiet line shot at every receiver, mode 0 alone.
 SHOTS = LineFile(
     ground=DrawnGround(family=Family.GRADIENT),
-    receivers=Receivers(count=24, spacing_m=2.0),
+    receivers=Receivers(count=24, spacing=2.0),
     shots=Shots(every=1),
-    record=Record(duration_s=1.0, sampling_hz=500.0),
-    source=Source(wavelet=BandWavelet(fmin=4.0, fmax=80.0), content=ShotContent()),
+    record=Record(duration=1.0, sampling_frequency=500.0),
+    source=Source(
+        wavelet=BandWavelet(min_frequency=4.0, max_frequency=80.0), content=ShotContent()
+    ),
     noise=Noise(snr_db=200.0),
     seed=3,
     mode="active",
 )
-SAMPLING_HZ = SHOTS.record.sampling_hz
+SAMPLING_FREQUENCY = SHOTS.record.sampling_frequency
 # A field along the line's axis (40 degrees about it), as most of the library's: an isotropic one
 # images poorly without the segments' selection of PAC's passive pipeline (step 4).
 PASSIVE = SHOTS.replace(
     mode="passive",
     shots=Shots(),
-    record=Record(duration_s=60.0, sampling_hz=SAMPLING_HZ),
+    record=Record(duration=60.0, sampling_frequency=SAMPLING_FREQUENCY),
     field=NoiseField(azimuth_spread_deg=40.0),
 )
 
@@ -128,12 +130,12 @@ def test_a_window_with_no_shot_has_no_image() -> None:
 def test_a_passive_window_is_imaged_from_its_virtual_shot(tmp_path: Path, stacking: str) -> None:
     line, windows = line_and_windows(PASSIVE, tmp_path, 12)
     window = windows[6]
-    x = line.receivers[np.array(window.receiver_indices)]
+    x = line.receiver_positions[np.array(window.receiver_indices)]
     true = line.truth.mode_0_under(float(x[0]), float(x[-1]), np.array([20.0]))[0]
 
     image = window_image(
-        traces(line), line.receivers, window, SAMPLING_HZ, (8.0, 40.0), (80.0, 800.0, 361),
-        stacking, passive=True,  # pyright: ignore[reportArgumentType]
+        traces(line), line.receiver_positions, window, SAMPLING_FREQUENCY, (8.0, 40.0),
+        (80.0, 800.0, 361), stacking, passive=True,  # pyright: ignore[reportArgumentType]
     )  # fmt: skip
 
     assert image is not None and np.isfinite(image.energies).all()
@@ -153,8 +155,8 @@ def test_a_passive_active_window_is_imaged_from_its_shots_correlations(
     window = windows[6]
 
     image = window_image(
-        traces(line), line.receivers, window, SAMPLING_HZ, (8.0, 40.0), (80.0, 800.0, 361),
-        stacking, passive_active=True,  # pyright: ignore[reportArgumentType]
+        traces(line), line.receiver_positions, window, SAMPLING_FREQUENCY, (8.0, 40.0),
+        (80.0, 800.0, 361), stacking, passive_active=True,  # pyright: ignore[reportArgumentType]
     )  # fmt: skip
 
     # PAC's pipeline: each shot's gather correlated with the receiver nearest its shot, the
@@ -167,10 +169,10 @@ def test_a_passive_active_window_is_imaged_from_its_shots_correlations(
     preset = make_preset("passive-active", {"stacking": stage})
     # The line's records are the streams of its shots, their sources and receivers known.
     stacked = window_correlations(preset, window, line.records)  # pyright: ignore[reportArgumentType]
-    x = line.receivers[np.array(window.receiver_indices)]
+    x = line.receiver_positions[np.array(window.receiver_indices)]
     _, _, expected = phase_shift(
-        stacked.amplitudes[1:], SAMPLING_HZ, np.abs(x - x[0])[1:], fmin=8.0, fmax=40.0, vmin=80.0,
-        vmax=800.0, nv=361,
+        stacked.amplitudes[1:], SAMPLING_FREQUENCY, np.abs(x - x[0])[1:], fmin=8.0, fmax=40.0,
+        vmin=80.0, vmax=800.0, nv=361,
     )  # fmt: skip
     assert image is not None and image.trace_count == x.size - 1
     np.testing.assert_allclose(image.energies, expected, rtol=1e-6, atol=1e-9)

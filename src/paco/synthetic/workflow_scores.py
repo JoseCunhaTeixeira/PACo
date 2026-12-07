@@ -57,10 +57,10 @@ def score_line(file: LineFile, scratch: Path, workers: int = 1) -> LineScores:
     low, high = (
         (file.field or NoiseField()).band
         if file.mode == "passive"
-        else (file.source.wavelet.fmin, file.source.wavelet.fmax)
+        else (file.source.wavelet.min_frequency, file.source.wavelet.max_frequency)
     )
     probes = np.linspace(low, high, PROBES)
-    half = (length - 1) / 2 * file.receivers.spacing_m
+    half = (length - 1) / 2 * file.receivers.spacing
     run_folder = workspace.output_dir / "line" / run.run_id
     folders = sorted(run.windows, key=xmid_of)
     scored = [_scored(line, run_folder / folder, half, probes) for folder in folders]

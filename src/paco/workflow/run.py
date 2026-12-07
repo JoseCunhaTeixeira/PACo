@@ -12,6 +12,7 @@ from pathlib import Path
 
 from sigpipe.algorithms.presets import apply_overrides, make_preset, resolve_preset
 from sigpipe.algorithms.quality.measures import SignalLimits
+from sigpipe.base.stopping import check
 from sigpipe.base.workspace import Workspace
 from sigpipe.dataio.profile import load_profile
 from sigpipe.dataio.run import RecordOutcome, WindowOutcome
@@ -26,7 +27,6 @@ from sigpipe.runs.processing import (
     process_windows,
     write_manifest,
 )
-from sigpipe.runs.stopping import check
 
 from paco.workflow.picking import pick_mode_0
 from paco.workflow.record import Choice, Failure, WorkflowRun, write_record
