@@ -5,11 +5,11 @@ from pathlib import Path
 
 import numpy as np
 from sigpipe.algorithms.presets import make_preset, resolve_preset
-from sigpipe.base.profile import Profile
 from sigpipe.base.workspace import Folders
 from sigpipe.dataio.dispersion.picks import load_curves
 from sigpipe.dataio.run import load_image
 from sigpipe.dataio.run.finding import IMAGE_FILE
+from sigpipe.objects.profile import Profile
 from sigpipe.objects.window import Window
 from sigpipe.runs.processing import preprocess_records, window_folder
 from synthlines.lines import Line
@@ -25,11 +25,11 @@ Lines = dict[str, tuple[Line, Profile, Folders]]
 def _imaged(lines: Lines, tmp_path: Path) -> tuple[Line, Profile, Path, list[Window]]:
     """The active line, its profile, and its windows of the line's length imaged in their run's
     folder (the length's trial)."""
-    line, profile, _ = lines["active"]
+    line, profile, folders = lines["active"]
     folder = run_folder(tmp_path)
     preset = resolve_preset(make_preset("active", None), profile)
-    records = preprocess_records(preset, profile, folder, WORKERS)
-    chosen, _ = line_length(profile, preset, records, folder, WORKERS)
+    records = preprocess_records(preset, profile, folders.input_dir, folder, WORKERS)
+    chosen, _ = line_length(profile, folders.input_dir, preset, records, folder, WORKERS)
     return line, profile, folder / TRIALS_FOLDER / f"{chosen.length}", list(chosen.windows)
 
 

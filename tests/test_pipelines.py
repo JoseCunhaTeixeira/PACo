@@ -15,10 +15,10 @@ from sigpipe.algorithms.presets import (
     transformer_kwargs,
 )
 from sigpipe.algorithms.windowing import build_windows
-from sigpipe.base.profile import Profile, Record
 from sigpipe.base.transformer import Pipeline, Transformer
 from sigpipe.dataio.stream.loading import read_seismic_header
 from sigpipe.objects.acquisition import LinearAcquisition
+from sigpipe.objects.profile import Profile, Record
 from sigpipe.objects.window import Window
 from sigpipe.transformers import (
     ActiveShotCorrelation,
@@ -130,6 +130,7 @@ class Built:
     """A profile's first window and its pipelines, writing under one folder."""
 
     profile: Profile
+    input_dir: Path  # its records' files in its folder under it
     preset: ActivePreset | PassivePreset
     window: Window
     preprocessing: Pipeline  # of the window's first record
@@ -139,11 +140,13 @@ class Built:
 
 
 def _record(profile: Profile, name: str) -> Record:
-    (record,) = [record for record in profile.records if record.path.name == name]
+    (record,) = [record for record in profile.records if record.name == name]
     return record
 
 
-def _build(profile: Profile, name: str, overrides: dict[str, Any], folder: Path) -> Built:
+def _build(
+    profile: Profile, input_dir: Path, name: str, overrides: dict[str, Any], folder: Path
+) -> Built:
     preset = resolve_preset(make_preset(name, overrides), profile)
     window = build_windows(profile, preset.windowing)[0]
     records_folder = folder / "records"
@@ -152,12 +155,15 @@ def _build(profile: Profile, name: str, overrides: dict[str, Any], folder: Path)
         preset=preset,
         record=record,
         profile=profile,
-        output_folder=record_folder(records_folder, record.path.name),
+        input_dir=input_dir,
+        output_folder=record_folder(records_folder, record.name),
     ).pipeline()
     image = window_imaging(
         preset, window, records_folder, folder / "window", wave_type="rayleigh"
     ).pipeline()
-    return Built(profile, preset, window, preprocessing, image, records_folder, folder / "window")
+    return Built(
+        profile, input_dir, preset, window, preprocessing, image, records_folder, folder / "window"
+    )
 
 
 def _run(built: Built) -> None:
@@ -167,7 +173,11 @@ def _run(built: Built) -> None:
         folder = record_folder(built.records_folder, name)
         folder.mkdir(parents=True)
         RecordPreprocessing(
-            preset=built.preset, record=record, profile=built.profile, output_folder=folder
+            preset=built.preset,
+            record=record,
+            profile=built.profile,
+            input_dir=built.input_dir,
+            output_folder=folder,
         ).transform()
     built.window_folder.mkdir()
     built.image.run(show_log=False)
@@ -257,9 +267,14 @@ def _datasets(path: Path) -> dict[str, np.ndarray]:
     ],
 )
 def test_steps_are_pacs(
-    profiles: dict[str, Profile], tmp_path: Path, profile: str, name: str, chain: list[str]
+    profiles: dict[str, Profile],
+    demo_input_dir: Path,
+    tmp_path: Path,
+    profile: str,
+    name: str,
+    chain: list[str],
 ) -> None:
-    built = _build(profiles[profile], name, {}, tmp_path)
+    built = _build(profiles[profile], demo_input_dir, name, {}, tmp_path)
 
     assert [step.name for step in built.preprocessing.steps] == PREPROCESSING_CHAIN[name]
     assert [step.name for step in built.image.steps] == chain
@@ -276,9 +291,9 @@ def test_each_preset_mode_has_its_imaging() -> None:
 
 
 def test_pacs_fixed_steps_of_the_passive_active_pipeline(
-    profiles: dict[str, Profile], tmp_path: Path
+    profiles: dict[str, Profile], demo_input_dir: Path, tmp_path: Path
 ) -> None:
-    built = _build(profiles["active_test_profile"], "passive-active", {}, tmp_path)
+    built = _build(profiles["active_test_profile"], demo_input_dir, "passive-active", {}, tmp_path)
 
     assert vars(_only(built.image, Apodize)) == {"method": "hanning", "params": {"frac": 0.1}}
     assert _only(built.image, ActiveShotCorrelation).method == "cross"
@@ -289,13 +304,13 @@ def test_pacs_fixed_steps_of_the_passive_active_pipeline(
 
 @BOTH_MODES
 def test_preprocessing_loads_the_whole_record(
-    profiles: dict[str, Profile], tmp_path: Path, profile: str, name: str
+    profiles: dict[str, Profile], demo_input_dir: Path, tmp_path: Path, profile: str, name: str
 ) -> None:
-    built = _build(profiles[profile], name, {}, tmp_path)
+    built = _build(profiles[profile], demo_input_dir, name, {}, tmp_path)
     record = _record(built.profile, built.window.records[0])
     load = _only(built.preprocessing, Load)
 
-    assert load.file_paths == [record.path]
+    assert load.file_paths == [built.input_dir / built.profile.name / record.name]
     assert load.data_type == "seismic"
     (acquisition,) = load.params["acquisitions"]  # pyright: ignore[reportGeneralTypeIssues]
     assert isinstance(acquisition, LinearAcquisition)
@@ -306,9 +321,9 @@ def test_preprocessing_loads_the_whole_record(
 
 @BOTH_MODES
 def test_the_image_pipeline_reads_the_preprocessed_records(
-    profiles: dict[str, Profile], tmp_path: Path, profile: str, name: str
+    profiles: dict[str, Profile], demo_input_dir: Path, tmp_path: Path, profile: str, name: str
 ) -> None:
-    built = _build(profiles[profile], name, {}, tmp_path)
+    built = _build(profiles[profile], demo_input_dir, name, {}, tmp_path)
     load = _only(built.image, Load)
 
     assert load.file_paths == [
@@ -325,15 +340,15 @@ def test_the_image_pipeline_reads_the_preprocessed_records(
 
 @BOTH_MODES
 def test_figures_and_results_go_to_their_folders(
-    profiles: dict[str, Profile], tmp_path: Path, profile: str, name: str
+    profiles: dict[str, Profile], demo_input_dir: Path, tmp_path: Path, profile: str, name: str
 ) -> None:
-    built = _build(profiles[profile], name, {}, tmp_path)
+    built = _build(profiles[profile], demo_input_dir, name, {}, tmp_path)
 
     def folders(pipeline: Pipeline) -> set[Path]:
         return {step.folder_path for step in pipeline.steps if isinstance(step, Plot | Save)}
 
     record = _record(built.profile, built.window.records[0])
-    assert folders(built.preprocessing) == {record_folder(built.records_folder, record.path.name)}
+    assert folders(built.preprocessing) == {record_folder(built.records_folder, record.name)}
     assert folders(built.image) == {built.window_folder}
     # The stacked correlations plotted (a passive window), then the dispersion image, normalized.
     plots = [step for step in built.image.steps if isinstance(step, Plot)]
@@ -343,9 +358,9 @@ def test_figures_and_results_go_to_their_folders(
 
 @BOTH_MODES
 def test_pacs_fixed_steps(
-    profiles: dict[str, Profile], tmp_path: Path, profile: str, name: str
+    profiles: dict[str, Profile], demo_input_dir: Path, tmp_path: Path, profile: str, name: str
 ) -> None:
-    built = _build(profiles[profile], name, {}, tmp_path)
+    built = _build(profiles[profile], demo_input_dir, name, {}, tmp_path)
     detrends = [vars(step) for step in built.preprocessing.steps if isinstance(step, Detrend)]
 
     assert detrends == [{"method": "constant", "params": {}}, {"method": "linear", "params": {}}]
@@ -355,18 +370,18 @@ def test_pacs_fixed_steps(
 
 
 def test_pacs_fixed_steps_of_the_active_pipeline(
-    profiles: dict[str, Profile], tmp_path: Path
+    profiles: dict[str, Profile], demo_input_dir: Path, tmp_path: Path
 ) -> None:
-    built = _build(profiles["active_test_profile"], "active", {}, tmp_path)
+    built = _build(profiles["active_test_profile"], demo_input_dir, "active", {}, tmp_path)
 
     # One dispersion image per shot, stacked linearly.
     assert vars(_only(built.image, Stack)) == {"method": "linear", "params": {}}
 
 
 def test_pacs_fixed_steps_of_the_passive_pipeline(
-    profiles: dict[str, Profile], tmp_path: Path
+    profiles: dict[str, Profile], demo_input_dir: Path, tmp_path: Path
 ) -> None:
-    built = _build(profiles["passive_test_profile"], "passive", {}, tmp_path)
+    built = _build(profiles["passive_test_profile"], demo_input_dir, "passive", {}, tmp_path)
 
     assert vars(_only(built.image, Apodize)) == {"method": "hanning", "params": {"frac": 0.1}}
     assert vars(_only(built.image, Correlate)) == {
@@ -388,9 +403,9 @@ def test_pacs_fixed_steps_of_the_passive_pipeline(
 
 
 def test_active_preset_values_reach_the_transformers(
-    profiles: dict[str, Profile], tmp_path: Path
+    profiles: dict[str, Profile], demo_input_dir: Path, tmp_path: Path
 ) -> None:
-    built = _build(profiles["active_test_profile"], "active", ACTIVE_ON, tmp_path)
+    built = _build(profiles["active_test_profile"], demo_input_dir, "active", ACTIVE_ON, tmp_path)
 
     assert vars(_only(built.preprocessing, Mute)) == {
         "method": "mute",
@@ -423,9 +438,11 @@ def test_active_preset_values_reach_the_transformers(
 
 
 def test_passive_preset_values_reach_the_transformers(
-    profiles: dict[str, Profile], tmp_path: Path
+    profiles: dict[str, Profile], demo_input_dir: Path, tmp_path: Path
 ) -> None:
-    built = _build(profiles["passive_test_profile"], "passive", PASSIVE_ON, tmp_path)
+    built = _build(
+        profiles["passive_test_profile"], demo_input_dir, "passive", PASSIVE_ON, tmp_path
+    )
 
     # No muting on a passive line: the record passed through.
     assert vars(_only(built.preprocessing, Mute)) == {"method": "none", "params": {}}
@@ -475,6 +492,7 @@ def test_passive_preset_values_reach_the_transformers(
 )
 def test_an_unresolved_preset_is_refused(
     profiles: dict[str, Profile],
+    demo_input_dir: Path,
     tmp_path: Path,
     profile: str,
     name: str,
@@ -487,7 +505,11 @@ def test_an_unresolved_preset_is_refused(
 
     with pytest.raises(ValueError, match=rf"{re.escape(missing)} is not set: resolve the preset"):
         RecordPreprocessing(
-            preset=preset, record=record, profile=profiles[profile], output_folder=tmp_path
+            preset=preset,
+            record=record,
+            profile=profiles[profile],
+            input_dir=demo_input_dir,
+            output_folder=tmp_path,
         ).pipeline()
         window_imaging(preset, window, tmp_path, tmp_path, wave_type="rayleigh").pipeline()
 
@@ -522,6 +544,7 @@ def _expected(name: str) -> set[str]:
 @DEMO_CASES
 def test_the_split_runs_and_gives_the_single_pipelines_results(
     profiles: dict[str, Profile],
+    demo_input_dir: Path,
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
     profile: str,
@@ -530,13 +553,12 @@ def test_the_split_runs_and_gives_the_single_pipelines_results(
 ) -> None:
     # sigpipe's Pipeline.run creates a logs/ folder in the working directory.
     monkeypatch.chdir(tmp_path)
-    built = _build(profiles[profile], name, overrides, tmp_path / "split")
+    built = _build(profiles[profile], demo_input_dir, name, overrides, tmp_path / "split")
     _run(built)
     reference = tmp_path / "reference"
     reference.mkdir()
-    _single_pipeline(built.preset, built.window, built.profile.folder, reference).run(
-        show_log=False
-    )
+    folder = built.input_dir / built.profile.name
+    _single_pipeline(built.preset, built.window, folder, reference).run(show_log=False)
 
     assert {path.name for path in built.window_folder.iterdir()} == _expected(name)
     for record_name in built.window.records:
@@ -564,20 +586,24 @@ def test_the_split_runs_and_gives_the_single_pipelines_results(
 
 
 def test_default_windows_agree_within_rounding(
-    profiles: dict[str, Profile], tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    profiles: dict[str, Profile],
+    demo_input_dir: Path,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     """scipy's linear detrend solves all traces at once, and LAPACK rounds a 5-trace batch
     differently from the 96-trace record (the last float32 bit; multiples of 4 traces come out
     the same). With the default windows of 5 receivers, the images agree to 1e-6, except at
     0 Hz: a sum of the signs of near-zero DC terms after detrending, which flips with that bit."""
     monkeypatch.chdir(tmp_path)
-    built = _build(profiles["active_test_profile"], "active", {}, tmp_path / "split")
+    built = _build(
+        profiles["active_test_profile"], demo_input_dir, "active", {}, tmp_path / "split"
+    )
     _run(built)
     reference = tmp_path / "reference"
     reference.mkdir()
-    _single_pipeline(built.preset, built.window, built.profile.folder, reference).run(
-        show_log=False
-    )
+    folder = built.input_dir / built.profile.name
+    _single_pipeline(built.preset, built.window, folder, reference).run(show_log=False)
 
     split = _datasets(built.window_folder / "DispersionImage_0000.hdf5")
     single = _datasets(reference / "DispersionImage_0000.hdf5")

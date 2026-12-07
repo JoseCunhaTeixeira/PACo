@@ -3,17 +3,16 @@ from pathlib import Path
 
 import pytest
 import yaml
-from sigpipe.base.profile import ProfileKind
 from sigpipe.base.workspace import Folders
 from sigpipe.dataio.profile import (
     RECEIVER_POSITIONS_FILE,
     SOURCE_POSITIONS_FILE,
     ProfileError,
-    inspect_profile,
     list_profiles,
     load_profile,
 )
 from sigpipe.objects.coordinate import Coordinate
+from sigpipe.objects.profile import ProcessingMode, ProfileKind
 
 # Signature of the `copy_demo` fixture from conftest.py.
 type CopyDemo = Callable[[str, str], Path]
@@ -33,37 +32,25 @@ def test_list_profiles_skips_files_and_hidden_folders(input_dir: Path, folders: 
     assert list_profiles(folders) == ["p1"]
 
 
-def test_inspect_active_demo(demo_folders: Folders) -> None:
-    summary = inspect_profile("active_test_profile", demo_folders)
+def test_the_active_demo_says_its_rate_nyquist_spacing_and_modes(demo_folders: Folders) -> None:
+    profile = load_profile("active_test_profile", demo_folders)
 
-    assert summary.kind == ProfileKind.ACTIVE
-    assert summary.n_records == 7
-    assert summary.n_receivers == 96
-    assert summary.receiver_x_range_m == (0.0, 142.5)
-    assert summary.receiver_spacing_m == pytest.approx(1.5)
-    assert summary.sampling_rate_hz == 2_000.0
-    assert summary.nyquist_hz == 1_000.0
-    # 6000 samples at 2000 Hz: 2.9995 s from the first to the last, 2.999 to the ms.
-    assert summary.record_duration_range_s == pytest.approx((2.999, 2.999), abs=1e-3)
-    assert summary.source_x_range_m == (-0.75, 143.25)
+    assert profile.kind == ProfileKind.ACTIVE
+    assert (len(profile.records), len(profile.receivers)) == (7, 96)
+    assert profile.receiver_spacing == pytest.approx(1.5)
+    assert (profile.sampling_frequency, profile.nyquist_frequency) == (2_000.0, 1_000.0)
+    assert profile.modes == (ProcessingMode.ACTIVE, ProcessingMode.PASSIVE_ACTIVE)
 
 
-def test_inspect_passive_demo(demo_folders: Folders) -> None:
-    summary = inspect_profile("passive_test_profile", demo_folders)
+def test_the_passive_demo_says_its_rate_nyquist_and_modes(demo_folders: Folders) -> None:
+    profile = load_profile("passive_test_profile", demo_folders)
 
-    assert summary.kind == ProfileKind.PASSIVE
-    assert summary.n_records == 2
-    assert summary.n_receivers == 96
-    assert summary.sampling_rate_hz == 500.0
-    assert summary.nyquist_hz == 250.0
-    assert summary.record_duration_range_s == pytest.approx((119.998, 119.998), abs=1e-3)
-    assert summary.source_x_range_m is None
-
-
-@pytest.mark.parametrize("name", ["active_test_profile", "passive_test_profile"])
-def test_summary_stays_short(demo_folders: Folders, name: str) -> None:
-    # The summary is what the agent reads: it must stay far below the tool-output budget.
-    assert len(inspect_profile(name, demo_folders).model_dump_json()) < 1_000
+    assert profile.kind == ProfileKind.PASSIVE
+    assert (len(profile.records), len(profile.receivers)) == (2, 96)
+    assert (profile.sampling_frequency, profile.nyquist_frequency) == (500.0, 250.0)
+    assert all(record.source is None for record in profile.records)
+    assert profile.records[0].duration == pytest.approx(119.998, abs=1e-3)
+    assert profile.modes == (ProcessingMode.PASSIVE,)
 
 
 def test_load_active_demo_uses_sigpipe_coordinates(demo_folders: Folders) -> None:
@@ -71,7 +58,7 @@ def test_load_active_demo_uses_sigpipe_coordinates(demo_folders: Folders) -> Non
 
     assert all(isinstance(receiver, Coordinate) for receiver in profile.receivers)
     assert all(receiver.y == 0.0 for receiver in profile.receivers)
-    assert [record.path.name for record in profile.records] == [
+    assert [record.name for record in profile.records] == [
         "101.dat",
         "117.dat",
         "133.dat",
@@ -83,8 +70,9 @@ def test_load_active_demo_uses_sigpipe_coordinates(demo_folders: Folders) -> Non
     assert [record.source for record in profile.records] == [
         Coordinate(x=x, y=0.0, z=0.0) for x in (-0.75, 23.25, 47.25, 71.25, 95.25, 119.25, 143.25)
     ]
-    assert profile.records[0].n_traces == 96
-    assert profile.records[0].duration_s == pytest.approx(2.9995, abs=1e-6)
+    assert profile.records[0].trace_count == 96
+    # 6000 samples at 2000 Hz: 2.9995 s from the first to the last.
+    assert profile.records[0].duration == pytest.approx(2.9995, abs=1e-6)
 
 
 # ---------------------------------------------------------------- valid variants
@@ -211,7 +199,7 @@ def test_file_sigpipe_cannot_read(copy_demo: CopyDemo, folders: Folders) -> None
         load_profile("p1", folders)
 
 
-def test_records_with_different_sampling_rates(
+def test_records_with_different_sampling_frequencies(
     copy_demo: CopyDemo, demo_input_dir: Path, folders: Folders
 ) -> None:
     folder = copy_demo("active_test_profile", "p1")
@@ -219,5 +207,5 @@ def test_records_with_different_sampling_rates(
     # A 500 Hz passive record next to the 2000 Hz active ones, same 96 receivers.
     (folder / "1002.dat").symlink_to(demo_input_dir / "passive_test_profile" / "1002.dat")
 
-    with pytest.raises(ProfileError, match="one sampling rate, found 500 Hz, 2000 Hz"):
+    with pytest.raises(ProfileError, match="one sampling frequency, found 500 Hz, 2000 Hz"):
         load_profile("p1", folders)

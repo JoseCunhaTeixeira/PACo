@@ -7,11 +7,11 @@ import time
 from pathlib import Path
 
 import numpy as np
-from sigpipe.base.profile import ProcessingMode
 from sigpipe.base.workspace import Folders
 from sigpipe.dataio.dispersion.picks import load_curves
 from sigpipe.dataio.run.finding import xmid_of
 from sigpipe.objects.model import Model
+from sigpipe.objects.profile import ProcessingMode
 from synthlines.algorithms.passive import NoiseField
 from synthlines.config import LineFile
 from synthlines.dataio.run import write_run

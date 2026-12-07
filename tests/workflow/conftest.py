@@ -1,9 +1,9 @@
 """The workflow's test lines, made once a session (workflow_lines)."""
 
 import pytest
-from sigpipe.base.profile import Profile
 from sigpipe.base.workspace import Folders
 from sigpipe.dataio.profile import load_profile
+from sigpipe.objects.profile import Profile
 from synthlines.dataio.run import write_run
 from synthlines.lines import Line, make_line
 from workflow_lines import FILES, WORKERS

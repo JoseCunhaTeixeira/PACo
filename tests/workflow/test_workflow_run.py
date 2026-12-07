@@ -9,7 +9,6 @@ from pathlib import Path
 import pytest
 from obspy import read
 from sigpipe.algorithms.presets import PresetError
-from sigpipe.base.profile import ProcessingMode, Profile
 from sigpipe.base.workspace import Folders
 from sigpipe.dataio.dispersion.picks import PseudoSections, load_curves
 from sigpipe.dataio.run import RunManifest, window_folders, xmid_of
@@ -17,6 +16,7 @@ from sigpipe.dataio.run.finding import IMAGE_FILE
 from sigpipe.dataio.run.products import load_product
 from sigpipe.dataio.run.writing import RunBusy, run_lock
 from sigpipe.objects.dispersion import pseudo_section
+from sigpipe.objects.profile import ProcessingMode, Profile
 from sigpipe.objects.window import Window
 from sigpipe.runs.stopping import Stopped
 from synthlines.config import Receivers

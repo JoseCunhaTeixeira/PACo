@@ -1,4 +1,5 @@
 import json
+from pathlib import Path
 
 import pytest
 from pydantic import BaseModel, TypeAdapter, ValidationError
@@ -17,8 +18,8 @@ from sigpipe.algorithms.presets import (
     transformer_kwargs,
 )
 from sigpipe.base.explaining import explain_errors
-from sigpipe.base.profile import Profile
 from sigpipe.objects.acquisition import LinearAcquisition
+from sigpipe.objects.profile import Profile
 from sigpipe.objects.stream import Stream
 from sigpipe.objects.window import Windowing
 from sigpipe.transformers import Filter, Load, Slice
@@ -492,14 +493,16 @@ def test_resolving_twice_changes_nothing(profiles: dict[str, Profile]) -> None:
 
 
 def test_derived_filter_band_passes_sigpipe_where_pacs_default_fails(
-    profiles: dict[str, Profile],
+    profiles: dict[str, Profile], demo_input_dir: Path
 ) -> None:
     profile = profiles["active_test_profile"]
     record = profile.records[0]
     assert record.source is not None
     acquisition = LinearAcquisition(source=record.source, receivers=profile.receivers)
     stream = Load(
-        file_paths=[record.path], data_type="seismic", params={"acquisitions": [acquisition]}
+        file_paths=[demo_input_dir / profile.name / record.name],
+        data_type="seismic",
+        params={"acquisitions": [acquisition]},
     ).transform()[0]
     assert isinstance(stream, Stream)
 
@@ -509,7 +512,7 @@ def test_derived_filter_band_passes_sigpipe_where_pacs_default_fails(
     # PAC's form default, fmax at Nyquist, is what sigpipe's filter rejects.
     with pytest.raises(ValueError, match=r"fmax < sampling_frequency/2"):
         Filter(
-            method="iir", params={"fmin": 0.0, "fmax": profile.nyquist_hz, "order": 4}
+            method="iir", params={"fmin": 0.0, "fmax": profile.nyquist_frequency, "order": 4}
         ).transform([stream])
 
 
@@ -686,7 +689,7 @@ def test_dispersion_fmax_above_nyquist_is_left_to_sigpipe(profiles: dict[str, Pr
 
 @pytest.mark.parametrize("duration", [0.1, 0.37, 1.0])
 def test_whitening_band_rule_agrees_with_sigpipe(
-    profiles: dict[str, Profile], duration: float
+    profiles: dict[str, Profile], demo_input_dir: Path, duration: float
 ) -> None:
     # PACo recomputes sigpipe's frequency step for a segment: compare on real segments, around
     # the two-step limit, so a change in sigpipe's arithmetic shows up here.
@@ -694,13 +697,15 @@ def test_whitening_band_rule_agrees_with_sigpipe(
     record = profile.records[1]
     acquisition = LinearAcquisition(source=profile.receivers[0], receivers=profile.receivers)
     stream = Load(
-        file_paths=[record.path], data_type="seismic", params={"acquisitions": [acquisition]}
+        file_paths=[demo_input_dir / profile.name / record.name],
+        data_type="seismic",
+        params={"acquisitions": [acquisition]},
     ).transform()[0]
     assert isinstance(stream, Stream)
     segment = Slice(params={"segment_duration": duration, "segment_step": duration}).transform(
         [stream]
     )[0]
-    df = profile.sampling_rate_hz / (round(duration * profile.sampling_rate_hz) + 1)
+    df = profile.sampling_frequency / (round(duration * profile.sampling_frequency) + 1)
 
     for band in [k * df / 4 for k in range(6, 11)]:
         whitening = {

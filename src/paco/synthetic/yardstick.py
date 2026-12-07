@@ -39,9 +39,9 @@ from sigpipe.algorithms.presets import make_preset
 from sigpipe.algorithms.quality.measures import SignalLimits, line_reach
 from sigpipe.algorithms.quality.signal import trace_snrs
 from sigpipe.algorithms.windowing.building import build_windows
-from sigpipe.base.profile import Profile
 from sigpipe.base.workspace import Folders
 from sigpipe.dataio.profile import load_profile
+from sigpipe.objects.profile import Profile
 from sigpipe.objects.window import Window, Windowing
 from synthlines.algorithms.passive import NoiseField
 from synthlines.config import LineFile

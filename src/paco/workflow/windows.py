@@ -17,11 +17,11 @@ from sigpipe.algorithms.presets import (
 from sigpipe.algorithms.quality.measures import SignalLimits
 from sigpipe.algorithms.windowing import apply_exclusions, build_windows
 from sigpipe.algorithms.windowing.building import Geometry, window_shots
-from sigpipe.base.profile import ProcessingMode, Profile
 from sigpipe.dataio.run import RecordOutcome, RunError, load_image
 from sigpipe.dataio.run.finding import RECORDS_FOLDER
 from sigpipe.objects.dispersion import WaveType
 from sigpipe.objects.model import Model
+from sigpipe.objects.profile import ProcessingMode, Profile
 from sigpipe.objects.window import Exclusions, Window
 from sigpipe.runs.processing import GEOMETRIES, process_windows, window_folder
 
@@ -64,6 +64,7 @@ class LineLength(Model):
 
 def line_length(
     profile: Profile,
+    input_dir: Path,
     preset: Preset,
     records: tuple[RecordOutcome, ...],
     run_folder: Path,
@@ -73,7 +74,8 @@ def line_length(
     stop: threading.Event | None = None,
 ) -> tuple[LineLength, dict[float, RidgeReading]]:
     """The line's window length among `lengths` (ladder: those up to half its receivers), and the
-    readings of its windows' images, by xmid. Every length's windows are imaged from the run's
+    readings of its windows' images, by xmid (its records' files in its folder under
+    `input_dir`). Every length's windows are imaged from the run's
     preprocessed `records` into <run_folder>/TRIALS_FOLDER/<length>/ and read; at the xmids every
     length holds (the longest's, each length's nearest window there), the length read clean at
     the most is kept, the most consistent on a tie, then the shorter (choose_line_length); the
@@ -94,7 +96,16 @@ def line_length(
             tried[length] = (
                 windows,
                 read_images(
-                    at, profile, windows, records, run_folder, folder, workers, exclusions, stop
+                    at,
+                    profile,
+                    input_dir,
+                    windows,
+                    records,
+                    run_folder,
+                    folder,
+                    workers,
+                    exclusions,
+                    stop,
                 ),
             )
     if not tried:
@@ -141,6 +152,7 @@ def slicing_choices(preset: Preset) -> tuple[Choice, ...]:
 def read_images(
     preset: Preset,
     profile: Profile,
+    input_dir: Path,
     windows: list[Window],
     records: tuple[RecordOutcome, ...],
     run_folder: Path,
@@ -156,6 +168,7 @@ def read_images(
     outcomes = process_windows(
         preset,
         profile,
+        input_dir,
         windows,
         records,
         folder,
@@ -304,7 +317,7 @@ def sized_slicing(length: int, profile: Profile, vmin: float) -> dict[str, dict[
     shortest record."""
     xs = sorted(receiver.x for receiver in profile.receivers)
     spacing = float(np.median(np.diff(xs))) if len(xs) > 1 else 0.0
-    shortest = min(record.duration_s for record in profile.records)
+    shortest = min(record.duration for record in profile.records)
     seconds = min(max(round(SEGMENT_CROSSINGS * (length - 1) * spacing / vmin, 2), 0.1), shortest)
     return {"slicing": {"segment_duration": seconds, "segment_step": seconds}}
 

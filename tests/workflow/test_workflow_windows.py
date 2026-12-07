@@ -10,10 +10,10 @@ from sigpipe.algorithms.presets import make_preset, resolve_preset
 from sigpipe.algorithms.quality.measures import SignalLimits
 from sigpipe.algorithms.quality.signal import snr_reach, trace_snrs
 from sigpipe.algorithms.windowing import build_windows
-from sigpipe.base.profile import ProcessingMode, Profile
 from sigpipe.base.workspace import Folders
 from sigpipe.dataio.profile import load_profile
 from sigpipe.dataio.run import RunError
+from sigpipe.objects.profile import ProcessingMode, Profile
 from sigpipe.objects.window import Exclusions, Window, Windowing
 from sigpipe.runs.measuring import record_reports
 from sigpipe.runs.processing import preprocess_records, window_folder
@@ -39,12 +39,15 @@ class _Chosen:
     """A line's run up to its length: its profile, preset, records, length and readings."""
 
     def __init__(self, lines: Lines, mode: str, tmp_path: Path) -> None:
-        _, self.profile, _ = lines[mode]
+        _, self.profile, folders = lines[mode]
+        self.input_dir = folders.input_dir
         self.folder = run_folder(tmp_path)
         self.preset = resolve_preset(make_preset(mode, None), self.profile)
-        self.records = preprocess_records(self.preset, self.profile, self.folder, WORKERS)
+        self.records = preprocess_records(
+            self.preset, self.profile, self.input_dir, self.folder, WORKERS
+        )
         self.length, self.readings = line_length(
-            self.profile, self.preset, self.records, self.folder, WORKERS
+            self.profile, self.input_dir, self.preset, self.records, self.folder, WORKERS
         )
 
 
@@ -60,12 +63,12 @@ def test_the_line_takes_the_length_read_clean_most(lines: Lines, mode: str, tmp_
 
 
 def test_a_line_no_length_fits_is_refused(lines: Lines, tmp_path: Path) -> None:
-    _, profile, _ = lines["active"]
+    _, profile, folders = lines["active"]
     folder = run_folder(tmp_path)
     preset = resolve_preset(make_preset("active", None), profile)
-    records = preprocess_records(preset, profile, folder, WORKERS)
+    records = preprocess_records(preset, profile, folders.input_dir, folder, WORKERS)
     with pytest.raises(RunError, match="No window length"):
-        line_length(profile, preset, records, folder, WORKERS, lengths=(47,))
+        line_length(profile, folders.input_dir, preset, records, folder, WORKERS, lengths=(47,))
 
 
 def test_active_windows_take_their_own_shot_ranges(lines: Lines, tmp_path: Path) -> None:
@@ -79,7 +82,7 @@ def test_active_windows_take_their_own_shot_ranges(lines: Lines, tmp_path: Path)
     limits = SignalLimits()
     before = [
         trace_snrs(
-            unmuted_record(run.preset, record, run.profile),
+            unmuted_record(run.preset, record, run.profile, run.input_dir),
             limits.vg_min, limits.vg_max, limits.pad_s, shot_time_s(run.preset, record),
         )
         for record in run.profile.records
@@ -233,7 +236,7 @@ def test_the_length_trial_slices_each_length_as_its_window_asks() -> None:
     # 11.25 s, held to the shortest record's 10 s.
     profile = SimpleNamespace(
         receivers=[SimpleNamespace(x=1.5 * k) for k in range(96)],
-        records=[SimpleNamespace(duration_s=10.0)],
+        records=[SimpleNamespace(duration=10.0)],
     )
 
     def seconds(length: int) -> object:

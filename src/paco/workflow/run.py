@@ -12,11 +12,11 @@ from pathlib import Path
 
 from sigpipe.algorithms.presets import apply_overrides, make_preset, resolve_preset
 from sigpipe.algorithms.quality.measures import SignalLimits
-from sigpipe.base.profile import ProcessingMode, Profile
 from sigpipe.base.workspace import Workspace
 from sigpipe.dataio.profile import load_profile
 from sigpipe.dataio.run import RecordOutcome, WindowOutcome
 from sigpipe.dataio.run.writing import run_lock
+from sigpipe.objects.profile import ProcessingMode, Profile
 from sigpipe.objects.window import Exclusions
 from sigpipe.runs.line import save_line, save_line_figures
 from sigpipe.runs.measuring import record_reports
@@ -74,7 +74,16 @@ def run_line(
     run_id, run_folder = new_run_folder(workspace.output_dir / profile)
     try:
         with run_lock(run_folder, OWNER):
-            run = _run(loaded, mode, preset, run_id, run_folder, workspace.workers, stop)
+            run = _run(
+                loaded,
+                workspace.input_dir,
+                mode,
+                preset,
+                run_id,
+                run_folder,
+                workspace.workers,
+                stop,
+            )
             write_record(run, run_folder)
     except BaseException:
         shutil.rmtree(run_folder, ignore_errors=True)
@@ -84,6 +93,7 @@ def run_line(
 
 def _run(
     profile: Profile,
+    input_dir: Path,
     mode: ProcessingMode,
     preset: Preset,
     run_id: str,
@@ -91,9 +101,10 @@ def _run(
     workers: int,
     stop: threading.Event | None,
 ) -> WorkflowRun:
-    """The run's steps, in PAC's order, into `run_folder`: its record."""
+    """The run's steps, in PAC's order, into `run_folder`, on `profile`'s files in its folder
+    under `input_dir`: its record."""
     started_at = datetime.now(UTC)
-    records = preprocess_records(preset, profile, run_folder, workers, stop=stop)
+    records = preprocess_records(preset, profile, input_dir, run_folder, workers, stop=stop)
     failed = tuple(sorted(record.name for record in records if record.status == "failed"))
     exclusions = Exclusions(records=failed) if failed else None
     # The records as sigpipe measured them: each trace's SNR, and the line's reach.
@@ -111,7 +122,7 @@ def _run(
         )
         line.append(Choice(setting="windowing.max_distance", value=f"{reach:g}", why=why))
     chosen, readings = line_length(
-        profile, preset, records, run_folder, workers, exclusions=exclusions, stop=stop
+        profile, input_dir, preset, records, run_folder, workers, exclusions=exclusions, stop=stop
     )
     preset = at_length(preset, profile, chosen.length)
     line += [chosen.choice, *slicing_choices(preset)]
@@ -121,6 +132,7 @@ def _run(
     outcomes = process_windows(
         preset,
         profile,
+        input_dir,
         windows,
         records,
         run_folder,
@@ -130,7 +142,7 @@ def _run(
         stop=stop,
     )
     write_manifest(
-        run_id, run_folder, profile, preset, started_at, records, outcomes,
+        run_id, run_folder, profile, input_dir, preset, started_at, records, outcomes,
         exclusions=exclusions, packages=PACKAGES,
     )  # fmt: skip
     picks = pick_mode_0(run_folder, windows)
