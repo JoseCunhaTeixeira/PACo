@@ -10,7 +10,6 @@ import pytest
 from obspy import read
 from sigpipe.algorithms.presets import PresetError
 from sigpipe.base.profile import ProcessingMode, Profile
-from sigpipe.base.window import MASWWindow
 from sigpipe.base.workspace import Folders
 from sigpipe.dataio.dispersion.picks import PseudoSections, load_curves
 from sigpipe.dataio.run import RunManifest, window_folders, xmid_of
@@ -18,6 +17,7 @@ from sigpipe.dataio.run.finding import IMAGE_FILE
 from sigpipe.dataio.run.products import load_product
 from sigpipe.dataio.run.writing import RunBusy, run_lock
 from sigpipe.objects.dispersion import pseudo_section
+from sigpipe.objects.window import Window
 from sigpipe.runs.stopping import Stopped
 from synthlines.config import Receivers
 from synthlines.dataio.run import write_run
@@ -47,8 +47,8 @@ def test_a_line_runs_end_to_end(lines: Lines, mode: str, tmp_path: Path) -> None
     folder = workspace.output_dir / "line" / run.run_id
     assert read_record(folder) == run
     manifest = _manifest(folder)
-    length = next(choice for choice in run.line if choice.setting == "masw.length")
-    assert manifest.preset.masw.length == int(length.value)
+    length = next(choice for choice in run.line if choice.setting == "windowing.length")
+    assert manifest.preset.windowing.length == int(length.value)
     assert all((folder / record.folder).is_dir() for record in manifest.records)
     imaged = [window for window in manifest.windows if window.status == "succeeded"]
     assert imaged and all((folder / window.folder / IMAGE_FILE).exists() for window in imaged)
@@ -59,7 +59,7 @@ def test_a_line_runs_end_to_end(lines: Lines, mode: str, tmp_path: Path) -> None
         assert settings == (
             ["rayleigh_0"]
             if mode == "passive"
-            else ["masw.distance_min", "masw.distance_max", "rayleigh_0"]
+            else ["windowing.min_distance", "windowing.max_distance", "rayleigh_0"]
         )
     failed = {window.folder for window in manifest.windows if window.status == "failed"}
     assert {failure.where for failure in run.failures} == failed
@@ -113,7 +113,7 @@ def test_the_run_is_held_while_the_workflow_writes_it(
     refused: list[str] = []
     pick = running.pick_mode_0
 
-    def picking(run_folder: Path, windows: Sequence[MASWWindow]) -> dict[str, tuple[Choice, ...]]:
+    def picking(run_folder: Path, windows: Sequence[Window]) -> dict[str, tuple[Choice, ...]]:
         def pac() -> None:
             try:
                 with run_lock(run_folder, "PAC", shared=True):
@@ -151,6 +151,6 @@ def test_the_settings_the_workflow_chooses_are_refused_as_overrides(
     lines: Lines, tmp_path: Path
 ) -> None:
     workspace = _output(lines["active"][2], tmp_path)
-    with pytest.raises(ValueError, match=r"masw\.length"):
-        run_line("line", ProcessingMode.ACTIVE, {"masw": {"length": 13}}, workspace)
+    with pytest.raises(ValueError, match=r"windowing\.length"):
+        run_line("line", ProcessingMode.ACTIVE, {"windowing": {"length": 13}}, workspace)
     assert not (workspace.output_dir / "line").exists()

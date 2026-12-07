@@ -36,9 +36,9 @@ from matplotlib.axes import Axes
 from matplotlib.figure import Figure
 from sigpipe.algorithms.dispersion.phase_shift import phase_shift
 from sigpipe.algorithms.windowing.building import build_windows
-from sigpipe.base.window import MASWParameters, MASWWindow
 from sigpipe.base.workspace import Folders
 from sigpipe.dataio.profile import load_profile
+from sigpipe.objects.window import Window, Windowing
 from synthlines.algorithms.modes import GRID
 from synthlines.algorithms.passive import MODE_1_STRENGTH, NoiseField
 from synthlines.config import LineFile
@@ -180,12 +180,12 @@ def draw_sheet(line: Line, library_index: int, number: int, of: int, scratch: Pa
     return fig
 
 
-def chosen_windows(line: Line, w: int, scratch: Path) -> list[MASWWindow]:
+def chosen_windows(line: Line, w: int, scratch: Path) -> list[Window]:
     """The first, middle and last windows of `w` receivers that PAC builds on the line's profile,
     written under `scratch` (its records' names are the line's)."""
     write_run(line, scratch / "input" / "line")
     folders = Folders(input_dir=scratch / "input", output_dir=scratch / "output", workers=1)
-    windows = build_windows(load_profile("line", folders), MASWParameters(length=w))
+    windows = build_windows(load_profile("line", folders), Windowing(length=w))
     if not windows:
         raise ValueError(f"No window of {w} receivers has a shot on {line.file}")
     return [windows[0], windows[len(windows) // 2], windows[-1]]
@@ -330,7 +330,7 @@ def draw_mode_0_section(
     line: Line,
     w: int,
     frequencies: np.ndarray,
-    windows: list[MASWWindow],
+    windows: list[Window],
 ) -> None:
     """The true mode 0 under each window of `w` receivers sliding by one, its middle against
     frequency, and the middles of the windows imaged."""
@@ -458,7 +458,7 @@ def draw_window_image(
     ax: Axes,
     peak_ax: Axes,
     line: Line,
-    window: MASWWindow,
+    window: Window,
     name: str,
     band: tuple[float, float],
     frequencies: np.ndarray,
@@ -473,8 +473,8 @@ def draw_window_image(
     images: list[np.ndarray] = []
     fs = vs = np.empty(0)
     traces = 0
-    for path, acquisition in zip(window.selected_files, window.acquisitions, strict=True):
-        xt = line.records[path.name].amplitudes[receivers]
+    for name, acquisition in zip(window.records, window.acquisitions, strict=True):
+        xt = line.records[name].amplitudes[receivers]
         if not passive:
             offsets = np.abs(x - acquisition.source.x)
         else:

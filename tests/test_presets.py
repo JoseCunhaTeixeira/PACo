@@ -18,20 +18,20 @@ from sigpipe.algorithms.presets import (
 )
 from sigpipe.base.explaining import explain_errors
 from sigpipe.base.profile import Profile
-from sigpipe.base.window import MASWParameters
 from sigpipe.objects.acquisition import LinearAcquisition
 from sigpipe.objects.stream import Stream
+from sigpipe.objects.window import Windowing
 from sigpipe.transformers import Filter, Load, Slice
 
 # PAC's form defaults (ActiveConfigForm.tsx and PassiveConfigForm.tsx): the shots' distances left
 # out, none (the nearest from 0, the farthest at any distance).
 # PACo's window length is 5 receivers, where PAC's form has 3.
-MASW_DEFAULTS = {"length": 5, "step": 1, "distance_min": None, "distance_max": None}
+WINDOWING_DEFAULTS = {"length": 5, "step": 1, "min_distance": None, "max_distance": None}
 DISPERSION_DEFAULTS = {"fmin": 0.0, "fmax": 100.0, "vmin": 1.0, "vmax": 1_000.0, "nv": 1_000}
 
 ACTIVE_DEFAULTS = {
     "mode": "active",
-    "masw": MASW_DEFAULTS,
+    "windowing": WINDOWING_DEFAULTS,
     # Each record's own, from its file, applied with the muting on (the trigger is part of it).
     "trigger": {"t0": None},
     "muting": {"method": "none"},
@@ -43,7 +43,7 @@ ACTIVE_DEFAULTS = {
 # PAC's passive-active form: the active one, and the stacking of the shots' correlations.
 PASSIVE_ACTIVE_DEFAULTS = {
     "mode": "passive-active",
-    "masw": MASW_DEFAULTS,
+    "windowing": WINDOWING_DEFAULTS,
     "trigger": {"t0": None},
     "muting": {"method": "none"},
     "filtering": {"method": "none"},
@@ -56,7 +56,7 @@ PASSIVE_ACTIVE_DEFAULTS = {
 # No muting on a passive line, nor its trigger: no shot for a velocity to count from.
 PASSIVE_DEFAULTS = {
     "mode": "passive",
-    "masw": MASW_DEFAULTS,
+    "windowing": WINDOWING_DEFAULTS,
     "filtering": {"method": "none"},
     "slicing": {"segment_duration": 1.0, "segment_step": 1.0},
     "selection": {"method": "fk", "threshold": 0.2, "vmin": None, "vmax": None},
@@ -105,7 +105,7 @@ def test_presets_are_frozen() -> None:
     preset = make_preset("active")
 
     with pytest.raises(ValidationError, match="frozen"):
-        preset.masw = MASWParameters(length=24)
+        preset.windowing = Windowing(length=24)
 
 
 @pytest.mark.parametrize("name", ["active", "passive", "passive-active"])
@@ -119,13 +119,13 @@ def test_presets_round_trip_through_json(name: str) -> None:
 
 
 def test_overriding_a_field_keeps_the_other_values() -> None:
-    preset = make_preset("passive", {"dispersion": {"fmax": 60}, "masw": {"length": 24}})
+    preset = make_preset("passive", {"dispersion": {"fmax": 60}, "windowing": {"length": 24}})
 
     assert preset.model_dump()["dispersion"] == DISPERSION_DEFAULTS | {"fmax": 60.0}
-    assert preset.masw.model_dump() == MASW_DEFAULTS | {"length": 24}
-    assert preset.model_dump(exclude={"dispersion", "masw"}) == make_preset("passive").model_dump(
-        exclude={"dispersion", "masw"}
-    )
+    assert preset.windowing.model_dump() == WINDOWING_DEFAULTS | {"length": 24}
+    assert preset.model_dump(exclude={"dispersion", "windowing"}) == make_preset(
+        "passive"
+    ).model_dump(exclude={"dispersion", "windowing"})
 
 
 @pytest.mark.parametrize(
@@ -193,13 +193,13 @@ INVALID_OVERRIDES = [
         "active",
         {"whitening": {"method": "onebit"}},
         "whitening: not a stage of preset 'active', only of passive. "
-        "Stages: masw, trigger, muting, filtering, dispersion, image_stacking.",
+        "Stages: windowing, trigger, muting, filtering, dispersion, image_stacking.",
         id="stage of the other preset",
     ),
     pytest.param(
         "active",
         {"filterng": {"method": "iir"}},
-        "filterng: unknown stage. Allowed: masw, trigger, muting, filtering, dispersion, image_stacking. "
+        "filterng: unknown stage. Allowed: windowing, trigger, muting, filtering, dispersion, image_stacking. "
         "Did you mean filtering?",
         id="stage typo",
     ),
@@ -211,8 +211,8 @@ INVALID_OVERRIDES = [
     ),
     pytest.param(
         "active",
-        {"masw": {"lenght": 24}},
-        "masw.lenght: unknown parameter. Allowed: length, step, distance_min, distance_max. "
+        {"windowing": {"lenght": 24}},
+        "windowing.lenght: unknown parameter. Allowed: length, step, min_distance, max_distance. "
         "Did you mean length?",
         id="parameter typo",
     ),
@@ -248,7 +248,10 @@ INVALID_OVERRIDES = [
         id="stage without method",
     ),
     pytest.param(
-        "active", {"masw": {"length": 2}}, "masw.length: must be >= 3 (got 2).", id="below bound"
+        "active",
+        {"windowing": {"length": 2}},
+        "windowing.length: must be >= 3 (got 2).",
+        id="below bound",
     ),
     pytest.param(
         "passive",
@@ -288,8 +291,8 @@ INVALID_OVERRIDES = [
     ),
     pytest.param(
         "active",
-        {"masw": 24},
-        "masw: must be an object (got 24). Parameters: length, step, distance_min, distance_max.",
+        {"windowing": 24},
+        "windowing: must be an object (got 24). Parameters: length, step, min_distance, max_distance.",
         id="number for an object",
     ),
     pytest.param(
@@ -312,8 +315,8 @@ INVALID_OVERRIDES = [
     ),
     pytest.param(
         "active",
-        {"masw": {"distance_min": 50, "distance_max": 10}},
-        "masw: distance_max (10) must be greater than distance_min (50).",
+        {"windowing": {"min_distance": 50, "max_distance": 10}},
+        "windowing: max_distance (10) must be greater than min_distance (50).",
         id="inverted distances",
     ),
 ]
@@ -332,14 +335,14 @@ def test_invalid_overrides_are_explained_for_the_agent(
 
 
 def test_every_problem_gets_its_own_line() -> None:
-    overrides = {"whitening": {"method": "onebit_apd"}, "masw": {"lenght": 24}}
+    overrides = {"whitening": {"method": "onebit_apd"}, "windowing": {"lenght": 24}}
 
     with pytest.raises(PresetError) as caught:
         make_preset("passive", overrides)
 
     assert str(caught.value).splitlines() == [
         "Invalid overrides for preset 'passive':",
-        "- masw.lenght: unknown parameter. Allowed: length, step, distance_min, distance_max. "
+        "- windowing.lenght: unknown parameter. Allowed: length, step, min_distance, max_distance. "
         "Did you mean length?",
         "- whitening.method: unknown method 'onebit_apd'. Allowed: none, onebit, onebit_apod. "
         "Did you mean onebit_apod?",

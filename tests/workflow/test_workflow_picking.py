@@ -6,11 +6,11 @@ from pathlib import Path
 import numpy as np
 from sigpipe.algorithms.presets import make_preset, resolve_preset
 from sigpipe.base.profile import Profile
-from sigpipe.base.window import MASWWindow
 from sigpipe.base.workspace import Folders
 from sigpipe.dataio.dispersion.picks import load_curves
 from sigpipe.dataio.run import load_image
 from sigpipe.dataio.run.finding import IMAGE_FILE
+from sigpipe.objects.window import Window
 from sigpipe.runs.processing import preprocess_records, window_folder
 from synthlines.lines import Line
 from workflow_lines import WORKERS, run_folder
@@ -22,7 +22,7 @@ from paco.workflow.windows import TRIALS_FOLDER, line_length
 Lines = dict[str, tuple[Line, Profile, Folders]]
 
 
-def _imaged(lines: Lines, tmp_path: Path) -> tuple[Line, Profile, Path, list[MASWWindow]]:
+def _imaged(lines: Lines, tmp_path: Path) -> tuple[Line, Profile, Path, list[Window]]:
     """The active line, its profile, and its windows of the line's length imaged in their run's
     folder (the length's trial)."""
     line, profile, _ = lines["active"]

@@ -40,9 +40,9 @@ from sigpipe.algorithms.quality.measures import SignalLimits, line_reach
 from sigpipe.algorithms.quality.signal import trace_snrs
 from sigpipe.algorithms.windowing.building import build_windows
 from sigpipe.base.profile import Profile
-from sigpipe.base.window import MASWParameters, MASWWindow
 from sigpipe.base.workspace import Folders
 from sigpipe.dataio.profile import load_profile
+from sigpipe.objects.window import Window, Windowing
 from synthlines.algorithms.passive import NoiseField
 from synthlines.config import LineFile
 from synthlines.dataio.run import write_run
@@ -74,8 +74,8 @@ class ShotChoice:
     """A window's shot range (m from its middle; None: no bound) and stacking, and its error."""
 
     xmid: float
-    distance_min: float | None
-    distance_max: float | None
+    min_distance: float | None
+    max_distance: float | None
     stacking: Stacking
     error: float
 
@@ -192,16 +192,16 @@ def _key(xmid: float) -> float:
     return round(xmid, 6)
 
 
-def _windows(line: _Line, length: int) -> dict[float, MASWWindow]:
+def _windows(line: _Line, length: int) -> dict[float, Window]:
     """The line's windows of `length` receivers by xmid, every shot off them out to the line's
     reach."""
-    built = build_windows(line.profile, MASWParameters(length=length))
+    built = build_windows(line.profile, Windowing(length=length))
     if line.reach is not None:
         built = [with_shot_range(w, line.profile, None, line.reach) for w in built]
     return {_key(w.xmid): w for w in built}
 
 
-def _image(line: _Line, window: MASWWindow, stacking: Stacking | None = None) -> WindowImage | None:
+def _image(line: _Line, window: Window, stacking: Stacking | None = None) -> WindowImage | None:
     return window_image(
         line.records,
         line.line.receivers,
@@ -221,7 +221,7 @@ def _stackings(line: _Line) -> tuple[Stacking, ...]:
     return PASSIVE_STACKINGS if line.passive_active else ACTIVE_STACKINGS
 
 
-def _workflow_image(line: _Line, window: MASWWindow) -> WindowImage | None:
+def _workflow_image(line: _Line, window: Window) -> WindowImage | None:
     """The window's image as the workflow makes it: PAC's grid, PAC's stacking."""
     return window_image(
         line.records,
@@ -235,7 +235,7 @@ def _workflow_image(line: _Line, window: MASWWindow) -> WindowImage | None:
     )
 
 
-def _error(line: _Line, window: MASWWindow, image: WindowImage | None) -> float:
+def _error(line: _Line, window: Window, image: WindowImage | None) -> float:
     if image is None:
         return 1.0
     x = line.line.receivers[np.array(window.receiver_indices)]
@@ -256,7 +256,7 @@ def _ranges(window_m: float, reach: float | None) -> list[tuple[float | None, fl
     return pairs
 
 
-def _best_range(line: _Line, window: MASWWindow, length: int, stacking: Stacking) -> ShotChoice:
+def _best_range(line: _Line, window: Window, length: int, stacking: Stacking) -> ShotChoice:
     window_m = (length - 1) * line.line.file.receivers.spacing_m
     best: ShotChoice | None = None
     for low, high in _ranges(window_m, line.reach):
@@ -300,13 +300,13 @@ def yardstick(file: LineFile, scratch: Path, sample: int = 1) -> LineYardstick:
     )
 
 
-def _window_measured(line: _Line, window: MASWWindow) -> list[tuple[np.ndarray, np.ndarray]]:
+def _window_measured(line: _Line, window: Window) -> list[tuple[np.ndarray, np.ndarray]]:
     """Each of the window's records' offsets and SNRs at the window's receivers alone."""
     indices = np.array(window.receiver_indices)
     return [
-        (line.measured[p.name][0][indices], line.measured[p.name][1][indices])
-        for p in window.selected_files
-        if p.name in line.measured
+        (line.measured[name][0][indices], line.measured[name][1][indices])
+        for name in window.records
+        if name in line.measured
     ]
 
 
@@ -356,8 +356,8 @@ def code_score(file: LineFile, stick: LineYardstick, scratch: Path) -> CodeScore
             chosen.append(
                 (
                     x,
-                    (ranged.distance_min, ranged.distance_max),
-                    (best.distance_min, best.distance_max),
+                    (ranged.min_distance, ranged.max_distance),
+                    (best.min_distance, best.max_distance),
                 )
             )
     # A clean line draws no noise: its other draw is itself.

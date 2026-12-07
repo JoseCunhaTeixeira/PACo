@@ -6,10 +6,10 @@ from pathlib import Path
 
 from sigpipe.algorithms.picking.dispersion.lines import LineRules, WindowLabels
 from sigpipe.algorithms.picking.dispersion.tracking import PickingParameters
-from sigpipe.base.window import MASWWindow
 from sigpipe.dataio.dispersion.modes import label_run, labels_said, mode_curves, save_modes
 from sigpipe.dataio.run.finding import IMAGE_FILE
 from sigpipe.objects.dispersion import DispersionCurve, mode_name
+from sigpipe.objects.window import Window
 from sigpipe.runs.processing import window_folder
 
 from paco.workflow.record import Choice
@@ -19,7 +19,7 @@ from paco.workflow.windows import WAVE_TYPE
 FUNDAMENTAL = mode_name(WAVE_TYPE, 0)
 
 
-def pick_mode_0(run_folder: Path, windows: Sequence[MASWWindow]) -> dict[str, tuple[Choice, ...]]:
+def pick_mode_0(run_folder: Path, windows: Sequence[Window]) -> dict[str, tuple[Choice, ...]]:
     """Each window's mode 0 picked as PAC's Auto-pick picks it (sigpipe's label_run, LineRules'
     defaults: the windows imaged in `run_folder` labelled together) and saved as its picks (the
     files PAC's picking page reads, marked picked automatically); a window without an image or

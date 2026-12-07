@@ -8,11 +8,11 @@ import pytest
 from sigpipe.algorithms.dispersion.phase_shift import phase_shift
 from sigpipe.algorithms.presets import make_preset
 from sigpipe.algorithms.windowing.building import build_windows
-from sigpipe.base.window import MASWParameters, MASWWindow
 from sigpipe.base.workspace import Folders
 from sigpipe.dataio.profile import load_profile
 from sigpipe.objects.acquisition import LinearAcquisition
 from sigpipe.objects.coordinate import Coordinate
+from sigpipe.objects.window import Window, Windowing
 from sigpipe.transformers.composites import window_correlations
 from synthlines.algorithms.drawing import Family
 from synthlines.algorithms.passive import NoiseField
@@ -47,12 +47,12 @@ PASSIVE = SHOTS.replace(
 )
 
 
-def line_and_windows(file: LineFile, folder: Path, length: int) -> tuple[Line, list[MASWWindow]]:
+def line_and_windows(file: LineFile, folder: Path, length: int) -> tuple[Line, list[Window]]:
     line = make_line(file)
     write_run(line, folder / "input" / "line")
     folders = Folders(input_dir=folder / "input", output_dir=folder / "output", workers=1)
     profile = load_profile("line", folders)
-    return line, build_windows(profile, MASWParameters(length=length))
+    return line, build_windows(profile, Windowing(length=length))
 
 
 def traces(line: Line) -> dict[str, np.ndarray]:
@@ -66,18 +66,16 @@ def test_a_window_keeps_the_shots_in_its_own_range(tmp_path: Path) -> None:
     profile = load_profile(
         "line", Folders(input_dir=tmp_path / "input", output_dir=tmp_path / "output", workers=1)
     )
-    window = build_windows(profile, MASWParameters(length=5))[8]
+    window = build_windows(profile, Windowing(length=5))[8]
 
     ranged = with_shot_range(window, profile, 4.0, 12.0)
 
-    assert (ranged.distance_min, ranged.distance_max) == (4.0, 12.0)
-    assert ranged.selected_files and all(
+    assert (ranged.min_distance, ranged.max_distance) == (4.0, 12.0)
+    assert ranged.records and all(
         4.0 < abs(a.source.x - window.xmid) < 12.0 for a in ranged.acquisitions
     )
-    bounded = build_windows(profile, MASWParameters(length=5, distance_min=4.0, distance_max=12.0))[
-        8
-    ]
-    assert ranged.selected_files == bounded.selected_files
+    bounded = build_windows(profile, Windowing(length=5, min_distance=4.0, max_distance=12.0))[8]
+    assert ranged.records == bounded.records
     assert ranged.receiver_indices == window.receiver_indices
 
 
@@ -95,14 +93,14 @@ def test_the_image_of_one_mode_peaks_on_its_velocity(stacking: str) -> None:
     x = 10.0 + 2.0 * np.arange(12)
     receivers = tuple(Coordinate(x=float(v), y=0.0, z=0.0) for v in x)
     sources = (0.0, 42.0)
-    window = MASWWindow(
+    window = Window(
         xmid=float(x.mean()),
-        selected_files=[Path("a.mseed"), Path("b.mseed")],
-        receiver_indices=list(range(12)),
-        acquisitions=[
+        records=("a.mseed", "b.mseed"),
+        receiver_indices=tuple(range(12)),
+        acquisitions=tuple(
             LinearAcquisition(source=Coordinate(x=s, y=0.0, z=0.0), receivers=receivers)
             for s in sources
-        ],
+        ),
     )
     records = {
         name: _plane_wave(np.abs(x - s), 200.0, 1_000.0, 1_000)
@@ -121,9 +119,7 @@ def test_the_image_of_one_mode_peaks_on_its_velocity(stacking: str) -> None:
 def test_a_window_with_no_shot_has_no_image() -> None:
     x = 10.0 + 2.0 * np.arange(5)
     receivers = tuple(Coordinate(x=float(v), y=0.0, z=0.0) for v in x)
-    window = MASWWindow(
-        xmid=14.0, selected_files=[], receiver_indices=list(range(5)), acquisitions=[]
-    )
+    window = Window(xmid=14.0, records=(), receiver_indices=tuple(range(5)), acquisitions=())
     assert window_image({}, x, window, 1_000.0, (15.0, 50.0), (100.0, 400.0, 31)) is None
     assert receivers  # the window's receivers stand, only its shots are gone
 

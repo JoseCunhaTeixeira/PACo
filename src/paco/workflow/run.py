@@ -13,11 +13,11 @@ from pathlib import Path
 from sigpipe.algorithms.presets import apply_overrides, make_preset, resolve_preset
 from sigpipe.algorithms.quality.measures import SignalLimits
 from sigpipe.base.profile import ProcessingMode, Profile
-from sigpipe.base.window import Exclusions
 from sigpipe.base.workspace import Workspace
 from sigpipe.dataio.profile import load_profile
 from sigpipe.dataio.run import RecordOutcome, WindowOutcome
 from sigpipe.dataio.run.writing import run_lock
+from sigpipe.objects.window import Exclusions
 from sigpipe.runs.line import save_line, save_line_figures
 from sigpipe.runs.measuring import record_reports
 from sigpipe.runs.processing import (
@@ -46,7 +46,7 @@ OWNER = "PACo's workflow"
 # The settings the workflow chooses, by stage: a user's value for one is refused until the chat's
 # constraints meet the workflow's choices (the switch).
 CHOSEN = {
-    "masw": ("length", "distance_min", "distance_max"),
+    "windowing": ("length", "min_distance", "max_distance"),
     "slicing": ("segment_duration", "segment_step"),
 }
 
@@ -102,19 +102,21 @@ def _run(
     line: list[Choice] = []
     reach = next(iter(reports.values())).reach_m if reports else None
     if reach is not None:
-        preset = resolve_preset(apply_overrides(preset, {"masw": {"distance_max": reach}}), profile)
+        preset = resolve_preset(
+            apply_overrides(preset, {"windowing": {"max_distance": reach}}), profile
+        )
         why = (
             "the line's reach: past it from the shots, the traces' median SNR falls under "
             f"{SignalLimits().reach_snr_db:g} dB"
         )
-        line.append(Choice(setting="masw.distance_max", value=f"{reach:g}", why=why))
+        line.append(Choice(setting="windowing.max_distance", value=f"{reach:g}", why=why))
     chosen, readings = line_length(
         profile, preset, records, run_folder, workers, exclusions=exclusions, stop=stop
     )
     preset = at_length(preset, profile, chosen.length)
     line += [chosen.choice, *slicing_choices(preset)]
     windows, ranges = own_ranges(
-        chosen.windows, profile, mode, readings, snrs, preset.masw.distance_max, exclusions
+        chosen.windows, profile, mode, readings, snrs, preset.windowing.max_distance, exclusions
     )
     outcomes = process_windows(
         preset,

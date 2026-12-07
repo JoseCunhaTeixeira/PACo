@@ -53,7 +53,7 @@ def score_line(file: LineFile, scratch: Path, workers: int = 1) -> LineScores:
     started = time.perf_counter()
     run = run_line("line", ProcessingMode(file.mode), None, workspace)
     seconds = time.perf_counter() - started
-    length = int(next(choice.value for choice in run.line if choice.setting == "masw.length"))
+    length = int(next(choice.value for choice in run.line if choice.setting == "windowing.length"))
     low, high = (
         (file.field or NoiseField()).band
         if file.mode == "passive"

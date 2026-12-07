@@ -17,9 +17,9 @@ from sigpipe.algorithms.presets import (
 from sigpipe.algorithms.windowing import build_windows
 from sigpipe.base.profile import Profile, Record
 from sigpipe.base.transformer import Pipeline, Transformer
-from sigpipe.base.window import MASWWindow
 from sigpipe.dataio.stream.loading import read_seismic_header
 from sigpipe.objects.acquisition import LinearAcquisition
+from sigpipe.objects.window import Window
 from sigpipe.transformers import (
     ActiveShotCorrelation,
     Apodize,
@@ -96,7 +96,7 @@ BOTH_MODES = pytest.mark.parametrize(
 )
 # Windows of 24 receivers, as in test_runs.py: see test_default_windows_agree_within_rounding
 # for the default of 5.
-SMALL_WINDOWS = {"masw": {"length": 24, "step": 24}}
+SMALL_WINDOWS = {"windowing": {"length": 24, "step": 24}}
 DEMO_CASES = pytest.mark.parametrize(
     ("profile", "name", "overrides"),
     [
@@ -131,28 +131,28 @@ class Built:
 
     profile: Profile
     preset: ActivePreset | PassivePreset
-    window: MASWWindow
+    window: Window
     preprocessing: Pipeline  # of the window's first record
     image: Pipeline  # of the window
     records_folder: Path  # <folder>/records, the preprocessed records
     window_folder: Path  # <folder>/window, the image
 
 
-def _record(profile: Profile, path: Path) -> Record:
-    (record,) = [record for record in profile.records if record.path == path]
+def _record(profile: Profile, name: str) -> Record:
+    (record,) = [record for record in profile.records if record.path.name == name]
     return record
 
 
 def _build(profile: Profile, name: str, overrides: dict[str, Any], folder: Path) -> Built:
     preset = resolve_preset(make_preset(name, overrides), profile)
-    window = build_windows(profile, preset.masw)[0]
+    window = build_windows(profile, preset.windowing)[0]
     records_folder = folder / "records"
-    record = _record(profile, window.selected_files[0])
+    record = _record(profile, window.records[0])
     preprocessing = RecordPreprocessing(
         preset=preset,
         record=record,
         profile=profile,
-        output_folder=record_folder(records_folder, record),
+        output_folder=record_folder(records_folder, record.path.name),
     ).pipeline()
     image = window_imaging(
         preset, window, records_folder, folder / "window", wave_type="rayleigh"
@@ -162,9 +162,9 @@ def _build(profile: Profile, name: str, overrides: dict[str, Any], folder: Path)
 
 def _run(built: Built) -> None:
     """Preprocess the window's records, then compute its image."""
-    for path in built.window.selected_files:
-        record = _record(built.profile, path)
-        folder = record_folder(built.records_folder, record)
+    for name in built.window.records:
+        record = _record(built.profile, name)
+        folder = record_folder(built.records_folder, name)
         folder.mkdir(parents=True)
         RecordPreprocessing(
             preset=built.preset, record=record, profile=built.profile, output_folder=folder
@@ -180,21 +180,22 @@ def _only[T: Transformer[Any, Any]](pipeline: Pipeline, kind: type[T]) -> T:
 
 
 def _single_pipeline(
-    preset: ActivePreset | PassivePreset, window: MASWWindow, output_folder: Path
+    preset: ActivePreset | PassivePreset, window: Window, input_folder: Path, output_folder: Path
 ) -> Pipeline:
     """PAC's single pipeline per window, from the raw records with the window's receivers, minus
     the padding: what the two-stage path must match bit for bit. A shot's time origin moved by
     the trigger with the muting on, each record's own from its file when none is given (the
     test profile's all say 20 ms)."""
+    paths = [input_folder / name for name in window.records]
     load = Load(
-        file_paths=window.selected_files,
+        file_paths=paths,
         data_type="seismic",
         params={"acquisitions": window.acquisitions, "receivers_to_load": window.receiver_indices},
     )
     if "trigger" in type(preset).model_fields:
         on = stage_kwargs(preset, "muting")["method"] == "mute"
         t0 = stage_kwargs(preset, "trigger")["t0"]
-        triggers = {read_seismic_header(path).trigger_time or 0.0 for path in window.selected_files}
+        triggers = {read_seismic_header(path).trigger_time or 0.0 for path in paths}
         (own,) = triggers
         load = load >> Shift(params={"t0": (t0 if t0 is not None else own) if on else 0.0})
     fields = type(preset).model_fields
@@ -291,7 +292,7 @@ def test_preprocessing_loads_the_whole_record(
     profiles: dict[str, Profile], tmp_path: Path, profile: str, name: str
 ) -> None:
     built = _build(profiles[profile], name, {}, tmp_path)
-    record = _record(built.profile, built.window.selected_files[0])
+    record = _record(built.profile, built.window.records[0])
     load = _only(built.preprocessing, Load)
 
     assert load.file_paths == [record.path]
@@ -311,7 +312,8 @@ def test_the_image_pipeline_reads_the_preprocessed_records(
     load = _only(built.image, Load)
 
     assert load.file_paths == [
-        built.records_folder / path.stem / PREPROCESSED for path in built.window.selected_files
+        record_folder(built.records_folder, record_name) / PREPROCESSED
+        for record_name in built.window.records
     ]
     assert load.data_type == "stream"
     # The window's receivers, as Load's receivers_to_load takes them from the raw records.
@@ -330,8 +332,8 @@ def test_figures_and_results_go_to_their_folders(
     def folders(pipeline: Pipeline) -> set[Path]:
         return {step.folder_path for step in pipeline.steps if isinstance(step, Plot | Save)}
 
-    record = _record(built.profile, built.window.selected_files[0])
-    assert folders(built.preprocessing) == {record_folder(built.records_folder, record)}
+    record = _record(built.profile, built.window.records[0])
+    assert folders(built.preprocessing) == {record_folder(built.records_folder, record.path.name)}
     assert folders(built.image) == {built.window_folder}
     # The stacked correlations plotted (a passive window), then the dispersion image, normalized.
     plots = [step for step in built.image.steps if isinstance(step, Plot)]
@@ -480,8 +482,8 @@ def test_an_unresolved_preset_is_refused(
     missing: str,
 ) -> None:
     preset = make_preset(name, overrides)
-    window = build_windows(profiles[profile], preset.masw)[0]
-    record = _record(profiles[profile], window.selected_files[0])
+    window = build_windows(profiles[profile], preset.windowing)[0]
+    record = _record(profiles[profile], window.records[0])
 
     with pytest.raises(ValueError, match=rf"{re.escape(missing)} is not set: resolve the preset"):
         RecordPreprocessing(
@@ -532,11 +534,13 @@ def test_the_split_runs_and_gives_the_single_pipelines_results(
     _run(built)
     reference = tmp_path / "reference"
     reference.mkdir()
-    _single_pipeline(built.preset, built.window, reference).run(show_log=False)
+    _single_pipeline(built.preset, built.window, built.profile.folder, reference).run(
+        show_log=False
+    )
 
     assert {path.name for path in built.window_folder.iterdir()} == _expected(name)
-    for path in built.window.selected_files:
-        folder = record_folder(built.records_folder, _record(built.profile, path))
+    for record_name in built.window.records:
+        folder = record_folder(built.records_folder, record_name)
         assert {path.name for path in folder.iterdir()} == {"Stream_0000.hdf5", "Stream_0000.png"}
     # The pipeline works in float32 from the loader on, and the stream files keep it: bit for bit
     # on 12 cores. On 4 (CI's runners) the passive correlations round some values differently
@@ -571,7 +575,9 @@ def test_default_windows_agree_within_rounding(
     _run(built)
     reference = tmp_path / "reference"
     reference.mkdir()
-    _single_pipeline(built.preset, built.window, reference).run(show_log=False)
+    _single_pipeline(built.preset, built.window, built.profile.folder, reference).run(
+        show_log=False
+    )
 
     split = _datasets(built.window_folder / "DispersionImage_0000.hdf5")
     single = _datasets(reference / "DispersionImage_0000.hdf5")

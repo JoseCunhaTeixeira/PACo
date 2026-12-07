@@ -11,10 +11,10 @@ from sigpipe.algorithms.quality.measures import SignalLimits
 from sigpipe.algorithms.quality.signal import snr_reach, trace_snrs
 from sigpipe.algorithms.windowing import build_windows
 from sigpipe.base.profile import ProcessingMode, Profile
-from sigpipe.base.window import Exclusions, MASWParameters, MASWWindow
 from sigpipe.base.workspace import Folders
 from sigpipe.dataio.profile import load_profile
 from sigpipe.dataio.run import RunError
+from sigpipe.objects.window import Exclusions, Window, Windowing
 from sigpipe.runs.measuring import record_reports
 from sigpipe.runs.processing import preprocess_records, window_folder
 from sigpipe.transformers.composites import shot_time_s, unmuted_record
@@ -53,7 +53,7 @@ def test_the_line_takes_the_length_read_clean_most(lines: Lines, mode: str, tmp_
     run = _Chosen(lines, mode, tmp_path)
     chosen = run.length
     assert chosen.length in ladder(LADDER, RECEIVERS)
-    assert chosen.choice.setting == "masw.length" and chosen.choice.value == str(chosen.length)
+    assert chosen.choice.setting == "windowing.length" and chosen.choice.value == str(chosen.length)
     assert "read clean" in chosen.choice.why
     assert set(run.readings) == {window.xmid for window in chosen.windows}
     assert all((run.folder / "trials" / f"{n}").is_dir() for n in ladder(LADDER, RECEIVERS))
@@ -91,15 +91,15 @@ def test_active_windows_take_their_own_shot_ranges(lines: Lines, tmp_path: Path)
         run.length.windows, run.profile, ProcessingMode.ACTIVE, run.readings, snrs, reach
     )
     assert [window.xmid for window in ranged] == [window.xmid for window in run.length.windows]
-    assert all(window.selected_files for window in ranged)
+    assert all(window.records for window in ranged)
     for window in ranged:
         made = {choice.setting: choice for choice in choices[window_folder(window.xmid)]}
-        assert set(made) == {"masw.distance_min", "masw.distance_max"}
-        for name, bound in (("min", window.distance_min), ("max", window.distance_max)):
-            assert made[f"masw.distance_{name}"].value == (
+        assert set(made) == {"windowing.min_distance", "windowing.max_distance"}
+        for name, bound in (("min", window.min_distance), ("max", window.max_distance)):
+            assert made[f"windowing.{name}_distance"].value == (
                 "none" if bound is None else f"{bound:g}"
             )
-    assert any(window.distance_min is not None for window in ranged)
+    assert any(window.min_distance is not None for window in ranged)
 
 
 def test_passive_active_windows_take_shots_one_to_two_lengths_away(
@@ -111,14 +111,14 @@ def test_passive_active_windows_take_shots_one_to_two_lengths_away(
     )
     for window in ranged:
         why = choices[window_folder(window.xmid)][0].why
-        if window.distance_min is None:  # no shot one to two lengths away: the line's bounds
+        if window.min_distance is None:  # no shot one to two lengths away: the line's bounds
             assert "leaves it no shot" in why
             continue
         x = [run.profile.receivers[i].x for i in window.receiver_indices]
         span = max(x) - min(x)
-        assert (window.distance_min, window.distance_max) == pytest.approx((span, 2 * span))
+        assert (window.min_distance, window.max_distance) == pytest.approx((span, 2 * span))
         assert "one to two window lengths" in why
-    assert any(window.distance_min is not None for window in ranged)
+    assert any(window.min_distance is not None for window in ranged)
 
 
 def test_passive_windows_keep_their_records(lines: Lines, tmp_path: Path) -> None:
@@ -131,7 +131,9 @@ def test_passive_windows_keep_their_records(lines: Lines, tmp_path: Path) -> Non
 
 def test_a_range_leaving_no_shot_keeps_the_window(lines: Lines) -> None:
     _, profile, _ = lines["active"]
-    window = build_windows(profile, resolve_preset(make_preset("active", None), profile).masw)[0]
+    window = build_windows(profile, resolve_preset(make_preset("active", None), profile).windowing)[
+        0
+    ]
     # Its longest wavelength 2 km: its nearest shot 1 km away, past the line's end.
     far_off = RidgeReading(
         fs=np.array([5.0, 10.0]),
@@ -172,11 +174,11 @@ def test_a_line_tries_the_ladders_lengths_up_to_half_its_receivers() -> None:
     assert ladder(lengths, 4) == ()
 
 
-def _window(demo_input_dir: Path) -> tuple[Profile, MASWWindow]:
+def _window(demo_input_dir: Path) -> tuple[Profile, Window]:
     profile = load_profile(
         "active_test_profile", Folders(input_dir=demo_input_dir, output_dir=demo_input_dir)
     )
-    return profile, build_windows(profile, MASWParameters(length=11, step=24))[1]
+    return profile, build_windows(profile, Windowing(length=11, step=24))[1]
 
 
 def test_a_window_whose_traces_carry_the_wave_throughout_takes_the_lines_reach(
@@ -186,7 +188,7 @@ def test_a_window_whose_traces_carry_the_wave_throughout_takes_the_lines_reach(
 
     ranged = window_range(window, profile, READ, [], 10.0, 5.0, 80.0)
 
-    assert (ranged.distance_min, ranged.distance_max) == (30.0, 80.0)
+    assert (ranged.min_distance, ranged.max_distance) == (30.0, 80.0)
 
 
 def test_a_range_that_would_leave_no_shot_leaves_the_window_as_it_is(
@@ -197,8 +199,8 @@ def test_a_range_that_would_leave_no_shot_leaves_the_window_as_it_is(
 
     ranged = window_range(window, profile, READ, [], 10.0, 5.0, 1.0)
 
-    assert ranged.selected_files == window.selected_files
-    assert (ranged.distance_min, ranged.distance_max) == (window.distance_min, window.distance_max)
+    assert ranged.records == window.records
+    assert (ranged.min_distance, ranged.max_distance) == (window.min_distance, window.max_distance)
 
 
 def test_a_passive_active_window_takes_its_shots_one_to_two_window_lengths_away(
@@ -210,8 +212,8 @@ def test_a_passive_active_window_takes_its_shots_one_to_two_window_lengths_away(
 
     ranged = passive_active_range(window, profile)
 
-    assert (ranged.distance_min, ranged.distance_max) == (15.0, 30.0)
-    assert [path.name for path in ranged.selected_files] == ["117.dat", "149.dat"]
+    assert (ranged.min_distance, ranged.max_distance) == (15.0, 30.0)
+    assert ranged.records == ("117.dat", "149.dat")
 
 
 def test_a_passive_active_range_whose_shots_are_left_out_keeps_the_windows_shots(
@@ -222,8 +224,8 @@ def test_a_passive_active_range_whose_shots_are_left_out_keeps_the_windows_shots
 
     ranged = passive_active_range(window, profile, exclusions=excluded, geometry="shared")
 
-    assert ranged.selected_files == window.selected_files
-    assert (ranged.distance_min, ranged.distance_max) == (window.distance_min, window.distance_max)
+    assert ranged.records == window.records
+    assert (ranged.min_distance, ranged.max_distance) == (window.min_distance, window.max_distance)
 
 
 def test_the_length_trial_slices_each_length_as_its_window_asks() -> None:

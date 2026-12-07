@@ -14,10 +14,10 @@ from typing import Literal
 import numpy as np
 from sigpipe.algorithms.dispersion.phase_shift import phase_shift
 from sigpipe.algorithms.stacking.stream.phase_weighted import pws
-from sigpipe.base.window import MASWWindow
 from sigpipe.objects.dispersion import DispersionImage
 from sigpipe.objects.model import Array, Float32Array, Model
 from sigpipe.objects.stream import Stream
+from sigpipe.objects.window import Window
 from sigpipe.transformers import ActiveShotCorrelation, Apodize, Stack
 
 type Stacking = Literal["linear", "root", "phase_weighted"]
@@ -95,7 +95,7 @@ def virtual_shot(
 def _correlated_image(
     records: Mapping[str, np.ndarray],
     x: np.ndarray,
-    window: MASWWindow,
+    window: Window,
     sampling_hz: float,
     band: tuple[float, float],
     velocities: tuple[float, float, int],
@@ -106,16 +106,16 @@ def _correlated_image(
     the correlations stacked by `method` (phase-weighted as PAC's preset, nu 2, or linearly),
     then phase-shifted from the first receiver. None where no shot is off the window."""
     receivers = np.array(window.receiver_indices)
-    first = records[window.selected_files[0].name]
+    first = records[window.records[0]]
     ts = np.arange(first.shape[1]) / sampling_hz
     streams = [
         Stream(
-            amplitudes=records[path.name][receivers],
+            amplitudes=records[name][receivers],
             times=ts,
             sampling_frequency=sampling_hz,
             acquisition=acq,
         )
-        for path, acq in zip(window.selected_files, window.acquisitions, strict=True)
+        for name, acq in zip(window.records, window.acquisitions, strict=True)
     ]
     correlated = ActiveShotCorrelation(method="cross").transform(
         Apodize(method="hanning", params={"frac": 0.1}).transform(streams)
@@ -145,7 +145,7 @@ def _correlated_image(
 def window_image(
     records: Mapping[str, np.ndarray],
     receiver_x: np.ndarray,
-    window: MASWWindow,
+    window: Window,
     sampling_hz: float,
     band: tuple[float, float],
     velocities: tuple[float, float, int],
@@ -161,7 +161,7 @@ def window_image(
     or linear), the images of its records averaged; a `passive_active` window's from its shots'
     correlations, stacked (None: phase-weighted; or linear). None where the window keeps no
     shot."""
-    if not window.selected_files:
+    if not window.records:
         return None
     receivers = np.array(window.receiver_indices)
     x = receiver_x[receivers]
@@ -176,8 +176,8 @@ def window_image(
     images: list[np.ndarray] = []
     traces = receivers.size
     fs = vs = np.empty(0)
-    for path, acquisition in zip(window.selected_files, window.acquisitions, strict=True):
-        xt = records[path.name][receivers]
+    for name, acquisition in zip(window.records, window.acquisitions, strict=True):
+        xt = records[name][receivers]
         if passive:
             xt, offsets = virtual_shot(xt, sampling_hz, band, SEGMENT_S, method), x - x[0]
         else:

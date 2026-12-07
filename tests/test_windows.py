@@ -8,16 +8,16 @@ from typing import TypedDict
 
 import pytest
 from sigpipe.algorithms.windowing import build_windows
-from sigpipe.base.window import MASWParameters, MASWWindow
 from sigpipe.base.workspace import Folders
 from sigpipe.dataio.profile import load_profile
+from sigpipe.objects.window import Window, Windowing
 
 
 # Format of tests/snapshots/pac_windows.json: the windows PAC's own build_windows gives for the
 # test lines (masw.adapters.windows, PAC's until it took sigpipe's). "generated_with" in the file
 # records the PAC and sigpipe commits used. The cases' distances suit active_test_profile's shots, 24 m apart:
 # some windows keep a shot on each side, some none, and the narrowest band puts shots at exactly
-# distance_min and distance_max, which leave them out.
+# min_distance and max_distance, which leave them out.
 class WindowReference(TypedDict):
     xmid: float
     files: list[str]
@@ -38,13 +38,13 @@ REFERENCE_CASES: list[CaseReference] = json.loads(
 
 def _case_id(case: CaseReference) -> str:
     p = case["params"]
-    return f"{case['profile']}-L{p['length']:g}-S{p['step']:g}-D{p['distance_min']:g}-{p['distance_max']:g}"
+    return f"{case['profile']}-L{p['length']:g}-S{p['step']:g}-D{p['min_distance']:g}-{p['max_distance']:g}"
 
 
-def _describe(window: MASWWindow) -> WindowReference:
+def _describe(window: Window) -> WindowReference:
     return {
         "xmid": window.xmid,
-        "files": [path.name for path in window.selected_files],
+        "files": list(window.records),
         "receivers": [window.receiver_indices[0], window.receiver_indices[-1] + 1],
         "sources": [[a.source.x, a.source.z] for a in window.acquisitions],
     }
@@ -56,14 +56,14 @@ def _describe(window: MASWWindow) -> WindowReference:
 @pytest.mark.parametrize("case", REFERENCE_CASES, ids=_case_id)
 def test_windows_match_pac(demo_folders: Folders, case: CaseReference) -> None:
     profile = load_profile(case["profile"], demo_folders)
-    windows = build_windows(profile, MASWParameters.model_validate(case["params"]))
+    windows = build_windows(profile, Windowing.model_validate(case["params"]))
 
     assert len(windows) == len(case["windows"])
     for window, expected in zip(windows, case["windows"], strict=True):
         actual = _describe(window)
         assert actual["xmid"] == pytest.approx(expected["xmid"], abs=1e-9)
         assert {**actual, "xmid": 0.0} == {**expected, "xmid": 0.0}
-        assert window.receiver_indices == list(range(*expected["receivers"]))
+        assert window.receiver_indices == tuple(range(*expected["receivers"]))
 
 
 def test_reference_covers_skipped_windows() -> None:
@@ -80,10 +80,10 @@ def test_reference_covers_skipped_windows() -> None:
 
 def test_passive_windows_use_the_first_receiver_as_source(demo_folders: Folders) -> None:
     profile = load_profile("passive_test_profile", demo_folders)
-    params = MASWParameters(length=24, step=24, distance_min=0, distance_max=1)
+    params = Windowing(length=24, step=24, min_distance=0, max_distance=1)
 
     for window in build_windows(profile, params):
-        assert len(window.selected_files) == 2
+        assert len(window.records) == 2
         assert all(a.source == a.receivers[0] for a in window.acquisitions)
 
 
@@ -91,7 +91,7 @@ def test_windows_without_valid_shots_are_skipped_with_a_warning(
     demo_folders: Folders, caplog: pytest.LogCaptureFixture
 ) -> None:
     profile = load_profile("active_test_profile", demo_folders)
-    params = MASWParameters(length=24, step=6, distance_min=0.5, distance_max=20)
+    params = Windowing(length=24, step=6, min_distance=0.5, max_distance=20)
 
     with caplog.at_level(logging.WARNING, logger="paco.windows"):
         windows = build_windows(profile, params)
@@ -102,7 +102,7 @@ def test_windows_without_valid_shots_are_skipped_with_a_warning(
 
 def test_length_longer_than_the_line_is_rejected(demo_folders: Folders) -> None:
     profile = load_profile("active_test_profile", demo_folders)
-    params = MASWParameters(length=97, step=1, distance_min=0, distance_max=100)
+    params = Windowing(length=97, step=1, min_distance=0, max_distance=100)
 
     with pytest.raises(ValueError, match=r"length \(97\) exceeds the 96 receivers"):
         build_windows(profile, params)
