@@ -21,19 +21,19 @@ the plan's ranges and, where the plan gives none, in realistic ones within the m
   66.6 Hz, so that its top edge ends inside GRID (BandWavelet.highest_frequency: the modes are
   known up to 120 Hz, and a wavelet reaching past it loses its top in the surface waves, which
   then start before their arrival, by a sixth of their peak on the nearest traces at 120 Hz: see
-  sigpipe.algorithms.forward.modal); mode 0 at strength 1 over all of GRID (1 to 120 Hz), so that
-  the wavelet alone shapes its spectrum (over the wavelet's band its edges would apply twice);
-  mode 1 and mode 2, each absent on one line in four and else 0 to 1.2 times mode 0's over a high
-  band of the wavelet's (mode 1 from 15 to 50 % of its max frequency up to 60 to 100 %, mode 2
-  from 30 to 60 % up to 70 to 100 %; no mode above mode 2, the most the modes' cache holds for
-  the longest line); direct P wave 0.05 to 0.8; head waves 0 to 0.6, reflections 0 to 0.2 and the
-  air wave 0 to 0.5, each absent on one line in four; quality factor log-uniform from 10 to 60
+  sigpipe.algorithms.forward.waveform.modal.shots); mode 0 at strength 1 over all of GRID (1 to
+  120 Hz), so that the wavelet alone shapes its spectrum (over the wavelet's band its edges would
+  apply twice); mode 1 and mode 2, each absent on one line in four and else 0 to 1.2 times mode 0's
+  over a high band of the wavelet's (mode 1 from 15 to 50 % of its max frequency up to 60 to 100 %,
+  mode 2 from 30 to 60 % up to 70 to 100 %; no mode above mode 2, the most the modes' cache holds
+  for the longest line); direct P wave 0.05 to 0.8; head waves 0 to 0.6, reflections 0 to 0.2 and
+  the air wave 0 to 0.5, each absent on one line in four; quality factor log-uniform from 10 to 60
   (rounded to 0.1); a trigger error on one line in three, half of them constant (1 to 20 ms) and
-  half varying (the least 1 to 10 ms, the most 5 ms or more above it, up to 20 ms). A passive
-  line's content is mode 0 alone, its quality factor log-uniform from 30 to 60, and its wavelet a
-  nominal one: it holds no shot, and its field's sources excite mode 0 and mode 1 (sigpipe's
-  algorithms.forward.passive.MODE_1_STRENGTH) whatever its content says, which gives the field its
-  quality factor only.
+  half varying (the least 1 to 10 ms, the most 5 ms or more above it, up to 20 ms). A passive line's
+  content is mode 0 alone, its quality factor log-uniform from 30 to 60, and its wavelet a nominal
+  one: it holds no shot, and its field's sources excite mode 0 and mode 1 (sigpipe's
+  algorithms.forward.waveform.modal.passive.MODE_1_STRENGTH) whatever its content says, which gives
+  the field its quality factor only.
 - Noise: SNR 10, 20 or 40 dB; 0 to 3 bursts and 0 to 3 spikes; traffic on one line in four, 0.5
   to 3 levels; 0 to 3 bad traces, each of a random kind at a receiver of its own; white noise on
   two lines in three and, on one in three, noise limited to a band like machinery's or wind's (a
@@ -57,7 +57,7 @@ lines at least 40 m long (an array of 11.5 m, the shortest, resolves no ridge be
 import math
 
 import numpy as np
-from sigpipe.algorithms.forward.paths import GRID
+from sigpipe.algorithms.forward.waveform.modal.paths import GRID
 from sigpipe.objects.ground import LateralChange
 from sigpipe.objects.modeling import ModeExcitation, PassiveField, ShotContent
 from sigpipe.objects.wavelet import BandWavelet, Wavelet

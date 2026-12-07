@@ -247,7 +247,7 @@ def shear_velocity_score(
 
     The truth is the elastic Vs of the ground. The attenuation's dispersion makes the records' mode
     0 faster than the elastic one above Q_REFERENCE_FREQUENCY (10 Hz) and slower below it, by about
-    gamma·(c/U)·ln(f / 10 Hz) (sigpipe.algorithms.forward.modal.attenuated_phase_velocities; at 120
+    gamma·(c/U)·ln(f / 10 Hz) (sigpipe.algorithms.forward.waveform.modal.modes.attenuated_phase_velocities; at 120
     Hz, 2.7 % faster at Q 30 and 8.2 % at Q 10 where mode 0 is not dispersive, more where it is
     steep): an elastic inversion of these lines reads the layers the high frequencies inform high,
     by several % on the lines of low Q, and the deep ones informed below 10 Hz a little low.

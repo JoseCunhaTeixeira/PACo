@@ -13,8 +13,8 @@ from typing import Any
 
 import numpy as np
 import pytest
-from sigpipe.algorithms.forward.modal import AIR_HIGH_PASS_FREQUENCY
-from sigpipe.algorithms.forward.paths import GRID
+from sigpipe.algorithms.forward.waveform.modal.paths import GRID
+from sigpipe.algorithms.forward.waveform.modal.shots import AIR_HIGH_PASS_FREQUENCY
 from sigpipe.objects.ground import LateralChange
 from sigpipe.objects.model import Model
 from sigpipe.objects.modeling import ModeExcitation, PassiveField, ShotContent
@@ -140,8 +140,11 @@ def test_every_line_is_one_of_its_own_made_of_python_values() -> None:
 # max_trigger_error, and the field's, sigpipe's PassiveField: source_count, min_distance,
 # max_distance, azimuth_spread_degrees, azimuth_degrees, min_frequency and max_frequency), the 260
 # then compared with the ones before, equal value by value: the old keys rebuilt from the new ones
-# gave the old digest, cf6356a5, each time.
-FINGERPRINT = "4243344e0632be4ef4076f9f920df5dfa27219a94e648009070efdf44e988fb1"
+# gave the old digest, cf6356a5, each time. Last pinned when the specfem2d settings became
+# sigpipe's Specfem2D, named in full (geometry, absorbing_boundary, time_step, pml_element_count,
+# max_pml_stretching, bulk_quality_factor, standard_linear_solid_count, source_type,
+# par_file_entries): the 260 without them equal to the ones before, and theirs the same defaults.
+FINGERPRINT = "539e7e4f6b9b7c94f30e2dd599e88a31b0df31e0cd2ccf5f0c3f1d64fba08911"
 PINNED_NUMPY = "2.5.3"
 
 

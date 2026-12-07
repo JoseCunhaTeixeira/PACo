@@ -35,8 +35,8 @@ import numpy as np
 from matplotlib.axes import Axes
 from matplotlib.figure import Figure
 from sigpipe.algorithms.dispersion.phase_shift import phase_shift
-from sigpipe.algorithms.forward.passive import MODE_1_STRENGTH
-from sigpipe.algorithms.forward.paths import GRID
+from sigpipe.algorithms.forward.waveform.modal.passive import MODE_1_STRENGTH
+from sigpipe.algorithms.forward.waveform.modal.paths import GRID
 from sigpipe.algorithms.windowing.building import build_windows
 from sigpipe.base.workspace import Folders
 from sigpipe.dataio.profile import load_profile
