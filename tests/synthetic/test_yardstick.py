@@ -44,7 +44,8 @@ SHOTS = LineFile(
 SHORT = SHOTS.replace(receivers=Receivers(count=16, spacing=2.0))
 # Its wave fades within the line: a reach; and on this draw (seed 11) three of the windows
 # compared hold traces that carry the wave throughout.
-NOISY = SHOTS.replace(noise=Noise(snr_db=3.0), seed=11)
+# Noise 15 dB under the signal: the wave fades within some windows' own shots and not others'.
+NOISY = SHOTS.replace(noise=Noise(snr_db=15.0), seed=11)
 PASSIVE = SHOTS.replace(
     mode="passive",
     shots=Shots(),

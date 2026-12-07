@@ -35,7 +35,6 @@ import numpy as np
 from matplotlib.axes import Axes
 from matplotlib.figure import Figure
 from sigpipe.algorithms.dispersion.phase_shift import phase_shift
-from sigpipe.algorithms.forward.waveform.modal.passive import MODE_1_STRENGTH
 from sigpipe.algorithms.forward.waveform.modal.paths import GRID
 from sigpipe.algorithms.windowing.building import build_windows
 from sigpipe.base.workspace import Folders
@@ -250,8 +249,8 @@ def describe(line: Line, name: str) -> list[str]:
         )
         geometry += f"; windows of {window_length(file)} receivers"
         content = (
-            f"Q {content_of.quality_factor:g}; mode 0 and mode 1 ({MODE_1_STRENGTH:g} of mode "
-            "0's at every source); "
+            f"Q {content_of.quality_factor:g}; modes 0 and 1 as each source, a vertical force at "
+            "the surface, excites them; "
             f"{field.source_count} noise sources "
             f"{field.min_distance:g} to {field.max_distance:g} m away, over "
             f"{field.azimuth_spread_degrees:g} degrees around {field.azimuth_degrees:g} (0: beyond "

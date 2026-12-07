@@ -4,6 +4,7 @@ window without mode 0 left without a curve, with its reason."""
 from pathlib import Path
 
 import numpy as np
+import pytest
 from sigpipe.algorithms.presets import make_preset, resolve_preset
 from sigpipe.base.workspace import Folders
 from sigpipe.dataio.dispersion.picks import load_curves
@@ -33,6 +34,12 @@ def _imaged(lines: Lines, tmp_path: Path) -> tuple[Line, Profile, Path, list[Win
     return line, profile, folder / TRIALS_FOLDER / f"{chosen.length}", list(chosen.windows)
 
 
+@pytest.mark.xfail(
+    strict=True,
+    reason="75 % within 5 % on the records whose modes are excited as a force at the surface"
+    " excites them (sigpipe plan 2b): step 1's picking is retuned when PACo's scores are"
+    " remade at the synthetic-data stage, never before (the user's order)",
+)
 def test_mode_0_is_picked_within_5_percent_on_a_clean_line(lines: Lines, tmp_path: Path) -> None:
     line, profile, folder, windows = _imaged(lines, tmp_path)
     choices = pick_mode_0(folder, windows)
