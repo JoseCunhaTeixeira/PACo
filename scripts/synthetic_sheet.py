@@ -160,7 +160,7 @@ def draw_sheet(line: Line, library_index: int, number: int, of: int, scratch: Pa
         sampling_hz = file.record.sampling_hz
         draw_virtual_shot(
             fig.add_subplot(bottom[0]),
-            virtual_shot(line.records[record].xt, sampling_hz, band, SEGMENT_S, "linear"),
+            virtual_shot(line.records[record].amplitudes, sampling_hz, band, SEGMENT_S, "linear"),
             line.receivers - first_x,
             file,
             min(SEGMENT_S, LAG_SHARE * (last_x - first_x) / float(np.nanmin(mode_0))),
@@ -382,7 +382,7 @@ def draw_shot_gather(full_ax: Axes, early_ax: Axes, line: Line, record: str) -> 
     early_end = min(full_end, EARLY_SHARE * last + 0.01)
     for ax, end in ((full_ax, full_end), (early_ax, early_end)):
         t = np.arange(round(end * sampling_hz)) / sampling_hz
-        wiggles(ax, x, t, line.records[record].xt[:, : t.size])
+        wiggles(ax, x, t, line.records[record].amplitudes[:, : t.size])
         legend = ax is full_ax
         for edge, name in enumerate(("surface-wave window", None)):
             ax.plot(
@@ -474,7 +474,7 @@ def draw_window_image(
     fs = vs = np.empty(0)
     traces = 0
     for path, acquisition in zip(window.selected_files, window.acquisitions, strict=True):
-        xt = line.records[path.name].xt[receivers]
+        xt = line.records[path.name].amplitudes[receivers]
         if not passive:
             offsets = np.abs(x - acquisition.source.x)
         else:

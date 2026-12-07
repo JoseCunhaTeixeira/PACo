@@ -14,10 +14,10 @@ from typing import Literal
 import numpy as np
 from sigpipe.algorithms.dispersion.phase_shift import phase_shift
 from sigpipe.algorithms.stacking.stream.phase_weighted import pws
-from sigpipe.base.stream import Stream
 from sigpipe.base.window import MASWWindow
 from sigpipe.objects.dispersion import DispersionImage
 from sigpipe.objects.model import Array, Float32Array, Model
+from sigpipe.objects.stream import Stream
 from sigpipe.transformers import ActiveShotCorrelation, Apodize, Stack
 
 type Stacking = Literal["linear", "root", "phase_weighted"]
@@ -109,7 +109,12 @@ def _correlated_image(
     first = records[window.selected_files[0].name]
     ts = np.arange(first.shape[1]) / sampling_hz
     streams = [
-        Stream(xt=records[path.name][receivers], ts=ts, sampling_freq=sampling_hz, acquisition=acq)
+        Stream(
+            amplitudes=records[path.name][receivers],
+            times=ts,
+            sampling_frequency=sampling_hz,
+            acquisition=acq,
+        )
         for path, acq in zip(window.selected_files, window.acquisitions, strict=True)
     ]
     correlated = ActiveShotCorrelation(method="cross").transform(
@@ -123,7 +128,7 @@ def _correlated_image(
     keep = offsets > 0  # the virtual source's own trace holds no wave to shift
     low, high, count = velocities
     fs, vs, values = phase_shift(
-        stacked.xt[keep], sampling_hz, offsets[keep], fmin=band[0], fmax=band[1], vmin=low,
+        stacked.amplitudes[keep], sampling_hz, offsets[keep], fmin=band[0], fmax=band[1], vmin=low,
         vmax=high, nv=count,
     )  # fmt: skip
     spacing = float(np.median(np.abs(np.diff(x)))) if x.size > 1 else 0.0

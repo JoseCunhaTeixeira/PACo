@@ -57,7 +57,7 @@ def line_and_windows(file: LineFile, folder: Path, length: int) -> tuple[Line, l
 
 def traces(line: Line) -> dict[str, np.ndarray]:
     """Each record's traces, as window_image reads them."""
-    return {name: stream.xt for name, stream in line.records.items()}
+    return {name: stream.amplitudes for name, stream in line.records.items()}
 
 
 def test_a_window_keeps_the_shots_in_its_own_range(tmp_path: Path) -> None:
@@ -173,7 +173,7 @@ def test_a_passive_active_window_is_imaged_from_its_shots_correlations(
     stacked = window_correlations(preset, window, line.records)  # pyright: ignore[reportArgumentType]
     x = line.receivers[np.array(window.receiver_indices)]
     _, _, expected = phase_shift(
-        stacked.xt[1:], SAMPLING_HZ, np.abs(x - x[0])[1:], fmin=8.0, fmax=40.0, vmin=80.0,
+        stacked.amplitudes[1:], SAMPLING_HZ, np.abs(x - x[0])[1:], fmin=8.0, fmax=40.0, vmin=80.0,
         vmax=800.0, nv=361,
     )  # fmt: skip
     assert image is not None and image.trace_count == x.size - 1

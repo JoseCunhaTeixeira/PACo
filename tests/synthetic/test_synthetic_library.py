@@ -400,8 +400,8 @@ def test_each_smoke_line_is_made_as_its_spec_says() -> None:
         assert len(line.truth.sources) == shot_records
         samples = round(file.record.duration_s * file.record.sampling_hz)
         for stream in line.records.values():
-            assert stream.xt.shape == (file.receivers.count, samples)
-            assert np.isfinite(stream.xt).all()
+            assert stream.amplitudes.shape == (file.receivers.count, samples)
+            assert np.isfinite(stream.amplitudes).all()
 
 
 # What a line costs to make.

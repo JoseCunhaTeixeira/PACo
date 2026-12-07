@@ -18,9 +18,9 @@ from sigpipe.algorithms.presets import (
 )
 from sigpipe.base.explaining import explain_errors
 from sigpipe.base.profile import Profile
-from sigpipe.base.stream import Stream
 from sigpipe.base.window import MASWParameters
 from sigpipe.objects.acquisition import LinearAcquisition
+from sigpipe.objects.stream import Stream
 from sigpipe.transformers import Filter, Load, Slice
 
 # PAC's form defaults (ActiveConfigForm.tsx and PassiveConfigForm.tsx): the shots' distances left
@@ -504,7 +504,7 @@ def test_derived_filter_band_passes_sigpipe_where_pacs_default_fails(
     Filter(**transformer_kwargs(preset, "filtering")).transform([stream])
 
     # PAC's form default, fmax at Nyquist, is what sigpipe's filter rejects.
-    with pytest.raises(ValueError, match=r"fmax < sampling_freq/2"):
+    with pytest.raises(ValueError, match=r"fmax < sampling_frequency/2"):
         Filter(
             method="iir", params={"fmin": 0.0, "fmax": profile.nyquist_hz, "order": 4}
         ).transform([stream])

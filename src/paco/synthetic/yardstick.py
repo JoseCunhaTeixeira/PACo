@@ -181,7 +181,7 @@ def _prepared(file: LineFile, scratch: Path) -> _Line:
     grid = make_preset(file.mode, None).model_dump()["dispersion"]  # PAC's, as cap_band reads it
     workflow_band = (float(grid["fmin"]), min(float(grid["fmax"]), file.record.sampling_hz / 2))
     workflow_velocities = (float(grid["vmin"]), float(grid["vmax"]), int(grid["nv"]))
-    records = {name: stream.xt for name, stream in line.records.items()}
+    records = {name: stream.amplitudes for name, stream in line.records.items()}
     return _Line(
         line, records, profile, passive, band, velocities, reach, measured,
         file.mode == "passive-active", workflow_band, workflow_velocities,

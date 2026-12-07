@@ -251,7 +251,7 @@ def scored(name: str, pad: int | None) -> MuteScore:
     """The scores of the mute of record `name` that keeps its true window widened by `pad` samples
     (None: no mute)."""
     truth = built().truth
-    raw = built().records[name].xt
+    raw = built().records[name].amplitudes
     surface, body = truth.parts(name)
     window = truth.surface_window(name)
     muted = raw if pad is None else window_mute(raw, window, pad)
@@ -261,7 +261,7 @@ def scored(name: str, pad: int | None) -> MuteScore:
 def test_parts_are_the_shot_s_surface_and_body_waves_whose_sum_is_the_clean_record() -> None:
     line = built()
     for name, stream in line.records.items():
-        record = stream.xt
+        record = stream.amplitudes
         surface, body = line.truth.parts(name)
         shot = line.truth.shot(name)
         assert np.array_equal(surface, shot.surface) and np.array_equal(body, shot.body)
@@ -312,7 +312,7 @@ def test_a_dead_trace_of_a_real_shot_is_left_out() -> None:
     line = built()
     alive = [i for i in range(SPEC.receivers.count) if i != DEAD]
     for name, stream in line.records.items():
-        raw = stream.xt
+        raw = stream.amplitudes
         assert not raw[DEAD].any()
         surface, body = line.truth.parts(name)
         window = line.truth.surface_window(name)

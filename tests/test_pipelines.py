@@ -194,7 +194,7 @@ def _single_pipeline(
     if "trigger" in type(preset).model_fields:
         on = stage_kwargs(preset, "muting")["method"] == "mute"
         t0 = stage_kwargs(preset, "trigger")["t0"]
-        triggers = {read_seismic_header(path).trigger_s or 0.0 for path in window.selected_files}
+        triggers = {read_seismic_header(path).trigger_time or 0.0 for path in window.selected_files}
         (own,) = triggers
         load = load >> Shift(params={"t0": (t0 if t0 is not None else own) if on else 0.0})
     fields = type(preset).model_fields
