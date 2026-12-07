@@ -183,10 +183,14 @@ def _prepared(file: LineFile, scratch: Path) -> _Line:
     velocities = (ROOM[0] * float(found.min()), ROOM[1] * float(found.max()), VELOCITIES)
     grid = make_preset(file.mode, None).model_dump()["dispersion"]  # PAC's, as cap_band reads it
     workflow_band = (
-        float(grid["fmin"]),
-        min(float(grid["fmax"]), file.record.sampling_frequency / 2),
+        float(grid["min_frequency"]),
+        min(float(grid["max_frequency"]), file.record.sampling_frequency / 2),
     )
-    workflow_velocities = (float(grid["vmin"]), float(grid["vmax"]), int(grid["nv"]))
+    workflow_velocities = (
+        float(grid["min_velocity"]),
+        float(grid["max_velocity"]),
+        int(grid["velocity_count"]),
+    )
     records = {name: stream.amplitudes for name, stream in line.records.items()}
     return _Line(
         line, records, profile, passive, band, velocities, reach, measured,

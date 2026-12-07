@@ -34,8 +34,8 @@ from pathlib import Path
 import numpy as np
 from matplotlib.axes import Axes
 from matplotlib.figure import Figure
-from sigpipe.algorithms.dispersion.phase_shift import phase_shift
 from sigpipe.algorithms.forward.waveform.modal.paths import GRID
+from sigpipe.algorithms.imaging.phase_shift import phase_shift
 from sigpipe.algorithms.windowing.building import build_windows
 from sigpipe.base.workspace import Folders
 from sigpipe.dataio.profile import load_profile
@@ -501,11 +501,11 @@ def draw_window_image(
             xt[keep],
             sampling_frequency,
             offsets[keep],
-            fmin=band[0],
-            fmax=band[1],
-            vmin=SLOWEST_SHARE * float(np.nanmin(mode_0)),
-            vmax=FASTEST_SHARE * float(np.nanmax(mode_0)),
-            nv=VELOCITIES,
+            min_frequency=band[0],
+            max_frequency=band[1],
+            min_velocity=SLOWEST_SHARE * float(np.nanmin(mode_0)),
+            max_velocity=FASTEST_SHARE * float(np.nanmax(mode_0)),
+            velocity_count=VELOCITIES,
         )
         images.append(image)
     image = np.mean(images, axis=0)

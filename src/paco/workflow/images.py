@@ -1,5 +1,5 @@
 """A window's dispersion image at given settings, made in memory from a line's records: the
-phase shift (sigpipe.algorithms.dispersion.phase_shift) of each shot over the window's traces off
+phase shift (sigpipe.algorithms.imaging.phase_shift) of each shot over the window's traces off
 the source, the shots' images stacked as PAC stacks an active window's (linearly) or by their
 square root (the yardstick's other stacking); a passive window's from its virtual shot, the
 correlations of its receivers with its first, stacked over the record's segments as PAC stacks
@@ -12,8 +12,8 @@ from collections.abc import Mapping
 from typing import Literal
 
 import numpy as np
-from sigpipe.algorithms.dispersion.phase_shift import phase_shift
-from sigpipe.algorithms.stacking.stream.phase_weighted import pws
+from sigpipe.algorithms.imaging.phase_shift import phase_shift
+from sigpipe.algorithms.processing.stacking.phase_weighted import phase_weighted_stack
 from sigpipe.objects.dispersion import DispersionImage
 from sigpipe.objects.model import Array, Float32Array, Model
 from sigpipe.objects.stream import Stream
@@ -86,7 +86,9 @@ def virtual_shot(
     if stacking == "linear":
         full = each.sum(axis=1)
     elif stacking == "phase_weighted":
-        full = np.stack([pws(each[r], nu=2) for r in range(each.shape[0])])
+        full = np.stack(
+            [phase_weighted_stack(each[r], coherence_power=2) for r in range(each.shape[0])]
+        )
     else:
         raise ValueError(f"a virtual shot is stacked phase-weighted or linearly, not {stacking!r}")
     return full[:, :n] + np.concatenate((full[:, :1], full[:, :-n:-1]), axis=1)
@@ -103,8 +105,8 @@ def _correlated_image(
 ) -> WindowImage | None:
     """A passive-active window's image as PAC's pipeline makes it: its shots' gathers tapered,
     each correlated with the receiver nearest its shot (seen from the window's first receiver),
-    the correlations stacked by `method` (phase-weighted as PAC's preset, nu 2, or linearly),
-    then phase-shifted from the first receiver. None where no shot is off the window."""
+    the correlations stacked by `method` (phase-weighted as PAC's preset, coherence power 2, or
+    linearly), then phase-shifted from the first receiver. None where no shot is off the window."""
     receivers = np.array(window.receiver_indices)
     first = records[window.records[0]]
     ts = np.arange(first.shape[1]) / sampling_hz
@@ -118,19 +120,25 @@ def _correlated_image(
         for name, acq in zip(window.records, window.acquisitions, strict=True)
     ]
     correlated = ActiveShotCorrelation(method="cross").transform(
-        Apodize(method="hanning", params={"frac": 0.1}).transform(streams)
+        Apodize(method="hanning", params={"taper_fraction": 0.1}).transform(streams)
     )
     if not correlated:
         return None
-    stage: dict[str, object] = {"nu": 2} if method == "phase_weighted" else {}
+    stage: dict[str, object] = {"coherence_power": 2} if method == "phase_weighted" else {}
     stacked = Stack(method=method, params=stage).transform(correlated)[0]
     offsets = np.abs(x - x[0])
     keep = offsets > 0  # the virtual source's own trace holds no wave to shift
     low, high, count = velocities
     fs, vs, values = phase_shift(
-        stacked.amplitudes[keep], sampling_hz, offsets[keep], fmin=band[0], fmax=band[1], vmin=low,
-        vmax=high, nv=count,
-    )  # fmt: skip
+        stacked.amplitudes[keep],
+        sampling_hz,
+        offsets[keep],
+        min_frequency=band[0],
+        max_frequency=band[1],
+        min_velocity=low,
+        max_velocity=high,
+        velocity_count=count,
+    )
     spacing = float(np.median(np.abs(np.diff(x)))) if x.size > 1 else 0.0
     return WindowImage(
         frequencies=np.asarray(fs),
@@ -185,9 +193,15 @@ def window_image(
         keep = offsets > 0  # a trace at the source holds no wave to shift
         traces = min(traces, int(keep.sum()))
         fs, vs, image = phase_shift(
-            xt[keep], sampling_hz, offsets[keep], fmin=band[0], fmax=band[1], vmin=low, vmax=high,
-            nv=count,
-        )  # fmt: skip
+            xt[keep],
+            sampling_hz,
+            offsets[keep],
+            min_frequency=band[0],
+            max_frequency=band[1],
+            min_velocity=low,
+            max_velocity=high,
+            velocity_count=count,
+        )
         images.append(image)
     cube = np.stack(images)
     values = np.mean(np.sqrt(cube), axis=0) ** 2 if method == "root" else cube.mean(axis=0)

@@ -27,7 +27,9 @@ RUN = WorkflowRun(
             Choice(setting="windowing.min_distance", value="4.5", why="past the near field"),
         )
     },
-    records={"1.dat": (Choice(setting="trigger.t0", value="0.012", why="its first breaks"),)},
+    records={
+        "1.dat": (Choice(setting="trigger.trigger_time", value="0.012", why="its first breaks"),)
+    },
     failures=(Failure(where="xmid_30.00", error="RunError: no shot"),),
 )
 

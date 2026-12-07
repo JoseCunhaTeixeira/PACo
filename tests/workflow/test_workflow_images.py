@@ -5,8 +5,8 @@ from pathlib import Path
 
 import numpy as np
 import pytest
-from sigpipe.algorithms.dispersion.phase_shift import phase_shift
 from sigpipe.algorithms.forward.families import Family
+from sigpipe.algorithms.imaging.phase_shift import phase_shift
 from sigpipe.algorithms.presets import make_preset
 from sigpipe.algorithms.windowing.building import build_windows
 from sigpipe.base.workspace import Folders
@@ -161,7 +161,7 @@ def test_a_passive_active_window_is_imaged_from_its_shots_correlations(
     # PAC's pipeline: each shot's gather correlated with the receiver nearest its shot, the
     # correlations stacked (PAC's stage, or linearly), then the phase shift from the first.
     stage = (
-        {"method": "phase_weighted", "nu": 2}
+        {"method": "phase_weighted", "coherence_power": 2}
         if stacking == "phase_weighted"
         else {"method": "linear"}
     )
@@ -170,9 +170,15 @@ def test_a_passive_active_window_is_imaged_from_its_shots_correlations(
     stacked = window_correlations(preset, window, line.records)  # pyright: ignore[reportArgumentType]
     x = line.receiver_positions[np.array(window.receiver_indices)]
     _, _, expected = phase_shift(
-        stacked.amplitudes[1:], SAMPLING_FREQUENCY, np.abs(x - x[0])[1:], fmin=8.0, fmax=40.0,
-        vmin=80.0, vmax=800.0, nv=361,
-    )  # fmt: skip
+        stacked.amplitudes[1:],
+        SAMPLING_FREQUENCY,
+        np.abs(x - x[0])[1:],
+        min_frequency=8.0,
+        max_frequency=40.0,
+        min_velocity=80.0,
+        max_velocity=800.0,
+        velocity_count=361,
+    )
     assert image is not None and image.trace_count == x.size - 1
     np.testing.assert_allclose(image.energies, expected, rtol=1e-6, atol=1e-9)
 

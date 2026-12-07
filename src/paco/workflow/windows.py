@@ -311,14 +311,18 @@ def _geometry(window: Window, profile: Profile) -> tuple[float, float]:
 SEGMENT_CROSSINGS = 10.0
 
 
-def sized_slicing(length: int, profile: Profile, vmin: float) -> dict[str, dict[str, float]]:
+def sized_slicing(
+    length: int, profile: Profile, min_velocity: float
+) -> dict[str, dict[str, float]]:
     """Segments for windows of `length` receivers, end to end, as long as the slowest wave takes
     to cross such a window `SEGMENT_CROSSINGS` times, within a tenth of a second and the
     shortest record."""
     xs = sorted(receiver.x for receiver in profile.receivers)
     spacing = float(np.median(np.diff(xs))) if len(xs) > 1 else 0.0
     shortest = min(record.duration for record in profile.records)
-    seconds = min(max(round(SEGMENT_CROSSINGS * (length - 1) * spacing / vmin, 2), 0.1), shortest)
+    seconds = min(
+        max(round(SEGMENT_CROSSINGS * (length - 1) * spacing / min_velocity, 2), 0.1), shortest
+    )
     return {"slicing": {"segment_duration": seconds, "segment_step": seconds}}
 
 

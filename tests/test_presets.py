@@ -3,7 +3,6 @@ from pathlib import Path
 
 import pytest
 from pydantic import BaseModel, TypeAdapter, ValidationError
-from sigpipe.algorithms import WHITENING_METHODS
 from sigpipe.algorithms.picking.dispersion.tracking import PickingParameters
 from sigpipe.algorithms.presets import (
     ActivePreset,
@@ -16,6 +15,7 @@ from sigpipe.algorithms.presets import (
     schema_size,
     transformer_kwargs,
 )
+from sigpipe.algorithms.registries import WHITENING_METHODS
 from sigpipe.base.explaining import explain_errors
 from sigpipe.objects.acquisition import LinearAcquisition
 from sigpipe.objects.inversion import FixedLayers, Sampling
@@ -28,13 +28,19 @@ from sigpipe.transformers import Filter, Load, Slice
 # out, none (the nearest from 0, the farthest at any distance).
 # PACo's window length is 5 receivers, where PAC's form has 3.
 WINDOWING_DEFAULTS = {"length": 5, "step": 1, "min_distance": None, "max_distance": None}
-DISPERSION_DEFAULTS = {"fmin": 0.0, "fmax": 100.0, "vmin": 1.0, "vmax": 1_000.0, "nv": 1_000}
+DISPERSION_DEFAULTS = {
+    "min_frequency": 0.0,
+    "max_frequency": 100.0,
+    "min_velocity": 1.0,
+    "max_velocity": 1_000.0,
+    "velocity_count": 1_000,
+}
 
 ACTIVE_DEFAULTS = {
     "mode": "active",
     "windowing": WINDOWING_DEFAULTS,
     # Each record's own, from its file, applied with the muting on (the trigger is part of it).
-    "trigger": {"t0": None},
+    "trigger": {"trigger_time": None},
     "muting": {"method": "none"},
     "filtering": {"method": "none"},
     "dispersion": DISPERSION_DEFAULTS,
@@ -45,10 +51,10 @@ ACTIVE_DEFAULTS = {
 PASSIVE_ACTIVE_DEFAULTS = {
     "mode": "passive-active",
     "windowing": WINDOWING_DEFAULTS,
-    "trigger": {"t0": None},
+    "trigger": {"trigger_time": None},
     "muting": {"method": "none"},
     "filtering": {"method": "none"},
-    "stacking": {"method": "phase_weighted", "nu": 2},
+    "stacking": {"method": "phase_weighted", "coherence_power": 2},
     "dispersion": DISPERSION_DEFAULTS,
 }
 
@@ -60,10 +66,10 @@ PASSIVE_DEFAULTS = {
     "windowing": WINDOWING_DEFAULTS,
     "filtering": {"method": "none"},
     "slicing": {"segment_duration": 1.0, "segment_step": 1.0},
-    "selection": {"method": "fk", "threshold": 0.2, "vmin": None, "vmax": None},
+    "selection": {"method": "fk", "threshold": 0.2, "min_velocity": None, "max_velocity": None},
     "whitening": {"method": "onebit"},
     "normalization": {"method": "onebit"},
-    "stacking": {"method": "phase_weighted", "nu": 2},
+    "stacking": {"method": "phase_weighted", "coherence_power": 2},
     "dispersion": DISPERSION_DEFAULTS,
 }
 
@@ -84,13 +90,15 @@ def test_passive_active_preset_holds_pacs_defaults() -> None:
 
 
 def test_an_active_profile_can_be_processed_passive_active(profiles: dict[str, Profile]) -> None:
-    preset = make_preset("passive-active", {"stacking": {"method": "phase_weighted", "nu": 2}})
+    preset = make_preset(
+        "passive-active", {"stacking": {"method": "phase_weighted", "coherence_power": 2}}
+    )
 
     resolved = resolve_preset(preset, profiles["active_test_profile"])
 
     assert (resolved.mode, resolved.model_dump()["stacking"]) == (
         "passive-active",
-        {"method": "phase_weighted", "nu": 2.0},
+        {"method": "phase_weighted", "coherence_power": 2.0},
     )
 
 
@@ -111,7 +119,7 @@ def test_presets_are_frozen() -> None:
 
 @pytest.mark.parametrize("name", ["active", "passive", "passive-active"])
 def test_presets_round_trip_through_json(name: str) -> None:
-    preset = make_preset(name, {"filtering": {"method": "iir", "fmin": 5}})
+    preset = make_preset(name, {"filtering": {"method": "iir", "min_frequency": 5}})
 
     assert TypeAdapter(Preset).validate_json(preset.model_dump_json()) == preset
 
@@ -120,9 +128,11 @@ def test_presets_round_trip_through_json(name: str) -> None:
 
 
 def test_overriding_a_field_keeps_the_other_values() -> None:
-    preset = make_preset("passive", {"dispersion": {"fmax": 60}, "windowing": {"length": 24}})
+    preset = make_preset(
+        "passive", {"dispersion": {"max_frequency": 60}, "windowing": {"length": 24}}
+    )
 
-    assert preset.model_dump()["dispersion"] == DISPERSION_DEFAULTS | {"fmax": 60.0}
+    assert preset.model_dump()["dispersion"] == DISPERSION_DEFAULTS | {"max_frequency": 60.0}
     assert preset.windowing.model_dump() == WINDOWING_DEFAULTS | {"length": 24}
     assert preset.model_dump(exclude={"dispersion", "windowing"}) == make_preset(
         "passive"
@@ -136,34 +146,39 @@ def test_overriding_a_field_keeps_the_other_values() -> None:
             "active",
             "muting",
             {"method": "mute"},
-            # Each bound left out (none, no stand-in value); the width derived: one sample.
+            # Each bound left out (none, no stand-in value); the pulse derived: one sample.
             {
                 "method": "mute",
-                "tmin": None,
-                "tmax": None,
-                "vmin": None,
-                "vmax": None,
-                "width": None,
-                "taper": 0,
+                "min_time": None,
+                "max_time": None,
+                "min_velocity": None,
+                "max_velocity": None,
+                "pulse_duration": None,
+                "taper_sample_count": 0,
             },
         ),
         (
             "active",
             "filtering",
             {"method": "iir"},
-            {"method": "iir", "fmin": 0.0, "fmax": None, "order": 4},
+            {"method": "iir", "min_frequency": 0.0, "max_frequency": None, "order": 4},
         ),
         (
             "passive",
             "selection",
             {"method": "fk"},
-            {"method": "fk", "threshold": 0.2, "vmin": None, "vmax": None},
+            {"method": "fk", "threshold": 0.2, "min_velocity": None, "max_velocity": None},
         ),
         (
             "passive",
             "whitening",
             {"method": "onebit_apod"},
-            {"method": "onebit_apod", "fmin": 0.0, "fmax": None, "taper_width_Hz": 5.0},
+            {
+                "method": "onebit_apod",
+                "min_frequency": 0.0,
+                "max_frequency": None,
+                "taper_bandwidth": 5.0,
+            },
         ),
         ("passive", "whitening", {"method": "onebit"}, {"method": "onebit"}),
         ("passive", "normalization", {"method": "onebit"}, {"method": "onebit"}),
@@ -171,10 +186,10 @@ def test_overriding_a_field_keeps_the_other_values() -> None:
             "passive",
             "stacking",
             {"method": "phase_weighted"},
-            {"method": "phase_weighted", "nu": 2},
+            {"method": "phase_weighted", "coherence_power": 2},
         ),
-        ("passive", "stacking", {"method": "root"}, {"method": "root", "n": 2}),
-        ("active", "image_stacking", {"method": "root"}, {"method": "root", "n": 2}),
+        ("passive", "stacking", {"method": "root"}, {"method": "root", "root_order": 2}),
+        ("active", "image_stacking", {"method": "root"}, {"method": "root", "root_order": 2}),
     ],
     ids=lambda value: value if isinstance(value, str) else None,
 )
@@ -219,14 +234,15 @@ INVALID_OVERRIDES = [
     ),
     pytest.param(
         "active",
-        {"filtering": {"method": "iir", "fmaxx": 3}},
-        "filtering.fmaxx: unknown parameter. Allowed: fmin, fmax, order. Did you mean fmax?",
+        {"filtering": {"method": "iir", "max_frequencyy": 3}},
+        "filtering.max_frequencyy: unknown parameter. Allowed: min_frequency, max_frequency, order. "
+        "Did you mean max_frequency?",
         id="parameter typo in a method",
     ),
     pytest.param(
         "active",
-        {"filtering": {"method": "none", "fmin": 5}},
-        "filtering.fmin: unknown parameter; method 'none' takes no parameters.",
+        {"filtering": {"method": "none", "min_frequency": 5}},
+        "filtering.min_frequency: unknown parameter; method 'none' takes no parameters.",
         id="value on none",
     ),
     pytest.param(
@@ -244,7 +260,7 @@ INVALID_OVERRIDES = [
     ),
     pytest.param(
         "active",
-        {"filtering": {"fmin": 5}},
+        {"filtering": {"min_frequency": 5}},
         'filtering: missing "method". Methods: none, iir.',
         id="stage without method",
     ),
@@ -268,14 +284,14 @@ INVALID_OVERRIDES = [
     ),
     pytest.param(
         "passive",
-        {"stacking": {"method": "root", "n": -1}},
-        "stacking.n: must be >= 1 (got -1).",
+        {"stacking": {"method": "root", "root_order": -1}},
+        "stacking.root_order: must be >= 1 (got -1).",
         id="negative root",
     ),
     pytest.param(
         "passive",
-        {"stacking": {"method": "root", "n": 2.5}},
-        "stacking.n: must be an integer (got 2.5).",
+        {"stacking": {"method": "root", "root_order": 2.5}},
+        "stacking.root_order: must be an integer (got 2.5).",
         id="fractional integer",
     ),
     pytest.param(
@@ -298,20 +314,20 @@ INVALID_OVERRIDES = [
     ),
     pytest.param(
         "active",
-        {"filtering": {"method": "iir", "fmin": 50, "fmax": 20}},
-        "filtering: fmax (20) must be greater than fmin (50).",
+        {"filtering": {"method": "iir", "min_frequency": 50, "max_frequency": 20}},
+        "filtering: max_frequency (20) must be greater than min_frequency (50).",
         id="inverted band",
     ),
     pytest.param(
         "active",
-        {"muting": {"method": "mute", "tmin": 1, "tmax": 0.5}},
-        "muting: tmax (0.5) must be greater than tmin (1).",
+        {"muting": {"method": "mute", "min_time": 1, "max_time": 0.5}},
+        "muting: max_time (0.5) must be greater than min_time (1).",
         id="inverted times",
     ),
     pytest.param(
         "active",
-        {"dispersion": {"fmin": 50, "fmax": 20}},
-        "dispersion: fmax (20) must be greater than fmin (50).",
+        {"dispersion": {"min_frequency": 50, "max_frequency": 20}},
+        "dispersion: max_frequency (20) must be greater than min_frequency (50).",
         id="inverted dispersion",
     ),
     pytest.param(
@@ -448,20 +464,27 @@ def test_resolving_the_defaults_changes_nothing(
 @pytest.mark.parametrize(
     ("profile", "name", "stage", "override", "field", "expected"),
     [
-        # The muting's width: one sample, 0.5 ms at 2000 Hz (a passive line has no muting).
+        # The muting's pulse: one sample, 0.5 ms at 2000 Hz (a passive line has no muting).
         (
             "active_test_profile",
             "active",
             "muting",
-            {"method": "mute", "vmax": 1_500.0},
-            "width",
+            {"method": "mute", "max_velocity": 1_500.0},
+            "pulse_duration",
             0.0005,
         ),
         # 0.95 x Nyquist, just below sigpipe's limit.
-        ("active_test_profile", "active", "filtering", {"method": "iir"}, "fmax", 950.0),
-        ("passive_test_profile", "passive", "filtering", {"method": "iir"}, "fmax", 237.5),
+        ("active_test_profile", "active", "filtering", {"method": "iir"}, "max_frequency", 950.0),
+        ("passive_test_profile", "passive", "filtering", {"method": "iir"}, "max_frequency", 237.5),
         # Nyquist, as in PAC.
-        ("passive_test_profile", "passive", "whitening", {"method": "onebit_apod"}, "fmax", 250.0),
+        (
+            "passive_test_profile",
+            "passive",
+            "whitening",
+            {"method": "onebit_apod"},
+            "max_frequency",
+            250.0,
+        ),
     ],
 )
 def test_values_derived_from_the_profile(
@@ -479,8 +502,12 @@ def test_values_derived_from_the_profile(
 
 
 def test_explicit_values_are_kept(profiles: dict[str, Profile]) -> None:
-    passive = make_preset("passive", {"filtering": {"method": "iir", "fmin": 5, "fmax": 100}})
-    active = make_preset("active", {"muting": {"method": "mute", "tmax": 1.0, "width": 0.01}})
+    passive = make_preset(
+        "passive", {"filtering": {"method": "iir", "min_frequency": 5, "max_frequency": 100}}
+    )
+    active = make_preset(
+        "active", {"muting": {"method": "mute", "max_time": 1.0, "pulse_duration": 0.01}}
+    )
 
     resolved_passive = resolve_preset(passive, profiles["passive_test_profile"]).model_dump()
     resolved_active = resolve_preset(active, profiles["active_test_profile"]).model_dump()
@@ -515,21 +542,24 @@ def test_derived_filter_band_passes_sigpipe_where_pacs_default_fails(
     preset = resolve_preset(make_preset("active", {"filtering": {"method": "iir"}}), profile)
     Filter(**transformer_kwargs(preset, "filtering")).transform([stream])
 
-    # PAC's form default, fmax at Nyquist, is what sigpipe's filter rejects.
-    with pytest.raises(ValueError, match=r"fmax < sampling_frequency/2"):
+    # PAC's form default, max_frequency at Nyquist, is what sigpipe's filter rejects.
+    with pytest.raises(ValueError, match=r"max_frequency < sampling_frequency/2"):
         Filter(
-            method="iir", params={"fmin": 0.0, "fmax": profile.nyquist_frequency, "order": 4}
+            method="iir",
+            params={"min_frequency": 0.0, "max_frequency": profile.nyquist_frequency, "order": 4},
         ).transform([stream])
 
 
 # ---------------------------------------------------------------- errors against a profile
 
 
-@pytest.mark.parametrize("fmax", [250.0, 300.0])
-def test_filter_fmax_at_or_above_nyquist_is_rejected(
-    profiles: dict[str, Profile], fmax: float
+@pytest.mark.parametrize("max_frequency", [250.0, 300.0])
+def test_filter_max_frequency_at_or_above_nyquist_is_rejected(
+    profiles: dict[str, Profile], max_frequency: float
 ) -> None:
-    preset = make_preset("passive", {"filtering": {"method": "iir", "fmax": fmax}})
+    preset = make_preset(
+        "passive", {"filtering": {"method": "iir", "max_frequency": max_frequency}}
+    )
 
     with pytest.raises(
         PresetError,
@@ -545,22 +575,24 @@ def test_filter_fmax_at_or_above_nyquist_is_rejected(
             "passive_test_profile",
             "passive",
             "filtering",
-            {"method": "iir", "fmin": 240},
-            r"filtering\.fmin \(240 Hz\) must be below filtering\.fmax, which defaults to 237\.5 Hz",
+            {"method": "iir", "min_frequency": 240},
+            r"filtering\.min_frequency \(240 Hz\) must be below filtering\.max_frequency, "
+            r"which defaults to 237\.5 Hz",
         ),
         (
             "passive_test_profile",
             "passive",
             "whitening",
-            {"method": "onebit_apod", "fmin": 260},
-            r"whitening\.fmin \(260 Hz\) must be below whitening\.fmax, which defaults to 250 Hz",
+            {"method": "onebit_apod", "min_frequency": 260},
+            r"whitening\.min_frequency \(260 Hz\) must be below whitening\.max_frequency, "
+            r"which defaults to 250 Hz",
         ),
         (
             "active_test_profile",
             "active",
             "muting",
-            {"method": "mute", "tmin": 3},
-            r"muting\.tmin \(3 s\) is past the end of record \S+'s data once moved by its "
+            {"method": "mute", "min_time": 3},
+            r"muting\.min_time \(3 s\) is past the end of record \S+'s data once moved by its "
             r"trigger \(\d\.\d\d s\)",
         ),
     ],
@@ -629,23 +661,37 @@ PASSIVE_RULES = [
         id="step longer than segments",
     ),
     pytest.param(
-        {"whitening": {"method": "onebit_apod", "fmin": 10, "fmax": 40, "taper_width_Hz": 30}},
-        "whitening.taper_width_Hz (30 Hz) must be smaller than the band fmax - fmin (30 Hz).",
+        {
+            "whitening": {
+                "method": "onebit_apod",
+                "min_frequency": 10,
+                "max_frequency": 40,
+                "taper_bandwidth": 30,
+            }
+        },
+        "whitening.taper_bandwidth (30 Hz) must be smaller than the band "
+        "max_frequency - min_frequency (30 Hz).",
         id="taper wider than the band",
     ),
     pytest.param(
         {
             "slicing": {"segment_duration": 0.1, "segment_step": 0.1},
-            "whitening": {"method": "onebit_apod", "fmin": 10, "fmax": 25, "taper_width_Hz": 1},
+            "whitening": {
+                "method": "onebit_apod",
+                "min_frequency": 10,
+                "max_frequency": 25,
+                "taper_bandwidth": 1,
+            },
         },
-        "whitening: the band fmax - fmin (15 Hz) must span at least 2 frequency steps of the "
-        "0.1 s segments (19.6 Hz). Widen the band or lengthen slicing.segment_duration.",
+        "whitening: the band max_frequency - min_frequency (15 Hz) must span at least 2 "
+        "frequency steps of the 0.1 s segments (19.6 Hz). Widen the band or lengthen "
+        "slicing.segment_duration.",
         id="band narrower than two frequency steps",
     ),
     pytest.param(
-        {"dispersion": {"fmin": 300, "fmax": 400}},
-        "dispersion.fmin (300 Hz) must be below the Nyquist frequency of profile 'passive_test_profile' "
-        "(250 Hz).",
+        {"dispersion": {"min_frequency": 300, "max_frequency": 400}},
+        "dispersion.min_frequency (300 Hz) must be below the Nyquist frequency of profile "
+        "'passive_test_profile' (250 Hz).",
         id="dispersion above Nyquist",
     ),
 ]
@@ -666,9 +712,9 @@ def test_sigpipes_rules_are_checked_before_any_work(
 
 def test_every_problem_with_the_profile_is_listed(profiles: dict[str, Profile]) -> None:
     overrides = {
-        "filtering": {"method": "iir", "fmax": 260},
+        "filtering": {"method": "iir", "max_frequency": 260},
         "slicing": {"segment_duration": 125, "segment_step": 130},
-        "dispersion": {"fmin": 251, "fmax": 300},
+        "dispersion": {"min_frequency": 251, "max_frequency": 300},
     }
 
     with pytest.raises(PresetError) as caught:
@@ -677,20 +723,22 @@ def test_every_problem_with_the_profile_is_listed(profiles: dict[str, Profile]) 
     lines = str(caught.value).splitlines()
     assert lines[0] == "Preset 'passive' does not fit profile 'passive_test_profile':"
     assert [line.split(" (")[0] for line in lines[1:]] == [
-        "- filtering.fmax",
+        "- filtering.max_frequency",
         "- slicing.segment_step",
         "- slicing.segment_duration",
-        "- dispersion.fmin",
+        "- dispersion.min_frequency",
     ]
 
 
-def test_dispersion_fmax_above_nyquist_is_left_to_sigpipe(profiles: dict[str, Profile]) -> None:
+def test_dispersion_max_frequency_above_nyquist_is_left_to_sigpipe(
+    profiles: dict[str, Profile],
+) -> None:
     # sigpipe lowers it to Nyquist, with a warning, as PAC does.
-    preset = make_preset("passive", {"dispersion": {"fmax": 300}})
+    preset = make_preset("passive", {"dispersion": {"max_frequency": 300}})
 
     resolved = resolve_preset(preset, profiles["passive_test_profile"])
 
-    assert resolved.model_dump()["dispersion"]["fmax"] == 300.0
+    assert resolved.model_dump()["dispersion"]["max_frequency"] == 300.0
 
 
 @pytest.mark.parametrize("duration", [0.1, 0.37, 1.0])
@@ -716,9 +764,9 @@ def test_whitening_band_rule_agrees_with_sigpipe(
     for band in [k * df / 4 for k in range(6, 11)]:
         whitening = {
             "method": "onebit_apod",
-            "fmin": 0.0,
-            "fmax": band,
-            "taper_width_Hz": band / 10,
+            "min_frequency": 0.0,
+            "max_frequency": band,
+            "taper_bandwidth": band / 10,
         }
         overrides = {"slicing": {"segment_duration": duration, "segment_step": duration}}
         try:
@@ -743,14 +791,15 @@ def test_whitening_band_rule_agrees_with_sigpipe(
 # The schema travels with every request to a model with an 8-16k context, so growing it has to
 # be a deliberate choice: raise the budget here if it is worth it.
 SCHEMA_BUDGET = {
-    # image_stacking: the root stack the user can ask for; the muting's width, its bounds and the
-    # shots' distances left out, "null: none": no stand-in values.
-    "active": 4_200,
+    # image_stacking: the root stack the user can ask for; the muting's pulse, its bounds and the
+    # shots' distances left out, "null: none": no stand-in values. The parameters named in full
+    # (min_frequency, pulse_duration...) added some 200 characters to each schema.
+    "active": 4_380,
     # No muting nor trigger on a passive line: no shot to count from. Its fk selection and
     # phase-weighted stack are on by default.
-    "passive": 5_860,
+    "passive": 6_040,
     # No surface-wave mute of its own before correlating: the preprocessing's muting cuts.
-    "passive-active": 4_460,
+    "passive-active": 4_680,
 }
 
 
@@ -770,9 +819,9 @@ def test_override_schema_keeps_what_the_agent_needs(name: str) -> None:
     assert set(schema["$defs"]) == set(full["$defs"])
     assert schema["properties"]["dispersion"]["default"] == DISPERSION_DEFAULTS
     # A value the profile fills says so, instead of showing a bare null.
-    fmax = schema["$defs"]["FilteringIir"]["properties"]["fmax"]
-    assert fmax["default"] is None
-    assert fmax["description"] == "Hz; null: from the profile"
+    max_frequency = schema["$defs"]["FilteringIir"]["properties"]["max_frequency"]
+    assert max_frequency["default"] is None
+    assert max_frequency["description"] == "Hz; null: from the profile"
 
 
 def test_override_schema_of_an_unknown_preset() -> None:

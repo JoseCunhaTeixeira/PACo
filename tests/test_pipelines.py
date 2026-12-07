@@ -52,10 +52,11 @@ from sigpipe.transformers.composites import (
 
 # The steps of PAC's adapters/active.py and adapters/passive.py, cut at the window (the
 # preprocessing works on whole records, the rest on the window's receivers), without PAC's
-# Pad(n=1000, taper=25) before the phase shift: a frequency step finer than 1/T only interpolates.
+# Pad(sample_count=1_000, taper_sample_count=25) before the phase shift: a frequency step finer
+# than 1/T only interpolates.
 PREPROCESSING_CHAIN = {
-    # The trigger correction (t0 = 0 by default) is PACo's, for shots only; a passive line has no
-    # muting: its Mute passes the record through.
+    # The trigger correction (trigger_time = 0 by default) is PACo's, for shots only; a passive
+    # line has no muting: its Mute passes the record through.
     # Each ends with its figure (sigpipe's gather, as PAC draws it).
     "active": ["Load", "Shift", "Detrend", "Detrend", "Mute", "Filter", "Save", "Plot"],
     "passive-active": ["Load", "Shift", "Detrend", "Detrend", "Mute", "Filter", "Save", "Plot"],
@@ -77,18 +78,24 @@ PASSIVE_ACTIVE_CHAIN = [
 
 # Every tunable stage switched on, with values moved away from the defaults.
 ACTIVE_ON = {
-    "muting": {"method": "mute", "vmax": 800},
+    "muting": {"method": "mute", "max_velocity": 800},
     "filtering": {"method": "iir"},
-    "dispersion": {"fmin": 5, "fmax": 60, "vmin": 50, "vmax": 500, "nv": 200},
+    "dispersion": {
+        "min_frequency": 5,
+        "max_frequency": 60,
+        "min_velocity": 50,
+        "max_velocity": 500,
+        "velocity_count": 200,
+    },
 }
 PASSIVE_ON = {
-    "filtering": {"method": "iir", "fmin": 5},
+    "filtering": {"method": "iir", "min_frequency": 5},
     "slicing": {"segment_duration": 0.2, "segment_step": 0.1},
     "selection": {"method": "fk", "threshold": 0.0},
     "whitening": {"method": "onebit_apod"},
     "normalization": {"method": "onebit"},
-    "stacking": {"method": "phase_weighted", "nu": 3},
-    "dispersion": {"fmax": 60},
+    "stacking": {"method": "phase_weighted", "coherence_power": 3},
+    "dispersion": {"max_frequency": 60},
 }
 
 BOTH_MODES = pytest.mark.parametrize(
@@ -204,10 +211,11 @@ def _single_pipeline(
     )
     if "trigger" in type(preset).model_fields:
         on = stage_kwargs(preset, "muting")["method"] == "mute"
-        t0 = stage_kwargs(preset, "trigger")["t0"]
+        trigger_time = stage_kwargs(preset, "trigger")["trigger_time"]
         triggers = {read_seismic_header(path).trigger_time or 0.0 for path in paths}
         (own,) = triggers
-        load = load >> Shift(params={"t0": (t0 if t0 is not None else own) if on else 0.0})
+        shift = (trigger_time if trigger_time is not None else own) if on else 0.0
+        load = load >> Shift(params={"trigger_time": shift})
     fields = type(preset).model_fields
     head = (
         load
@@ -237,7 +245,7 @@ def _single_pipeline(
         >> Selection(**transformer_kwargs(preset, "selection", flip_negatives=True))
         >> Whiten(**transformer_kwargs(preset, "whitening"))
         >> Normalize(**transformer_kwargs(preset, "normalization"))
-        >> Apodize(method="hanning", params={"frac": 0.1})
+        >> Apodize(method="hanning", params={"taper_fraction": 0.1})
         >> Correlate(method="cross", params={"virtual_source_index": 0, "part": "causal"})
         >> Stack(**transformer_kwargs(preset, "stacking"))
         >> Save(folder_path=output_folder)
@@ -295,9 +303,15 @@ def test_pacs_fixed_steps_of_the_passive_active_pipeline(
 ) -> None:
     built = _build(profiles["active_test_profile"], demo_input_dir, "passive-active", {}, tmp_path)
 
-    assert vars(_only(built.image, Apodize)) == {"method": "hanning", "params": {"frac": 0.1}}
+    assert vars(_only(built.image, Apodize)) == {
+        "method": "hanning",
+        "params": {"taper_fraction": 0.1},
+    }
     assert _only(built.image, ActiveShotCorrelation).method == "cross"
-    assert vars(_only(built.image, Stack)) == {"method": "phase_weighted", "params": {"nu": 2}}
+    assert vars(_only(built.image, Stack)) == {
+        "method": "phase_weighted",
+        "params": {"coherence_power": 2},
+    }
     # No mute of its own before correlating: the preprocessing's muting cuts.
     assert not any(isinstance(step, Mute) for step in built.image.steps)
 
@@ -383,7 +397,10 @@ def test_pacs_fixed_steps_of_the_passive_pipeline(
 ) -> None:
     built = _build(profiles["passive_test_profile"], demo_input_dir, "passive", {}, tmp_path)
 
-    assert vars(_only(built.image, Apodize)) == {"method": "hanning", "params": {"frac": 0.1}}
+    assert vars(_only(built.image, Apodize)) == {
+        "method": "hanning",
+        "params": {"taper_fraction": 0.1},
+    }
     assert vars(_only(built.image, Correlate)) == {
         "method": "cross",
         "params": {"virtual_source_index": 0, "part": "causal"},
@@ -393,8 +410,8 @@ def test_pacs_fixed_steps_of_the_passive_pipeline(
     assert selection.method == "fk"
     assert selection.params == {
         "threshold": 0.2,
-        "vmin": None,
-        "vmax": None,
+        "min_velocity": None,
+        "max_velocity": None,
         "flip_negatives": True,
     }
 
@@ -409,29 +426,29 @@ def test_active_preset_values_reach_the_transformers(
 
     assert vars(_only(built.preprocessing, Mute)) == {
         "method": "mute",
-        # The bounds left out stay out (none); the width, one sample at 2000 Hz.
+        # The bounds left out stay out (none); the pulse, one sample at 2000 Hz.
         "params": {
-            "tmin": None,
-            "tmax": None,
-            "vmin": None,
-            "vmax": 800.0,
-            "width": 0.0005,
-            "taper": 0,
+            "min_time": None,
+            "max_time": None,
+            "min_velocity": None,
+            "max_velocity": 800.0,
+            "pulse_duration": 0.0005,
+            "taper_sample_count": 0,
         },
     }
     assert vars(_only(built.preprocessing, Filter)) == {
         "method": "iir",
-        "params": {"fmin": 0.0, "fmax": 950.0, "order": 4},
+        "params": {"min_frequency": 0.0, "max_frequency": 950.0, "order": 4},
     }
     # The wave the line is of too, the pipeline's to set (PAC's lines: Rayleigh waves).
     assert vars(_only(built.image, Dispersion)) == {
         "method": "phase",
         "params": {
-            "fmin": 5.0,
-            "fmax": 60.0,
-            "vmin": 50.0,
-            "vmax": 500.0,
-            "nv": 200,
+            "min_frequency": 5.0,
+            "max_frequency": 60.0,
+            "min_velocity": 50.0,
+            "max_velocity": 500.0,
+            "velocity_count": 200,
             "wave_type": "rayleigh",
         },
     }
@@ -448,7 +465,7 @@ def test_passive_preset_values_reach_the_transformers(
     assert vars(_only(built.preprocessing, Mute)) == {"method": "none", "params": {}}
     assert vars(_only(built.preprocessing, Filter)) == {
         "method": "iir",
-        "params": {"fmin": 5.0, "fmax": 237.5, "order": 4},
+        "params": {"min_frequency": 5.0, "max_frequency": 237.5, "order": 4},
     }
     assert vars(_only(built.image, Slice)) == {
         "method": "slice",
@@ -456,22 +473,30 @@ def test_passive_preset_values_reach_the_transformers(
     }
     assert vars(_only(built.image, Selection)) == {
         "method": "fk",
-        "params": {"threshold": 0.0, "vmin": None, "vmax": None, "flip_negatives": True},
+        "params": {
+            "threshold": 0.0,
+            "min_velocity": None,
+            "max_velocity": None,
+            "flip_negatives": True,
+        },
     }
     assert vars(_only(built.image, Whiten)) == {
         "method": "onebit_apod",
-        "params": {"fmin": 0.0, "fmax": 250.0, "taper_width_Hz": 5.0},
+        "params": {"min_frequency": 0.0, "max_frequency": 250.0, "taper_bandwidth": 5.0},
     }
     assert vars(_only(built.image, Normalize)) == {"method": "onebit", "params": {}}
-    assert vars(_only(built.image, Stack)) == {"method": "phase_weighted", "params": {"nu": 3}}
+    assert vars(_only(built.image, Stack)) == {
+        "method": "phase_weighted",
+        "params": {"coherence_power": 3},
+    }
     assert vars(_only(built.image, Dispersion)) == {
         "method": "phase",
         "params": {
-            "fmin": 0.0,
-            "fmax": 60.0,
-            "vmin": 1.0,
-            "vmax": 1_000.0,
-            "nv": 1_000,
+            "min_frequency": 0.0,
+            "max_frequency": 60.0,
+            "min_velocity": 1.0,
+            "max_velocity": 1_000.0,
+            "velocity_count": 1_000,
             "wave_type": "rayleigh",
         },
     }
@@ -480,13 +505,18 @@ def test_passive_preset_values_reach_the_transformers(
 @pytest.mark.parametrize(
     ("profile", "name", "overrides", "missing"),
     [
-        ("active_test_profile", "active", {"muting": {"method": "mute"}}, "muting.width"),
-        ("passive_test_profile", "passive", {"filtering": {"method": "iir"}}, "filtering.fmax"),
+        ("active_test_profile", "active", {"muting": {"method": "mute"}}, "muting.pulse_duration"),
+        (
+            "passive_test_profile",
+            "passive",
+            {"filtering": {"method": "iir"}},
+            "filtering.max_frequency",
+        ),
         (
             "passive_test_profile",
             "passive",
             {"whitening": {"method": "onebit_apod"}},
-            "whitening.fmax",
+            "whitening.max_frequency",
         ),
     ],
 )
