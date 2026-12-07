@@ -5,10 +5,10 @@ xmid, and code's choices scored against them."""
 from pathlib import Path
 
 import numpy as np
+from sigpipe.algorithms.forward.families import Family
 from sigpipe.objects.ground import LateralChange
 from sigpipe.objects.modeling import ModeExcitation, PassiveField, ShotContent
 from sigpipe.objects.wavelet import BandWavelet
-from synthlines.algorithms.drawing import Family
 from synthlines.config import (
     DrawnGround,
     LineFile,

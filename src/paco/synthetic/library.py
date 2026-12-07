@@ -57,12 +57,12 @@ lines at least 40 m long (an array of 11.5 m, the shortest, resolves no ridge be
 import math
 
 import numpy as np
+from sigpipe.algorithms.forward.families import Family
 from sigpipe.algorithms.forward.waveform.modal.paths import GRID
 from sigpipe.objects.ground import LateralChange
 from sigpipe.objects.modeling import ModeExcitation, PassiveField, ShotContent
 from sigpipe.objects.wavelet import BandWavelet, Wavelet
 from sigpipe.transformers.perturbing import BAD_KINDS, BadKind
-from synthlines.algorithms.drawing import Family
 from synthlines.config import (
     DrawnGround,
     LineFile,

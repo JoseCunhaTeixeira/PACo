@@ -6,6 +6,7 @@ from pathlib import Path
 import numpy as np
 import pytest
 from sigpipe.algorithms.dispersion.phase_shift import phase_shift
+from sigpipe.algorithms.forward.families import Family
 from sigpipe.algorithms.presets import make_preset
 from sigpipe.algorithms.windowing.building import build_windows
 from sigpipe.base.workspace import Folders
@@ -16,7 +17,6 @@ from sigpipe.objects.modeling import PassiveField, ShotContent
 from sigpipe.objects.wavelet import BandWavelet
 from sigpipe.objects.window import Window, Windowing
 from sigpipe.transformers.composites import window_correlations
-from synthlines.algorithms.drawing import Family
 from synthlines.config import DrawnGround, LineFile, Noise, Receivers, Record, Shots, Source
 from synthlines.dataio.run import write_run
 from synthlines.lines import Line, make_line
