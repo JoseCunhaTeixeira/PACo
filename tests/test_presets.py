@@ -4,7 +4,6 @@ from pathlib import Path
 import pytest
 from pydantic import BaseModel, TypeAdapter, ValidationError
 from sigpipe.algorithms import WHITENING_METHODS
-from sigpipe.algorithms.inversion.seismic.parameters import InversionParameters
 from sigpipe.algorithms.picking.dispersion.tracking import PickingParameters
 from sigpipe.algorithms.presets import (
     ActivePreset,
@@ -19,6 +18,7 @@ from sigpipe.algorithms.presets import (
 )
 from sigpipe.base.explaining import explain_errors
 from sigpipe.objects.acquisition import LinearAcquisition
+from sigpipe.objects.inversion import FixedLayers, Sampling
 from sigpipe.objects.profile import Profile
 from sigpipe.objects.stream import Stream
 from sigpipe.objects.window import Windowing
@@ -350,59 +350,65 @@ def test_every_problem_gets_its_own_line() -> None:
     ]
 
 
-INVERSION_NAMES = "layering, free, n_layers, vs_layers, thickness_layers, max_vs_drop, compressional_to_shear_ratio, n_iterations, n_burnin_iterations, n_chains"
+SAMPLING_NAMES = "iteration_count, burn_in_count, chain_count"
+LAYER_NAMES = (
+    "min_shear_velocity, max_shear_velocity, fixed_shear_velocity, min_thickness, "
+    "max_thickness, fixed_thickness"
+)
+HALF_SPACE = {"min_thickness": None, "max_thickness": None}
 
-# The tools' other arguments (picking, thresholds, parameters) get the same explanations.
+# The tools' other arguments (picking, thresholds, the inversion's prior and sampling) get the
+# same explanations.
 INVALID_PARAMETERS = [
     pytest.param(
-        InversionParameters,
-        {"iterations": 2_000},
-        f"parameters.iterations: unknown parameter. Allowed: {INVERSION_NAMES}. "
-        "Did you mean n_iterations?",
+        Sampling,
+        {"n_iterations": 2_000},
+        f"parameters.n_iterations: unknown parameter. Allowed: {SAMPLING_NAMES}. "
+        "Did you mean iteration_count?",
         id="parameter typo",
     ),
     pytest.param(
-        InversionParameters,
-        {"inversion": {"n_iterations": 2_000}},
-        f"parameters.inversion: unknown parameter. Allowed: {INVERSION_NAMES}.",
+        Sampling,
+        {"sampling": {"iteration_count": 2_000}},
+        f"parameters.sampling: unknown parameter. Allowed: {SAMPLING_NAMES}.",
         id="wrapped in a key",
     ),
     pytest.param(
-        InversionParameters,
-        {"vs_layers": [{"vs_minn": 50}, {}]},
-        "parameters.vs_layers[0].vs_minn: unknown parameter. "
-        "Allowed: vs_min, vs_max, vs_perturb_std, vs_fixed. Did you mean vs_min?",
+        FixedLayers,
+        {"layers": [{"min_shear_velocty": 50}, HALF_SPACE]},
+        "parameters.layers[0].min_shear_velocty: unknown parameter. "
+        f"Allowed: {LAYER_NAMES}. Did you mean min_shear_velocity?",
         id="parameter typo in an item",
     ),
     pytest.param(
-        InversionParameters,
-        {"vs_layers": [{}, {"vs_min": -5}]},
-        "parameters.vs_layers[1].vs_min: must be > 0 (got -5).",
+        FixedLayers,
+        {"layers": [{}, HALF_SPACE | {"min_shear_velocity": -5}]},
+        "parameters.layers[1].min_shear_velocity: must be > 0 (got -5).",
         id="below bound in an item",
     ),
     pytest.param(
-        InversionParameters,
-        {"vs_layers": [100, {}]},
-        "parameters.vs_layers[0]: must be an object (got 100). "
-        "Parameters: vs_min, vs_max, vs_perturb_std, vs_fixed.",
+        FixedLayers,
+        {"layers": [100, HALF_SPACE]},
+        f"parameters.layers[0]: must be an object (got 100). Parameters: {LAYER_NAMES}.",
         id="item not an object",
     ),
     pytest.param(
-        InversionParameters,
-        {"vs_layers": 5},
-        "parameters.vs_layers: must be a list (got 5).",
+        FixedLayers,
+        {"layers": 5},
+        "parameters.layers: must be a list (got 5).",
         id="not a list",
     ),
     pytest.param(
-        InversionParameters,
-        {"vs_layers": [{"vs_min": 500, "vs_max": 200}, {}]},
-        "parameters.vs_layers[0]: vs_max must be greater than vs_min.",
+        FixedLayers,
+        {"layers": [{"min_shear_velocity": 500, "max_shear_velocity": 200}, HALF_SPACE]},
+        "parameters.layers[0]: max_shear_velocity must be greater than min_shear_velocity.",
         id="check of an item",
     ),
     pytest.param(
-        InversionParameters,
-        {"n_layers": 3},
-        "parameters: vs_layers must have length n_layers (3).",
+        FixedLayers,
+        {"layers": [{}, {}]},
+        "parameters: the half-space, the last layer, has no thickness: its min_thickness and "
+        "max_thickness none.",
         id="check of the whole",
     ),
     pytest.param(
