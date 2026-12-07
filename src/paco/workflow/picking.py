@@ -4,11 +4,11 @@ labelled together, mode 0 where the images hold it, read beside the neighbouring
 from collections.abc import Sequence
 from pathlib import Path
 
-from sigpipe.algorithms.picking.dispersion.lines import LineRules, WindowLabels
-from sigpipe.algorithms.picking.dispersion.tracking import PickingParameters
+from sigpipe.algorithms.picking.line import WindowLabels
 from sigpipe.dataio.dispersion.modes import label_run, labels_said, mode_curves, save_modes
 from sigpipe.dataio.run.finding import IMAGE_FILE
 from sigpipe.objects.dispersion import DispersionCurve, mode_name
+from sigpipe.objects.picking import LineRules, Picking
 from sigpipe.objects.window import Window
 from sigpipe.runs.processing import window_folder
 
@@ -27,7 +27,7 @@ def pick_mode_0(run_folder: Path, windows: Sequence[Window]) -> dict[str, tuple[
     folders = [run_folder / window_folder(window.xmid) for window in windows]
     imaged = [folder for folder in folders if (folder / IMAGE_FILE).exists()]
     labels = label_run(imaged, LineRules()) if imaged else {}
-    step = PickingParameters().wavelength_step
+    step = Picking().wavelength_step
     choices: dict[str, tuple[Choice, ...]] = {}
     for folder in folders:
         found = labels.get(folder.name)

@@ -3,7 +3,6 @@ from pathlib import Path
 
 import pytest
 from pydantic import BaseModel, TypeAdapter, ValidationError
-from sigpipe.algorithms.picking.dispersion.tracking import PickingParameters
 from sigpipe.algorithms.presets import (
     ActivePreset,
     PassivePreset,
@@ -19,6 +18,7 @@ from sigpipe.algorithms.registries import WHITENING_METHODS
 from sigpipe.base.explaining import explain_errors
 from sigpipe.objects.acquisition import LinearAcquisition
 from sigpipe.objects.inversion import FixedLayers, Sampling
+from sigpipe.objects.picking import Picking
 from sigpipe.objects.profile import Profile
 from sigpipe.objects.stream import Stream
 from sigpipe.objects.window import Windowing
@@ -428,9 +428,9 @@ INVALID_PARAMETERS = [
         id="check of the whole",
     ),
     pytest.param(
-        PickingParameters,
-        {"max_modes": "two"},
-        "parameters.max_modes: must be an integer (got 'two').",
+        Picking,
+        {"mode_count": "two"},
+        "parameters.mode_count: must be an integer (got 'two').",
         id="wrong type",
     ),
 ]
