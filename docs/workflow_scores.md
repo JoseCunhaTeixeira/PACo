@@ -22,3 +22,7 @@ Within 5 % by mode, lines / twins:
 | Step | Active | Passive-active | Passive |
 |---|---|---|---|
 | Skeleton | 0.56 / 0.68 | 0.56 / 0.77 | 0.44 / 0.72 |
+
+These scores are of the records made before each mode was excited as a vertical force at the
+surface excites it (sigpipe, 2026-12-07: higher modes and low frequencies much weaker on soft over
+stiff grounds); they are made again on the new records with the synthetic data.
