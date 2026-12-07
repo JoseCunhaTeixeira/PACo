@@ -5,9 +5,9 @@ from pathlib import Path
 
 import numpy as np
 from sigpipe.objects.coordinate import Coordinate
+from sigpipe.objects.modeling import PassiveField
 from sigpipe.objects.velocity_model import VelocityModel
 from sigpipe.objects.wavelet import BandWavelet
-from synthlines.algorithms.passive import NoiseField
 from synthlines.config import ColumnGround, LineFile, Receivers, Record, Shots, Source
 
 COLUMN = ColumnGround(
@@ -35,7 +35,7 @@ FILES = {
     "passive": ACTIVE.replace(
         mode="passive",
         record=Record(duration=20.0, sampling_frequency=250.0),
-        field=NoiseField(sources=20),
+        field=PassiveField(source_count=20),
     ),
 }
 # The receivers' count of the test lines, the cores the tests' runs take.

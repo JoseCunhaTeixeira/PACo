@@ -41,9 +41,9 @@ from sigpipe.algorithms.quality.signal import trace_snrs
 from sigpipe.algorithms.windowing.building import build_windows
 from sigpipe.base.workspace import Folders
 from sigpipe.dataio.profile import load_profile
+from sigpipe.objects.modeling import PassiveField
 from sigpipe.objects.profile import Profile
 from sigpipe.objects.window import Window, Windowing
-from synthlines.algorithms.passive import NoiseField
 from synthlines.config import LineFile
 from synthlines.dataio.run import write_run
 from synthlines.lines import Line, make_line
@@ -150,12 +150,11 @@ def _prepared(file: LineFile, scratch: Path) -> _Line:
         "line", Folders(input_dir=folder / "input", output_dir=folder / "output", workers=1)
     )
     passive = file.mode == "passive"
-    wavelet = file.source.wavelet
-    band = (
-        (file.field or NoiseField()).band
-        if passive
-        else (wavelet.min_frequency, wavelet.max_frequency)
-    )
+    if passive:
+        noise_field = file.field or PassiveField()
+        band = (noise_field.min_frequency, noise_field.max_frequency)
+    else:
+        band = (file.source.wavelet.min_frequency, file.source.wavelet.max_frequency)
     x = line.receiver_positions
     span = float(x[-1] - x[0])
     limits = SignalLimits()

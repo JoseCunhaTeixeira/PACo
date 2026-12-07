@@ -35,13 +35,14 @@ import numpy as np
 from matplotlib.axes import Axes
 from matplotlib.figure import Figure
 from sigpipe.algorithms.dispersion.phase_shift import phase_shift
+from sigpipe.algorithms.forward.passive import MODE_1_STRENGTH
 from sigpipe.algorithms.forward.paths import GRID
 from sigpipe.algorithms.windowing.building import build_windows
 from sigpipe.base.workspace import Folders
 from sigpipe.dataio.profile import load_profile
 from sigpipe.objects.ground import LateralChange, LineGround
+from sigpipe.objects.modeling import PassiveField
 from sigpipe.objects.window import Window, Windowing
-from synthlines.algorithms.passive import MODE_1_STRENGTH, NoiseField
 from synthlines.config import LineFile
 from synthlines.dataio.run import write_run
 from synthlines.lines import Line, make_line
@@ -126,7 +127,8 @@ def window_length(file: LineFile) -> int:
 def band_of(file: LineFile) -> tuple[float, float]:
     """The band a line holds: its wavelet's, a passive line's field's."""
     if file.mode == "passive":
-        return (file.field or NoiseField()).band
+        field = file.field or PassiveField()
+        return (field.min_frequency, field.max_frequency)
     return (file.source.wavelet.min_frequency, file.source.wavelet.max_frequency)
 
 
@@ -240,30 +242,30 @@ def describe(line: Line, name: str) -> list[str]:
             f"{strength(content_of.reflections)}, air wave {strength(content_of.air_wave)}"
         )
     else:
-        field = file.field or NoiseField()
+        field = file.field or PassiveField()
         geometry += (
-            f"; virtual shot: {SEGMENT_S:g} s segments whitened in {field.band[0]:g} to "
-            f"{field.band[1]:g} Hz, each receiver correlated with the first, stacked, both sides "
-            "added"
+            f"; virtual shot: {SEGMENT_S:g} s segments whitened in {field.min_frequency:g} to "
+            f"{field.max_frequency:g} Hz, each receiver correlated with the first, stacked, both "
+            "sides added"
         )
         geometry += f"; windows of {window_length(file)} receivers"
         content = (
             f"Q {content_of.quality_factor:g}; mode 0 and mode 1 ({MODE_1_STRENGTH:g} of mode "
             "0's at every source); "
-            f"{field.sources} noise sources "
-            f"{field.distance_m[0]:g} to {field.distance_m[1]:g} m away, over "
-            f"{field.azimuth_spread_deg:g} degrees around {field.azimuth_deg:g} (0: beyond the end "
-            "of the line)"
+            f"{field.source_count} noise sources "
+            f"{field.min_distance:g} to {field.max_distance:g} m away, over "
+            f"{field.azimuth_spread_degrees:g} degrees around {field.azimuth_degrees:g} (0: beyond "
+            "the end of the line)"
         )
-    band = noise_of.band_hz
+    low, high = noise_of.min_frequency, noise_of.max_frequency
     noise = f"noise {noise_of.snr_db:g} dB under the signal, " + (
-        "white" if band is None else f"in {band[0]:g} to {band[1]:g} Hz"
+        "white" if low is None or high is None else f"in {low:g} to {high:g} Hz"
     )
     heard = ", ".join(sorted(line.truth.traffic))
     traffic = (
         "no traffic"
-        if noise_of.traffic == 0
-        else f"traffic {noise_of.traffic:g} (heard in {heard})"
+        if noise_of.traffic_strength == 0
+        else f"traffic {noise_of.traffic_strength:g} (heard in {heard})"
     )
     bad = (
         ", ".join(
@@ -273,7 +275,7 @@ def describe(line: Line, name: str) -> list[str]:
         or "none"
     )
     defects = (
-        f"{noise}; {noise_of.bursts} bursts, {noise_of.spikes} spikes; {traffic}; "
+        f"{noise}; {noise_of.burst_count} bursts, {noise_of.spike_count} spikes; {traffic}; "
         f"bad traces: {bad}; trigger error {trigger(file)}"
     )
     return [headline, geometry, content, defects]
@@ -297,7 +299,7 @@ def strength(level: float) -> str:
 
 
 def trigger(file: LineFile) -> str:
-    least, most = file.noise.trigger_error_s
+    least, most = file.noise.min_trigger_error, file.noise.max_trigger_error
     if most == 0:
         return "none"
     if least == most:

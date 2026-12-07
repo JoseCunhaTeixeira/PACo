@@ -31,8 +31,9 @@ the plan's ranges and, where the plan gives none, in realistic ones within the m
   (rounded to 0.1); a trigger error on one line in three, half of them constant (1 to 20 ms) and
   half varying (the least 1 to 10 ms, the most 5 ms or more above it, up to 20 ms). A passive
   line's content is mode 0 alone, its quality factor log-uniform from 30 to 60, and its wavelet a
-  nominal one: it holds no shot, and its field's sources excite mode 0 and mode 1 (synthlines'
-  MODE_1_STRENGTH) whatever its content says, which gives the field its quality factor only.
+  nominal one: it holds no shot, and its field's sources excite mode 0 and mode 1 (sigpipe's
+  algorithms.forward.passive.MODE_1_STRENGTH) whatever its content says, which gives the field its
+  quality factor only.
 - Noise: SNR 10, 20 or 40 dB; 0 to 3 bursts and 0 to 3 spikes; traffic on one line in four, 0.5
   to 3 levels; 0 to 3 bad traces, each of a random kind at a receiver of its own; white noise on
   two lines in three and, on one in three, noise limited to a band like machinery's or wind's (a
@@ -58,10 +59,10 @@ import math
 import numpy as np
 from sigpipe.algorithms.forward.paths import GRID
 from sigpipe.objects.ground import LateralChange
-from sigpipe.objects.modeling import ModeExcitation, ShotContent
+from sigpipe.objects.modeling import ModeExcitation, PassiveField, ShotContent
 from sigpipe.objects.wavelet import BandWavelet, Wavelet
+from sigpipe.transformers.perturbing import BAD_KINDS, BadKind
 from synthlines.algorithms.drawing import Family
-from synthlines.algorithms.passive import NoiseField
 from synthlines.config import (
     DrawnGround,
     LineFile,
@@ -73,7 +74,6 @@ from synthlines.config import (
     Source,
 )
 from synthlines.lines import lattice_step
-from synthlines.transformers.perturbing import BAD_KINDS, BadKind
 
 _SEED = 2_026
 # The modes of the lines in the order they are drawn, and how many lines of each.
@@ -187,7 +187,8 @@ _FIELD_TIME = 1.2e-7  # a field's source at one receiver and one frequency bin o
 _PADDED_VELOCITY = 10.0
 _TAIL_DURATION = 2.0
 _GRID_SPAN = 119
-# synthlines': a vehicle is made over at most 20 s, and passes during at most 3 of a line's shots.
+# A vehicle is made over at most 20 s (sigpipe's transformers.perturbing), and passes during at most
+# 3 of a line's shots (synthlines').
 _VEHICLE_WINDOW = 20.0
 _TRAFFIC_RECORDS = 3
 
@@ -203,7 +204,7 @@ def library() -> tuple[LineFile, ...]:
             family = families[i % len(families)]
             change = _CHANGES[i // len(families) % len(_CHANGES)]
             files.append(_draw(mode, family, change, rng))
-    return tuple(file.replace(noise=file.noise.replace(band_hz=_noise_band(rng))) for file in files)
+    return tuple(_banded(file, _noise_band(rng)) for file in files)
 
 
 def smoke() -> tuple[LineFile, ...]:
@@ -225,7 +226,7 @@ def smoke() -> tuple[LineFile, ...]:
             ("change", ground.change.value),
             ("mode", file.mode),
         }
-        if file.noise.traffic > 0:
+        if file.noise.traffic_strength > 0:
             traits.add(("traffic", "heard"))
         if file.mode != "passive":
             traits.add(("shots", "between" if file.shots.between else "at receivers"))
@@ -300,9 +301,9 @@ def _draw(
         content = _content(rng, wavelet)
         trigger = _trigger(rng)
     snr = _pick(rng, _SNRS)
-    bursts = int(rng.integers(_MOST + 1))
-    spikes = int(rng.integers(_MOST + 1))
-    traffic = _uniform(rng, _TRAFFIC, 1) if rng.random() < _MOVING else 0.0
+    burst_count = int(rng.integers(_MOST + 1))
+    spike_count = int(rng.integers(_MOST + 1))
+    traffic_strength = _uniform(rng, _TRAFFIC, 1) if rng.random() < _MOVING else 0.0
     where = rng.choice(receivers, int(rng.integers(_MOST + 1)), replace=False).tolist()
     bad: tuple[tuple[BadKind, int], ...] = tuple(
         (_pick(rng, BAD_KINDS), int(receiver)) for receiver in where
@@ -319,11 +320,12 @@ def _draw(
         field=field,
         noise=Noise(
             snr_db=snr,
-            bursts=bursts,
-            spikes=spikes,
-            traffic=traffic,
+            burst_count=burst_count,
+            spike_count=spike_count,
+            traffic_strength=traffic_strength,
             bad_traces=bad,
-            trigger_error_s=trigger,
+            min_trigger_error=trigger[0],
+            max_trigger_error=trigger[1],
         ),
         seed=int(rng.integers(2**31)),
     )
@@ -336,6 +338,12 @@ def _noise_band(rng: np.random.Generator) -> tuple[float, float] | None:
         return None
     low = _uniform(rng, _BAND_LOW, 1)
     return (low, round(low + _uniform(rng, _BAND_WIDTH, 1), 1))
+
+
+def _banded(file: LineFile, band: tuple[float, float] | None) -> LineFile:
+    """`file` with its noise limited to `band` (Hz, its low and high edges), white where None."""
+    low, high = band or (None, None)
+    return file.replace(noise=file.noise.replace(min_frequency=low, max_frequency=high))
 
 
 def _content(rng: np.random.Generator, wavelet: Wavelet) -> ShotContent:
@@ -376,7 +384,7 @@ def _trigger(rng: np.random.Generator) -> tuple[float, float]:
     return (first, _uniform(rng, (first + _VARYING_MORE, _TRIGGER_ERROR[1]), 4))
 
 
-def _field(rng: np.random.Generator, span: float) -> NoiseField:
+def _field(rng: np.random.Generator, span: float) -> PassiveField:
     """A passive line's noise field, covering the line's axis (the module says how)."""
     low = _uniform(rng, _LOW_FREQUENCY, 1)
     high = _uniform(rng, _HIGH_FREQUENCY, 1)
@@ -388,13 +396,15 @@ def _field(rng: np.random.Generator, span: float) -> NoiseField:
         azimuth = _uniform(rng, (0.0, 360.0), 0)
     nearest = max(_NEAREST_MIN, float(math.ceil(float(rng.uniform(*_NEAREST)) * span)))
     farthest = float(math.ceil(nearest * float(rng.uniform(*_FARTHEST))))
-    sources = int(rng.integers(_SOURCES[0], _SOURCES[1] + 1))
-    return NoiseField(
-        sources=sources,
-        distance_m=(nearest, farthest),
-        azimuth_spread_deg=spread,
-        azimuth_deg=azimuth % 360.0,
-        band=(low, high),
+    source_count = int(rng.integers(_SOURCES[0], _SOURCES[1] + 1))
+    return PassiveField(
+        source_count=source_count,
+        min_distance=nearest,
+        max_distance=farthest,
+        azimuth_spread_degrees=spread,
+        azimuth_degrees=azimuth % 360.0,
+        min_frequency=low,
+        max_frequency=high,
     )
 
 
@@ -412,11 +422,11 @@ def _estimated_time(file: LineFile) -> float:
     another ground, an unchanged line has one), and either costs its vehicles."""
     receivers, duration = file.receivers.count, file.record.duration
     window = min(duration, _VEHICLE_WINDOW)
-    heard = file.noise.traffic > 0
+    heard = file.noise.traffic_strength > 0
     if file.mode == "passive":
-        field = file.field or NoiseField()
-        low, high = field.band
-        sources = _FIELD_TIME * (high - low) * duration * field.sources * receivers
+        field = file.field or PassiveField()
+        low, high = field.min_frequency, field.max_frequency
+        sources = _FIELD_TIME * (high - low) * duration * field.source_count * receivers
         return sources + (_VEHICLE_TIME * receivers * window if heard else 0.0)
     shots = file.shot_count()
     vehicles = min(shots, _TRAFFIC_RECORDS) if heard else 0

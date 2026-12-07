@@ -6,10 +6,9 @@ from pathlib import Path
 
 import numpy as np
 from sigpipe.objects.ground import LateralChange
-from sigpipe.objects.modeling import ModeExcitation, ShotContent
+from sigpipe.objects.modeling import ModeExcitation, PassiveField, ShotContent
 from sigpipe.objects.wavelet import BandWavelet
 from synthlines.algorithms.drawing import Family
-from synthlines.algorithms.passive import NoiseField
 from synthlines.config import (
     DrawnGround,
     LineFile,
@@ -50,7 +49,7 @@ PASSIVE = SHOTS.replace(
     mode="passive",
     shots=Shots(),
     record=Record(duration=40.0, sampling_frequency=500.0),
-    field=NoiseField(azimuth_spread_deg=40.0),
+    field=PassiveField(azimuth_spread_degrees=40.0),
 )
 PASSIVE_ACTIVE = SHOTS.replace(mode="passive-active")
 

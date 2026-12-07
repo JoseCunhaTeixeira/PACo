@@ -11,8 +11,8 @@ from sigpipe.base.workspace import Folders
 from sigpipe.dataio.dispersion.picks import load_curves
 from sigpipe.dataio.run.finding import xmid_of
 from sigpipe.objects.model import Model
+from sigpipe.objects.modeling import PassiveField
 from sigpipe.objects.profile import ProcessingMode
-from synthlines.algorithms.passive import NoiseField
 from synthlines.config import LineFile
 from synthlines.dataio.run import write_run
 from synthlines.lines import Line, make_line
@@ -54,11 +54,11 @@ def score_line(file: LineFile, scratch: Path, workers: int = 1) -> LineScores:
     run = run_line("line", ProcessingMode(file.mode), None, workspace)
     seconds = time.perf_counter() - started
     length = int(next(choice.value for choice in run.line if choice.setting == "windowing.length"))
-    low, high = (
-        (file.field or NoiseField()).band
-        if file.mode == "passive"
-        else (file.source.wavelet.min_frequency, file.source.wavelet.max_frequency)
-    )
+    if file.mode == "passive":
+        field = file.field or PassiveField()
+        low, high = field.min_frequency, field.max_frequency
+    else:
+        low, high = file.source.wavelet.min_frequency, file.source.wavelet.max_frequency
     probes = np.linspace(low, high, PROBES)
     half = (length - 1) / 2 * file.receivers.spacing
     run_folder = workspace.output_dir / "line" / run.run_id

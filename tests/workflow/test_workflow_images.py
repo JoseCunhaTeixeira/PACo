@@ -12,12 +12,11 @@ from sigpipe.base.workspace import Folders
 from sigpipe.dataio.profile import load_profile
 from sigpipe.objects.acquisition import LinearAcquisition
 from sigpipe.objects.coordinate import Coordinate
-from sigpipe.objects.modeling import ShotContent
+from sigpipe.objects.modeling import PassiveField, ShotContent
 from sigpipe.objects.wavelet import BandWavelet
 from sigpipe.objects.window import Window, Windowing
 from sigpipe.transformers.composites import window_correlations
 from synthlines.algorithms.drawing import Family
-from synthlines.algorithms.passive import NoiseField
 from synthlines.config import DrawnGround, LineFile, Noise, Receivers, Record, Shots, Source
 from synthlines.dataio.run import write_run
 from synthlines.lines import Line, make_line
@@ -45,7 +44,7 @@ PASSIVE = SHOTS.replace(
     mode="passive",
     shots=Shots(),
     record=Record(duration=60.0, sampling_frequency=SAMPLING_FREQUENCY),
-    field=NoiseField(azimuth_spread_deg=40.0),
+    field=PassiveField(azimuth_spread_degrees=40.0),
 )
 
 

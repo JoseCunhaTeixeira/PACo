@@ -17,13 +17,12 @@ from sigpipe.algorithms.forward.modal import AIR_HIGH_PASS_FREQUENCY
 from sigpipe.algorithms.forward.paths import GRID
 from sigpipe.objects.ground import LateralChange
 from sigpipe.objects.model import Model
-from sigpipe.objects.modeling import ModeExcitation, ShotContent
+from sigpipe.objects.modeling import ModeExcitation, PassiveField, ShotContent
 from sigpipe.objects.wavelet import BandWavelet
+from sigpipe.transformers.perturbing import BAD_KINDS
 from synthlines.algorithms.drawing import Family
-from synthlines.algorithms.passive import NoiseField
 from synthlines.config import DrawnGround, LineFile, Noise, Receivers, Record, Shots, Source
 from synthlines.lines import Line, make_line
-from synthlines.transformers.perturbing import BAD_KINDS
 
 from paco.synthetic import library as library_module
 from paco.synthetic.library import drawn, library, line_span, smoke
@@ -90,7 +89,7 @@ def test_library_is_fixed_and_covers_every_case() -> None:
     assert {lateral_change(s) for s in specs} == set(LateralChange)
     assert {s.mode for s in specs} == {"active", "passive-active", "passive"}
     assert any(s.source.content.air_wave > 0 for s in specs) and any(
-        s.noise.trigger_error_s != (0, 0) for s in specs
+        s.noise.max_trigger_error > 0 for s in specs
     )
 
 
@@ -133,13 +132,16 @@ def test_every_line_is_one_of_its_own_made_of_python_values() -> None:
 # receivers on half of them and Q drawn per line); pinned again each time synthlines' files gain
 # fields, the 260 then compared key by key with the ones before, equal but those fields at their
 # defaults (last: the receivers' positions, the record's quantity, the wavelet's kind and
-# SPECFEM2D's options, which a modal line does not use); and when the keys were named in full
+# SPECFEM2D's options, which a modal line does not use); and each time keys were named in full
 # (the ground's change and water_table_depth, the receivers' spacing, the record's duration and
 # sampling_frequency, the wavelet's min_frequency and max_frequency, the content's
-# mode_excitations, direct_p_wave and quality_factor), the 260 then compared with the ones
-# before, equal value by value: the old keys rebuilt from the new ones gave the old digest,
-# cf6356a5.
-FINGERPRINT = "0a5a3e617f86d66c93311c5acdc938c419388c692e13180c8aa424f045cbcada"
+# mode_excitations, direct_p_wave and quality_factor; then the noise's min_frequency,
+# max_frequency, burst_count, spike_count, traffic_strength, min_trigger_error and
+# max_trigger_error, and the field's, sigpipe's PassiveField: source_count, min_distance,
+# max_distance, azimuth_spread_degrees, azimuth_degrees, min_frequency and max_frequency), the 260
+# then compared with the ones before, equal value by value: the old keys rebuilt from the new ones
+# gave the old digest, cf6356a5, each time.
+FINGERPRINT = "4243344e0632be4ef4076f9f920df5dfa27219a94e648009070efdf44e988fb1"
 PINNED_NUMPY = "2.5.3"
 
 
@@ -255,7 +257,7 @@ def test_a_passive_line_s_content_is_mode_0_alone_and_holds_no_shot() -> None:
         assert content.mode_excitations == (MODE_0,)
         assert (content.direct_p_wave, content.head_waves) == (0.0, 0.0)
         assert (content.reflections, content.air_wave) == (0.0, 0.0)
-        assert s.noise.trigger_error_s == (0.0, 0.0)
+        assert (s.noise.min_trigger_error, s.noise.max_trigger_error) == (0.0, 0.0)
 
 
 # The noise.
@@ -264,7 +266,8 @@ def test_a_passive_line_s_content_is_mode_0_alone_and_holds_no_shot() -> None:
 def test_the_noise_is_drawn_in_the_plans_ranges() -> None:
     noises = [s.noise for s in SPECS]
     assert {n.snr_db for n in noises} == {10, 20, 40}
-    assert {n.bursts for n in noises} == {0, 1, 2, 3} and {n.spikes for n in noises} == {0, 1, 2, 3}
+    assert {n.burst_count for n in noises} == {0, 1, 2, 3}
+    assert {n.spike_count for n in noises} == {0, 1, 2, 3}
     assert {len(n.bad_traces) for n in noises} == {0, 1, 2, 3}
     assert {kind for n in noises for kind, _ in n.bad_traces} == set(BAD_KINDS)
     for s in SPECS:
@@ -272,26 +275,26 @@ def test_the_noise_is_drawn_in_the_plans_ranges() -> None:
         assert len(set(receivers)) == len(receivers) and all(
             0 <= r < s.receivers.count for r in receivers
         )
-        assert s.noise.traffic == 0 or 0.5 <= s.noise.traffic <= 3
+        assert s.noise.traffic_strength == 0 or 0.5 <= s.noise.traffic_strength <= 3
 
 
 def test_traffic_a_water_table_and_trigger_errors_come_on_a_line_in_four_four_and_three() -> None:
-    assert 0.15 < sum(s.noise.traffic > 0 for s in SPECS) / len(SPECS) < 0.35
+    assert 0.15 < sum(s.noise.traffic_strength > 0 for s in SPECS) / len(SPECS) < 0.35
     assert 0.15 < sum(drawn(s).water_table_depth is not None for s in SPECS) / len(SPECS) < 0.35
-    triggered = sum(s.noise.trigger_error_s != (0, 0) for s in SHOT_LINES)
+    triggered = sum(s.noise.max_trigger_error > 0 for s in SHOT_LINES)
     assert 0.25 < triggered / len(SHOT_LINES) < 0.42
 
 
 def test_noise_is_white_on_about_two_lines_in_three_and_band_limited_on_the_rest() -> None:
-    banded = [s for s in SPECS if s.noise.band_hz is not None]
+    banded = [s for s in SPECS if s.noise.min_frequency is not None]
     assert 0.25 < len(banded) / len(SPECS) < 0.42
     for mode in MODES:  # both kinds in every mode
-        noises = [s.noise.band_hz for s in SPECS if s.mode == mode]
-        assert None in noises and any(band is not None for band in noises)
+        lows = [s.noise.min_frequency for s in SPECS if s.mode == mode]
+        assert None in lows and any(low is not None for low in lows)
     for s in banded:
-        assert s.noise.band_hz is not None
-        low, high = s.noise.band_hz  # machinery, wind: a low edge of 1 to 20 Hz, 5 to 40 Hz wide
-        assert 1 <= low <= 20 and 5 - 1e-9 <= high - low <= 40 + 1e-9
+        low, high = s.noise.min_frequency, s.noise.max_frequency
+        assert low is not None and high is not None  # both edges or neither
+        assert 1 <= low <= 20 and 5 - 1e-9 <= high - low <= 40 + 1e-9  # machinery, wind
         assert high < s.record.sampling_frequency / 2
 
 
@@ -301,7 +304,11 @@ def test_a_water_table_lies_1_to_10_m_down() -> None:
 
 
 def test_trigger_errors_are_1_to_20_ms_constant_or_varying_from_shot_to_shot() -> None:
-    errors = [s.noise.trigger_error_s for s in SHOT_LINES if s.noise.trigger_error_s != (0, 0)]
+    errors = [
+        (s.noise.min_trigger_error, s.noise.max_trigger_error)
+        for s in SHOT_LINES
+        if s.noise.max_trigger_error > 0
+    ]
     assert all(0.001 <= least <= most <= 0.020 for least, most in errors)
     assert any(least == most for least, most in errors) and any(
         least < most for least, most in errors
@@ -314,11 +321,14 @@ def test_trigger_errors_are_1_to_20_ms_constant_or_varying_from_shot_to_shot() -
 def test_passive_fields_are_drawn_in_the_plans_ranges() -> None:
     fields = [s.field for s in PASSIVE if s.field is not None]
     assert len(fields) == 40
-    assert all(50 <= f.sources <= 400 and 30 <= f.azimuth_spread_deg <= 360 for f in fields)
-    assert max(f.sources for f in fields) > 200 and min(f.azimuth_spread_deg for f in fields) < 90
+    assert all(
+        50 <= f.source_count <= 400 and 30 <= f.azimuth_spread_degrees <= 360 for f in fields
+    )
+    assert max(f.source_count for f in fields) > 200
+    assert min(f.azimuth_spread_degrees for f in fields) < 90
     for s in PASSIVE:
         assert s.field is not None
-        low, high = s.field.band
+        low, high = s.field.min_frequency, s.field.max_frequency
         assert 1 <= low <= 5 and 20 <= high <= 60 and high < s.record.sampling_frequency / 2
         assert float(GRID[0]) <= low < high <= float(GRID[-1])
 
@@ -326,7 +336,7 @@ def test_passive_fields_are_drawn_in_the_plans_ranges() -> None:
 def test_a_passive_field_lies_far_beyond_the_line() -> None:
     for s in PASSIVE:
         assert s.field is not None
-        nearest, farthest = s.field.distance_m
+        nearest, farthest = s.field.min_distance, s.field.max_distance
         assert nearest >= max(100.0, line_span(s)) and 2 * nearest <= farthest <= 4 * nearest + 1
 
 
@@ -335,7 +345,7 @@ def test_every_passive_field_covers_the_lines_axis() -> None:
     narrow = 0
     for s in PASSIVE:
         assert s.field is not None
-        spread, azimuth = s.field.azimuth_spread_deg, s.field.azimuth_deg
+        spread, azimuth = s.field.azimuth_spread_degrees, s.field.azimuth_degrees
         if spread < 180:
             narrow += 1
             nearest_end = min(angle_between(azimuth, 0.0), angle_between(azimuth, 180.0))
@@ -358,7 +368,7 @@ def test_the_smoke_set_covers_every_family_lateral_change_mode_and_traffic_and_i
     assert {family(s) for s in chosen} == set(Family)
     assert {lateral_change(s) for s in chosen} == set(LateralChange)
     assert {s.mode for s in chosen} == set(MODES)
-    assert any(s.noise.traffic > 0 for s in chosen)  # a smoke line hears a vehicle
+    assert any(s.noise.traffic_strength > 0 for s in chosen)  # a smoke line hears a vehicle
 
 
 def test_the_smoke_set_covers_both_shot_placements() -> None:
@@ -455,7 +465,7 @@ HEAVY = LineFile(
             air_wave=0.2,
         ),
     ),
-    noise=Noise(bursts=2, spikes=1),
+    noise=Noise(burst_count=2, spike_count=1),
     seed=1,
     mode="active",
 )
@@ -464,12 +474,14 @@ HEAVY_PASSIVE = changed(
     mode="passive",
     shots=Shots(),
     record__duration=300.0,
-    field=NoiseField(
-        sources=400,
-        distance_m=(500.0, 1_500.0),
-        azimuth_spread_deg=360.0,
-        azimuth_deg=0.0,
-        band=(2.0, 60.0),
+    field=PassiveField(
+        source_count=400,
+        min_distance=500.0,
+        max_distance=1_500.0,
+        azimuth_spread_degrees=360.0,
+        azimuth_degrees=0.0,
+        min_frequency=2.0,
+        max_frequency=60.0,
     ),
 )
 
@@ -493,7 +505,7 @@ def test_a_vehicle_a_mode_and_a_shot_each_cost_more() -> None:
     light = changed(
         HEAVY, receivers__count=24, shots__every=None, ground__change=LateralChange.NONE
     )
-    assert estimated_time(changed(light, noise__traffic=1.0)) > estimated_time(light)
+    assert estimated_time(changed(light, noise__traffic_strength=1.0)) > estimated_time(light)
     assert estimated_time(changed(light, shots__every=4)) > estimated_time(light)
     only_mode_0 = ShotContent(
         mode_excitations=(
