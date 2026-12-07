@@ -22,8 +22,8 @@ def _script(name: str) -> ModuleType:
     return module
 
 
-def differences(before: Path, after: Path, atol: float = 0.0) -> list[str]:
-    return _script("same_outputs").differences(before, after, atol)
+def differences(before: Path, after: Path, atol: float = 0.0, rtol: float = 0.0) -> list[str]:
+    return _script("same_outputs").differences(before, after, atol, rtol)
 
 
 def load_failures(roots: Sequence[Path]) -> dict[str, str]:
@@ -86,6 +86,24 @@ def test_same_outputs_compares_numbers_within_atol_dtype_aside(tmp_path: Path) -
     model = {"vs": [1.0, 2.000_01], "n": 3, "kind": "column"}
     (tmp_path / "b" / "model.json").write_text(json.dumps(model))
     assert differences(tmp_path / "a", tmp_path / "b", atol=1e-6) == ["model.json: differs"]
+
+
+def test_same_outputs_compares_numbers_within_rtol(tmp_path: Path) -> None:
+    # A relative tolerance scales with each number, as numpy's isclose: 1e-6 of 2_000 is 2e-3.
+    for side, value in (("a", 2_000.0), ("b", 2_000.001)):
+        (tmp_path / side).mkdir()
+        with h5py.File(tmp_path / side / "grid.hdf5", "w") as file:
+            file["shear_velocities"] = np.array([value, np.nan])
+            file.attrs["position"] = json.dumps({"x": value, "kind": "grid"})
+        (tmp_path / side / "model.json").write_text(json.dumps({"shear_velocities": [value]}))
+    changed = [
+        "grid.hdf5: @position differs",
+        "grid.hdf5: shear_velocities differs",
+        "model.json: differs",
+    ]
+    assert differences(tmp_path / "a", tmp_path / "b", atol=1e-6) == changed
+    assert differences(tmp_path / "a", tmp_path / "b", rtol=1e-6) == []
+    assert differences(tmp_path / "a", tmp_path / "b", rtol=1e-7) == changed
 
 
 def test_load_runs_reports_a_manifest_that_does_not_load(tmp_path: Path) -> None:
