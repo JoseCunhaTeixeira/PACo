@@ -5,8 +5,8 @@ with sigpipe's loaders, and what fails, by folder.
 
 prints {folder: "Type: message"} as sorted JSON (a folder's failures joined by "; "). A run's
 record is read, then in each of its windows every file the loaders read: the image, the curves
-and the changes, the inversion's parameters, spreads and samples, and the petrophysical model,
-its curve and its rock physics. A file a window lacks is skipped.
+and the changes, the inversion's result, and the petrophysical model, its curve and its rock
+physics. A file a window lacks is skipped.
 """
 
 import argparse
@@ -16,16 +16,7 @@ from functools import partial
 from pathlib import Path
 
 from sigpipe.dataio.dispersion.picks import load_curves
-from sigpipe.dataio.inversion.files import (
-    PARAMETERS_FILE,
-    SAMPLES_FILE,
-    load_dispersion_spread,
-    load_misfits,
-    load_parameters,
-    load_profiles,
-    load_samples,
-    load_shear_velocity_spread,
-)
+from sigpipe.dataio.inversion.files import load_result
 from sigpipe.dataio.petro_model.files import (
     load_modeled_curve,
     load_petro_model,
@@ -44,27 +35,16 @@ def _manifest(run: Path) -> RunManifest:
 
 def _window_loaders(folder: Path) -> list[Callable[[], object]]:
     """Each loader of window folder `folder`'s files, called as its signature asks."""
-    image, parameters, samples = (
-        folder / IMAGE_FILE,
-        folder / PARAMETERS_FILE,
-        folder / SAMPLES_FILE,
-    )
     loaders: list[Callable[[], object]] = [
         partial(load_curves, folder),
         partial(read_changes, folder),
-        partial(load_dispersion_spread, folder),
-        partial(load_shear_velocity_spread, folder),
+        partial(load_result, folder),
         partial(load_petro_model, folder),
         partial(load_modeled_curve, folder),
         partial(load_rock_physics, folder),
     ]
-    if image.exists():
+    if (folder / IMAGE_FILE).exists():
         loaders.append(partial(load_image, folder))
-    if parameters.exists():
-        loaders.append(partial(load_parameters, parameters))
-    if samples.exists():
-        loaders += [partial(load_misfits, samples), partial(load_samples, samples)]
-        loaders.append(partial(load_profiles, samples))
     return loaders
 
 
