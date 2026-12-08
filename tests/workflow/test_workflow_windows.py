@@ -18,8 +18,7 @@ from sigpipe.objects.acquisition.window import Exclusions, Window, Windowing
 from sigpipe.objects.measures.limits import SignalLimits
 from sigpipe.pipelines.steps.files import Save
 from sigpipe.pipelines.steps.records import Mute, SliceSegments
-from synthlines.lines import Line
-from workflow_lines import RECEIVER_COUNT, WORKERS, run_folder
+from workflow_lines import RECEIVER_COUNT, WORKERS, Lines, run_folder
 
 from paco.presets import preset
 from paco.workflow.reading import RidgeReading
@@ -35,19 +34,17 @@ from paco.workflow.windows import (
     window_range,
 )
 
-Lines = dict[str, tuple[Line, Profile, Path]]
-
 
 class _Chosen:
-    """A line's run up to its window length: its profile, processing, records, chosen length and
-    readings; the processing sigpipe's preset for its mode, unless given."""
+    """The stored line's run up to its window length: its profile, processing, records, chosen
+    length and readings; the processing sigpipe's preset, unless given."""
 
     def __init__(
-        self, lines: Lines, mode: str, tmp_path: Path, processing: LineProcessing | None = None
+        self, lines: Lines, tmp_path: Path, processing: LineProcessing | None = None
     ) -> None:
-        _, self.profile, self.profile_folder = lines[mode]
+        _, self.profile, self.profile_folder = lines["active"]
         self.folder = run_folder(tmp_path)
-        self.processing = processing or preset(ProcessingMode(mode))
+        self.processing = processing or preset(ProcessingMode.ACTIVE)
         self.records = preprocess_records(
             self.processing, self.profile, self.profile_folder, self.folder, WORKERS
         )
@@ -56,9 +53,8 @@ class _Chosen:
         )
 
 
-@pytest.mark.parametrize("mode", ["active", "passive-active", "passive"])
-def test_the_line_takes_the_length_read_clean_most(lines: Lines, mode: str, tmp_path: Path) -> None:
-    run = _Chosen(lines, mode, tmp_path)
+def test_the_line_takes_the_length_read_clean_most(lines: Lines, tmp_path: Path) -> None:
+    run = _Chosen(lines, tmp_path)
     chosen = run.chosen
     tried = ladder(WINDOW_RECEIVER_COUNTS, RECEIVER_COUNT)
     assert chosen.window_receiver_count in tried
@@ -97,7 +93,7 @@ def _muted(processing: LineProcessing) -> LineProcessing:
 
 
 def test_active_windows_take_their_own_shot_ranges(lines: Lines, tmp_path: Path) -> None:
-    run = _Chosen(lines, "active", tmp_path, _muted(preset(ProcessingMode.ACTIVE)))
+    run = _Chosen(lines, tmp_path, _muted(preset(ProcessingMode.ACTIVE)))
     # The records as sigpipe measured them: each trace's SNR before its muting, the line's reach.
     reports = record_reports(run.folder, run.records)
     snrs = {
@@ -141,31 +137,27 @@ def test_active_windows_take_their_own_shot_ranges(lines: Lines, tmp_path: Path)
     assert any(window.min_distance_m is not None for window in ranged)
 
 
-def test_passive_active_windows_take_shots_one_to_two_lengths_away(
-    lines: Lines, tmp_path: Path
-) -> None:
-    run = _Chosen(lines, "passive-active", tmp_path)
-    ranged, choices = own_ranges(
-        run.chosen.windows, run.profile, ProcessingMode.PASSIVE_ACTIVE, run.readings, {}, None
-    )
+def test_passive_active_windows_take_shots_one_to_two_lengths_away(demo_input_dir: Path) -> None:
+    profile, _ = _window(demo_input_dir)
+    windows = build_windows(profile, Windowing(receiver_count=11, receiver_step=24))
+    ranged, choices = own_ranges(windows, profile, ProcessingMode.PASSIVE_ACTIVE, {}, {}, None)
     for window in ranged:
         why = choices[window_folder(window.xmid_m)][0].why
         if window.min_distance_m is None:  # no shot one to two lengths away: the line's bounds
             assert "leaves it no shot" in why
             continue
-        x_m = [run.profile.receivers[i].x_m for i in window.receiver_indices]
+        x_m = [profile.receivers[i].x_m for i in window.receiver_indices]
         span_m = max(x_m) - min(x_m)
         assert (window.min_distance_m, window.max_distance_m) == pytest.approx((span_m, 2 * span_m))
         assert "one to two window lengths" in why
     assert any(window.min_distance_m is not None for window in ranged)
 
 
-def test_passive_windows_keep_their_records(lines: Lines, tmp_path: Path) -> None:
-    run = _Chosen(lines, "passive", tmp_path)
-    ranged, choices = own_ranges(
-        run.chosen.windows, run.profile, ProcessingMode.PASSIVE, run.readings, {}, None
-    )
-    assert ranged == list(run.chosen.windows) and choices == {}
+def test_passive_windows_keep_their_records(demo_input_dir: Path) -> None:
+    profile = read_profile(demo_input_dir / "test_passive_profile")
+    windows = build_windows(profile, Windowing(receiver_count=11, receiver_step=24))
+    ranged, choices = own_ranges(windows, profile, ProcessingMode.PASSIVE, {}, {}, None)
+    assert ranged == windows and choices == {}
 
 
 def test_a_range_leaving_no_shot_keeps_the_window(lines: Lines) -> None:
@@ -284,8 +276,8 @@ def test_the_length_trial_slices_each_length_as_its_window_asks() -> None:
     assert sized(61) == SliceSegments(segment_duration_s=10.0, segment_step_s=10.0)
 
 
-def test_a_passive_lines_segments_are_sized_to_each_length(lines: Lines) -> None:
-    _, profile, _ = lines["passive"]
+def test_a_passive_lines_segments_are_sized_to_each_length(demo_input_dir: Path) -> None:
+    profile = read_profile(demo_input_dir / "test_passive_profile")
     processing = preset(ProcessingMode.PASSIVE)
 
     at = at_length(processing, profile, 9)

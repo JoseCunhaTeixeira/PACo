@@ -32,7 +32,7 @@ ROLE = prompts.prompt("role")
 
 # What the loop does, for the user to follow: tool calls, progress, failures.
 type OnEvent = Callable[[str], None]
-# The share of the model's context past which the loop warns.
+# The fraction of the model's context past which the loop warns.
 CONTEXT_WARNING = 0.85
 # The calls of an answer repeated without progress before it ends as stuck.
 _REPEATS = 2
@@ -201,8 +201,8 @@ class Agent:
     def _watch_context(self, prompt_tokens: int | None) -> None:
         """Warn when the model read most of its context: the conversation is long."""
         if prompt_tokens is not None and prompt_tokens > CONTEXT_WARNING * self._limits.context:
-            share = prompt_tokens / self._limits.context
-            self._on_event(f"   (the conversation fills {share:.0%} of the model's context)")
+            fraction = prompt_tokens / self._limits.context
+            self._on_event(f"   (the conversation fills {fraction:.0%} of the model's context)")
 
     def transcript(self, model: str) -> Transcript:
         """The conversation so far, and every step with its cost."""

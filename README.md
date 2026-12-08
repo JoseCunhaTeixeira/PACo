@@ -94,7 +94,9 @@ uv run pre-commit install                         # lint, format, types and test
 
 The tests read PAC's test profiles, `test_active_profile` and `test_passive_profile` (in PAC's
 `data/input`, beside this folder, or the folder `PACO_TEST_INPUT_DIR` names); without them, the
-tests that read them are skipped.
+tests that read them are skipped. The workflow's tests also read two small synthetic lines stored
+in `tests/lines` as sigpipe writes them, their truths made from their descriptions by the tests
+(SPECFEM2D takes minutes to model one: `scripts/test_lines.py` makes them again).
 
 ## License
 

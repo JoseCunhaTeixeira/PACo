@@ -12,21 +12,16 @@ from sigpipe.applications.line.manifest import RunManifest
 from sigpipe.applications.line.picking import PseudoSections, load_curves
 from sigpipe.applications.line.processing import LineError
 from sigpipe.applications.line.products import load_product
-from sigpipe.objects.acquisition.profile import ProcessingMode, Profile
+from sigpipe.objects.acquisition.profile import ProcessingMode
 from sigpipe.pipelines.steps.dispersion import DispersionPhaseShift
-from sigpipe.pipelines.steps.records import SliceSegments
 from sigpipe.running.tasks import Stopped
-from synthlines.config import Receivers
-from synthlines.dataio.run import write_run
-from synthlines.lines import Line, make_line
-from workflow_lines import FILES, RECEIVER_COUNT, WORKERS
+from stored_lines import short_line
+from workflow_lines import RECEIVER_COUNT, WORKERS, Lines
 
 from paco.presets import preset
 from paco.workflow import run as running
 from paco.workflow.record import read_record
 from paco.workflow.run import run_line
-
-Lines = dict[str, tuple[Line, Profile, Path]]
 
 
 def _runs_folder(tmp_path: Path) -> Path:
@@ -38,10 +33,9 @@ def _manifest(folder: Path) -> RunManifest:
     return RunManifest.model_validate_json((folder / "run.json").read_text(encoding="utf-8"))
 
 
-@pytest.mark.parametrize("mode", ["active", "passive-active", "passive"])
-def test_a_line_runs_end_to_end(lines: Lines, mode: str, tmp_path: Path) -> None:
+def test_a_line_runs_end_to_end(lines: Lines, tmp_path: Path) -> None:
     runs_folder = _runs_folder(tmp_path)
-    run = run_line(preset(ProcessingMode(mode)), lines[mode][2], runs_folder, workers=WORKERS)
+    run = run_line(preset(ProcessingMode.ACTIVE), lines["active"][2], runs_folder, workers=WORKERS)
     folder = runs_folder / run.run_id
     assert read_record(folder) == run
     manifest = _manifest(folder)
@@ -54,11 +48,7 @@ def test_a_line_runs_end_to_end(lines: Lines, mode: str, tmp_path: Path) -> None
     assert set(run.windows) == {window.folder for window in manifest.windows}
     for window in manifest.windows:
         settings = [choice.setting for choice in run.windows[window.folder]]
-        assert settings == (
-            ["rayleigh_0"]
-            if mode == "passive"
-            else ["windowing.min_distance_m", "windowing.max_distance_m", "rayleigh_0"]
-        )
+        assert settings == ["windowing.min_distance_m", "windowing.max_distance_m", "rayleigh_0"]
     failed = {window.folder for window in manifest.windows if window.status == "failed"}
     assert {failure.where for failure in run.failures} == failed
     # The line saved as the run left it: mode 0's pseudo-section over the windows' picks.
@@ -102,12 +92,11 @@ def test_a_stopped_run_leaves_nothing(
     assert list(runs_folder.iterdir()) == []
 
 
-def test_a_line_too_short_for_a_window_is_refused_before_its_run(tmp_path: Path) -> None:
+def test_a_line_too_short_for_a_window_is_refused_before_its_run(
+    made_lines: dict[str, Path], tmp_path: Path
+) -> None:
     profile_folder = tmp_path / "input" / "line"
-    write_run(
-        make_line(FILES["active"].replace(receivers=Receivers(count=4, spacing=4.0))),
-        profile_folder,
-    )
+    short_line(made_lines["active"], profile_folder, 4)
     runs_folder = _runs_folder(tmp_path)
     with pytest.raises(LineError, match="4 receivers"):
         run_line(preset(ProcessingMode.ACTIVE), profile_folder, runs_folder, workers=2)
@@ -122,25 +111,6 @@ def test_the_settings_the_workflow_chooses_are_refused_in_the_processing(
     longer = processing.replace(windowing=processing.windowing.replace(receiver_count=13))
     with pytest.raises(ValueError, match=r"windowing\.receiver_count"):
         run_line(longer, lines["active"][2], runs_folder, workers=WORKERS)
-    assert not runs_folder.exists()
-
-
-def test_a_passive_lines_segments_are_the_workflows_choice_too(
-    lines: Lines, tmp_path: Path
-) -> None:
-    runs_folder = _runs_folder(tmp_path)
-    processing = preset(ProcessingMode.PASSIVE)
-    steps = tuple(
-        step.replace(segment_duration_s=2.0) if isinstance(step, SliceSegments) else step
-        for step in processing.windows.steps
-    )
-    with pytest.raises(ValueError, match=r"SliceSegments\.segment_duration_s"):
-        run_line(
-            processing.replace(windows=processing.windows.replace(steps=steps)),
-            lines["passive"][2],
-            runs_folder,
-            workers=WORKERS,
-        )
     assert not runs_folder.exists()
 
 

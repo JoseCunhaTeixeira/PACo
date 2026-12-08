@@ -1,15 +1,15 @@
 """The workflow's mode 0 scores on the library's sample (paco.synthetic.library.smoke: 12 lines that
-cover every family, lateral change and mode) and their clean twins: the mode 0 bar's measures.
+cover every family and lateral change) and their clean twins: the mode 0 bar's measures.
 
     uv run --no-sync python scripts/workflow_scores.py OUT [--lines 0,5] [--all] [--workers W]
     [--resume]
 
 writes OUT/lines/<index>.json (the line's and its twin's scores, window by window; <index> its
-place in the library) and OUT/summary.json: on the lines and on their twins, by mode and over
-all, the windows' share whose mode 0 is within 5 % (the bar: 95 %), the median of their median
-errors, the median share of the source's band they cover, the windows without mode 0 and the mean
-share of the picks' span outside the band. The lines run one after the other, each on W cores,
-in scratch folders under OUT, each removed when its line is done.
+place in the library) and OUT/summary.json: on the lines and on their twins, the windows' share
+whose mode 0 is within 5 % (the bar: 95 %), the median of their median errors, the median share of
+the source's band they cover, the windows without mode 0 and the mean share of the picks' span
+outside the band. The lines run one after the other, each modelled (SPECFEM2D: minutes) and run on
+W cores, in scratch folders under OUT, each removed when its line is done.
 """
 
 import argparse
@@ -21,9 +21,8 @@ import statistics
 from pathlib import Path
 from typing import Any
 
-from synthlines.config import clean_twin
-
-from paco.synthetic.library import drawn, library, smoke
+from paco.synthetic.library import describe, library, smoke
+from paco.synthetic.lines import clean_twin, make_line
 from paco.synthetic.scoring import WITHIN_5
 from paco.synthetic.workflow_scores import LineScores, score_line
 
@@ -70,13 +69,13 @@ def main() -> None:
     parser.add_argument("--workers", type=int, default=os.cpu_count() or 1)
     parser.add_argument("--resume", action="store_true", help="keep the lines OUT holds")
     args = parser.parse_args()
-    files = library()
+    specs = library()
     chosen = (
         args.lines
         if args.lines is not None
-        else list(range(len(files)))
+        else list(range(len(specs)))
         if args.all
-        else [files.index(file) for file in smoke()]
+        else [specs.index(spec) for spec in smoke()]
     )
     (args.out / "lines").mkdir(parents=True, exist_ok=True)
     shutil.rmtree(args.out / "scratch", ignore_errors=True)  # an interrupted run's lines
@@ -84,19 +83,20 @@ def main() -> None:
         path = args.out / "lines" / f"{index}.json"
         if args.resume and path.exists():
             continue
-        file = files[index]
-        ground = drawn(file)
+        spec = specs[index]
+        description = describe(spec)
         found: dict[str, Any] = {
-            "index": index, "mode": file.mode, "family": ground.family.value,
-            "change": ground.change.value, "receivers": file.receivers.count,
+            "index": index, "family": spec.family.value, "change": spec.change.value,
+            "receivers": spec.receiver_count,
         }  # fmt: skip
-        for name, line_file in (("line", file), ("twin", clean_twin(file))):
+        for name, line in (("line", description), ("twin", clean_twin(description))):
             scratch = args.out / "scratch" / f"{index}-{name}"
-            found[name] = _scores(score_line(line_file, scratch, args.workers))
+            make_line(line, scratch / "input", args.workers)
+            found[name] = _scores(score_line(scratch / "input", scratch / "output", args.workers))
             shutil.rmtree(scratch, ignore_errors=True)
         path.write_text(json.dumps(found))
         print(
-            f"line {index:3d} ({file.mode}, {file.receivers.count} receivers): within 5 % "
+            f"line {index:3d} ({spec.receiver_count} receivers): within 5 % "
             f"{found['line']['within_5']:.2f}, twin {found['twin']['within_5']:.2f}, "
             f"{found['line']['duration_s'] + found['twin']['duration_s']:.0f} s",
             flush=True,
@@ -104,15 +104,7 @@ def main() -> None:
     results = [json.loads((args.out / "lines" / f"{i}.json").read_text()) for i in chosen]
     report: dict[str, Any] = {"lines": len(results)}
     for name in ("line", "twin"):
-        by_mode = {
-            mode: [w for r in results if r["mode"] == mode for w in r[name]["windows"]]
-            for mode in sorted({r["mode"] for r in results})
-        }
-        every = [w for r in results for w in r[name]["windows"]]
-        report[name] = {
-            **{mode: _measures(windows) for mode, windows in by_mode.items()},
-            "all": _measures(every),
-        }
+        report[name] = _measures([w for r in results for w in r[name]["windows"]])
     (args.out / "summary.json").write_text(json.dumps(report, indent=1))
     print(json.dumps(report, indent=1))
 

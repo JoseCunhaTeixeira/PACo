@@ -160,7 +160,7 @@ def test_the_band_past_where_mode_0_aliases_is_not_held_against_it() -> None:
 
 def test_isolated_peaks_past_the_ridges_end_are_not_followed() -> None:
     # Mode 0 up to 40 Hz, then peaks above the floor at single frequencies, scattered: noise.
-    ends = FREQUENCIES_HZ <= 40.0
+    ridge = FREQUENCIES_HZ <= 40.0
     noise = [
         (np.isclose(FREQUENCIES_HZ, frequency_hz), velocity_m_per_s)
         for frequency_hz, velocity_m_per_s in (
@@ -173,8 +173,8 @@ def test_isolated_peaks_past_the_ridges_end_are_not_followed() -> None:
     scattered = (
         (np.full(FREQUENCIES_HZ.size, velocity_m_per_s), 0.8, at) for at, velocity_m_per_s in noise
     )
-    reading = read_ridge(image((MODE_0_M_PER_S, 0.8, ends), *scattered))
-    assert np.isnan(reading.velocities_m_per_s[~ends]).all() and reading.jumps == 0
+    reading = read_ridge(image((MODE_0_M_PER_S, 0.8, ridge), *scattered))
+    assert np.isnan(reading.velocities_m_per_s[~ridge]).all() and reading.jumps == 0
     assert reading.covered == 1.0 and reading.clean
 
 

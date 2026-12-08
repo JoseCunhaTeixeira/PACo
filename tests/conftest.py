@@ -1,13 +1,17 @@
+import shutil
 from collections.abc import Iterator
 from pathlib import Path
 
 import matplotlib
 import pytest
 from local_lines import ACTIVE, PASSIVE, link_active, link_passive, present
+from sigpipe.applications.line.modelling import read_line_files
 from sigpipe.running.workers import one_thread_each
+from stored_lines import STORED
 
 from paco.llm.settings import ModelSettings
 from paco.settings import Settings, get_settings
+from paco.synthetic.truth import TRUTH_FILE, line_truth
 
 # Pipelines save figures to files: use the non-GUI backend, as PAC's API does.
 matplotlib.use("Agg")
@@ -44,3 +48,18 @@ def demo_input_dir(tmp_path_factory: pytest.TempPathFactory) -> Path:
     link_active(root, SHOTS)
     link_passive(root, NOISE_RECORDS)
     return root
+
+
+@pytest.fixture(scope="session")
+def made_lines(tmp_path_factory: pytest.TempPathFactory) -> dict[str, Path]:
+    """The stored lines (tests/lines: "active", and "active_clean" its clean twin), each copied into
+    a folder of its own with its truth, which its description gives (`line_truth`): the folders
+    the tests read, the stored ones holding sigpipe's files alone."""
+    root = tmp_path_factory.mktemp("lines")
+    folders: dict[str, Path] = {}
+    for name, stored in STORED.items():
+        folders[name] = root / name
+        shutil.copytree(stored, folders[name])
+        description, _ = read_line_files(folders[name])
+        line_truth(description).save(folders[name] / TRUTH_FILE)
+    return folders

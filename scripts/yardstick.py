@@ -8,7 +8,9 @@ OUT/summary.json: the shares of lines whose length, and of xmids whose shot rang
 (1.2 times the best's error; and the same or within 2 points), on the lines and on their twins,
 on the draw the choices were made on and on the line's other noise draw (heldout), with the luck:
 how much the best's and code's errors move from one draw to the other.
-The lines are made in scratch folders under OUT, each removed when its line is done.
+The lines are modelled (SPECFEM2D: minutes a line, on one core) in scratch folders under OUT, each
+removed when its line is done; a line's other noise draw is modelled beside it, its twin standing for
+its own (a clean line draws no noise).
 """
 
 import argparse
@@ -21,9 +23,8 @@ from dataclasses import asdict
 from pathlib import Path
 from typing import Any
 
-from synthlines.config import LineFile, clean_twin
-
-from paco.synthetic.library import drawn, library
+from paco.synthetic.library import LineSpec, describe, library
+from paco.synthetic.lines import clean_twin, make_line
 from paco.synthetic.yardstick import CodeScore, LineYardstick, code_score, summary, yardstick
 
 POINTS = 0.02  # the bar's other form: within 2 points of the best's error
@@ -52,19 +53,25 @@ def _score(score: CodeScore) -> dict[str, Any]:
     return {**asdict(score), "range_ratios": finite}
 
 
-def run_line(index: int, file: LineFile, out: Path, sample: int) -> dict[str, Any]:
+def run_line(index: int, spec: LineSpec, out: Path, sample: int) -> dict[str, Any]:
     """The yardstick and code's score of the library's line `index` and of its twin."""
     started_s = time.perf_counter()
     scratch = out / "scratch" / str(index)
-    scratch.mkdir(parents=True, exist_ok=True)
-    ground = drawn(file)
-    found: dict[str, Any] = {"index": index, "mode": file.mode, "family": ground.family.value,
-                             "change": ground.change.value, "receivers": file.receivers.count}  # fmt: skip
-    for name, line_file in (("line", file), ("twin", clean_twin(file))):
-        stick = yardstick(line_file, scratch, sample)
+    description = describe(spec)
+    lines = {
+        "line": description,
+        "other": description.replace(noise=description.noise.replace(draw=1)),
+        "twin": clean_twin(description),
+    }
+    for name, line in lines.items():
+        make_line(line, scratch / name, workers=1)
+    found: dict[str, Any] = {"index": index, "family": spec.family.value,
+                             "change": spec.change.value, "receivers": spec.receiver_count}  # fmt: skip
+    for name, held_out in (("line", "other"), ("twin", "twin")):
+        stick = yardstick(scratch / name, sample)
         found[name] = {
             "yardstick": _stick(stick),
-            "code": _score(code_score(line_file, stick, scratch)),
+            "code": _score(code_score(scratch / name, stick, scratch / held_out)),
         }
     shutil.rmtree(scratch, ignore_errors=True)
     found["duration_s"] = round(time.perf_counter() - started_s, 1)
@@ -116,8 +123,8 @@ def main() -> None:
         "--resume", action="store_true", help="keep the lines OUT/lines already holds, run the rest"
     )
     args = parser.parse_args()
-    files = library()
-    chosen = args.lines if args.lines is not None else list(range(len(files)))
+    specs = library()
+    chosen = args.lines if args.lines is not None else list(range(len(specs)))
     (args.out / "lines").mkdir(parents=True, exist_ok=True)
     results: list[dict[str, Any]] = []
     if args.resume:
@@ -127,11 +134,11 @@ def main() -> None:
         shutil.rmtree(args.out / "scratch", ignore_errors=True)  # an interrupted run's lines
         print(f"{len(done)} lines kept, {len(chosen)} to run", flush=True)
     with ProcessPoolExecutor(args.workers) as pool:
-        futures = [pool.submit(run_line, i, files[i], args.out, args.sample) for i in chosen]
+        futures = [pool.submit(run_line, i, specs[i], args.out, args.sample) for i in chosen]
         for future in futures:
             result = future.result()
             results.append(result)
-            print(f"line {result['index']:3d} ({result['mode']}, {result['receivers']} receivers): "
+            print(f"line {result['index']:3d} ({result['receivers']} receivers): "
                   f"{result['duration_s']} s", flush=True)  # fmt: skip
     report = {
         "lines": len(results),

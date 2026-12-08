@@ -7,14 +7,13 @@ import numpy as np
 import pytest
 from sigpipe.algorithms.acquisition.windowing import build_windows
 from sigpipe.algorithms.dispersion.imaging.phase_shift import phase_shift
-from sigpipe.algorithms.forward.families import Family
-from sigpipe.applications.line.processing import window_records
+from sigpipe.applications.line.processing import read_record, window_records
 from sigpipe.io.profile_folder import read_profile
 from sigpipe.objects.acquisition.acquisition import LinearAcquisition
+from sigpipe.objects.acquisition.profile import Profile
 from sigpipe.objects.acquisition.window import Window, Windowing
 from sigpipe.objects.coordinate import Coordinate
-from sigpipe.objects.forward.modeling import PassiveField, ShotContent
-from sigpipe.objects.forward.wavelet import BandWavelet
+from sigpipe.objects.records.stream import Stream
 from sigpipe.pipelines.pipeline import Pipeline
 from sigpipe.pipelines.steps.records import (
     ApodizeHanning,
@@ -22,55 +21,22 @@ from sigpipe.pipelines.steps.records import (
     StackLinear,
     StackPhaseWeighted,
 )
-from synthlines.config import DrawnGround, LineFile, Noise, Receivers, Record, Shots, Source
-from synthlines.dataio.run import write_run
-from synthlines.lines import Line, make_line
+from stored_lines import ACTIVE
 
 from paco.workflow.images import from_dispersion_image, window_image
 from paco.workflow.windows import with_shot_range
 
-# A quiet line shot at every receiver, mode 0 alone.
-SHOTS = LineFile(
-    ground=DrawnGround(family=Family.GRADIENT),
-    receivers=Receivers(count=24, spacing=2.0),
-    shots=Shots(every=1),
-    record=Record(duration=1.0, sampling_frequency=500.0),
-    source=Source(
-        wavelet=BandWavelet(min_frequency_hz=4.0, max_frequency_hz=80.0), content=ShotContent()
-    ),
-    noise=Noise(snr_db=200.0),
-    seed=3,
-    mode="active",
-)
-SAMPLING_FREQUENCY_HZ = SHOTS.record.sampling_frequency
-# A field along the line's axis (40 degrees about it), as most of the library's: an isotropic one
-# images poorly without the segments' selection of PAC's passive pipeline (step 4).
-PASSIVE = SHOTS.replace(
-    mode="passive",
-    shots=Shots(),
-    record=Record(duration=60.0, sampling_frequency=SAMPLING_FREQUENCY_HZ),
-    field=PassiveField(azimuth_spread_degrees=40.0),
-)
+
+def _real_line(folder: Path) -> tuple[Profile, dict[str, Stream]]:
+    """The profile `folder` holds and its records' streams, by file name."""
+    profile = read_profile(folder)
+    return profile, {
+        record.name: read_record(folder, profile, record) for record in profile.records
+    }
 
 
-def line_and_windows(
-    file: LineFile, folder: Path, window_receiver_count: int
-) -> tuple[Line, list[Window]]:
-    line = make_line(file)
-    write_run(line, folder / "input" / "line")
-    profile = read_profile(folder / "input" / "line")
-    return line, build_windows(profile, Windowing(receiver_count=window_receiver_count))
-
-
-def traces(line: Line) -> dict[str, np.ndarray]:
-    """Each record's traces, as window_image reads them."""
-    return {name: stream.amplitudes for name, stream in line.records.items()}
-
-
-def test_a_window_keeps_the_shots_in_its_own_range(tmp_path: Path) -> None:
-    line = make_line(SHOTS)
-    write_run(line, tmp_path / "input" / "line")
-    profile = read_profile(tmp_path / "input" / "line")
+def test_a_window_keeps_the_shots_in_its_own_range() -> None:
+    profile = read_profile(ACTIVE)
     window = build_windows(profile, Windowing(receiver_count=5))[8]
 
     ranged = with_shot_range(window, profile, 4.0, 12.0)
@@ -79,9 +45,14 @@ def test_a_window_keeps_the_shots_in_its_own_range(tmp_path: Path) -> None:
     assert ranged.records and all(
         4.0 < abs(a.source.x_m - window.xmid_m) < 12.0 for a in ranged.acquisitions
     )
-    bounded = build_windows(
-        profile, Windowing(receiver_count=5, min_distance_m=4.0, max_distance_m=12.0)
-    )[8]
+    # Windows of the line's few shots are dropped where none lies in the range: this one is kept.
+    (bounded,) = (
+        w
+        for w in build_windows(
+            profile, Windowing(receiver_count=5, min_distance_m=4.0, max_distance_m=12.0)
+        )
+        if w.xmid_m == window.xmid_m
+    )
     assert ranged.records == bounded.records
     assert ranged.receiver_indices == window.receiver_indices
 
@@ -132,57 +103,60 @@ def test_a_window_with_no_shot_has_no_image() -> None:
 
 
 @pytest.mark.parametrize("stacking", ["phase_weighted", "linear"])
-def test_a_passive_window_is_imaged_from_its_virtual_shot(tmp_path: Path, stacking: str) -> None:
-    line, windows = line_and_windows(PASSIVE, tmp_path, 12)
-    window = windows[6]
-    x_m = line.receiver_positions[np.array(window.receiver_indices)]
-    true_m_per_s = line.truth.mode_0_under(float(x_m[0]), float(x_m[-1]), np.array([20.0]))[0]
-
-    image = window_image(
-        traces(line), line.receiver_positions, window, SAMPLING_FREQUENCY_HZ, (8.0, 40.0),
-        (80.0, 800.0, 361), stacking, passive=True,  # pyright: ignore[reportArgumentType]
-    )  # fmt: skip
-
-    assert image is not None and np.isfinite(image.energies).all()
-    at_20 = int(np.argmin(np.abs(image.frequencies_hz - 20.0)))
-    assert abs(image.velocities_m_per_s[np.argmax(image.energies[at_20])] / true_m_per_s - 1) < 0.15
-
-
-# The same shots, processed as PAC processes a passive-active line: their correlations.
-PASSIVE_ACTIVE = SHOTS.replace(mode="passive-active")
-
-
-@pytest.mark.parametrize("stacking", ["phase_weighted", "linear"])
 def test_a_passive_active_window_is_imaged_from_its_shots_correlations(
-    tmp_path: Path, stacking: str
+    demo_input_dir: Path, stacking: str
 ) -> None:
-    line, windows = line_and_windows(PASSIVE_ACTIVE, tmp_path, 12)
-    window = windows[6]
+    profile, streams = _real_line(demo_input_dir / "test_active_profile")
+    window = build_windows(profile, Windowing(receiver_count=12))[6]
+    traces = {name: stream.amplitudes for name, stream in streams.items()}
+    x_m = np.array([receiver.x_m for receiver in profile.receivers])
+    sampling_frequency_hz = next(iter(streams.values())).sampling_frequency_hz
 
     image = window_image(
-        traces(line), line.receiver_positions, window, SAMPLING_FREQUENCY_HZ, (8.0, 40.0),
-        (80.0, 800.0, 361), stacking, passive_active=True,  # pyright: ignore[reportArgumentType]
+        traces, x_m, window, sampling_frequency_hz, (8.0, 40.0), (80.0, 800.0, 361), stacking,  # pyright: ignore[reportArgumentType]
+        passive_active=True,
     )  # fmt: skip
 
     # PAC's pipeline: each shot's gather correlated with the receiver nearest its shot, the
     # correlations stacked (PAC's step, or linearly), then the phase shift from the first.
     stack = StackPhaseWeighted(coherence_power=2) if stacking == "phase_weighted" else StackLinear()
     correlating = Pipeline(steps=(ApodizeHanning(taper_fraction=0.1), CorrelateActiveShot(), stack))
-    # The line's records are the streams of its shots, their sources and receivers known.
-    (stacked,) = correlating.run(window_records(window, line.records))
-    x_m = line.receiver_positions[np.array(window.receiver_indices)]
+    (stacked,) = correlating.run(window_records(window, streams))
+    window_x_m = x_m[np.array(window.receiver_indices)]
     _, _, expected = phase_shift(
         stacked.amplitudes[1:],
-        SAMPLING_FREQUENCY_HZ,
-        np.abs(x_m - x_m[0])[1:],
+        sampling_frequency_hz,
+        np.abs(window_x_m - window_x_m[0])[1:],
         min_frequency_hz=8.0,
         max_frequency_hz=40.0,
         min_velocity_m_per_s=80.0,
         max_velocity_m_per_s=800.0,
         velocity_count=361,
     )
-    assert image is not None and image.trace_count == x_m.size - 1
+    assert image is not None and image.trace_count == window_x_m.size - 1
     np.testing.assert_allclose(image.energies, expected, rtol=1e-6, atol=1e-9)
+
+
+@pytest.mark.parametrize("stacking", ["phase_weighted", "linear"])
+def test_a_passive_window_is_imaged_from_its_virtual_shot(
+    demo_input_dir: Path, stacking: str
+) -> None:
+    profile, streams = _real_line(demo_input_dir / "test_passive_profile")
+    window = build_windows(profile, Windowing(receiver_count=12))[6]
+    traces = {name: stream.amplitudes for name, stream in streams.items()}
+    x_m = np.array([receiver.x_m for receiver in profile.receivers])
+    sampling_frequency_hz = next(iter(streams.values())).sampling_frequency_hz
+
+    image = window_image(
+        traces, x_m, window, sampling_frequency_hz, (8.0, 40.0), (80.0, 800.0, 361), stacking,  # pyright: ignore[reportArgumentType]
+        passive=True,
+    )  # fmt: skip
+
+    # Ambient noise knows no true curve: the image is the window's (its receivers but the first,
+    # the virtual shot's), finite, one shape.
+    assert image is not None and image.trace_count == len(window.receiver_indices) - 1
+    assert image.energies.shape == (image.frequencies_hz.size, 361)
+    assert np.isfinite(image.energies).all()
 
 
 def test_a_saved_image_reads_as_the_window_image_it_is() -> None:

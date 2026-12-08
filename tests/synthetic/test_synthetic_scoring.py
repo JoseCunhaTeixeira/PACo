@@ -1,6 +1,6 @@
-"""The synthetic scores (paco.synthetic.scoring): the mute's shares, mode 0's error, the window
-length's ratio, the band's and grid's shares and the inversion's Vs error, on arrays whose answers
-are known and on a real shot of `make_line`."""
+"""The synthetic scores (paco.synthetic.scoring): mode 0's error, the window length's ratio, the
+band's and grid's shares and the inversion's Vs error, on arrays whose answers are known and on the
+truths of described lines (paco.synthetic.truth)."""
 
 import math
 from collections.abc import Callable
@@ -8,334 +8,33 @@ from functools import cache
 
 import numpy as np
 import pytest
-from sigpipe.algorithms.forward.families import Family
+from described_lines import described
+from sigpipe.applications.line.modelling import (
+    ChangingGround,
+    ColumnGround,
+    Receivers,
+    receiver_positions_m,
+)
 from sigpipe.objects.coordinate import Coordinate
-from sigpipe.objects.forward.modeling import ModeExcitation, ShotContent
-from sigpipe.objects.forward.wavelet import BandWavelet
 from sigpipe.objects.grounds.ground import LateralChange
 from sigpipe.objects.grounds.velocity_model import VelocityModel
-from synthlines.config import DrawnGround, LineFile, Noise, Receivers, Record, Source
-from synthlines.lines import Line, make_line
 
+from paco.synthetic.families import Family, draw_ground, draw_line_ground
 from paco.synthetic.scoring import (
     Mode0Score,
-    MuteScore,
     band_kept,
     grid_kept,
     length_ratio,
     mode_0_change,
     mode_0_score,
-    mute_score,
     ridge_error,
     shear_velocity_score,
     windows_within_5,
 )
+from paco.synthetic.truth import LineTruth, line_truth
 from paco.workflow.images import WindowImage
 
 NAN = math.nan
-
-# --- the mute, on arrays
-
-SAMPLING_HZ = 100.0
-RECEIVERS, SAMPLES = 4, 100
-RNG = np.random.default_rng(7)
-
-
-def burst(first: int, last: int) -> np.ndarray:
-    """Normal noise on every trace from sample `first` to `last`, exactly 0 elsewhere."""
-    xt = np.zeros((RECEIVERS, SAMPLES))
-    xt[:, first : last + 1] = RNG.normal(size=(RECEIVERS, last - first + 1))
-    return xt
-
-
-# On every trace: the surface waves in samples 40 to 59 (their window), a body wave among them
-# (45 to 49), and body waves before them (10 to 19) and after them (80 to 89).
-SURFACE = burst(40, 59)
-INSIDE_BODY = burst(45, 49)
-OUTSIDE_BODY = burst(10, 19) + burst(80, 89)
-BODY = INSIDE_BODY + OUTSIDE_BODY
-RAW = SURFACE + BODY
-WINDOW = np.tile([40.0, 59.0], (RECEIVERS, 1)) / SAMPLING_HZ
-
-
-def energy(x: np.ndarray) -> float:
-    return float(np.sum(x**2))
-
-
-def test_no_mute_keeps_everything_and_removes_nothing() -> None:
-    s = mute_score(RAW, RAW, SURFACE, BODY, WINDOW, SAMPLING_HZ)
-    assert s.surface_kept == pytest.approx(1.0) and s.other_removed == pytest.approx(0.0)
-
-
-def test_a_perfect_mute_keeps_the_surface_waves_and_removes_the_rest() -> None:
-    # The body waves within the cone (the window) stay: nothing tells them from the surface
-    # waves they overlap.
-    s = mute_score(RAW, SURFACE + INSIDE_BODY, SURFACE, BODY, WINDOW, SAMPLING_HZ)
-    assert s.surface_kept == pytest.approx(1.0) and s.other_removed == pytest.approx(1.0)
-
-
-def test_a_mute_that_removes_everything_keeps_no_surface_waves() -> None:
-    s = mute_score(RAW, np.zeros_like(RAW), SURFACE, BODY, WINDOW, SAMPLING_HZ)
-    assert s.surface_kept == pytest.approx(0.0) and s.other_removed == pytest.approx(1.0)
-
-
-def test_the_shares_are_of_energy_not_of_amplitude() -> None:
-    s = mute_score(RAW, 0.5 * RAW, SURFACE, BODY, WINDOW, SAMPLING_HZ)
-    assert s.surface_kept == pytest.approx(0.25) and s.other_removed == pytest.approx(0.75)
-
-
-def test_a_mute_that_removes_one_trace_loses_its_share_of_each_part() -> None:
-    # The shares are of the true parts' energy, each part on its own, not of the record's.
-    muted = RAW.copy()
-    muted[0] = 0.0
-    s = mute_score(RAW, muted, SURFACE, BODY, WINDOW, SAMPLING_HZ)
-    assert s.surface_kept == pytest.approx(1 - energy(SURFACE[0]) / energy(SURFACE))
-    assert s.other_removed == pytest.approx(energy(OUTSIDE_BODY[0]) / energy(OUTSIDE_BODY))
-
-
-def test_removing_the_body_waves_within_the_window_earns_nothing() -> None:
-    muted = RAW.copy()
-    muted[:, 45:50] = 0.0  # the body wave inside the window, muted with what lies under it
-    s = mute_score(RAW, muted, SURFACE, BODY, WINDOW, SAMPLING_HZ)
-    assert s.other_removed == pytest.approx(0.0)  # all the ones outside it are kept
-    assert s.surface_kept < 1.0
-
-
-@pytest.mark.parametrize(("first", "last"), [(40, 59), (29, 58), (57, 90)])
-def test_the_window_is_its_first_sample_to_its_last(first: int, last: int) -> None:
-    # The window's times are samples over the rate, which floats do not always give back whole:
-    # 29 / 100 * 100 is 28.999999999999996.
-    window = np.tile([first, last], (RECEIVERS, 1)) / SAMPLING_HZ
-    # One body wave, alone on a sample, and a mute that keeps everything: inside the window it is
-    # not counted (no body wave outside: NaN), outside it is counted, and kept (0 removed).
-    for sample, expected in ((first - 1, 0.0), (first, NAN), (last, NAN), (last + 1, 0.0)):
-        body = np.zeros_like(BODY)
-        body[:, sample] = 1.0
-        raw = RAW + body
-        s = mute_score(raw, raw, SURFACE, body, window, SAMPLING_HZ)
-        assert s.other_removed == pytest.approx(expected, nan_ok=True), sample
-
-
-def test_a_trace_without_a_window_has_all_its_body_waves_outside_it() -> None:
-    window = WINDOW.copy()
-    window[2] = NAN  # no surface waves on it
-    surface = SURFACE.copy()
-    surface[2] = 0.0
-    raw = surface + BODY
-    muted = raw.copy()
-    muted[2] = 0.0  # the mute removes that trace only
-    s = mute_score(raw, muted, surface, BODY, window, SAMPLING_HZ)
-    others = [0, 1, 3]
-    assert s.other_removed == pytest.approx(
-        energy(BODY[2]) / (energy(OUTSIDE_BODY[others]) + energy(BODY[2]))
-    )
-
-
-def test_the_samples_where_the_record_is_zero_are_left_out() -> None:
-    # A dead trace: its record is all zeros, so what the mute did to it is not known.
-    raw = RAW.copy()
-    raw[1] = 0.0
-    muted = 0.5 * raw
-    s = mute_score(raw, muted, SURFACE, BODY, WINDOW, SAMPLING_HZ)
-    alive = [0, 2, 3]
-    alone = mute_score(
-        raw[alive], muted[alive], SURFACE[alive], BODY[alive], WINDOW[alive], SAMPLING_HZ
-    )
-    assert s.surface_kept == pytest.approx(0.25) == pytest.approx(alone.surface_kept)
-    assert s.other_removed == pytest.approx(0.75) == pytest.approx(alone.other_removed)
-    unmuted = mute_score(raw, raw, SURFACE, BODY, WINDOW, SAMPLING_HZ)
-    assert unmuted.surface_kept == pytest.approx(1.0)  # not lost with the dead trace's waves
-
-
-def test_a_share_of_nothing_is_nan() -> None:
-    nothing = np.zeros_like(RAW)
-    s = mute_score(RAW, RAW, nothing, nothing, WINDOW, SAMPLING_HZ)
-    assert math.isnan(s.surface_kept) and math.isnan(s.other_removed)
-    only_inside = mute_score(RAW, RAW, SURFACE, INSIDE_BODY, WINDOW, SAMPLING_HZ)
-    assert only_inside.surface_kept == pytest.approx(1.0) and math.isnan(only_inside.other_removed)
-    dead = mute_score(nothing, nothing, SURFACE, BODY, WINDOW, SAMPLING_HZ)
-    assert math.isnan(dead.surface_kept) and math.isnan(dead.other_removed)
-
-
-def test_a_mute_is_a_mask_from_0_to_1_and_anything_else_is_refused() -> None:
-    # A muted record on another time axis (two samples late) or of another record is no mask of
-    # this one: it would score plausibly, and wrongly.
-    late = np.roll(RAW, 2, axis=1)
-    for muted in (late, 2.0 * RAW, -RAW, RAW + 1e-3):
-        with pytest.raises(ValueError, match="mask from 0 to 1"):
-            mute_score(RAW, muted, SURFACE, BODY, WINDOW, SAMPLING_HZ)
-    # The rounding of muted / raw is no reason to refuse a mute.
-    rounded = RAW * (1 + 1e-12)
-    assert mute_score(RAW, rounded, SURFACE, BODY, WINDOW, SAMPLING_HZ).surface_kept == (
-        pytest.approx(1.0)
-    )
-
-
-def test_a_mask_on_the_float32_record_is_scored() -> None:
-    # A record written as float32 and muted there, scored against the line's float64 record: the
-    # float32's rounding is no reason to refuse the mute, nor to score it otherwise.
-    taper = np.clip(np.linspace(-0.5, 1.5, SAMPLES), 0.0, 1.0)  # 0 to 1 along each trace
-    muted = RAW.astype(np.float32) * taper.astype(np.float32)
-    s = mute_score(RAW, muted, SURFACE, BODY, WINDOW, SAMPLING_HZ)
-    exact = mute_score(RAW, RAW * taper, SURFACE, BODY, WINDOW, SAMPLING_HZ)
-    assert s.surface_kept == pytest.approx(exact.surface_kept, rel=1e-6)
-    assert s.other_removed == pytest.approx(exact.other_removed, rel=1e-6)
-
-
-ONE_SHAPE = "must be arrays of one shape"
-WINDOW_SHAPE = r"window must be of shape \(receivers, 2\)"
-RATE = "sampling_hz must be finite and > 0"
-
-
-@pytest.mark.parametrize(
-    ("arrays", "sampling_hz", "said"),
-    [
-        ((RAW, RAW[:, :-1], SURFACE, BODY, WINDOW), SAMPLING_HZ, ONE_SHAPE),
-        ((RAW, RAW, SURFACE[:-1], BODY, WINDOW), SAMPLING_HZ, ONE_SHAPE),
-        ((RAW, RAW, SURFACE, BODY[:, :-1], WINDOW), SAMPLING_HZ, ONE_SHAPE),
-        ((RAW[0], RAW[0], SURFACE[0], BODY[0], WINDOW[:1]), SAMPLING_HZ, ONE_SHAPE),  # one trace
-        ((RAW, RAW, SURFACE, BODY, WINDOW[:-1]), SAMPLING_HZ, WINDOW_SHAPE),
-        ((RAW, RAW, SURFACE, BODY, np.hstack([WINDOW, WINDOW[:, :1]])), SAMPLING_HZ, WINDOW_SHAPE),
-        ((RAW, RAW, SURFACE, BODY, WINDOW), 0.0, RATE),
-        ((RAW, RAW, SURFACE, BODY, WINDOW), NAN, RATE),
-    ],
-    ids=["muted", "surface", "body", "1D", "window rows", "window columns", "rate 0", "rate NaN"],
-)
-def test_a_mute_is_refused_arrays_that_do_not_fit_together(
-    arrays: tuple[np.ndarray, ...], sampling_hz: float, said: str
-) -> None:
-    with pytest.raises(ValueError, match=said):
-        mute_score(*arrays, sampling_hz)  # pyright: ignore[reportCallIssue]
-
-
-# --- the mute, on a real shot
-
-# A line small enough to be made in a blink: a shot whose body waves lie mostly (about 60 % of
-# their energy) outside its surface waves' window, white noise 200 dB under the signal (so the
-# record is its truth), and a dead trace.
-CONTENT = ShotContent(
-    mode_excitations=(
-        ModeExcitation(mode=0, strength=1.0, min_frequency_hz=1.0, max_frequency_hz=120.0),
-        ModeExcitation(mode=1, strength=0.6, min_frequency_hz=12.0, max_frequency_hz=80.0),
-    ),
-    direct_p_wave=0.4,
-    head_waves=0.3,
-    reflections=0.1,
-    air_wave=0.2,
-    quality_factor=30.0,
-)
-DEAD = 3
-SPEC = LineFile(
-    ground=DrawnGround(family=Family.GRADIENT),
-    receivers=Receivers(count=12, spacing=2.0),
-    record=Record(duration=1.0, sampling_frequency=500.0),
-    source=Source(
-        wavelet=BandWavelet(min_frequency_hz=4.0, max_frequency_hz=80.0), content=CONTENT
-    ),
-    noise=Noise(snr_db=200.0, bad_traces=(("dead", DEAD),)),
-    seed=2,
-    mode="active",
-)
-SAMPLING_FREQUENCY_OF_SPEC = SPEC.record.sampling_frequency
-
-
-@cache
-def built() -> Line:
-    return make_line(SPEC)
-
-
-def window_mute(raw: np.ndarray, window: np.ndarray, pad: int) -> np.ndarray:
-    """`raw` from `pad` samples before each trace's window to `pad` after it (a negative `pad`
-    narrows the window), 0 elsewhere."""
-    first = np.rint(window[:, :1] * SAMPLING_FREQUENCY_OF_SPEC) - pad
-    last = np.rint(window[:, 1:] * SAMPLING_FREQUENCY_OF_SPEC) + pad
-    n = np.arange(raw.shape[1])[None, :]
-    return np.where((n >= first) & (n <= last), raw, 0.0)
-
-
-def scored(name: str, pad: int | None) -> MuteScore:
-    """The scores of the mute of record `name` that keeps its true window widened by `pad` samples
-    (None: no mute)."""
-    truth = built().truth
-    raw = built().records[name].amplitudes
-    surface, body = truth.parts(name)
-    window = truth.surface_window(name)
-    muted = raw if pad is None else window_mute(raw, window, pad)
-    return mute_score(raw, muted, surface, body, window, SAMPLING_FREQUENCY_OF_SPEC)
-
-
-def test_parts_are_the_shot_s_surface_and_body_waves_whose_sum_is_the_clean_record() -> None:
-    line = built()
-    for name, stream in line.records.items():
-        record = stream.amplitudes
-        surface, body = line.truth.parts(name)
-        shot = line.truth.shot(name)
-        assert np.array_equal(surface, shot.surface) and np.array_equal(body, shot.body)
-        assert surface.shape == body.shape == record.shape
-        assert not surface.flags.writeable and not body.flags.writeable
-        assert np.abs(surface).max() > 0 and np.abs(body).max() > 0
-        alive = np.arange(len(record)) != DEAD
-        peak = np.abs(record).max()
-        # The record is float32: its truth within float32's rounding.
-        np.testing.assert_allclose(record[alive], (surface + body)[alive], atol=1e-6 * peak)
-
-
-def test_parts_refuse_a_passive_line_and_a_record_that_is_not_the_line_s() -> None:
-    truth = built().truth
-    with pytest.raises(ValueError, match=r"No record named '9.mseed'.*1.mseed"):
-        truth.parts("9.mseed")
-    passive = truth.replace(shots={}, shot_times={})
-    with pytest.raises(ValueError, match="passive line has no shots"):
-        passive.parts("1.mseed")
-
-
-def test_the_true_window_is_a_perfect_mute_of_a_real_shot() -> None:
-    for name in built().records:
-        s = scored(name, 0)
-        # The window holds 99 % of each trace's surface waves, and the mute removes every body
-        # wave outside it.
-        assert 0.99 <= s.surface_kept < 1.0
-        assert s.other_removed == pytest.approx(1.0)
-
-
-def test_no_mute_of_a_real_shot_keeps_everything_and_removes_nothing() -> None:
-    for name in built().records:
-        s = scored(name, None)
-        assert s.surface_kept == pytest.approx(1.0) and s.other_removed == pytest.approx(0.0)
-
-
-def test_a_narrower_mute_loses_surface_waves_and_a_wider_one_keeps_body_waves() -> None:
-    for name in built().records:
-        tight, true, wide = scored(name, -10), scored(name, 0), scored(name, 50)
-        assert tight.surface_kept < true.surface_kept < wide.surface_kept <= 1.0
-        # A narrower mute removes no less outside the window (what it also removes inside it is
-        # not counted); a wider one keeps some of the body waves outside it.
-        assert tight.other_removed == pytest.approx(1.0) == pytest.approx(true.other_removed)
-        assert wide.other_removed < true.other_removed
-
-
-def test_a_dead_trace_of_a_real_shot_is_left_out() -> None:
-    line = built()
-    alive = [i for i in range(SPEC.receivers.count) if i != DEAD]
-    for name, stream in line.records.items():
-        raw = stream.amplitudes
-        assert not raw[DEAD].any()
-        surface, body = line.truth.parts(name)
-        window = line.truth.surface_window(name)
-        muted = window_mute(raw, window, 5)
-        s = mute_score(raw, muted, surface, body, window, SAMPLING_FREQUENCY_OF_SPEC)
-        alone = mute_score(
-            raw[alive],
-            muted[alive],
-            surface[alive],
-            body[alive],
-            window[alive],
-            SAMPLING_FREQUENCY_OF_SPEC,
-        )
-        assert s.surface_kept < 1.0 and 0.0 < s.other_removed < 1.0  # neither perfect nor useless
-        assert s.surface_kept == pytest.approx(alone.surface_kept, abs=1e-12)
-        assert s.other_removed == pytest.approx(alone.other_removed, abs=1e-12)
-
 
 # --- mode 0
 
@@ -626,7 +325,8 @@ def test_shear_velocity_score_is_refused_depths_and_a_model_that_do_not_fit_toge
 
 
 def test_the_truth_s_own_ground_sampled_every_tenth_of_a_metre_scores_zero() -> None:
-    ground = built().truth.column_at(10.0)
+    column = draw_ground(Family.GRADIENT, np.random.default_rng(2))
+    ground = line_truth(described(ColumnGround(column=column))).column_at(10.0)
     depths_m = np.arange(0.0, 20.0, 0.1)
 
     def layer_shear_velocity_m_per_s(depth_m: float) -> float:
@@ -650,32 +350,28 @@ def test_the_truth_s_own_ground_sampled_every_tenth_of_a_metre_scores_zero() -> 
 
 
 @cache
-def built_as(lateral_change: LateralChange) -> Line:
-    """SPEC's line, its ground changing as `lateral_change` says."""
-    return make_line(
-        SPEC.replace(ground=DrawnGround(family=Family.GRADIENT, change=lateral_change))
+def truth_as(lateral_change: LateralChange) -> LineTruth:
+    """The truth of a line of 24 receivers 2 m apart on a gradient ground changing as
+    `lateral_change` says."""
+    ground = draw_line_ground(
+        Family.GRADIENT, lateral_change, 46.0, np.random.default_rng(2), path_step_m=1.0
     )
+    return line_truth(described(ChangingGround(ground=ground)))
 
 
 def test_mode_0_change_is_the_spread_of_the_true_mode_0_under_the_windows() -> None:
-    unchanged = built()
-    assert mode_0_change(unchanged.truth, unchanged.receiver_positions, 5) == pytest.approx(
-        1.0, abs=1e-9
-    )
+    x_m = np.array(receiver_positions_m(Receivers(count=24, spacing_m=2.0)))
+    assert mode_0_change(truth_as(LateralChange.NONE), x_m, 5) == pytest.approx(1.0, abs=1e-9)
     for lateral_change in (LateralChange.VARYING, LateralChange.FAULT):
-        line = built_as(lateral_change)
-        x_m = line.receiver_positions
+        truth = truth_as(lateral_change)
         frequencies_hz = np.array([15.0])
         under = [
-            line.truth.mode_0_under(x_m[i], x_m[i + 4], frequencies_hz)[0]
-            for i in range(x_m.size - 4)
+            truth.mode_0_under(x_m[i], x_m[i + 4], frequencies_hz)[0] for i in range(x_m.size - 4)
         ]
-        change = mode_0_change(line.truth, x_m, 5)
+        change = mode_0_change(truth, x_m, 5)
         assert change == pytest.approx(max(under) / min(under), rel=1e-12)
         assert change >= max(under[0], under[-1]) / min(under[0], under[-1])
-    assert math.isnan(
-        mode_0_change(unchanged.truth, unchanged.receiver_positions, 13)
-    )  # no window fits
+    assert math.isnan(mode_0_change(truth_as(LateralChange.NONE), x_m, 25))  # no window fits
 
 
 # The yardstick's reading of an image (ridge_error), on images built with known ridges.

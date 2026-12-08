@@ -2,9 +2,8 @@
 
 The mode 0 bar (the spec's): mode 0 within 5 % of the truth in 95 % of the windows. Each step is
 measured by `scripts/workflow_scores.py` on the library's sample (`paco.synthetic.library.smoke`: 12
-lines covering every family, lateral change and mode) and its clean twins: each window's mode 0
-against the truth under its receivers, over the source's band (the wavelet's; a passive line's noise
-field's).
+lines covering every family and lateral change) and its clean twins: each window's mode 0 against
+the truth under its receivers, over the source's band (the wavelet's).
 
 - within 5 %: the share of windows whose mode 0's median error is within 5 % (a window without mode
   0 a miss);
@@ -23,6 +22,6 @@ Within 5 % by mode, lines / twins:
 |---|---|---|---|
 | Skeleton | 0.56 / 0.68 | 0.56 / 0.77 | 0.44 / 0.72 |
 
-These scores are of the records made before each mode was excited as a vertical force at the
-surface excites it (sigpipe, 2026-12-07: higher modes and low frequencies much weaker on soft over
-stiff grounds); they are made again on the new records with the synthetic data.
+These scores are of the old modal lines (active, passive-active and passive, mode 0 excited as it
+was before sigpipe's 2026-12-07 forces); the library now holds SPECFEM2D's active lines only, and
+they are made again on them with the synthetic data.

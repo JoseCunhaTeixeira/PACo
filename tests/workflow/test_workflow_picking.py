@@ -10,37 +10,38 @@ from sigpipe.applications.line.picking import load_curves
 from sigpipe.applications.line.runner import preprocess_records
 from sigpipe.objects.acquisition.profile import ProcessingMode, Profile
 from sigpipe.objects.acquisition.window import Window
-from synthlines.lines import Line
-from workflow_lines import WORKERS, run_folder
+from workflow_lines import WORKERS, Lines, run_folder
 
 from paco.presets import preset
 from paco.synthetic.scoring import Mode0Score, mode_0_score, windows_within_5
+from paco.synthetic.truth import LineTruth
 from paco.workflow.picking import pick_mode_0
 from paco.workflow.windows import TRIALS_FOLDER, line_length
 
-Lines = dict[str, tuple[Line, Profile, Path]]
 
-
-def _imaged(lines: Lines, tmp_path: Path) -> tuple[Line, Profile, Path, list[Window]]:
-    """The active line, its profile, and its windows of the line's length imaged in their run's
-    folder (the length's trial)."""
-    line, profile, profile_folder = lines["active"]
+def _imaged(
+    lines: Lines, tmp_path: Path, name: str = "active"
+) -> tuple[LineTruth, Profile, Path, list[Window]]:
+    """The stored line `name`, its profile, and its windows of the line's length imaged in their
+    run's folder (the length's trial)."""
+    truth, profile, profile_folder = lines[name]
     folder = run_folder(tmp_path)
     processing = preset(ProcessingMode.ACTIVE)
     records = preprocess_records(processing, profile, profile_folder, folder, WORKERS)
     chosen, _ = line_length(profile, profile_folder, processing, records, folder, WORKERS)
     trial = folder / TRIALS_FOLDER / f"{chosen.window_receiver_count}"
-    return line, profile, trial, list(chosen.windows)
+    return truth, profile, trial, list(chosen.windows)
 
 
 @pytest.mark.xfail(
     strict=True,
-    reason="75 % within 5 % on the records whose modes are excited as a force at the surface"
-    " excites them (sigpipe plan 2b): step 1's picking is retuned when PACo's scores are"
-    " remade at the synthetic-data stage, never before (the user's order)",
+    reason="2 of 18 windows (11 %) within 5 % on the stored clean line, its median errors 3 to 24 %"
+    " (the image of its whole array reads mode 0 within 1 %: the windows' 7 receivers resolve it"
+    " less): step 1's picking is retuned when PACo's scores are remade at the synthetic-data stage,"
+    " never before (the user's order)",
 )
 def test_mode_0_is_picked_within_5_percent_on_a_clean_line(lines: Lines, tmp_path: Path) -> None:
-    line, profile, folder, windows = _imaged(lines, tmp_path)
+    truth, profile, folder, windows = _imaged(lines, tmp_path, "active_clean")
     choices = pick_mode_0(folder, windows)
     scores: list[Mode0Score] = []
     for window in windows:
@@ -57,7 +58,7 @@ def test_mode_0_is_picked_within_5_percent_on_a_clean_line(lines: Lines, tmp_pat
             mode_0_score(
                 frequencies_hz,
                 velocities_m_per_s,
-                line.truth.mode_0_under(min(x_m), max(x_m), frequencies_hz),
+                truth.mode_0_under(min(x_m), max(x_m), frequencies_hz),
             )
         )
     assert windows_within_5(scores) >= 0.8

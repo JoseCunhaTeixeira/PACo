@@ -1,12 +1,12 @@
 """How much the true mode 0 changes along the library's lines, against P2's picked mode 0: each
 line's `mode_0_change` at 15 Hz under the sheets' windows (W receivers, one apart;
-scripts/synthetic_sheet.py), from its ground as make_line draws it first (no record is made), and
-the same ratio of P2's picked mode 0 at 15 Hz along its run, read only.
+scripts/synthetic_sheet.py), from the truth of its description (no record is made), and the same
+ratio of P2's picked mode 0 at 15 Hz along its run, read only.
 
     uv run --no-sync python scripts/library_change.py OUT [--p2 RUN] [--workers N]
 
-writes OUT/library_change.json (each line's change, by mode and lateral change, the quartiles and
-the shares past 1.5 and 2 times) and prints the summary.
+writes OUT/library_change.json (each line's change, by lateral change, the quartiles and the fractions
+past 1.5 and 2 times) and prints the summary.
 """
 
 import argparse
@@ -19,12 +19,12 @@ from pathlib import Path
 from types import ModuleType
 
 import numpy as np
+from sigpipe.applications.line.modelling import receiver_positions_m
 from sigpipe.objects.dispersion.dispersion import DispersionCurves
-from synthlines.config import LineFile
-from synthlines.lines import LineTruth, lattice_step, line_ground
 
-from paco.synthetic.library import drawn, library
+from paco.synthetic.library import LineSpec, describe, library
 from paco.synthetic.scoring import mode_0_change
+from paco.synthetic.truth import line_truth
 
 SCRIPT = Path(__file__).resolve()
 P2_RUN = SCRIPT.parents[2] / "PAC" / "data" / "output" / "active_p2" / "20261201-123632-f14a"
@@ -43,25 +43,20 @@ def _sheet_script() -> ModuleType:
     return module
 
 
-def _sheet_window_receiver_count(file: LineFile) -> int:
-    """The receivers of the sheets' windows for `file` (scripts/synthetic_sheet.py's
+def _sheet_window_receiver_count(spec: LineSpec) -> int:
+    """The receivers of the sheets' windows for `spec` (scripts/synthetic_sheet.py's
     sheet_window_receiver_count)."""
-    return _sheet_script().sheet_window_receiver_count(file)
+    return _sheet_script().sheet_window_receiver_count(spec.receiver_count)
 
 
-def line_change(file: LineFile) -> float:
-    """`mode_0_change` at FREQUENCY_HZ of the line `file` makes, from its ground alone (drawn as
-    make_line draws it first), then a truth with no shot."""
-    receiver_x_m = np.arange(file.receivers.count) * file.receivers.spacing
-    path_step_m = lattice_step(file.receivers.spacing, file.shots.between)
-    ground = line_ground(file, float(receiver_x_m[-1]), path_step_m)
-    truth = LineTruth(
-        receiver_positions=tuple(receiver_x_m.tolist()),
-        ground=ground,
-        quality_factor=file.quality_factor,
-        path_step=path_step_m,
+def line_change(spec: LineSpec) -> float:
+    """`mode_0_change` at FREQUENCY_HZ of the line `spec` describes, from the truth of its
+    description (its ground drawn, no record made)."""
+    description = describe(spec)
+    receiver_x_m = np.array(receiver_positions_m(description.receivers))
+    return mode_0_change(
+        line_truth(description), receiver_x_m, _sheet_window_receiver_count(spec), FREQUENCY_HZ
     )
-    return mode_0_change(truth, receiver_x_m, _sheet_window_receiver_count(file), FREQUENCY_HZ)
 
 
 def p2_change(run: Path) -> float:
@@ -86,20 +81,19 @@ def main() -> None:
     parser.add_argument("--p2", type=Path, default=P2_RUN)
     parser.add_argument("--workers", type=int, default=12)
     args = parser.parse_args()
-    files = library()
+    specs = library()
     with ProcessPoolExecutor(args.workers) as pool:
-        changes = list(pool.map(line_change, files, chunksize=4))
+        changes = list(pool.map(line_change, specs, chunksize=4))
     finite = np.array([c for c in changes if math.isfinite(c)])
     by_lateral_change: dict[str, list[float]] = {}
-    for file, change in zip(files, changes, strict=True):
-        key = f"{file.mode}/{drawn(file).change.value}"
-        by_lateral_change.setdefault(key, []).append(change)
+    for spec, change in zip(specs, changes, strict=True):
+        by_lateral_change.setdefault(spec.change.value, []).append(change)
     summary = {
         "frequency_hz": FREQUENCY_HZ,
-        "lines": len(files),
+        "lines": len(specs),
         "quartiles": np.quantile(finite, [0.0, 0.25, 0.5, 0.75, 1.0]).round(3).tolist(),
-        "share_past_1_5": float(np.mean(finite > 1.5)),
-        "share_past_2": float(np.mean(finite > 2.0)),
+        "fraction_past_1_5": float(np.mean(finite > 1.5)),
+        "fraction_past_2": float(np.mean(finite > 2.0)),
         "median_by_lateral_change": {
             k: float(np.nanmedian(v)) for k, v in sorted(by_lateral_change.items())
         },

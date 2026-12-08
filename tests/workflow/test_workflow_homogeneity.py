@@ -1,5 +1,5 @@
-"""paco.workflow is homogeneous, as sigpipe and synthlines are: one kind of data class, sigpipe's
-Model (no dataclass, no other pydantic BaseModel, no NamedTuple)."""
+"""paco.workflow is homogeneous, as sigpipe is: one kind of data class, sigpipe's Model (no
+dataclass, no other pydantic BaseModel, no NamedTuple)."""
 
 import ast
 from pathlib import Path

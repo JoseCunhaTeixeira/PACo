@@ -1,0 +1,295 @@
+"""A synthetic line's truth (paco.synthetic.truth): the ground's columns at the lattice of its
+receivers, each mode's true curves there with Q's effect, and mode 0 under a span; and the stored
+lines' records (tests/lines), which follow their truths."""
+
+import math
+from functools import cache
+from pathlib import Path
+
+import numpy as np
+import pytest
+from described_lines import described
+from layered_grounds import layered, layers_of
+from sigpipe.algorithms.dispersion.imaging.phase_shift import phase_shift
+from sigpipe.algorithms.forward.dispersion.seismic import mode_velocities
+from sigpipe.algorithms.forward.waveform.fullwave.runs import Q_REFERENCE_FREQUENCY_HZ
+from sigpipe.applications.line.modelling import ChangingGround, ColumnGround
+from sigpipe.objects.dispersion.dispersion import mode_name
+from sigpipe.objects.grounds.ground import LateralChange, LineGround
+
+from paco.synthetic.families import GRID_FREQUENCIES_HZ, Family, draw_line_ground
+from paco.synthetic.lines import read_line
+from paco.synthetic.truth import MODES, TRUTH_FILE, LineTruth, line_truth, load_truth
+
+# The lattice of a line of 24 receivers 2 m apart (described_lines): the receivers and the middle
+# of each pair of neighbours, every metre from 0 to 46.
+LATTICE_M = np.arange(0.0, 46.5, 1.0)
+SOIL = layered(
+    (3.0, 8.0, 10.0),
+    (180.0, 320.0, 700.0),
+    (450.0, 800.0, 1_600.0),
+    (1_800.0, 1_900.0, 2_100.0),
+)
+# The same ground with every velocity half as much again: its mode 0 faster at every frequency.
+STIFFER_SOIL = layered(
+    (3.0, 8.0, 10.0),
+    (270.0, 480.0, 1_050.0),
+    (675.0, 1_200.0, 2_400.0),
+    (1_800.0, 1_900.0, 2_100.0),
+)
+FAULT_M = 20.0
+FAULT = ChangingGround(
+    ground=LineGround(
+        change=LateralChange.FAULT,
+        left=SOIL,
+        right=STIFFER_SOIL,
+        change_start_m=FAULT_M,
+        change_end_m=FAULT_M,
+    )
+)
+
+
+@cache
+def drawn_ground(change: LateralChange, seed: int) -> ChangingGround:
+    """A steps ground drawn along 46 m, changing as `change` says."""
+    rng = np.random.default_rng(seed)
+    return ChangingGround(ground=draw_line_ground(Family.STEPS, change, 46.0, rng, path_step_m=1.0))
+
+
+@cache
+def fault_truth() -> LineTruth:
+    return line_truth(described(FAULT))
+
+
+def one_ground() -> ColumnGround:
+    return ColumnGround(column=SOIL)
+
+
+# Mode 0 under a span.
+
+
+def test_mode_0_under_a_span_is_the_mean_of_1_over_c_along_it() -> None:
+    truth = line_truth(described(drawn_ground(LateralChange.VARYING, 6)))
+    section = truth.curves_of(0)
+    assert section is not None
+    assert all(curve.frequencies_hz.size == GRID_FREQUENCIES_HZ.size for curve in section.curves)
+    slownesses_s_per_m = np.array([1.0 / curve.velocities_m_per_s for curve in section.curves])
+    positions_m = truth.columns.positions_m
+    np.testing.assert_allclose(positions_m, LATTICE_M)
+    # The slowness is linear between the lattice's points, the span's ends taken where they stand.
+    for start_m, end_m in ((0.0, 46.0), (10.0, 11.0), (3.3, 7.7), (20.5, 38.25)):
+        points_m = np.concatenate(
+            ([start_m], positions_m[(positions_m > start_m) & (positions_m < end_m)], [end_m])
+        )
+        along = np.array(
+            [np.interp(points_m, positions_m, column) for column in slownesses_s_per_m.T]
+        )
+        expected = 1.0 / (np.trapezoid(along, points_m, axis=1) / (end_m - start_m))
+        np.testing.assert_allclose(
+            truth.mode_0_under(start_m, end_m, GRID_FREQUENCIES_HZ), expected, rtol=1e-12
+        )
+
+
+def test_mode_0_under_a_span_across_a_fault_is_the_integral_of_1_over_c_along_it() -> None:
+    truth = fault_truth()
+    frequencies_hz = np.arange(5.0, 60.0, 2.5)
+    on_the_left = truth.mode_0_under(0.0, 10.0, frequencies_hz)
+    on_the_right = truth.mode_0_under(30.0, 46.0, frequencies_hz)
+    across = truth.mode_0_under(0.0, 46.0, frequencies_hz)
+    assert np.all(on_the_left < across) and np.all(across < on_the_right)  # the span holds both
+    # The ground is the left's at the lattice's point before the fault (19 m), the right's at the
+    # one on it (20 m), and 1/c is linear between them: half and half.
+    left_fraction = (FAULT_M - 1 + 0.5) / 46.0
+    np.testing.assert_allclose(
+        1 / across, left_fraction / on_the_left + (1 - left_fraction) / on_the_right, rtol=1e-12
+    )
+
+
+def test_mode_0_under_a_span_is_the_same_either_way_round_and_at_a_point_its_grounds() -> None:
+    truth = fault_truth()
+    frequencies_hz = np.arange(3.0, 90.0, 0.5)
+    np.testing.assert_array_equal(
+        truth.mode_0_under(5.0, 30.0, frequencies_hz), truth.mode_0_under(30.0, 5.0, frequencies_hz)
+    )
+    section = truth.curves_of(0)
+    assert section is not None
+    curve = section.curves[int(np.searchsorted(truth.columns.positions_m, 7.0))]
+    np.testing.assert_allclose(
+        truth.mode_0_under(7.0, 7.0, GRID_FREQUENCIES_HZ), curve.velocities_m_per_s, rtol=1e-12
+    )
+
+
+def test_mode_0_under_is_read_between_the_grids_frequencies_and_is_nan_off_it() -> None:
+    truth = fault_truth()
+    on_grid = truth.mode_0_under(0.0, 46.0, np.array([12.0, 12.5, 40.0, 40.5]))
+    between = truth.mode_0_under(0.0, 46.0, np.array([12.25, 40.25]))
+    # 1/c is linear in the frequency between two points of the grid.
+    np.testing.assert_allclose(
+        1.0 / between,
+        [(1 / on_grid[0] + 1 / on_grid[1]) / 2, (1 / on_grid[2] + 1 / on_grid[3]) / 2],
+    )
+    off = truth.mode_0_under(0.0, 46.0, np.array([0.5, GRID_FREQUENCIES_HZ[-1] + 1.0]))
+    assert np.isnan(off).all()
+
+
+def test_mode_0_under_needs_one_dimensional_frequencies() -> None:
+    truth = fault_truth()
+    assert np.isfinite(truth.mode_0_under(0.0, 46.0, GRID_FREQUENCIES_HZ)).all()  # known on GRID
+    with pytest.raises(ValueError, match="one-dimensional"):
+        truth.mode_0_under(0.0, 46.0, np.ones((2, 2)))
+
+
+# The curves.
+
+
+def test_a_ground_unchanged_along_the_line_has_one_curve_under_every_lattice_position() -> None:
+    truth = line_truth(described(one_ground()))
+    section = truth.curves_of(0)
+    assert section is not None and len(section.curves) == LATTICE_M.size
+    first = section.curves[0].velocities_m_per_s
+    assert all(np.array_equal(curve.velocities_m_per_s, first) for curve in section.curves)
+    np.testing.assert_allclose(
+        truth.mode_0_under(0.0, 11.0, GRID_FREQUENCIES_HZ), first, rtol=1e-12
+    )
+
+
+def test_a_line_without_attenuation_is_elastic_its_truth_too() -> None:
+    truth = line_truth(described(one_ground(), quality_factor=None))
+    elastic_m_per_s = mode_velocities(
+        SOIL, GRID_FREQUENCIES_HZ, wave_type="rayleigh", velocity_type="phase", mode_count=3
+    )
+    # A mode at or above the half-space's Vs is no wave trapped near the surface.
+    elastic_m_per_s[elastic_m_per_s >= SOIL.shear_velocities_m_per_s[-1]] = np.nan
+    for mode in MODES:
+        section = truth.curves_of(mode)
+        assert section is not None
+        known = np.isfinite(elastic_m_per_s[mode])
+        for curve in section.curves:
+            assert (curve.wave_type, curve.velocity_type, curve.mode) == ("rayleigh", "phase", mode)
+            np.testing.assert_array_equal(curve.frequencies_hz, GRID_FREQUENCIES_HZ[known])
+            np.testing.assert_array_equal(curve.velocities_m_per_s, elastic_m_per_s[mode][known])
+
+
+def test_attenuation_speeds_mode_0_up_above_the_reference_frequency_and_slows_it_below() -> None:
+    # Constant Q (Kjartansson): where mode 0 is not dispersive its velocity goes as
+    # (f / Q_REFERENCE_FREQUENCY_HZ) ** gamma, gamma = arctan(1 / Q) / pi, and it is the elastic
+    # one at the reference frequency.
+    elastic_truth = line_truth(described(one_ground(), quality_factor=None))
+    attenuated_truth = line_truth(described(one_ground(), quality_factor=30.0))
+    frequencies_hz = np.array([2.0, Q_REFERENCE_FREQUENCY_HZ, 30.0, 100.0])
+    ratios = attenuated_truth.mode_0_under(0.0, 46.0, frequencies_hz) / elastic_truth.mode_0_under(
+        0.0, 46.0, frequencies_hz
+    )
+    gamma = math.atan(1 / 30.0) / math.pi
+    assert ratios[1] == pytest.approx(1.0, abs=1e-12)
+    assert ratios[0] < 1.0 < ratios[2]
+    assert ratios[3] == pytest.approx((100.0 / Q_REFERENCE_FREQUENCY_HZ) ** gamma, abs=3e-3)
+
+
+def test_the_curves_are_each_positions_modes_in_order() -> None:
+    truth = line_truth(described(drawn_ground(LateralChange.VARYING, 6)))
+    for mode in MODES:
+        section = truth.curves_of(mode)
+        assert section is not None and mode_name("rayleigh", mode) in truth.curves
+        for curve in section.curves:
+            assert (curve.wave_type, curve.velocity_type, curve.mode) == ("rayleigh", "phase", mode)
+            assert curve.acquisition.source.x_m in LATTICE_M
+            assert set(curve.frequencies_hz) <= set(GRID_FREQUENCIES_HZ)
+            assert np.all(np.isfinite(curve.velocities_m_per_s) & (curve.velocities_m_per_s > 0))
+    mode_0, mode_1 = truth.curves_of(0), truth.curves_of(1)
+    assert mode_0 is not None and mode_1 is not None
+    assert len(mode_0.curves) == LATTICE_M.size  # mode 0 under every position
+    # A higher mode is faster at a frequency both hold.
+    first_0, first_1 = mode_0.curves[0], mode_1.curves[0]
+    common_hz = np.intersect1d(first_0.frequencies_hz, first_1.frequencies_hz)
+    assert common_hz.size > 0
+    slower = np.interp(common_hz, first_0.frequencies_hz, first_0.velocities_m_per_s)
+    faster = np.interp(common_hz, first_1.frequencies_hz, first_1.velocities_m_per_s)
+    assert np.all(slower < faster)
+
+
+def test_a_mode_no_position_has_has_no_curves() -> None:
+    half_space = layered((1_000.0,), (300.0,), (600.0,), (1_800.0,))
+    truth = line_truth(described(ColumnGround(column=half_space)))
+    assert truth.curves_of(0) is not None  # a half-space has its Rayleigh wave alone
+    assert truth.curves_of(1) is None and truth.curves_of(2) is None
+    assert set(truth.curves) == {mode_name("rayleigh", 0)}
+
+
+# The columns.
+
+
+def test_the_truth_holds_the_ground_at_the_lattice_as_a_velocity_section() -> None:
+    ground = drawn_ground(LateralChange.CHANNEL, 4)
+    truth = line_truth(described(ground))
+    np.testing.assert_allclose(truth.columns.positions_m, LATTICE_M)
+    for position_m, column in zip(LATTICE_M, truth.columns.models, strict=True):
+        assert layers_of(column) == layers_of(ground.ground.column(float(position_m)))
+
+
+def test_column_at_gives_the_ground_under_a_position() -> None:
+    truth = fault_truth()
+    assert layers_of(truth.column_at(0.0)) == layers_of(SOIL)
+    assert layers_of(truth.column_at(FAULT_M - 1)) == layers_of(SOIL)
+    assert layers_of(truth.column_at(FAULT_M)) == layers_of(STIFFER_SOIL)
+    # Past the ends, the end's.
+    assert layers_of(truth.column_at(-30.0)) == layers_of(SOIL)
+    assert layers_of(truth.column_at(46.0 + 30.0)) == layers_of(STIFFER_SOIL)
+
+
+def test_the_truth_reads_back(tmp_path: Path) -> None:
+    truth = fault_truth()
+    truth.save(tmp_path / TRUTH_FILE)
+    assert load_truth(tmp_path) == truth
+
+
+# The stored lines (tests/lines, as `made_lines` copies them with their truths): the records that
+# follow the truths.
+
+LINES = ("active", "active_clean")
+
+
+def ridge_errors(
+    folder: Path, record: str, receivers: slice, band_hz: tuple[float, float]
+) -> np.ndarray:
+    """The error |picked / true - 1| at each frequency of `band_hz` of the phase-shift image of
+    `record` over the stored line's `receivers`: the velocity of its highest energy against the
+    truth's mode 0 under those receivers."""
+    made = read_line(folder)
+    x_m = made.receiver_positions_m[receivers]
+    shot_m = next(shot.position_m for shot in made.drew.shots if shot.record == record)
+    frequencies_hz, velocities_m_per_s, energies = phase_shift(
+        made.records[record].amplitudes[receivers],
+        made.description.record.sampling_frequency_hz,
+        np.abs(x_m - shot_m),
+        min_frequency_hz=band_hz[0],
+        max_frequency_hz=band_hz[1],
+        min_velocity_m_per_s=50.0,
+        max_velocity_m_per_s=1_000.0,
+        velocity_count=1_901,
+    )
+    picked_m_per_s = velocities_m_per_s[energies.argmax(axis=1)]
+    true_m_per_s = made.truth.mode_0_under(float(x_m[0]), float(x_m[-1]), frequencies_hz)
+    return np.abs(picked_m_per_s / true_m_per_s - 1)
+
+
+@pytest.mark.parametrize("name", LINES)
+def test_a_records_image_follows_the_true_mode_0(name: str, made_lines: dict[str, Path]) -> None:
+    # The records and the truth are one model: a shot's phase-shift image over the whole array has
+    # its ridge on the mode 0 the truth gives for the array, from 10 to 40 Hz. Measured on the five
+    # shots of both lines: the median error 0.16 to 0.65 %; the bar, 1 %.
+    folder = made_lines[name]
+    for record in read_line(folder).records:
+        errors = ridge_errors(folder, record, slice(None), (10.0, 40.0))
+        assert np.median(errors) < 0.01, record
+
+
+@pytest.mark.parametrize("name", LINES)
+def test_the_far_half_of_an_end_shots_array_follows_the_true_mode_0_too(
+    name: str, made_lines: dict[str, Path]
+) -> None:
+    # Receivers 12 to 23 of the shot 44 to 66 m off the line's start, from 25 to 45 Hz: the median
+    # error 0.22 and 0.19 % on the two lines, 100 and 97 % of the frequencies within 5 % (the clean
+    # line holds one mispick, far off); the bars, 1 % and 95 %.
+    errors = ridge_errors(made_lines[name], "1.mseed", slice(12, 24), (25.0, 45.0))
+    assert np.median(errors) < 0.01 and np.mean(errors <= 0.05) >= 0.95

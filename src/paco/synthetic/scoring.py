@@ -1,24 +1,20 @@
 """The scores every step of the project is judged by on the synthetic library, each against the
-truth synthlines' `make_line` records (`synthlines.lines.LineTruth`): the mute (`mute_score`), mode
-0 (`mode_0_score`, `windows_within_5`), the window length (`length_ratio`), the image's band and
-grid (`band_kept`, `grid_kept`) and the inversion's Vs (`shear_velocity_score`).
+line's truth (paco.synthetic.truth.LineTruth): mode 0 (`mode_0_score`, `windows_within_5`), the
+window length (`length_ratio`), the image's band and grid (`band_kept`, `grid_kept`) and the
+inversion's Vs (`shear_velocity_score`).
 
 What they share:
-- A share or a median of nothing is NaN, not a 0 or a 1: a shot with no body wave outside the
-  surface waves' window has none for its mute to remove, a true mode 0 with no frequency has none
+- A share or a median of nothing is NaN, not a 0 or a 1: a true mode 0 with no frequency has none
   for a band to hold. A caller averaging scores over lines leaves the NaN out (np.nanmean).
 - The points where a curve is not finite (mode 0 where the image holds no energy; the truth where
-  the ground's mode 0 is not found, which is drawn to exist on sigpipe's GRID and searched for
-  elsewhere)
-  are left out of the mode 0 error, which then says nothing of the points a curve skips:
-  `Mode0Score.covered`, the share of the truth's finite points the curve holds, counts them against
-  it.
-- The truth's mode 0 is computed at the frequencies asked (`LineTruth.mode_0_under`). A passive
-  line's records compute the modes on GRID's half hertz and interpolate between them: where mode 0
-  changes faster than that (two modes nearly meeting, on a stiff crust), their ridge leaves the
-  truth between GRID's frequencies, over a little of the band, on a few lines.
-- A shot's parts and windows come from the truth (`LineTruth.parts`, `LineTruth.surface_window`);
-  a mute is scored on the record it was applied to, noise and bad traces included.
+  the ground's mode 0 is not found, which is drawn to exist on the families' GRID_FREQUENCIES_HZ
+  and searched for elsewhere) are left out of the mode 0 error, which then says nothing of the
+  points a curve skips: `Mode0Score.covered`, the share of the truth's finite points the curve
+  holds, counts them against it.
+- The truth's mode 0 is computed at the frequencies asked (`LineTruth.mode_0_under`), read between
+  the half hertz of GRID_FREQUENCIES_HZ it holds: where mode 0 changes faster than that (two
+  modes nearly meeting, on a stiff crust), a ridge leaves the truth between them, over a little of
+  the band, on a few lines.
 - "Within 5 %" is |error| <= 0.05 + 1e-9: an error of exactly 5 % is within 5 %, and floats round
   it up (1.05 * v / v - 1 is 0.05000000000000004).
 """
@@ -29,26 +25,12 @@ from dataclasses import dataclass
 
 import numpy as np
 from sigpipe.objects.grounds.velocity_model import VelocityModel
-from synthlines.lines import LineTruth
 
+from paco.synthetic.truth import LineTruth
 from paco.workflow.images import WindowImage
 
 # The error "within 5 %" allows: 5 %, and the rounding of floats.
 WITHIN_5 = 0.05 + 1e-9
-# A mute's mask scales each sample by 0 to 1: this much past either end is the rounding of
-# muted / raw, a mute applied to the record as written in float32 included (two roundings of
-# float32's, and a margin).
-_MASK_ROUNDING = 4 * float(np.finfo(np.float32).eps)
-
-
-@dataclass(frozen=True, slots=True)
-class MuteScore:
-    """A mute's scores, shares of energy (NaN: no energy to share): `surface_kept`, the share of
-    the true surface waves it keeps, and `other_removed`, the share of the true body waves and air
-    wave outside the surface waves' window that it removes."""
-
-    surface_kept: float
-    other_removed: float
 
 
 @dataclass(frozen=True, slots=True)
@@ -61,65 +43,6 @@ class Mode0Score:
     median_error: float
     within_5: float
     covered: float
-
-
-def mute_score(
-    raw: np.ndarray,
-    muted: np.ndarray,
-    surface: np.ndarray,
-    body: np.ndarray,
-    window: np.ndarray,
-    sampling_hz: float,
-) -> MuteScore:
-    """The scores of the mute that made `muted` of the record `raw` (receivers, samples), against
-    its shot's true parts, `surface` and `body` (`LineTruth.parts`: the surface waves, and the body
-    waves and air wave), and its surface windows `window` (`LineTruth.surface_window`: receivers, 2;
-    s), the records sampled at `sampling_hz`. The mute is the mask muted / raw where raw is not 0,
-    which must be one, 0 to 1 at every sample and 0 where raw is (ValueError otherwise: a muted
-    record on another time axis, or another record, would score plausibly and wrongly), and both
-    scores are shares of energy (the sum of squares):
-    - surface_kept: of `surface`, the energy the mask keeps, ‖mask·surface‖² / ‖surface‖²;
-    - other_removed: of `body` outside each trace's window, the energy the mask removes,
-      1 - ‖mask·body‖² / ‖body‖². The window runs from its first sample to its last: under it a
-      mute cannot tell a body wave from the surface waves, so it earns nothing for removing one
-      and loses nothing for keeping one. A trace with no window (NaN: no surface waves) has all
-      its body waves outside it.
-
-    The samples where `raw` is 0 are left out of both: a mute cannot change them, and a dead trace
-    is all zeros. A share with no energy to share is NaN. ValueError on arrays that are not one
-    shape (receivers, samples), a window that is not (receivers, 2), a sampling rate that is not
-    finite and > 0."""
-    raw, muted, surface, body, window = (
-        np.asarray(x, dtype=float) for x in (raw, muted, surface, body, window)
-    )
-    if not (raw.ndim == 2 and raw.shape == muted.shape == surface.shape == body.shape):
-        raise ValueError(
-            "raw, muted, surface and body must be arrays of one shape (receivers, samples), got "
-            f"shapes {raw.shape}, {muted.shape}, {surface.shape} and {body.shape}"
-        )
-    if window.shape != (raw.shape[0], 2):
-        raise ValueError(
-            f"window must be of shape (receivers, 2) = {(raw.shape[0], 2)}, got {window.shape}"
-        )
-    if not (math.isfinite(sampling_hz) and sampling_hz > 0):
-        raise ValueError(f"sampling_hz must be finite and > 0, got {sampling_hz}")
-    alive = raw != 0
-    mask = np.divide(muted, raw, out=np.zeros_like(raw), where=alive)
-    inside = (mask >= -_MASK_ROUNDING) & (mask <= 1 + _MASK_ROUNDING)
-    if not (inside.all() and not muted[~alive].any()):
-        raise ValueError(
-            "muted / raw must be a mask from 0 to 1 at every sample, and muted 0 where raw is (a "
-            "mute scales each sample of the record it is applied to): muted is not raw's, or not "
-            "on its time axis"
-        )
-    first = np.rint(window[:, :1] * sampling_hz)
-    last = np.rint(window[:, 1:] * sampling_hz)
-    n = np.arange(raw.shape[1])
-    outside = alive & ~((n >= first) & (n <= last))  # a NaN window holds no sample
-    return MuteScore(
-        _energy_share(mask * surface, surface, alive),
-        1 - _energy_share(mask * body, body, outside),
-    )
 
 
 def mode_0_score(
@@ -138,7 +61,8 @@ def mode_0_score(
     cover. With no point of both curves, the error and its share are NaN; with no finite truth
     point, `covered` is NaN too. ValueError on curves that are not one shape."""
     frequencies_hz, velocities_m_per_s, true_velocities_m_per_s = (
-        np.asarray(x) for x in (frequencies_hz, velocities_m_per_s, true_velocities_m_per_s)
+        np.asarray(values)
+        for values in (frequencies_hz, velocities_m_per_s, true_velocities_m_per_s)
     )
     if not frequencies_hz.shape == velocities_m_per_s.shape == true_velocities_m_per_s.shape:
         raise ValueError(
@@ -274,14 +198,14 @@ def shear_velocity_score(
     layer below it. The depths where the model has no Vs (NaN) are left out; with none left, NaN.
 
     The truth is the elastic Vs of the ground. The attenuation's dispersion makes the records' mode
-    0 faster than the elastic one above Q_REFERENCE_FREQUENCY (10 Hz) and slower below it, by about
-    gamma·(c/U)·ln(f / 10 Hz) (sigpipe.algorithms.forward.waveform.modal.modes.attenuated_phase_velocities; at 120
-    Hz, 2.7 % faster at Q 30 and 8.2 % at Q 10 where mode 0 is not dispersive, more where it is
-    steep): an elastic inversion of these lines reads the layers the high frequencies inform high,
-    by several % on the lines of low Q, and the deep ones informed below 10 Hz a little low.
-    Allowing for it is the inversion step's: each line's Q is its truth's
-    (LineTruth.quality_factor, 10 to 60 on shot lines, 30 to 60 on passive ones). ValueError on
-    depths and a model that are not one 1D shape, or depths that are not finite and >= 0."""
+    0 faster than the elastic one above Q_REFERENCE_FREQUENCY_HZ (10 Hz) and slower below it, by
+    about gamma·(c/U)·ln(f / 10 Hz) (paco.synthetic.truth; at 120 Hz, 2.7 % faster at Q 30 and
+    8.2 % at Q 10 where mode 0 is not dispersive, more where it is steep): an elastic inversion of
+    these lines reads the layers the high frequencies inform high, by several % on the lines of
+    low Q, and the deep ones informed below 10 Hz a little low. Allowing for it is the inversion
+    step's: each line's Q is its description's (quality_factor, 10 to 60 on the library's lines).
+    ValueError on depths and a model that are not one 1D shape, or depths that are not finite
+    and >= 0."""
     depths_m = np.asarray(depths_m)
     shear_velocities_m_per_s = np.asarray(shear_velocities_m_per_s)
     if depths_m.ndim != 1 or depths_m.shape != shear_velocities_m_per_s.shape:
@@ -306,7 +230,7 @@ def band_kept(image_band_hz: tuple[float, float], true_frequencies_hz: np.ndarra
     lie inside `image_band_hz` ((low, high), ends included): how much of the true mode 0 the
     image's band holds. NaN frequencies are left out; with none left, NaN. ValueError on a band
     that is not low <= high."""
-    return _share_inside(image_band_hz, true_frequencies_hz, "image_band_hz")
+    return _fraction_inside(image_band_hz, true_frequencies_hz, "image_band_hz")
 
 
 def grid_kept(
@@ -317,19 +241,13 @@ def grid_kept(
     how much of the true mode 0 the image's velocities hold, so 1 for a ridge that is not
     truncated. NaN velocities are left out; with none left, NaN. ValueError on a range that is not
     low <= high."""
-    return _share_inside(velocity_range_m_per_s, true_velocities_m_per_s, "velocity_range_m_per_s")
+    return _fraction_inside(
+        velocity_range_m_per_s, true_velocities_m_per_s, "velocity_range_m_per_s"
+    )
 
 
-def _energy_share(part: np.ndarray, whole: np.ndarray, where: np.ndarray) -> float:
-    """‖part‖² / ‖whole‖² over the samples `where`; NaN where `whole` holds no energy."""
-    total = float(np.sum(whole**2, where=where))
-    if total == 0:
-        return math.nan
-    return float(np.sum(part**2, where=where)) / total
-
-
-def _share_inside(bounds: tuple[float, float], values: np.ndarray, name: str) -> float:
-    """The share of the non-NaN `values` within `bounds` (low, high), ends included; NaN for
+def _fraction_inside(bounds: tuple[float, float], values: np.ndarray, name: str) -> float:
+    """The fraction of the non-NaN `values` within `bounds` (low, high), ends included; NaN for
     none."""
     low, high = bounds
     if not low <= high:

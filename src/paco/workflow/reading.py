@@ -202,12 +202,12 @@ def line_verdicts(readings: Mapping[int, Sequence[RidgeReading]]) -> dict[int, l
             else None
         )
         for window_receiver_count, reading in here.items():
-            share = (
+            covered = (
                 np.isfinite(reading.velocities_m_per_s)[union].mean()
                 if union is not None and union.any()
                 else reading.covered
             )
-            verdicts[window_receiver_count].append(bool(reading.clean and share >= CLEAN_COVER))
+            verdicts[window_receiver_count].append(bool(reading.clean and covered >= CLEAN_COVER))
     return verdicts
 
 
