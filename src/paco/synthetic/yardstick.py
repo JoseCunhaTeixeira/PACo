@@ -12,15 +12,15 @@ receivers), so that no length is favoured by the number of its windows, every `s
   passive-active line's shots imaged through their correlations, PASSIVE_STACKINGS): each xmid's
   best range for each stacking. A passive line has no shot: its lengths alone.
 
-Code's choices (code_score) are made as the workflow makes them, on images on PAC's grid (the
-preset's band to the records' Nyquist, its velocities; paco.workflow.images, the window's geometry
-read): the length choose_line_length takes from their readings, then at each xmid the range the
-workflow sets (paco.workflow.windows: window_range, the line's reach where the window's own traces
-carry the wave throughout; a passive-active window's passive_active_range). They are scored against
-the best length (scoring.length_ratio) and each xmid's best range at that length, PAC's stacking;
-and, so that the best is not flattered by its own noise (the least of many tries is partly the
-luckiest), both are scored again on the line drawn with other noise (its file's noise.draw), the
-choices made on the first draw.
+Code's choices (code_score) are made as the workflow makes them, on images on the grid of PACo's
+preset (its band to the records' Nyquist, its velocities; paco.workflow.images, the window's
+geometry read): the length choose_line_length takes from their readings, then at each xmid the
+range the workflow sets (paco.workflow.windows: window_range, the line's reach where the window's
+own traces carry the wave throughout; a passive-active window's passive_active_range). They are
+scored against the best length (scoring.length_ratio) and each xmid's best range at that length,
+PAC's stacking; and, so that the best is not flattered by its own noise (the least of many tries is
+partly the luckiest), both are scored again on the line drawn with other noise (its file's
+noise.draw), the choices made on the first draw.
 
 The yardstick's images' band is the wavelet's (a passive line's, its field's) and their
 velocities cover the true mode 0 under the line's windows with room: the harness's grid, the same
@@ -37,18 +37,18 @@ from pathlib import Path
 import numpy as np
 from sigpipe.algorithms.measures.signal import line_reach
 from sigpipe.algorithms.measures.traces import trace_snrs
-from sigpipe.algorithms.windowing.building import build_windows
+from sigpipe.algorithms.windowing import build_windows
 from sigpipe.objects.limits import SignalLimits
 from sigpipe.objects.modeling import PassiveField
 from sigpipe.objects.profile import ProcessingMode, Profile
 from sigpipe.objects.profile_folder import read_profile
 from sigpipe.objects.window import Window, Windowing
-from sigpipe.pipelines.line.processing import preset
 from sigpipe.pipelines.steps.imaging import DispersionPhaseShift
 from synthlines.config import LineFile
 from synthlines.dataio.run import write_run
 from synthlines.lines import Line, make_line
 
+from paco.presets import preset
 from paco.synthetic import scoring
 from paco.workflow.images import (
     ACTIVE_STACKINGS,
@@ -134,7 +134,7 @@ class _Line:
     reach: float | None
     measured: dict[str, tuple[np.ndarray, np.ndarray]]  # each record's offsets and SNRs
     passive_active: bool  # its shots imaged through their correlations, as PAC images them
-    workflow_band: tuple[float, float]  # PAC's preset's, to the records' Nyquist
+    workflow_band: tuple[float, float]  # PACo's preset's, to the records' Nyquist
     workflow_velocities: tuple[float, float, int]
 
 
@@ -185,8 +185,8 @@ def _prepared(file: LineFile, scratch: Path) -> _Line:
     )
     found = under[np.isfinite(under)]
     velocities = (ROOM[0] * float(found.min()), ROOM[1] * float(found.max()), VELOCITIES)
-    # PAC's imaging, the mode's preset's dispersion step: its band, held to the records' Nyquist
-    # frequency, and its velocities.
+    # The workflow's imaging, the mode's preset's (paco.presets) dispersion step: its band, held to
+    # the records' Nyquist frequency, and its velocities.
     grid = preset(ProcessingMode(file.mode)).windows.first(DispersionPhaseShift)
     assert grid is not None  # every preset images its windows
     workflow_band = (

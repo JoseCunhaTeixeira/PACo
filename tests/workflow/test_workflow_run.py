@@ -7,14 +7,14 @@ from pathlib import Path
 import pytest
 from obspy import read
 from sigpipe.algorithms.tasks import Stopped
-from sigpipe.dataio.dispersion.picks import load_curves
-from sigpipe.dataio.run.products import load_product
 from sigpipe.objects.dispersion import pseudo_section
 from sigpipe.objects.products import PseudoSections
 from sigpipe.objects.profile import ProcessingMode, Profile
 from sigpipe.pipelines.line.folder import IMAGE_FILE, window_folders, xmid_of
 from sigpipe.pipelines.line.manifest import RunManifest
-from sigpipe.pipelines.line.processing import LineError, preset
+from sigpipe.pipelines.line.picking import load_curves
+from sigpipe.pipelines.line.processing import LineError
+from sigpipe.pipelines.line.products import load_product
 from sigpipe.pipelines.steps.imaging import DispersionPhaseShift
 from sigpipe.pipelines.steps.processing import SliceSegments
 from synthlines.config import Receivers
@@ -22,6 +22,7 @@ from synthlines.dataio.run import write_run
 from synthlines.lines import Line, make_line
 from workflow_lines import FILES, RECEIVERS, WORKERS
 
+from paco.presets import preset
 from paco.workflow import run as running
 from paco.workflow.record import read_record
 from paco.workflow.run import run_line

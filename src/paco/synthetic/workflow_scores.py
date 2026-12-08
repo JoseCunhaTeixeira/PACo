@@ -7,16 +7,16 @@ import time
 from pathlib import Path
 
 import numpy as np
-from sigpipe.dataio.dispersion.picks import load_curves
 from sigpipe.objects.model import Model
 from sigpipe.objects.modeling import PassiveField
 from sigpipe.objects.profile import ProcessingMode
 from sigpipe.pipelines.line.folder import xmid_of
-from sigpipe.pipelines.line.processing import preset
+from sigpipe.pipelines.line.picking import load_curves
 from synthlines.config import LineFile
 from synthlines.dataio.run import write_run
 from synthlines.lines import Line, make_line
 
+from paco.presets import preset
 from paco.synthetic.scoring import Mode0Score, mode_0_score, windows_within_5
 from paco.workflow.run import run_line
 

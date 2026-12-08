@@ -18,12 +18,13 @@ from sigpipe.objects.window import Exclusions
 from sigpipe.pipelines.line.folder import new_run_folder
 from sigpipe.pipelines.line.manifest import RecordOutcome, WindowOutcome
 from sigpipe.pipelines.line.measuring import record_reports
-from sigpipe.pipelines.line.processing import LineProcessing, check_line, preset
+from sigpipe.pipelines.line.processing import LineProcessing, check_line
 from sigpipe.pipelines.line.products import save_line, save_line_figures
 from sigpipe.pipelines.line.runner import preprocess_records, process_windows, write_manifest
 from sigpipe.pipelines.steps.imaging import DispersionPhaseShift
 from sigpipe.pipelines.steps.processing import SliceSegments
 
+from paco.presets import preset
 from paco.workflow.picking import pick_mode_0
 from paco.workflow.record import Choice, Failure, WorkflowRun, write_record
 from paco.workflow.windows import at_length, line_length, own_ranges, slicing_choices
@@ -50,10 +51,10 @@ def run_line(
 ) -> WorkflowRun:
     """The profile in `profile_folder` run end to end by `processing`, on `workers` processes, in a
     new run folder of `runs_folder` (its profile's runs); its record, written there as
-    workflow.json. `processing` is sigpipe's for its mode (`preset`) with the user's settings:
-    none of those the workflow chooses (CHOSEN) may differ from the preset's, else ValueError. It
-    is checked against the profile before anything runs (check_line: LineError, every problem a
-    line).
+    workflow.json. `processing` is PACo's preset for its mode (paco.presets) with the user's
+    settings: none of those the workflow chooses (CHOSEN) may differ from the preset's, else
+    ValueError. It is checked against the profile before anything runs (check_line: LineError,
+    every problem a line).
 
     A record or a window that fails does not stop the run: a failed record is left out of the
     windows (the run's exclusions), every failure in the record. A line no window length fits,

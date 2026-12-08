@@ -7,16 +7,14 @@ from collections.abc import Mapping, Sequence
 from pathlib import Path
 
 import numpy as np
-from sigpipe.algorithms.windowing import apply_exclusions, build_windows
-from sigpipe.algorithms.windowing.building import Geometry, window_shots
-from sigpipe.dataio.run import load_image
+from sigpipe.algorithms.windowing import Geometry, apply_exclusions, build_windows, window_shots
 from sigpipe.objects.dispersion import WaveType
 from sigpipe.objects.limits import SignalLimits
 from sigpipe.objects.model import Model
 from sigpipe.objects.profile import ProcessingMode, Profile
 from sigpipe.objects.window import Exclusions, Window
-from sigpipe.pipelines.line.folder import RECORDS_FOLDER, window_folder
-from sigpipe.pipelines.line.manifest import RecordOutcome, RunError
+from sigpipe.pipelines.line.folder import RECORDS_FOLDER, RunError, load_image, window_folder
+from sigpipe.pipelines.line.manifest import RecordOutcome
 from sigpipe.pipelines.line.processing import LineProcessing
 from sigpipe.pipelines.line.runner import GEOMETRIES, process_windows
 from sigpipe.pipelines.steps.processing import SliceSegments
@@ -36,8 +34,8 @@ from paco.workflow.record import Choice
 LADDER = (5, 7, 9, 11, 13, 15, 17, 21, 25, 33, 41, 47)
 # Inside the run's folder: each length's images, <length>/xmid_<x>/.
 TRIALS_FOLDER = "trials"
-# The waves the workflow's lines are of, its picks': PAC's, Rayleigh waves, as sigpipe's presets
-# image them.
+# The waves the workflow's lines are of, its picks': PAC's, Rayleigh waves, as PACo's presets
+# (paco.presets) image them.
 WAVE_TYPE: WaveType = "rayleigh"
 
 # A record's traces: their distance from its shot (m) and their SNR (dB), sigpipe's trace_snrs.

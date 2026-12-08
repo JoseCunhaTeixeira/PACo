@@ -12,16 +12,16 @@ from sigpipe.objects.limits import SignalLimits
 from sigpipe.objects.profile import ProcessingMode, Profile
 from sigpipe.objects.profile_folder import read_profile
 from sigpipe.objects.window import Exclusions, Window, Windowing
-from sigpipe.pipelines.line.folder import window_folder
-from sigpipe.pipelines.line.manifest import RunError
+from sigpipe.pipelines.line.folder import RunError, window_folder
 from sigpipe.pipelines.line.measuring import record_before_muting, record_reports
-from sigpipe.pipelines.line.processing import LineProcessing, preset
+from sigpipe.pipelines.line.processing import LineProcessing
 from sigpipe.pipelines.line.runner import preprocess_records
 from sigpipe.pipelines.steps.files import Save
 from sigpipe.pipelines.steps.processing import Mute, SliceSegments
 from synthlines.lines import Line
 from workflow_lines import RECEIVERS, WORKERS, run_folder
 
+from paco.presets import preset
 from paco.workflow.reading import RidgeReading
 from paco.workflow.windows import (
     LADDER,

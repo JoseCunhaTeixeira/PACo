@@ -36,7 +36,7 @@ from matplotlib.axes import Axes
 from matplotlib.figure import Figure
 from sigpipe.algorithms.forward.waveform.modal.paths import GRID
 from sigpipe.algorithms.imaging.phase_shift import phase_shift
-from sigpipe.algorithms.windowing.building import build_windows
+from sigpipe.algorithms.windowing import build_windows
 from sigpipe.objects.ground import LateralChange, LineGround
 from sigpipe.objects.modeling import PassiveField
 from sigpipe.objects.profile_folder import read_profile

@@ -5,16 +5,15 @@ from pathlib import Path
 
 import numpy as np
 import pytest
-from sigpipe.dataio.dispersion.picks import load_curves
-from sigpipe.dataio.run import load_image
 from sigpipe.objects.profile import ProcessingMode, Profile
 from sigpipe.objects.window import Window
-from sigpipe.pipelines.line.folder import IMAGE_FILE, window_folder
-from sigpipe.pipelines.line.processing import preset
+from sigpipe.pipelines.line.folder import IMAGE_FILE, load_image, window_folder
+from sigpipe.pipelines.line.picking import load_curves
 from sigpipe.pipelines.line.runner import preprocess_records
 from synthlines.lines import Line
 from workflow_lines import WORKERS, run_folder
 
+from paco.presets import preset
 from paco.synthetic.scoring import Mode0Score, mode_0_score, windows_within_5
 from paco.workflow.picking import pick_mode_0
 from paco.workflow.windows import TRIALS_FOLDER, line_length

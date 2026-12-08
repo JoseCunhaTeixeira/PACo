@@ -1,9 +1,8 @@
-"""The checks for changes that must not change results: scripts/same_outputs.py and
-scripts/load_runs.py."""
+"""The check for changes that must not change results: scripts/same_outputs.py. (The check that
+old runs still load, scripts/load_runs.py, is PAC's: it loads their history too.)"""
 
 import importlib.util
 import json
-from collections.abc import Sequence
 from pathlib import Path
 from types import ModuleType
 
@@ -24,10 +23,6 @@ def _script(name: str) -> ModuleType:
 
 def differences(before: Path, after: Path, atol: float = 0.0, rtol: float = 0.0) -> list[str]:
     return _script("same_outputs").differences(before, after, atol, rtol)
-
-
-def load_failures(roots: Sequence[Path]) -> dict[str, str]:
-    return _script("load_runs").load_failures(roots)
 
 
 def test_same_outputs_ignores_times_run_ids_and_roots(tmp_path: Path) -> None:
@@ -116,20 +111,3 @@ def test_same_outputs_compares_numbers_within_rtol(tmp_path: Path) -> None:
     assert differences(tmp_path / "a", tmp_path / "b", atol=1e-6) == changed
     assert differences(tmp_path / "a", tmp_path / "b", rtol=1e-6) == []
     assert differences(tmp_path / "a", tmp_path / "b", rtol=1e-7) == changed
-
-
-def test_load_runs_reports_a_manifest_that_does_not_load(tmp_path: Path) -> None:
-    run = tmp_path / "line" / "20261204-004624-2666"
-    run.mkdir(parents=True)
-    (run / "run.json").write_text("{}")
-    assert list(load_failures([tmp_path])) == [str(run)]
-
-
-def test_load_runs_reads_a_windows_petrophysical_model(tmp_path: Path) -> None:
-    # Read with sigpipe's own rock physics, no extra: a model that does not load is reported.
-    run = tmp_path / "line" / "20261204-004624-2666"
-    window = run / "xmid_12.5"
-    window.mkdir(parents=True)
-    (run / "run.json").write_text("{}")
-    (window / "PetroInversion_Model_0000.json").write_text("not a model\n")
-    assert str(window) in load_failures([tmp_path])

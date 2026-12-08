@@ -7,7 +7,7 @@ import numpy as np
 import pytest
 from sigpipe.algorithms.forward.families import Family
 from sigpipe.algorithms.imaging.phase_shift import phase_shift
-from sigpipe.algorithms.windowing.building import build_windows
+from sigpipe.algorithms.windowing import build_windows
 from sigpipe.objects.acquisition import LinearAcquisition
 from sigpipe.objects.coordinate import Coordinate
 from sigpipe.objects.modeling import PassiveField, ShotContent

@@ -48,9 +48,10 @@ build-backend = "setuptools.build_meta"
 [tool.setuptools.packages.find]
 where = ["src"]
 
-# The prompts the model reads, in files next to their code.
+# The prompts the model reads and the presets (the processing a line starts from), in files next
+# to their code.
 [tool.setuptools.package-data]
-paco = ["prompts/*.md"]
+paco = ["prompts/*.md", "presets/*.yaml"]
 
 
 # -------------------------

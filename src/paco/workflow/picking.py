@@ -5,11 +5,11 @@ from collections.abc import Sequence
 from pathlib import Path
 
 from sigpipe.algorithms.picking.line import WindowLabels
-from sigpipe.dataio.dispersion.modes import label_run, labels_said, mode_curves, save_modes
 from sigpipe.objects.dispersion import DispersionCurve, mode_name
 from sigpipe.objects.picking import LineRules, Picking
 from sigpipe.objects.window import Window
 from sigpipe.pipelines.line.folder import IMAGE_FILE, window_folder
+from sigpipe.pipelines.line.picking import label_run, labels_said, mode_curves, save_modes
 
 from paco.workflow.record import Choice
 from paco.workflow.windows import WAVE_TYPE
@@ -21,8 +21,8 @@ FUNDAMENTAL = mode_name(WAVE_TYPE, 0)
 def pick_mode_0(run_folder: Path, windows: Sequence[Window]) -> dict[str, tuple[Choice, ...]]:
     """Each window's mode 0 picked as PAC's Auto-pick picks it (sigpipe's label_run, LineRules'
     defaults: the windows imaged in `run_folder` labelled together) and saved as its picks (the
-    files PAC's picking page reads, marked picked automatically); a window without an image or
-    without mode 0 gets no curve. Each window's choice, by folder (xmid_<x>), with its reason."""
+    files PAC's picking page reads); a window without an image or without mode 0 gets no curve.
+    Each window's choice, by folder (xmid_<x>), with its reason."""
     folders = [run_folder / window_folder(window.xmid) for window in windows]
     imaged = [folder for folder in folders if (folder / IMAGE_FILE).exists()]
     labels = label_run(imaged, LineRules()) if imaged else {}
