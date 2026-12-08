@@ -46,9 +46,9 @@ class Limits:
     timeout, and the model's context (the loop warns near it)."""
 
     tool_calls: int = 15
-    seconds: float = 7_200.0
+    duration_s: float = 7_200.0
     tokens: int = 40_000  # the model's completion tokens over the answer, thinking included
-    tool_seconds: float = 3_600.0
+    tool_duration_s: float = 3_600.0
     context: int = LOCAL_CONTEXT
 
     @classmethod
@@ -133,18 +133,18 @@ class Agent:
         calls = repeats = tokens = 0
         failed: dict[tuple[str, str], str] = {}  # calls that failed in this answer: their error
         made: set[tuple[str, str]] = set()  # calls made in this answer
-        began = time.monotonic()
+        began_s = time.monotonic()
         while True:
-            if (cap := self._cap(time.monotonic() - began, tokens)) is not None:
+            if (cap := self._cap(time.monotonic() - began_s, tokens)) is not None:
                 self._on_event(f"   (stopped: {cap})")
                 return self._ended(f"{CAPPED}: it reached its {cap}.")
-            start = time.perf_counter()
+            start_s = time.perf_counter()
             reply = await self._model(self.messages, self._tools)
             tokens += reply.completion_tokens or 0
             self._watch_context(reply.prompt_tokens)
             self.steps.append(
                 ModelStep(
-                    duration_s=round(time.perf_counter() - start, 3),
+                    duration_s=round(time.perf_counter() - start_s, 3),
                     prompt_tokens=reply.prompt_tokens,
                     completion_tokens=reply.completion_tokens,
                     tool_calls=len(reply.tool_calls),
@@ -190,10 +190,10 @@ class Agent:
         self.messages.append({"role": "assistant", "content": answer})
         return answer
 
-    def _cap(self, seconds: float, tokens: int) -> str | None:
+    def _cap(self, elapsed_s: float, tokens: int) -> str | None:
         """The cap an answer reached: its time, or the model's tokens; None within them."""
-        if seconds > self._limits.seconds:
-            return f"time cap ({self._limits.seconds / 60:g} min)"
+        if elapsed_s > self._limits.duration_s:
+            return f"time cap ({self._limits.duration_s / 60:g} min)"
         if tokens > self._limits.tokens:
             return f"cap of {self._limits.tokens} tokens written by the model"
         return None
@@ -218,7 +218,7 @@ class Agent:
     async def _call(
         self, call: ToolCall, over_budget: bool, failed_before: str | None, repeated: bool
     ) -> ToolStep:
-        start = time.perf_counter()
+        start_s = time.perf_counter()
 
         def refused(result: str) -> ToolStep:
             return ToolStep(
@@ -277,21 +277,21 @@ class Agent:
             result = await self._client.call_tool(
                 call.name,
                 parsed,
-                read_timeout_seconds=self._limits.tool_seconds,
+                read_timeout_seconds=self._limits.tool_duration_s,
                 progress_callback=on_progress,
                 meta=self.meta,
             )
         except MCPError as error:
             if error.code != REQUEST_TIMEOUT:
                 raise
-            self._on_event(f"   failed: no result in {self._limits.tool_seconds:g} s")
+            self._on_event(f"   failed: no result in {self._limits.tool_duration_s:g} s")
             return ToolStep(
                 name=call.name,
                 arguments=call.arguments,
                 called=True,
                 is_error=True,
-                duration_s=round(time.perf_counter() - start, 3),
-                result=f"[retry] No result in {self._limits.tool_seconds:g} s: the tool's work "
+                duration_s=round(time.perf_counter() - start_s, 3),
+                result=f"[retry] No result in {self._limits.tool_duration_s:g} s: the tool's work "
                 "may go on. Say so to the user.",
                 ignored=ignored,
             )
@@ -305,7 +305,7 @@ class Agent:
             arguments=call.arguments,
             called=True,
             is_error=bool(result.is_error),
-            duration_s=round(time.perf_counter() - start, 3),
+            duration_s=round(time.perf_counter() - start_s, 3),
             result=text,
             ignored=ignored,
         )

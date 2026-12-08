@@ -43,38 +43,41 @@ def _sheet_script() -> ModuleType:
     return module
 
 
-def _sheet_window(file: LineFile) -> int:
-    """The sheets' window length for `file` (scripts/synthetic_sheet.py's window_length)."""
-    return _sheet_script().window_length(file)
+def _sheet_window_receiver_count(file: LineFile) -> int:
+    """The receivers of the sheets' windows for `file` (scripts/synthetic_sheet.py's
+    sheet_window_receiver_count)."""
+    return _sheet_script().sheet_window_receiver_count(file)
 
 
 def line_change(file: LineFile) -> float:
     """`mode_0_change` at FREQUENCY_HZ of the line `file` makes, from its ground alone (drawn as
     make_line draws it first), then a truth with no shot."""
-    receiver_x = np.arange(file.receivers.count) * file.receivers.spacing
-    path_step = lattice_step(file.receivers.spacing, file.shots.between)
-    ground = line_ground(file, float(receiver_x[-1]), path_step)
+    receiver_x_m = np.arange(file.receivers.count) * file.receivers.spacing
+    path_step_m = lattice_step(file.receivers.spacing, file.shots.between)
+    ground = line_ground(file, float(receiver_x_m[-1]), path_step_m)
     truth = LineTruth(
-        receiver_positions=tuple(receiver_x.tolist()),
+        receiver_positions=tuple(receiver_x_m.tolist()),
         ground=ground,
         quality_factor=file.quality_factor,
-        path_step=path_step,
+        path_step=path_step_m,
     )
-    return mode_0_change(truth, receiver_x, _sheet_window(file), FREQUENCY_HZ)
+    return mode_0_change(truth, receiver_x_m, _sheet_window_receiver_count(file), FREQUENCY_HZ)
 
 
 def p2_change(run: Path) -> float:
     """The largest over the smallest of the run's picked mode 0 at FREQUENCY_HZ, over its xmids that
     picked it there."""
-    values = []
+    picked_m_per_s: list[float] = []
     for path in sorted(run.glob("xmid_*/DispersionCurves_0000.json")):
         for curve in DispersionCurves.load(path).curves:
-            order = np.argsort(curve.frequencies)
-            frequencies = np.asarray(curve.frequencies[order], dtype=float)
-            velocities = np.asarray(curve.velocities[order], dtype=float)
-            if curve.mode == 0 and frequencies[0] <= FREQUENCY_HZ <= frequencies[-1]:
-                values.append(float(np.interp(FREQUENCY_HZ, frequencies, velocities)))
-    return max(values) / min(values) if values else math.nan
+            order = np.argsort(curve.frequencies_hz)
+            frequencies_hz = np.asarray(curve.frequencies_hz[order], dtype=float)
+            velocities_m_per_s = np.asarray(curve.velocities_m_per_s[order], dtype=float)
+            if curve.mode == 0 and frequencies_hz[0] <= FREQUENCY_HZ <= frequencies_hz[-1]:
+                picked_m_per_s.append(
+                    float(np.interp(FREQUENCY_HZ, frequencies_hz, velocities_m_per_s))
+                )
+    return max(picked_m_per_s) / min(picked_m_per_s) if picked_m_per_s else math.nan
 
 
 def main() -> None:

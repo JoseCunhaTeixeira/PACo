@@ -40,12 +40,12 @@ RIDGE_ROWS = GAP_STEPS + 1
 
 
 class RidgeReading(Model):
-    """An image's slowest ridge: `vs` (m/s) at `fs` (Hz), NaN where it holds none; the share of
-    the band it `covered`, its `jumps` (its breaks: big jumps and gaps inside the band), whether
-    it `rises` into a low-frequency lobe, and whether it reads `clean`."""
+    """An image's slowest ridge: `velocities_m_per_s` at `frequencies_hz`, NaN where it holds
+    none; the share of the band it `covered`, its `jumps` (its breaks: big jumps and gaps inside
+    the band), whether it `rises` into a low-frequency lobe, and whether it reads `clean`."""
 
-    fs: Array
-    vs: Array
+    frequencies_hz: Array
+    velocities_m_per_s: Array
     covered: float
     jumps: int
     rises: bool
@@ -57,20 +57,20 @@ def _peaks(image: WindowImage) -> list[np.ndarray]:
     slowest first), at the wavelengths the window resolves."""
     v = image.energies
     peak = (v[:, 1:-1] > v[:, :-2]) & (v[:, 1:-1] >= v[:, 2:]) & (v[:, 1:-1] > image.noise_floor)
-    inner = image.velocities[1:-1]
+    inner_velocities_m_per_s = image.velocities_m_per_s[1:-1]
     with np.errstate(divide="ignore"):
-        wavelengths = inner[None, :] / image.frequencies[:, None]
-    peak &= (image.frequencies > 0)[:, None]
+        wavelengths_m = inner_velocities_m_per_s[None, :] / image.frequencies_hz[:, None]
+    peak &= (image.frequencies_hz > 0)[:, None]
     if image.spacing_m > 0:
-        peak &= wavelengths >= 2 * image.spacing_m
+        peak &= wavelengths_m >= 2 * image.spacing_m
     if image.span_m > 0:
-        peak &= wavelengths <= image.span_m
-    return [inner[np.flatnonzero(row)] for row in peak]
+        peak &= wavelengths_m <= image.span_m
+    return [inner_velocities_m_per_s[np.flatnonzero(row)] for row in peak]
 
 
-def _nearest(row: np.ndarray, velocity: float) -> float:
-    """The peak of `row` nearest to `velocity`, in the logarithm."""
-    return float(row[np.argmin(np.abs(np.log(row / velocity)))])
+def _nearest(row: np.ndarray, velocity_m_per_s: float) -> float:
+    """The peak of `row` nearest to `velocity_m_per_s`, in the logarithm."""
+    return float(row[np.argmin(np.abs(np.log(row / velocity_m_per_s)))])
 
 
 def _on_ridges(peaks: Sequence[np.ndarray]) -> list[np.ndarray]:
@@ -94,13 +94,14 @@ def _on_ridges(peaks: Sequence[np.ndarray]) -> list[np.ndarray]:
     ]
 
 
-def _breaks(vs: np.ndarray) -> int:
-    """The big jumps and the gaps inside the band of a ridge `vs` (NaN where none)."""
-    found = np.flatnonzero(np.isfinite(vs))
+def _breaks(velocities_m_per_s: np.ndarray) -> int:
+    """The big jumps and the gaps inside the band of a ridge `velocities_m_per_s` (NaN where
+    none)."""
+    found = np.flatnonzero(np.isfinite(velocities_m_per_s))
     if found.size < 2:
         return 0
     gaps = int(np.sum(np.diff(found) > GAP_STEPS + 1))
-    steps = np.abs(np.diff(np.log(vs[found])))
+    steps = np.abs(np.diff(np.log(velocities_m_per_s[found])))
     jumps = 0
     for k, step in enumerate(steps):
         shared = max(steps[k - 1] if k > 0 else 0.0, steps[k + 1] if k + 1 < steps.size else 0.0)
@@ -117,34 +118,44 @@ def read_ridge(image: WindowImage | None) -> RidgeReading:
     clean. An image with no ridge, or none, reads no ridge and is not clean."""
     if image is None:
         empty = np.empty(0)
-        return RidgeReading(fs=empty, vs=empty, covered=0.0, jumps=0, rises=False, clean=False)
+        return RidgeReading(
+            frequencies_hz=empty,
+            velocities_m_per_s=empty,
+            covered=0.0,
+            jumps=0,
+            rises=False,
+            clean=False,
+        )
     peaks = _on_ridges(_peaks(image))
     held = np.array([row.size > 0 for row in peaks], dtype=bool)
-    vs = np.full(image.frequencies.size, np.nan)
+    velocities_m_per_s = np.full(image.frequencies_hz.size, np.nan)
     band = held.copy()
     if held.any():
         start = int(np.flatnonzero(held)[0])
-        last = float(peaks[start][0])
-        vs[start] = last
-        for k in range(start + 1, image.frequencies.size):
-            if image.spacing_m > 0 and last / image.frequencies[k] < 2 * image.spacing_m:
+        last_velocity_m_per_s = float(peaks[start][0])
+        velocities_m_per_s[start] = last_velocity_m_per_s
+        for k in range(start + 1, image.frequencies_hz.size):
+            if (
+                image.spacing_m > 0
+                and last_velocity_m_per_s / image.frequencies_hz[k] < 2 * image.spacing_m
+            ):
                 band[k:] = False  # Mode 0 aliases from here: nothing it can be read in
                 break
             if peaks[k].size:
-                last = _nearest(peaks[k], last)
-                vs[k] = last
-    found = np.isfinite(vs)
+                last_velocity_m_per_s = _nearest(peaks[k], last_velocity_m_per_s)
+                velocities_m_per_s[k] = last_velocity_m_per_s
+    found = np.isfinite(velocities_m_per_s)
     covered = float(found.sum() / band.sum()) if band.any() else 0.0
-    jumps = _breaks(vs)
-    kept = vs[found]
+    jumps = _breaks(velocities_m_per_s)
+    kept = velocities_m_per_s[found]
     third = max(1, kept.size // 3)
     rises = kept.size >= 3 and float(np.median(kept[:third])) > (1 + RISE) * float(
         np.median(kept[-third:])
     )
     clean = covered >= CLEAN_COVER and jumps == 0 and rises
     return RidgeReading(
-        fs=image.frequencies,
-        vs=vs,
+        frequencies_hz=image.frequencies_hz,
+        velocities_m_per_s=velocities_m_per_s,
         covered=covered,
         jumps=jumps,
         rises=bool(rises),
@@ -157,54 +168,62 @@ def _inconsistency(readings: Sequence[RidgeReading]) -> float:
     hold one: how much the ridges change from one xmid to the next (inf: no pair to compare)."""
     changes = []
     for a, b in pairwise(readings):
-        if a.vs.shape != b.vs.shape:
+        if a.velocities_m_per_s.shape != b.velocities_m_per_s.shape:
             continue
-        both = np.isfinite(a.vs) & np.isfinite(b.vs)
+        both = np.isfinite(a.velocities_m_per_s) & np.isfinite(b.velocities_m_per_s)
         if both.any():
-            changes.append(float(np.median(np.abs(np.log(a.vs[both] / b.vs[both])))))
+            ratios = a.velocities_m_per_s[both] / b.velocities_m_per_s[both]
+            changes.append(float(np.median(np.abs(np.log(ratios)))))
     return float(np.median(changes)) if changes else math.inf
 
 
 def line_verdicts(readings: Mapping[int, Sequence[RidgeReading]]) -> dict[int, list[bool]]:
     """Each length's verdict at each xmid (`readings`, each length's by xmid along the line, the
-    same xmids): clean where its image reads clean and reads CLEAN_COVER at least of the
-    frequencies any length reads there, the band the line's images show mode 0 in at that xmid (a
-    window too short for mode 0's longest wavelengths there is not clean beside a longer one)."""
-    counts = {len(found) for found in readings.values()}
-    if len(counts) != 1:
+    same xmids; a length counted in receivers): clean where its image reads clean and reads
+    CLEAN_COVER at least of the frequencies any length reads there, the band the line's images
+    show mode 0 in at that xmid (a window too short for mode 0's longest wavelengths there is not
+    clean beside a longer one)."""
+    xmid_counts = {len(found) for found in readings.values()}
+    if len(xmid_counts) != 1:
         raise ValueError("every length is read at the same xmids")
-    verdicts: dict[int, list[bool]] = {length: [] for length in readings}
-    for at in range(counts.pop()):
-        here = {length: found[at] for length, found in readings.items()}
-        shapes = {reading.vs.shape for reading in here.values()}
+    verdicts: dict[int, list[bool]] = {
+        window_receiver_count: [] for window_receiver_count in readings
+    }
+    for at in range(xmid_counts.pop()):
+        here = {
+            window_receiver_count: found[at] for window_receiver_count, found in readings.items()
+        }
+        shapes = {reading.velocities_m_per_s.shape for reading in here.values()}
         union = (
-            np.logical_or.reduce([np.isfinite(reading.vs) for reading in here.values()])
+            np.logical_or.reduce(
+                [np.isfinite(reading.velocities_m_per_s) for reading in here.values()]
+            )
             if len(shapes) == 1
             else None
         )
-        for length, reading in here.items():
+        for window_receiver_count, reading in here.items():
             share = (
-                np.isfinite(reading.vs)[union].mean()
+                np.isfinite(reading.velocities_m_per_s)[union].mean()
                 if union is not None and union.any()
                 else reading.covered
             )
-            verdicts[length].append(bool(reading.clean and share >= CLEAN_COVER))
+            verdicts[window_receiver_count].append(bool(reading.clean and share >= CLEAN_COVER))
     return verdicts
 
 
 def choose_line_length(readings: Mapping[int, Sequence[RidgeReading]]) -> int:
-    """The line's window length among `readings` (each length's readings, by xmid along the
-    line, the same xmids): the one clean at the most xmids (line_verdicts); on a tie, the one
-    whose ridges change least between neighbouring xmids; then the shorter."""
+    """The line's window length (receivers) among `readings` (each length's readings, by xmid
+    along the line, the same xmids): the one clean at the most xmids (line_verdicts); on a tie,
+    the one whose ridges change least between neighbouring xmids; then the shorter."""
     if not readings:
         raise ValueError("a window length is chosen among at least one length")
     verdicts = line_verdicts(readings)
     return min(
         readings,
-        key=lambda length: (
-            -sum(verdicts[length]),
-            _inconsistency(readings[length]),
-            length,
+        key=lambda window_receiver_count: (
+            -sum(verdicts[window_receiver_count]),
+            _inconsistency(readings[window_receiver_count]),
+            window_receiver_count,
         ),
     )
 
@@ -213,10 +232,10 @@ def nearest_shot(reading: RidgeReading) -> float | None:
     """A window's nearest shot (m from its middle): half the longest wavelength its ridge
     resolves, so that the near field does not bend the longest wavelengths its image holds (the
     rule PAC's workflow kept on its trial curves); None where the reading holds no ridge."""
-    found = np.isfinite(reading.vs)
+    found = np.isfinite(reading.velocities_m_per_s)
     if not found.any():
         return None
-    return float(np.max(reading.vs[found] / reading.fs[found])) / 2
+    return float(np.max(reading.velocities_m_per_s[found] / reading.frequencies_hz[found])) / 2
 
 
 def farthest_shot(

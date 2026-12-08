@@ -23,15 +23,19 @@ def pick_mode_0(run_folder: Path, windows: Sequence[Window]) -> dict[str, tuple[
     defaults: the windows imaged in `run_folder` labelled together) and saved as its picks (the
     files PAC's picking page reads); a window without an image or without mode 0 gets no curve.
     Each window's choice, by folder (xmid_<x>), with its reason."""
-    folders = [run_folder / window_folder(window.xmid) for window in windows]
+    folders = [run_folder / window_folder(window.xmid_m) for window in windows]
     imaged = [folder for folder in folders if (folder / IMAGE_FILE).exists()]
     labels = label_run(imaged, LineRules()) if imaged else {}
-    step = Picking().wavelength_step
+    wavelength_step_m = Picking().wavelength_step_m
     choices: dict[str, tuple[Choice, ...]] = {}
     for folder in folders:
         found = labels.get(folder.name)
         curves = (
-            [curve for curve in mode_curves(load_image(folder), found, step) if curve.mode == 0]
+            [
+                curve
+                for curve in mode_curves(load_image(folder), found, wavelength_step_m)
+                if curve.mode == 0
+            ]
             if found is not None
             else []
         )
@@ -54,7 +58,8 @@ def _choice(labels: WindowLabels | None, curves: Sequence[DispersionCurve]) -> C
     else:
         (mode_0,) = curves
         margin = labels_said(labels, wave_type=WAVE_TYPE)["modes"][FUNDAMENTAL].get("margin")
-        band = f"{float(min(mode_0.frequencies)):.3g} to {float(max(mode_0.frequencies)):.3g} Hz"
+        low_hz, high_hz = float(min(mode_0.frequencies_hz)), float(max(mode_0.frequencies_hz))
+        band = f"{low_hz:.3g} to {high_hz:.3g} Hz"
         why = f"read as {FUNDAMENTAL} with the line's windows (PAC's Auto-pick), " + (
             f"by a margin of {margin:g} over the next labelling"
             if margin is not None

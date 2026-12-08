@@ -19,16 +19,18 @@ RUN = WorkflowRun(
     run_id="run_1",
     line=(
         Choice(
-            setting="windowing.length", value="13", why="the images read clean at 40 of 44 xmids"
+            setting="windowing.receiver_count",
+            value="13",
+            why="the images read clean at 40 of 44 xmids",
         ),
     ),
     windows={
         "xmid_12.50": (
-            Choice(setting="windowing.min_distance", value="4.5", why="past the near field"),
+            Choice(setting="windowing.min_distance_m", value="4.5", why="past the near field"),
         )
     },
     records={
-        "1.dat": (Choice(setting="trigger.trigger_time", value="0.012", why="its first breaks"),)
+        "1.dat": (Choice(setting="trigger.trigger_time_s", value="0.012", why="its first breaks"),)
     },
     failures=(Failure(where="xmid_30.00", error="RunError: no shot"),),
 )

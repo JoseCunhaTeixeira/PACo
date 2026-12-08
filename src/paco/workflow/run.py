@@ -35,8 +35,8 @@ PACKAGES = ("paco",)
 # SliceSegments step), and the waves its images are of, those it picks (WAVE_TYPE): a user's value
 # for one is refused until the chat's constraints meet the workflow's choices (the switch).
 CHOSEN = {
-    "windowing": ("length", "min_distance", "max_distance"),
-    "SliceSegments": ("segment_duration", "segment_step"),
+    "windowing": ("receiver_count", "min_distance_m", "max_distance_m"),
+    "SliceSegments": ("segment_duration_s", "segment_step_s"),
     "DispersionPhaseShift": ("wave_type",),
 }
 
@@ -94,19 +94,21 @@ def _run(
     # The records as sigpipe measured them: each trace's SNR, and the line's reach.
     reports = record_reports(run_folder, records)
     snrs = {
-        name: (report.trace_distances, report.trace_snrs_db)
+        name: (report.trace_distances_m, report.trace_snrs_db)
         for name, report in reports.items()
-        if report.trace_distances is not None and report.trace_snrs_db is not None
+        if report.trace_distances_m is not None and report.trace_snrs_db is not None
     }
     line: list[Choice] = []
-    reach = next(iter(reports.values())).reach if reports else None
-    if reach is not None:
-        processing = processing.replace(windowing=processing.windowing.replace(max_distance=reach))
+    reach_m = next(iter(reports.values())).reach_m if reports else None
+    if reach_m is not None:
+        processing = processing.replace(
+            windowing=processing.windowing.replace(max_distance_m=reach_m)
+        )
         why = (
             "the line's reach: past it from the shots, the traces' median SNR falls under "
             f"{SignalLimits().reach_snr_db:g} dB"
         )
-        line.append(Choice(setting="windowing.max_distance", value=f"{reach:g}", why=why))
+        line.append(Choice(setting="windowing.max_distance_m", value=f"{reach_m:g}", why=why))
     chosen, readings = line_length(
         profile,
         profile_folder,
@@ -117,7 +119,7 @@ def _run(
         exclusions=exclusions,
         stop=stop,
     )
-    processing = at_length(processing, profile, chosen.length)
+    processing = at_length(processing, profile, chosen.window_receiver_count)
     line += [chosen.choice, *slicing_choices(processing)]
     windows, ranges = own_ranges(
         chosen.windows,
@@ -125,7 +127,7 @@ def _run(
         processing.mode,
         readings,
         snrs,
-        processing.windowing.max_distance,
+        processing.windowing.max_distance_m,
         exclusions,
     )
     outcomes = process_windows(

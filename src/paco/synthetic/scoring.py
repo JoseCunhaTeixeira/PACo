@@ -122,30 +122,36 @@ def mute_score(
     )
 
 
-def mode_0_score(fs: np.ndarray, vs: np.ndarray, true_vs_at_fs: np.ndarray) -> Mode0Score:
-    """The scores of the mode 0 curve `vs` (m/s) against the true mode 0 `true_vs_at_fs` (m/s), both
-    at the frequencies `fs` (Hz): the median of |vs / true - 1| and the share of the points within 5
-    %, over the points where both curves are finite (a NaN or infinite pick is no pick: mode 0 is
-    not picked where the image holds no energy; the truth has none where the ground's mode 0 is not
-    found), and `covered`, the share of the truth's finite points at which the curve is finite.
+def mode_0_score(
+    frequencies_hz: np.ndarray, velocities_m_per_s: np.ndarray, true_velocities_m_per_s: np.ndarray
+) -> Mode0Score:
+    """The scores of the mode 0 curve `velocities_m_per_s` against the true mode 0
+    `true_velocities_m_per_s`, both at `frequencies_hz`: the median of |velocity / true - 1| and
+    the share of the points within 5 %, over the points where both curves are finite (a NaN or
+    infinite pick is no pick: mode 0 is not picked where the image holds no energy; the truth has
+    none where the ground's mode 0 is not found), and `covered`, the share of the truth's finite
+    points at which the curve is finite.
 
     The error says nothing of the points the curve skips: one picked at 3 of 46 frequencies, all
     right, has a median error of 0, all its points within 5 %, and is covered at 3/46. A step that
     must not reward skipping reads `covered` beside the error. A NaN in the truth is no point to
     cover. With no point of both curves, the error and its share are NaN; with no finite truth
     point, `covered` is NaN too. ValueError on curves that are not one shape."""
-    f, v, true = (np.asarray(x) for x in (fs, vs, true_vs_at_fs))
-    if not f.shape == v.shape == true.shape:
+    frequencies_hz, velocities_m_per_s, true_velocities_m_per_s = (
+        np.asarray(x) for x in (frequencies_hz, velocities_m_per_s, true_velocities_m_per_s)
+    )
+    if not frequencies_hz.shape == velocities_m_per_s.shape == true_velocities_m_per_s.shape:
         raise ValueError(
-            f"fs, vs and true_vs_at_fs must be one shape, got shapes {f.shape}, {v.shape} and "
-            f"{true.shape}"
+            "frequencies_hz, velocities_m_per_s and true_velocities_m_per_s must be one shape, "
+            f"got shapes {frequencies_hz.shape}, {velocities_m_per_s.shape} and "
+            f"{true_velocities_m_per_s.shape}"
         )
-    known = np.isfinite(true)
-    covered = float(np.mean(np.isfinite(v[known]))) if known.any() else math.nan
-    scored = np.isfinite(v) & known
+    known = np.isfinite(true_velocities_m_per_s)
+    covered = float(np.mean(np.isfinite(velocities_m_per_s[known]))) if known.any() else math.nan
+    scored = np.isfinite(velocities_m_per_s) & known
     if not scored.any():
         return Mode0Score(math.nan, math.nan, covered)
-    error = np.abs(v[scored] / true[scored] - 1)
+    error = np.abs(velocities_m_per_s[scored] / true_velocities_m_per_s[scored] - 1)
     return Mode0Score(float(np.median(error)), float(np.mean(error <= WITHIN_5)), covered)
 
 
@@ -162,17 +168,23 @@ def windows_within_5(scores: Sequence[Mode0Score]) -> float:
 
 
 def mode_0_change(
-    truth: LineTruth, receiver_x: np.ndarray, window: int, frequency_hz: float = 15.0
+    truth: LineTruth,
+    receiver_x_m: np.ndarray,
+    window_receiver_count: int,
+    frequency_hz: float = 15.0,
 ) -> float:
     """How much the true mode 0 at `frequency_hz` changes along a line: the largest over the
-    smallest of its values under the windows of `window` receivers (`receiver_x`, m, in their order)
-    one receiver apart. NaN where it is missing under every window, or where no window fits."""
-    x = np.asarray(receiver_x)
-    fs = np.array([frequency_hz])
+    smallest of its values under the windows of `window_receiver_count` receivers (`receiver_x_m`,
+    in their order) one receiver apart. NaN where it is missing under every window, or where no
+    window fits."""
+    x_m = np.asarray(receiver_x_m)
+    frequencies_hz = np.array([frequency_hz])
     under = np.array(
         [
-            truth.mode_0_under(float(x[i]), float(x[i + window - 1]), fs)[0]
-            for i in range(x.size - window + 1)
+            truth.mode_0_under(
+                float(x_m[i]), float(x_m[i + window_receiver_count - 1]), frequencies_hz
+            )[0]
+            for i in range(x_m.size - window_receiver_count + 1)
         ]
     )
     found = under[np.isfinite(under)]
@@ -183,65 +195,81 @@ def mode_0_change(
 RIDGE_WITHIN = 0.05
 
 
-def ridge_error(image: WindowImage | None, true_vs: np.ndarray, fs: np.ndarray) -> float:
-    """The yardstick's error of `image` against the true mode 0 `true_vs` (m/s) at the frequencies
-    `fs` (Hz). At each frequency the truth holds, the image is read there alone (its row at the
-    nearest of its frequencies, nothing tracked from one frequency to the next): its slowest
+def ridge_error(
+    image: WindowImage | None, true_velocities_m_per_s: np.ndarray, frequencies_hz: np.ndarray
+) -> float:
+    """The yardstick's error of `image` against the true mode 0 `true_velocities_m_per_s` at
+    `frequencies_hz`. At each frequency the truth holds, the image is read there alone (its row at
+    the nearest of its frequencies, nothing tracked from one frequency to the next): its slowest
     interior peak along velocity above its noise floor, a person's mode 0 there. The error is 1
     minus the share of those frequencies where that peak lies within RIDGE_WITHIN of the truth: a
     frequency outside the image's band, or with no peak above the floor, counts against it. It
     shares nothing with the workflow's reading (paco.workflow.reading). 1 for no image; NaN where
     the truth holds no finite frequency."""
-    truth = np.asarray(true_vs)
-    at = np.asarray(fs)
-    held = np.isfinite(truth)
+    true_velocities_m_per_s = np.asarray(true_velocities_m_per_s)
+    frequencies_hz = np.asarray(frequencies_hz)
+    held = np.isfinite(true_velocities_m_per_s)
     if not held.any():
         return math.nan
     if image is None:
         return 1.0
-    v = image.energies
-    peak = (v[:, 1:-1] > v[:, :-2]) & (v[:, 1:-1] >= v[:, 2:]) & (v[:, 1:-1] > image.noise_floor)
-    slowest = np.where(peak.any(axis=1), image.velocities[peak.argmax(axis=1) + 1], np.nan)
-    asked, true_there = at[held], truth[held]
-    half_step = (
-        0.5 * float(np.median(np.diff(image.frequencies))) if image.frequencies.size > 1 else 0.0
+    energies = image.energies
+    peak = (
+        (energies[:, 1:-1] > energies[:, :-2])
+        & (energies[:, 1:-1] >= energies[:, 2:])
+        & (energies[:, 1:-1] > image.noise_floor)
     )
-    inside = (asked >= image.frequencies[0] - half_step) & (
-        asked <= image.frequencies[-1] + half_step
+    slowest_m_per_s = np.where(
+        peak.any(axis=1), image.velocities_m_per_s[peak.argmax(axis=1) + 1], np.nan
     )
-    read = slowest[np.abs(image.frequencies[None, :] - asked[:, None]).argmin(axis=1)]
-    hit = inside & np.isfinite(read) & (np.abs(read / true_there - 1) <= RIDGE_WITHIN)
+    asked_hz, true_there_m_per_s = frequencies_hz[held], true_velocities_m_per_s[held]
+    half_step_hz = (
+        0.5 * float(np.median(np.diff(image.frequencies_hz)))
+        if image.frequencies_hz.size > 1
+        else 0.0
+    )
+    inside = (asked_hz >= image.frequencies_hz[0] - half_step_hz) & (
+        asked_hz <= image.frequencies_hz[-1] + half_step_hz
+    )
+    read_m_per_s = slowest_m_per_s[
+        np.abs(image.frequencies_hz[None, :] - asked_hz[:, None]).argmin(axis=1)
+    ]
+    hit = (
+        inside
+        & np.isfinite(read_m_per_s)
+        & (np.abs(read_m_per_s / true_there_m_per_s - 1) <= RIDGE_WITHIN)
+    )
     return float(1.0 - hit.mean())
 
 
-def length_ratio(errors_by_length: Mapping[int, float], chosen: int) -> float:
-    """The error of the `chosen` window length over the best length's: the mode 0 error of each
-    length that was tried (`errors_by_length`), the least of them the best. 1 for the best length.
-    A best error of 0 makes the ratio 1 for a chosen error of 0 too, and infinite for any other.
-    The lengths with no error (NaN) are left out of the best; NaN if the chosen length has none.
-    ValueError if `chosen` is not a length that was tried."""
-    if chosen not in errors_by_length:
-        tried = ", ".join(str(length) for length in sorted(errors_by_length))
+def length_ratio(errors_by_window_receiver_count: Mapping[int, float], chosen: int) -> float:
+    """The error of the `chosen` window length (receivers) over the best length's: the mode 0 error
+    of each length that was tried (`errors_by_window_receiver_count`), the least of them the best.
+    1 for the best length. A best error of 0 makes the ratio 1 for a chosen error of 0 too, and
+    infinite for any other. The lengths with no error (NaN) are left out of the best; NaN if the
+    chosen length has none. ValueError if `chosen` is not a length that was tried."""
+    if chosen not in errors_by_window_receiver_count:
+        tried = ", ".join(str(count) for count in sorted(errors_by_window_receiver_count))
         raise ValueError(f"The chosen length {chosen} is not among the lengths scored ({tried})")
-    error = errors_by_length[chosen]
+    error = errors_by_window_receiver_count[chosen]
     if math.isnan(error):
         return math.nan
-    best = min(e for e in errors_by_length.values() if not math.isnan(e))
+    best = min(e for e in errors_by_window_receiver_count.values() if not math.isnan(e))
     if error == best:
         return 1.0
     return math.inf if best == 0 else error / best
 
 
 def shear_velocity_score(
-    depths: np.ndarray,
-    shear_velocities: np.ndarray,
+    depths_m: np.ndarray,
+    shear_velocities_m_per_s: np.ndarray,
     true_ground: VelocityModel,
     informed_m: float,
 ) -> float:
-    """The median of |Vs / true - 1| of a model down to the depth informed, `informed_m` (m,
-    itself included). `shear_velocities` (m/s) are the model's at each of `depths` (m, finite and
-    >= 0), which the caller samples as it likes, every 0.1 m say: each depth counts once, so
-    evenly spaced ones weigh each metre alike. The truth at a depth is the Vs of its layer in
+    """The median of |Vs / true - 1| of a model down to the depth informed, `informed_m` (itself
+    included). `shear_velocities_m_per_s` are the model's at each of `depths_m` (finite and >= 0),
+    which the caller samples as it likes, every 0.1 m say: each depth counts once, so evenly
+    spaced ones weigh each metre alike. The truth at a depth is the Vs of its layer in
     `true_ground`, the half-space's under the last interface; at an interface's own depth, the
     layer below it. The depths where the model has no Vs (NaN) are left out; with none left, NaN.
 
@@ -254,39 +282,42 @@ def shear_velocity_score(
     Allowing for it is the inversion step's: each line's Q is its truth's
     (LineTruth.quality_factor, 10 to 60 on shot lines, 30 to 60 on passive ones). ValueError on
     depths and a model that are not one 1D shape, or depths that are not finite and >= 0."""
-    depths = np.asarray(depths)
-    shear_velocities = np.asarray(shear_velocities)
-    if depths.ndim != 1 or depths.shape != shear_velocities.shape:
+    depths_m = np.asarray(depths_m)
+    shear_velocities_m_per_s = np.asarray(shear_velocities_m_per_s)
+    if depths_m.ndim != 1 or depths_m.shape != shear_velocities_m_per_s.shape:
         raise ValueError(
-            "depths and shear_velocities must be one 1D shape, got shapes "
-            f"{depths.shape} and {shear_velocities.shape}"
+            "depths_m and shear_velocities_m_per_s must be one 1D shape, got shapes "
+            f"{depths_m.shape} and {shear_velocities_m_per_s.shape}"
         )
-    if not (np.isfinite(depths) & (depths >= 0)).all():
-        raise ValueError(f"The depths must be finite and >= 0, got {depths}")
-    interfaces = np.cumsum(true_ground.thicknesses[:-1])  # the half-space's thickness is ignored
-    layers = np.searchsorted(interfaces, depths, side="right")
-    true_shear_velocities = true_ground.shear_velocities[layers]
-    scored = (depths <= informed_m) & ~np.isnan(shear_velocities)
+    if not (np.isfinite(depths_m) & (depths_m >= 0)).all():
+        raise ValueError(f"The depths must be finite and >= 0, got {depths_m}")
+    interfaces_m = np.cumsum(true_ground.thicknesses_m[:-1])  # the half-space's is ignored
+    layers = np.searchsorted(interfaces_m, depths_m, side="right")
+    true_shear_velocities_m_per_s = true_ground.shear_velocities_m_per_s[layers]
+    scored = (depths_m <= informed_m) & ~np.isnan(shear_velocities_m_per_s)
     if not scored.any():
         return math.nan
-    errors = shear_velocities[scored] / true_shear_velocities[scored] - 1
+    errors = shear_velocities_m_per_s[scored] / true_shear_velocities_m_per_s[scored] - 1
     return float(np.median(np.abs(errors)))
 
 
-def band_kept(image_band: tuple[float, float], true_fs: np.ndarray) -> float:
-    """The share of `true_fs` (Hz: the frequencies where the true mode 0 holds energy) that lie
-    inside `image_band` ((low, high) Hz, ends included): how much of the true mode 0 the image's
-    band holds. NaN frequencies are left out; with none left, NaN. ValueError on a band that is not
+def band_kept(image_band_hz: tuple[float, float], true_frequencies_hz: np.ndarray) -> float:
+    """The share of `true_frequencies_hz` (the frequencies where the true mode 0 holds energy) that
+    lie inside `image_band_hz` ((low, high), ends included): how much of the true mode 0 the
+    image's band holds. NaN frequencies are left out; with none left, NaN. ValueError on a band
+    that is not low <= high."""
+    return _share_inside(image_band_hz, true_frequencies_hz, "image_band_hz")
+
+
+def grid_kept(
+    velocity_range_m_per_s: tuple[float, float], true_velocities_m_per_s: np.ndarray
+) -> float:
+    """The share of `true_velocities_m_per_s` (the true mode 0's velocities at the frequencies
+    where it holds energy) that lie inside `velocity_range_m_per_s` ((low, high), ends included):
+    how much of the true mode 0 the image's velocities hold, so 1 for a ridge that is not
+    truncated. NaN velocities are left out; with none left, NaN. ValueError on a range that is not
     low <= high."""
-    return _share_inside(image_band, true_fs, "image_band")
-
-
-def grid_kept(velocity_range: tuple[float, float], true_vs: np.ndarray) -> float:
-    """The share of `true_vs` (m/s: the true mode 0's velocities at the frequencies where it holds
-    energy) that lie inside `velocity_range` ((low, high) m/s, ends included): how much of the
-    true mode 0 the image's velocities hold, so 1 for a ridge that is not truncated. NaN velocities
-    are left out; with none left, NaN. ValueError on a range that is not low <= high."""
-    return _share_inside(velocity_range, true_vs, "velocity_range")
+    return _share_inside(velocity_range_m_per_s, true_velocities_m_per_s, "velocity_range_m_per_s")
 
 
 def _energy_share(part: np.ndarray, whole: np.ndarray, where: np.ndarray) -> float:
@@ -297,11 +328,12 @@ def _energy_share(part: np.ndarray, whole: np.ndarray, where: np.ndarray) -> flo
     return float(np.sum(part**2, where=where)) / total
 
 
-def _share_inside(span: tuple[float, float], values: np.ndarray, name: str) -> float:
-    """The share of the non-NaN `values` within `span` (low, high), ends included; NaN for none."""
-    low, high = span
+def _share_inside(bounds: tuple[float, float], values: np.ndarray, name: str) -> float:
+    """The share of the non-NaN `values` within `bounds` (low, high), ends included; NaN for
+    none."""
+    low, high = bounds
     if not low <= high:
-        raise ValueError(f"{name} must be (low, high) with low <= high, got {span}")
+        raise ValueError(f"{name} must be (low, high) with low <= high, got {bounds}")
     kept = np.asarray(values)
     kept = kept[~np.isnan(kept)]
     if kept.size == 0:

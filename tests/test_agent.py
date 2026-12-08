@@ -286,7 +286,12 @@ def test_a_tool_call_has_a_timeout() -> None:
     model = ScriptedModel(_calls(("add", {"a": 1, "b": 1})), _says("The tool took too long."))
     events: list[str] = []
     agent = Agent(
-        cast(Client, Endless(timeout=True)), model, [], None, events.append, Limits(tool_seconds=2)
+        cast(Client, Endless(timeout=True)),
+        model,
+        [],
+        None,
+        events.append,
+        Limits(tool_duration_s=2),
     )
 
     anyio.run(agent.answer, "Add.")

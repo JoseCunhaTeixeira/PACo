@@ -215,8 +215,8 @@ def test_a_mute_is_refused_arrays_that_do_not_fit_together(
 # record is its truth), and a dead trace.
 CONTENT = ShotContent(
     mode_excitations=(
-        ModeExcitation(mode=0, strength=1.0, min_frequency=1.0, max_frequency=120.0),
-        ModeExcitation(mode=1, strength=0.6, min_frequency=12.0, max_frequency=80.0),
+        ModeExcitation(mode=0, strength=1.0, min_frequency_hz=1.0, max_frequency_hz=120.0),
+        ModeExcitation(mode=1, strength=0.6, min_frequency_hz=12.0, max_frequency_hz=80.0),
     ),
     direct_p_wave=0.4,
     head_waves=0.3,
@@ -229,7 +229,9 @@ SPEC = LineFile(
     ground=DrawnGround(family=Family.GRADIENT),
     receivers=Receivers(count=12, spacing=2.0),
     record=Record(duration=1.0, sampling_frequency=500.0),
-    source=Source(wavelet=BandWavelet(min_frequency=4.0, max_frequency=80.0), content=CONTENT),
+    source=Source(
+        wavelet=BandWavelet(min_frequency_hz=4.0, max_frequency_hz=80.0), content=CONTENT
+    ),
     noise=Noise(snr_db=200.0, bad_traces=(("dead", DEAD),)),
     seed=2,
     mode="active",
@@ -337,110 +339,124 @@ def test_a_dead_trace_of_a_real_shot_is_left_out() -> None:
 
 # --- mode 0
 
-FS = np.linspace(5, 50, 46)
-TRUE = 200 + 1_000 / FS
+FREQUENCIES_HZ = np.linspace(5, 50, 46)
+TRUE_M_PER_S = 200 + 1_000 / FREQUENCIES_HZ
 
 
 def test_mode_0_score_on_a_curve_5_percent_off() -> None:
-    s = mode_0_score(FS, TRUE * 1.05, TRUE)
+    s = mode_0_score(FREQUENCIES_HZ, TRUE_M_PER_S * 1.05, TRUE_M_PER_S)
     # 1.05 * v / v - 1 is 0.05000000000000004 in floats: 5 % is within 5 %.
     assert s.median_error == pytest.approx(0.05) and s.within_5 == pytest.approx(1.0)
 
 
 def test_mode_0_score_counts_far_off_points_in_the_share_but_not_the_median() -> None:
-    off = np.full(FS.size, 1.01)
+    off = np.full(FREQUENCIES_HZ.size, 1.01)
     off[:6] = 1.5  # 6 of 46 points far off
-    s = mode_0_score(FS, TRUE * off, TRUE)
+    s = mode_0_score(FREQUENCIES_HZ, TRUE_M_PER_S * off, TRUE_M_PER_S)
     assert s.median_error == pytest.approx(0.01)
     assert s.within_5 == pytest.approx(40 / 46)
-    assert mode_0_score(FS, TRUE * 1.0501, TRUE).within_5 == 0.0  # just over is out
+    just_over = mode_0_score(FREQUENCIES_HZ, TRUE_M_PER_S * 1.0501, TRUE_M_PER_S)
+    assert just_over.within_5 == 0.0  # just over is out
 
 
 def test_mode_0_score_is_the_error_of_the_curve_over_the_truth_whichever_way_it_is_off() -> None:
-    assert mode_0_score(FS, TRUE * 0.9, TRUE).median_error == pytest.approx(0.1)
-    assert mode_0_score(FS, TRUE / 0.9, TRUE).median_error == pytest.approx(1 / 0.9 - 1)
-    assert mode_0_score(FS, TRUE, TRUE) == Mode0Score(0.0, 1.0, 1.0)
+    too_slow = mode_0_score(FREQUENCIES_HZ, TRUE_M_PER_S * 0.9, TRUE_M_PER_S)
+    too_fast = mode_0_score(FREQUENCIES_HZ, TRUE_M_PER_S / 0.9, TRUE_M_PER_S)
+    assert too_slow.median_error == pytest.approx(0.1)
+    assert too_fast.median_error == pytest.approx(1 / 0.9 - 1)
+    assert mode_0_score(FREQUENCIES_HZ, TRUE_M_PER_S, TRUE_M_PER_S) == Mode0Score(0.0, 1.0, 1.0)
 
 
 def test_mode_0_score_leaves_out_the_points_where_either_curve_is_nan() -> None:
-    vs, true = TRUE * 1.02, TRUE.copy()
-    vs[:10] = NAN  # where nothing was picked
-    true[40:] = NAN  # where the truth has no mode 0
-    s = mode_0_score(FS, vs, true)  # 30 points left, all 2 % off
+    velocities_m_per_s, true_m_per_s = TRUE_M_PER_S * 1.02, TRUE_M_PER_S.copy()
+    velocities_m_per_s[:10] = NAN  # where nothing was picked
+    true_m_per_s[40:] = NAN  # where the truth has no mode 0
+    s = mode_0_score(FREQUENCIES_HZ, velocities_m_per_s, true_m_per_s)  # 30 points, all 2 % off
     assert s.median_error == pytest.approx(0.02) and s.within_5 == pytest.approx(1.0)
-    wrong = vs.copy()
-    wrong[10:30] = TRUE[10:30] * 2
-    assert mode_0_score(FS, wrong, true).within_5 == pytest.approx(10 / 30)
+    wrong = velocities_m_per_s.copy()
+    wrong[10:30] = TRUE_M_PER_S[10:30] * 2
+    assert mode_0_score(FREQUENCIES_HZ, wrong, true_m_per_s).within_5 == pytest.approx(10 / 30)
 
 
 def test_a_curve_picked_at_3_of_46_points_is_covered_at_3_of_46() -> None:
     # Right where it is picked, and picked almost nowhere: no error to show, so the error alone
     # would score it as a full curve. The share of the truth it covers does not.
     picked = [5, 20, 40]
-    vs = np.full(FS.size, NAN)
-    vs[picked] = TRUE[picked]
-    s = mode_0_score(FS, vs, TRUE)
+    velocities_m_per_s = np.full(FREQUENCIES_HZ.size, NAN)
+    velocities_m_per_s[picked] = TRUE_M_PER_S[picked]
+    s = mode_0_score(FREQUENCIES_HZ, velocities_m_per_s, TRUE_M_PER_S)
     assert s.median_error == 0.0 and s.within_5 == 1.0
     assert s.covered == pytest.approx(3 / 46)
 
 
 def test_a_full_curve_is_covered_at_1_whatever_its_error() -> None:
-    assert mode_0_score(FS, TRUE, TRUE).covered == 1.0
-    assert mode_0_score(FS, TRUE * 1.5, TRUE).covered == 1.0  # covering is not being right
+    assert mode_0_score(FREQUENCIES_HZ, TRUE_M_PER_S, TRUE_M_PER_S).covered == 1.0
+    # Covering is not being right.
+    assert mode_0_score(FREQUENCIES_HZ, TRUE_M_PER_S * 1.5, TRUE_M_PER_S).covered == 1.0
 
 
 def test_an_infinite_pick_is_no_pick_neither_covered_nor_scored() -> None:
     # As a NaN: no velocity at that frequency. It is not counted as a point 100 % off.
     for no_pick in (math.inf, -math.inf, NAN):
-        vs = TRUE * 1.02
-        vs[3] = no_pick
-        s = mode_0_score(FS, vs, TRUE)
+        velocities_m_per_s = TRUE_M_PER_S * 1.02
+        velocities_m_per_s[3] = no_pick
+        s = mode_0_score(FREQUENCIES_HZ, velocities_m_per_s, TRUE_M_PER_S)
         assert s.covered == pytest.approx(45 / 46)
         assert s.within_5 == 1.0 and s.median_error == pytest.approx(0.02)
 
 
 def test_a_nan_in_the_truth_is_not_counted_against_the_curve() -> None:
-    true = TRUE.copy()
-    true[40:] = NAN  # no mode 0 on the last 6 of 46 points
-    stopping = TRUE.copy()
+    true_m_per_s = TRUE_M_PER_S.copy()
+    true_m_per_s[40:] = NAN  # no mode 0 on the last 6 of 46 points
+    stopping = TRUE_M_PER_S.copy()
     stopping[40:] = NAN  # the curve stops where the truth does
-    assert mode_0_score(FS, stopping, true).covered == 1.0
-    assert mode_0_score(FS, TRUE, true).covered == 1.0  # picked where there is no truth: no more
+    assert mode_0_score(FREQUENCIES_HZ, stopping, true_m_per_s).covered == 1.0
+    # Picked where there is no truth: no more.
+    assert mode_0_score(FREQUENCIES_HZ, TRUE_M_PER_S, true_m_per_s).covered == 1.0
     skipping = stopping.copy()
     skipping[:10] = NAN  # skips 10 of the 40 points the truth has
-    assert mode_0_score(FS, skipping, true).covered == pytest.approx(30 / 40)
+    assert mode_0_score(FREQUENCIES_HZ, skipping, true_m_per_s).covered == pytest.approx(30 / 40)
 
 
 def test_mode_0_score_with_no_point_left_has_no_error() -> None:
     # A curve that picked nothing: no error to give, and none of the truth covered.
-    picked_nothing = mode_0_score(FS, np.full(FS.size, NAN), TRUE)
+    picked_nothing = mode_0_score(FREQUENCIES_HZ, np.full(FREQUENCIES_HZ.size, NAN), TRUE_M_PER_S)
     assert math.isnan(picked_nothing.median_error) and math.isnan(picked_nothing.within_5)
     assert picked_nothing.covered == 0.0
     # No finite truth: nothing to score, and nothing to cover.
-    for s in (mode_0_score(FS, TRUE, np.full(FS.size, NAN)), mode_0_score(FS[:0], FS[:0], FS[:0])):
+    for s in (
+        mode_0_score(FREQUENCIES_HZ, TRUE_M_PER_S, np.full(FREQUENCIES_HZ.size, NAN)),
+        mode_0_score(FREQUENCIES_HZ[:0], FREQUENCIES_HZ[:0], FREQUENCIES_HZ[:0]),
+    ):
         assert math.isnan(s.median_error) and math.isnan(s.within_5) and math.isnan(s.covered)
 
 
 def test_mode_0_score_is_refused_curves_that_are_not_at_the_same_frequencies() -> None:
-    for fs, vs, true in ((FS, TRUE[:-1], TRUE), (FS, TRUE, TRUE[:-1]), (FS[:-1], TRUE, TRUE)):
+    for frequencies_hz, velocities_m_per_s, true_m_per_s in (
+        (FREQUENCIES_HZ, TRUE_M_PER_S[:-1], TRUE_M_PER_S),
+        (FREQUENCIES_HZ, TRUE_M_PER_S, TRUE_M_PER_S[:-1]),
+        (FREQUENCIES_HZ[:-1], TRUE_M_PER_S, TRUE_M_PER_S),
+    ):
         with pytest.raises(ValueError, match="must be one shape"):
-            mode_0_score(fs, vs, true)
+            mode_0_score(frequencies_hz, velocities_m_per_s, true_m_per_s)
 
 
 def test_the_share_of_windows_within_5_percent_counts_their_median_errors() -> None:
     scores = [
-        mode_0_score(FS, TRUE * 1.01, TRUE),
-        mode_0_score(FS, TRUE * 1.05, TRUE),  # 5 % off, as the points are
-        mode_0_score(FS, TRUE * 1.2, TRUE),
-        mode_0_score(FS, TRUE * 0.7, TRUE),
+        mode_0_score(FREQUENCIES_HZ, TRUE_M_PER_S * 1.01, TRUE_M_PER_S),
+        # 5 % off, as the points are.
+        mode_0_score(FREQUENCIES_HZ, TRUE_M_PER_S * 1.05, TRUE_M_PER_S),
+        mode_0_score(FREQUENCIES_HZ, TRUE_M_PER_S * 1.2, TRUE_M_PER_S),
+        mode_0_score(FREQUENCIES_HZ, TRUE_M_PER_S * 0.7, TRUE_M_PER_S),
     ]
     assert windows_within_5(scores) == pytest.approx(0.5)
 
 
 def test_a_window_with_no_median_error_is_not_within_5_percent() -> None:
     # A window nothing was picked in is a miss, not a window left out.
-    empty = mode_0_score(FS, np.full(FS.size, NAN), TRUE)
-    assert windows_within_5([mode_0_score(FS, TRUE, TRUE), empty]) == pytest.approx(0.5)
+    empty = mode_0_score(FREQUENCIES_HZ, np.full(FREQUENCIES_HZ.size, NAN), TRUE_M_PER_S)
+    full = mode_0_score(FREQUENCIES_HZ, TRUE_M_PER_S, TRUE_M_PER_S)
+    assert windows_within_5([full, empty]) == pytest.approx(0.5)
     assert windows_within_5([empty]) == 0.0
 
 
@@ -448,9 +464,9 @@ def test_a_window_is_within_5_percent_by_the_points_its_curve_holds_whatever_it_
     # Within 5 % says nothing of the stretches skipped: a step that must not reward skipping
     # reads each window's `covered` beside the share.
     picked = [5, 20, 40]
-    vs = np.full(FS.size, NAN)
-    vs[picked] = TRUE[picked]
-    sparse = mode_0_score(FS, vs, TRUE)
+    velocities_m_per_s = np.full(FREQUENCIES_HZ.size, NAN)
+    velocities_m_per_s[picked] = TRUE_M_PER_S[picked]
+    sparse = mode_0_score(FREQUENCIES_HZ, velocities_m_per_s, TRUE_M_PER_S)
     assert windows_within_5([sparse]) == 1.0
     assert sparse.covered == pytest.approx(3 / 46)
 
@@ -522,84 +538,88 @@ def test_a_range_must_run_from_low_to_high(kept: Kept) -> None:
 
 # 2 m at 200 m/s, 3 m at 300 m/s, then 500 m/s from 5 m down.
 GROUND = VelocityModel(
-    thicknesses=np.array([2.0, 3.0, 1_000.0]),
-    shear_velocities=np.array([200.0, 300.0, 500.0]),
-    compressional_velocities=np.array([500.0, 700.0, 1_200.0]),
-    densities=np.array([1_800.0, 1_900.0, 2_000.0]),
-    shear_velocity_stds=np.zeros(3),
-    position=Coordinate(x=0.0, y=0.0, z=0.0),
+    thicknesses_m=np.array([2.0, 3.0, 1_000.0]),
+    shear_velocities_m_per_s=np.array([200.0, 300.0, 500.0]),
+    compressional_velocities_m_per_s=np.array([500.0, 700.0, 1_200.0]),
+    densities_kg_per_m3=np.array([1_800.0, 1_900.0, 2_000.0]),
+    shear_velocity_stds_m_per_s=np.zeros(3),
+    position=Coordinate(x_m=0.0, y_m=0.0, z_m=0.0),
 )
-DEPTHS = np.arange(0.0, 10.0, 0.1)
+DEPTHS_M = np.arange(0.0, 10.0, 0.1)
 
 
-def true_shear_velocities(depths: np.ndarray) -> np.ndarray:
-    """GROUND's Vs at `depths`, an interface belonging to the layer below."""
-    return np.where(depths < 2.0, 200.0, np.where(depths < 5.0, 300.0, 500.0))
+def true_shear_velocities_m_per_s(depths_m: np.ndarray) -> np.ndarray:
+    """GROUND's Vs at `depths_m`, an interface belonging to the layer below."""
+    return np.where(depths_m < 2.0, 200.0, np.where(depths_m < 5.0, 300.0, 500.0))
 
 
 def test_shear_velocity_score_is_the_median_error_of_the_model_down_to_the_informed_depth() -> None:
-    truth = true_shear_velocities(DEPTHS)
-    assert shear_velocity_score(DEPTHS, truth * 1.1, GROUND, 8.0) == pytest.approx(0.1)
-    assert shear_velocity_score(DEPTHS, truth, GROUND, 8.0) == 0.0
-    assert shear_velocity_score(DEPTHS, truth / 2, GROUND, 8.0) == pytest.approx(0.5)  # |0.5 - 1|
+    true_m_per_s = true_shear_velocities_m_per_s(DEPTHS_M)
+    assert shear_velocity_score(DEPTHS_M, true_m_per_s * 1.1, GROUND, 8.0) == pytest.approx(0.1)
+    assert shear_velocity_score(DEPTHS_M, true_m_per_s, GROUND, 8.0) == 0.0
+    # |0.5 - 1|
+    assert shear_velocity_score(DEPTHS_M, true_m_per_s / 2, GROUND, 8.0) == pytest.approx(0.5)
 
 
 def test_shear_velocity_score_ignores_what_lies_deeper_than_the_informed_depth() -> None:
-    depths = np.array([1.0, 3.0, 8.0, 9.0])
+    depths_m = np.array([1.0, 3.0, 8.0, 9.0])
     # Twice the truth under 5 m.
-    model = true_shear_velocities(depths) * np.array([1.0, 1.0, 2.0, 2.0])
-    assert shear_velocity_score(depths, model, GROUND, 5.0) == 0.0
-    assert shear_velocity_score(depths, model, GROUND, 9.0) == pytest.approx(0.5)  # 0, 0, 1, 1
+    model_m_per_s = true_shear_velocities_m_per_s(depths_m) * np.array([1.0, 1.0, 2.0, 2.0])
+    assert shear_velocity_score(depths_m, model_m_per_s, GROUND, 5.0) == 0.0
+    # The errors are 0, 0, 1, 1.
+    assert shear_velocity_score(depths_m, model_m_per_s, GROUND, 9.0) == pytest.approx(0.5)
 
 
 def test_shear_velocity_score_counts_the_informed_depth_itself() -> None:
-    depths, model = np.array([1.0, 5.0]), np.array([200.0, 1_000.0])  # 5 m: 500 m/s, not 1000
+    # At 5 m the truth is 500 m/s, not 1_000.
+    depths_m, model_m_per_s = np.array([1.0, 5.0]), np.array([200.0, 1_000.0])
     # 0 and 1: both counted.
-    assert shear_velocity_score(depths, model, GROUND, 5.0) == pytest.approx(0.5)
-    assert shear_velocity_score(depths, model, GROUND, 4.99) == 0.0
+    assert shear_velocity_score(depths_m, model_m_per_s, GROUND, 5.0) == pytest.approx(0.5)
+    assert shear_velocity_score(depths_m, model_m_per_s, GROUND, 4.99) == 0.0
 
 
 def test_shear_velocity_score_is_the_median_not_the_mean() -> None:
-    depths = np.array([1.0, 1.5, 3.0, 4.0, 4.5])
-    model = true_shear_velocities(depths) * np.array([1.0, 1.0, 1.0, 1.0, 3.0])  # one depth far off
-    assert shear_velocity_score(depths, model, GROUND, 5.0) == 0.0
+    depths_m = np.array([1.0, 1.5, 3.0, 4.0, 4.5])
+    factors = np.array([1.0, 1.0, 1.0, 1.0, 3.0])  # one depth far off
+    model_m_per_s = true_shear_velocities_m_per_s(depths_m) * factors
+    assert shear_velocity_score(depths_m, model_m_per_s, GROUND, 5.0) == 0.0
 
 
 def test_an_interface_belongs_to_the_layer_below() -> None:
-    at_2, at_5 = np.array([2.0]), np.array([5.0])
+    at_2_m, at_5_m = np.array([2.0]), np.array([5.0])
     # Not the 200 m/s above it.
-    assert shear_velocity_score(at_2, np.array([300.0]), GROUND, 10.0) == 0.0
-    assert shear_velocity_score(at_2, np.array([200.0]), GROUND, 10.0) == pytest.approx(1 / 3)
-    assert shear_velocity_score(at_5, np.array([500.0]), GROUND, 10.0) == 0.0  # the half-space's
+    assert shear_velocity_score(at_2_m, np.array([300.0]), GROUND, 10.0) == 0.0
+    assert shear_velocity_score(at_2_m, np.array([200.0]), GROUND, 10.0) == pytest.approx(1 / 3)
+    assert shear_velocity_score(at_5_m, np.array([500.0]), GROUND, 10.0) == 0.0  # the half-space's
     assert shear_velocity_score(np.array([4.999]), np.array([300.0]), GROUND, 10.0) == 0.0
 
 
 def test_shear_velocity_score_reads_the_half_space_at_any_depth_under_the_last_interface() -> None:
-    depths = np.array([6.0, 50.0, 5_000.0])  # the half-space's thickness is ignored
-    assert shear_velocity_score(depths, np.array([500.0, 500.0, 500.0]), GROUND, 1e6) == 0.0
+    depths_m = np.array([6.0, 50.0, 5_000.0])  # the half-space's thickness is ignored
+    assert shear_velocity_score(depths_m, np.array([500.0, 500.0, 500.0]), GROUND, 1e6) == 0.0
 
 
 def test_shear_velocity_score_leaves_out_a_depth_where_the_model_has_none() -> None:
-    depths = np.array([1.0, 3.0, 4.0])
-    model = np.array([NAN, 330.0, 330.0])
-    assert shear_velocity_score(depths, model, GROUND, 5.0) == pytest.approx(0.1)
+    depths_m = np.array([1.0, 3.0, 4.0])
+    model_m_per_s = np.array([NAN, 330.0, 330.0])
+    assert shear_velocity_score(depths_m, model_m_per_s, GROUND, 5.0) == pytest.approx(0.1)
 
 
 def test_shear_velocity_score_with_no_depth_to_score_is_nan() -> None:
-    depths, model = np.array([6.0, 7.0]), np.array([500.0, 500.0])
+    depths_m, model_m_per_s = np.array([6.0, 7.0]), np.array([500.0, 500.0])
     # All under the informed depth.
-    assert math.isnan(shear_velocity_score(depths, model, GROUND, 5.0))
-    assert math.isnan(shear_velocity_score(depths[:0], model[:0], GROUND, 5.0))
-    assert math.isnan(shear_velocity_score(depths, np.full(2, NAN), GROUND, 10.0))
+    assert math.isnan(shear_velocity_score(depths_m, model_m_per_s, GROUND, 5.0))
+    assert math.isnan(shear_velocity_score(depths_m[:0], model_m_per_s[:0], GROUND, 5.0))
+    assert math.isnan(shear_velocity_score(depths_m, np.full(2, NAN), GROUND, 10.0))
 
 
 def test_shear_velocity_score_is_refused_depths_and_a_model_that_do_not_fit_together() -> None:
     with pytest.raises(ValueError, match="one 1D shape"):
-        shear_velocity_score(DEPTHS, np.ones(DEPTHS.size - 1), GROUND, 5.0)
+        shear_velocity_score(DEPTHS_M, np.ones(DEPTHS_M.size - 1), GROUND, 5.0)
     with pytest.raises(ValueError, match="one 1D shape"):
-        shear_velocity_score(DEPTHS.reshape(2, -1), np.ones(DEPTHS.size), GROUND, 5.0)
+        shear_velocity_score(DEPTHS_M.reshape(2, -1), np.ones(DEPTHS_M.size), GROUND, 5.0)
     with pytest.raises(ValueError, match="one 1D shape"):  # the same shape, but not 1D
-        shear_velocity_score(DEPTHS.reshape(2, -1), np.ones((2, DEPTHS.size // 2)), GROUND, 5.0)
+        shear_velocity_score(DEPTHS_M.reshape(2, -1), np.ones((2, DEPTHS_M.size // 2)), GROUND, 5.0)
     for bad in (np.array([-0.1, 1.0]), np.array([NAN, 1.0]), np.array([math.inf, 1.0])):
         with pytest.raises(ValueError, match="depths must be finite and >= 0"):
             shear_velocity_score(bad, np.array([200.0, 200.0]), GROUND, 5.0)
@@ -607,22 +627,26 @@ def test_shear_velocity_score_is_refused_depths_and_a_model_that_do_not_fit_toge
 
 def test_the_truth_s_own_ground_sampled_every_tenth_of_a_metre_scores_zero() -> None:
     ground = built().truth.column_at(10.0)
-    depths = np.arange(0.0, 20.0, 0.1)
+    depths_m = np.arange(0.0, 20.0, 0.1)
 
-    def layer_shear_velocity(depth: float) -> float:
-        top = 0.0
-        for thickness, shear_velocity in zip(
-            ground.thicknesses[:-1].tolist(), ground.shear_velocities[:-1].tolist(), strict=True
+    def layer_shear_velocity_m_per_s(depth_m: float) -> float:
+        top_m = 0.0
+        for thickness_m, shear_velocity_m_per_s in zip(
+            ground.thicknesses_m[:-1].tolist(),
+            ground.shear_velocities_m_per_s[:-1].tolist(),
+            strict=True,
         ):
-            if depth < top + thickness:
-                return shear_velocity
-            top += thickness
-        return float(ground.shear_velocities[-1])
+            if depth_m < top_m + thickness_m:
+                return shear_velocity_m_per_s
+            top_m += thickness_m
+        return float(ground.shear_velocities_m_per_s[-1])
 
-    model = np.array([layer_shear_velocity(depth) for depth in depths.tolist()])
-    assert len(set(model.tolist())) > 2  # a layered ground
-    assert shear_velocity_score(depths, model, ground, 15.0) == 0.0
-    assert shear_velocity_score(depths, model * 1.03, ground, 15.0) == pytest.approx(0.03)
+    model_m_per_s = np.array(
+        [layer_shear_velocity_m_per_s(depth_m) for depth_m in depths_m.tolist()]
+    )
+    assert len(set(model_m_per_s.tolist())) > 2  # a layered ground
+    assert shear_velocity_score(depths_m, model_m_per_s, ground, 15.0) == 0.0
+    assert shear_velocity_score(depths_m, model_m_per_s * 1.03, ground, 15.0) == pytest.approx(0.03)
 
 
 @cache
@@ -634,16 +658,19 @@ def built_as(lateral_change: LateralChange) -> Line:
 
 
 def test_mode_0_change_is_the_spread_of_the_true_mode_0_under_the_windows() -> None:
-    fs = np.array([15.0])
     unchanged = built()
     assert mode_0_change(unchanged.truth, unchanged.receiver_positions, 5) == pytest.approx(
         1.0, abs=1e-9
     )
     for lateral_change in (LateralChange.VARYING, LateralChange.FAULT):
         line = built_as(lateral_change)
-        x = line.receiver_positions
-        under = [line.truth.mode_0_under(x[i], x[i + 4], fs)[0] for i in range(x.size - 4)]
-        change = mode_0_change(line.truth, x, 5)
+        x_m = line.receiver_positions
+        frequencies_hz = np.array([15.0])
+        under = [
+            line.truth.mode_0_under(x_m[i], x_m[i + 4], frequencies_hz)[0]
+            for i in range(x_m.size - 4)
+        ]
+        change = mode_0_change(line.truth, x_m, 5)
         assert change == pytest.approx(max(under) / min(under), rel=1e-12)
         assert change >= max(under[0], under[-1]) / min(under[0], under[-1])
     assert math.isnan(
@@ -653,47 +680,68 @@ def test_mode_0_change_is_the_spread_of_the_true_mode_0_under_the_windows() -> N
 
 # The yardstick's reading of an image (ridge_error), on images built with known ridges.
 
-RIDGE_FS = np.linspace(10.0, 50.0, 41)
-RIDGE_VS = np.linspace(100.0, 500.0, 401)
-RIDGE_TRUE = 300.0 - 3.0 * RIDGE_FS  # m/s, the true mode 0
-RIDGE_TRACES = 16  # a noise floor of 2/√16 = 0.5
+RIDGE_FREQUENCIES_HZ = np.linspace(10.0, 50.0, 41)
+RIDGE_VELOCITIES_M_PER_S = np.linspace(100.0, 500.0, 401)
+RIDGE_TRUE_M_PER_S = 300.0 - 3.0 * RIDGE_FREQUENCIES_HZ  # m/s, the true mode 0
+RIDGE_TRACE_COUNT = 16  # a noise floor of 2/√16 = 0.5
 
 
 def _image(*ridges: tuple[np.ndarray, float, np.ndarray | None]) -> WindowImage:
     """An image of `ridges` (each its velocities by frequency, height, and the frequencies it
     holds: None, all), 5 m/s wide, over a level 0.05."""
-    values = np.full((RIDGE_FS.size, RIDGE_VS.size), 0.05)
-    for velocity, height, where in ridges:
-        held = np.ones(RIDGE_FS.size, bool) if where is None else where
-        bump = height * np.exp(-(((RIDGE_VS[None, :] - velocity[:, None]) / 5.0) ** 2))
+    values = np.full((RIDGE_FREQUENCIES_HZ.size, RIDGE_VELOCITIES_M_PER_S.size), 0.05)
+    for velocity_m_per_s, height, where in ridges:
+        held = np.ones(RIDGE_FREQUENCIES_HZ.size, bool) if where is None else where
+        bump = height * np.exp(
+            -(((RIDGE_VELOCITIES_M_PER_S[None, :] - velocity_m_per_s[:, None]) / 5.0) ** 2)
+        )
         values = np.where(held[:, None], np.maximum(values, bump), values)
     return WindowImage(
-        frequencies=RIDGE_FS, velocities=RIDGE_VS, energies=values, trace_count=RIDGE_TRACES
+        frequencies_hz=RIDGE_FREQUENCIES_HZ,
+        velocities_m_per_s=RIDGE_VELOCITIES_M_PER_S,
+        energies=values,
+        trace_count=RIDGE_TRACE_COUNT,
     )
 
 
 def test_the_yardstick_reads_the_slowest_ridge_above_the_noise() -> None:
-    half = RIDGE_FS < 30.0
-    on_truth = (RIDGE_TRUE, 0.8, None)
+    half = RIDGE_FREQUENCIES_HZ < 30.0
+    on_truth = (RIDGE_TRUE_M_PER_S, 0.8, None)
     # A ridge on the truth: no error.
-    assert ridge_error(_image(on_truth), RIDGE_TRUE, RIDGE_FS) == 0.0
+    assert ridge_error(_image(on_truth), RIDGE_TRUE_M_PER_S, RIDGE_FREQUENCIES_HZ) == 0.0
     # A slower ridge above the noise floor over half the band: it is read there, an error of 1/2.
-    slower = (RIDGE_TRUE - 60.0, 0.7, half)
-    assert ridge_error(_image(on_truth, slower), RIDGE_TRUE, RIDGE_FS) == pytest.approx(half.mean())
+    slower = (RIDGE_TRUE_M_PER_S - 60.0, 0.7, half)
+    assert ridge_error(
+        _image(on_truth, slower), RIDGE_TRUE_M_PER_S, RIDGE_FREQUENCIES_HZ
+    ) == pytest.approx(half.mean())
     # The same slower ridge under the floor is not read.
     assert (
-        ridge_error(_image(on_truth, (RIDGE_TRUE - 60.0, 0.3, half)), RIDGE_TRUE, RIDGE_FS) == 0.0
+        ridge_error(
+            _image(on_truth, (RIDGE_TRUE_M_PER_S - 60.0, 0.3, half)),
+            RIDGE_TRUE_M_PER_S,
+            RIDGE_FREQUENCIES_HZ,
+        )
+        == 0.0
     )
     # No image: 1; no finite truth: NaN.
-    assert ridge_error(None, RIDGE_TRUE, RIDGE_FS) == 1.0
-    assert math.isnan(ridge_error(_image(on_truth), np.full(RIDGE_FS.size, np.nan), RIDGE_FS))
+    assert ridge_error(None, RIDGE_TRUE_M_PER_S, RIDGE_FREQUENCIES_HZ) == 1.0
+    assert math.isnan(
+        ridge_error(
+            _image(on_truth), np.full(RIDGE_FREQUENCIES_HZ.size, np.nan), RIDGE_FREQUENCIES_HZ
+        )
+    )
 
 
 def test_the_yardstick_counts_only_the_frequencies_the_truth_holds() -> None:
     # The truth missing over the first third, the ridge only over the middle third: 1/2 of the
     # frequencies the truth holds are missed.
-    first, middle = RIDGE_FS < 23.0, (RIDGE_FS >= 23.0) & (RIDGE_FS < 37.0)
-    truth = np.where(first, np.nan, RIDGE_TRUE)
-    error = ridge_error(_image((RIDGE_TRUE, 0.8, middle)), truth, RIDGE_FS)
+    first, middle = (
+        RIDGE_FREQUENCIES_HZ < 23.0,
+        (RIDGE_FREQUENCIES_HZ >= 23.0) & (RIDGE_FREQUENCIES_HZ < 37.0),
+    )
+    true_m_per_s = np.where(first, np.nan, RIDGE_TRUE_M_PER_S)
+    error = ridge_error(
+        _image((RIDGE_TRUE_M_PER_S, 0.8, middle)), true_m_per_s, RIDGE_FREQUENCIES_HZ
+    )
     held = ~first
     assert error == pytest.approx(1 - (middle & held).sum() / held.sum())

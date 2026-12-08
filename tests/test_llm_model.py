@@ -105,10 +105,10 @@ def test_openai_chat_asks_again_while_the_server_refuses_the_connection() -> Non
         http_client=httpx2.AsyncClient(transport=httpx2.MockTransport(vllm)),
     )
     messages: list[ChatCompletionMessageParam] = [{"role": "user", "content": "Which profiles?"}]
-    waits: list[float] = []
+    waits_s: list[float] = []
 
-    async def sleep(seconds: float) -> None:
-        waits.append(seconds)
+    async def sleep(duration_s: float) -> None:
+        waits_s.append(duration_s)
 
     async def reply(reconnect_s: float = 30.0) -> Reply:
         model = OpenAIChat(client, "Qwen/Qwen3-14B-FP8", reconnect_s=reconnect_s, sleep=sleep)
@@ -116,18 +116,18 @@ def test_openai_chat_asks_again_while_the_server_refuses_the_connection() -> Non
 
     answers[:] = ["refused", "refused", "reply"]
     assert anyio.run(reply).content == "Two profiles."
-    assert waits == [1.0, 2.0]
+    assert waits_s == [1.0, 2.0]
     # Refused past its budget: the error, the waits doubling up to it.
-    waits.clear()
+    waits_s.clear()
     with pytest.raises(openai.APIConnectionError):
         anyio.run(reply, 10.0)
-    assert waits == [1.0, 2.0, 4.0, 3.0]
+    assert waits_s == [1.0, 2.0, 4.0, 3.0]
     # A timeout is not asked again: the server was there.
-    waits.clear()
+    waits_s.clear()
     answers[:] = ["slow", "reply"]
     with pytest.raises(openai.APITimeoutError):
         anyio.run(reply)
-    assert waits == []
+    assert waits_s == []
 
 
 @pytest.mark.parametrize(

@@ -30,18 +30,20 @@ from paco.synthetic.workflow_scores import LineScores, score_line
 
 def _scores(scores: LineScores) -> dict[str, Any]:
     return {
-        "length": scores.length,
+        "window_receiver_count": scores.window_receiver_count,
         "within_5": scores.within_5,
-        "seconds": round(scores.seconds, 1),
+        "duration_s": round(scores.duration_s, 1),
         "windows": [
             {
-                "xmid": x,
-                "median_error": s.median_error,
-                "within_5": s.within_5,
-                "covered": s.covered,
-                "outside": o,
+                "xmid_m": xmid_m,
+                "median_error": score.median_error,
+                "within_5": score.within_5,
+                "covered": score.covered,
+                "outside": outside,
             }
-            for x, s, o in zip(scores.xmids, scores.scores, scores.outside, strict=True)
+            for xmid_m, score, outside in zip(
+                scores.xmids_m, scores.scores, scores.outside, strict=True
+            )
         ],
     }
 
@@ -96,7 +98,7 @@ def main() -> None:
         print(
             f"line {index:3d} ({file.mode}, {file.receivers.count} receivers): within 5 % "
             f"{found['line']['within_5']:.2f}, twin {found['twin']['within_5']:.2f}, "
-            f"{found['line']['seconds'] + found['twin']['seconds']:.0f} s",
+            f"{found['line']['duration_s'] + found['twin']['duration_s']:.0f} s",
             flush=True,
         )
     results = [json.loads((args.out / "lines" / f"{i}.json").read_text()) for i in chosen]

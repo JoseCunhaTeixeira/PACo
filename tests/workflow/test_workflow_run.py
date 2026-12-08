@@ -19,7 +19,7 @@ from sigpipe.running.tasks import Stopped
 from synthlines.config import Receivers
 from synthlines.dataio.run import write_run
 from synthlines.lines import Line, make_line
-from workflow_lines import FILES, RECEIVERS, WORKERS
+from workflow_lines import FILES, RECEIVER_COUNT, WORKERS
 
 from paco.presets import preset
 from paco.workflow import run as running
@@ -45,8 +45,8 @@ def test_a_line_runs_end_to_end(lines: Lines, mode: str, tmp_path: Path) -> None
     folder = runs_folder / run.run_id
     assert read_record(folder) == run
     manifest = _manifest(folder)
-    length = next(choice for choice in run.line if choice.setting == "windowing.length")
-    assert manifest.processing.windowing.length == int(length.value)
+    chosen = next(choice for choice in run.line if choice.setting == "windowing.receiver_count")
+    assert manifest.processing.windowing.receiver_count == int(chosen.value)
     assert all((folder / record.folder).is_dir() for record in manifest.records)
     imaged = [window for window in manifest.windows if window.status == "succeeded"]
     assert imaged and all((folder / window.folder / IMAGE_FILE).exists() for window in imaged)
@@ -57,7 +57,7 @@ def test_a_line_runs_end_to_end(lines: Lines, mode: str, tmp_path: Path) -> None
         assert settings == (
             ["rayleigh_0"]
             if mode == "passive"
-            else ["windowing.min_distance", "windowing.max_distance", "rayleigh_0"]
+            else ["windowing.min_distance_m", "windowing.max_distance_m", "rayleigh_0"]
         )
     failed = {window.folder for window in manifest.windows if window.status == "failed"}
     assert {failure.where for failure in run.failures} == failed
@@ -119,8 +119,8 @@ def test_the_settings_the_workflow_chooses_are_refused_in_the_processing(
 ) -> None:
     runs_folder = _runs_folder(tmp_path)
     processing = preset(ProcessingMode.ACTIVE)
-    longer = processing.replace(windowing=processing.windowing.replace(length=13))
-    with pytest.raises(ValueError, match=r"windowing\.length"):
+    longer = processing.replace(windowing=processing.windowing.replace(receiver_count=13))
+    with pytest.raises(ValueError, match=r"windowing\.receiver_count"):
         run_line(longer, lines["active"][2], runs_folder, workers=WORKERS)
     assert not runs_folder.exists()
 
@@ -131,10 +131,10 @@ def test_a_passive_lines_segments_are_the_workflows_choice_too(
     runs_folder = _runs_folder(tmp_path)
     processing = preset(ProcessingMode.PASSIVE)
     steps = tuple(
-        step.replace(segment_duration=2.0) if isinstance(step, SliceSegments) else step
+        step.replace(segment_duration_s=2.0) if isinstance(step, SliceSegments) else step
         for step in processing.windows.steps
     )
-    with pytest.raises(ValueError, match=r"SliceSegments\.segment_duration"):
+    with pytest.raises(ValueError, match=r"SliceSegments\.segment_duration_s"):
         run_line(
             processing.replace(windows=processing.windows.replace(steps=steps)),
             lines["passive"][2],
@@ -167,12 +167,12 @@ def test_the_settings_the_workflow_leaves_are_the_processings(lines: Lines, tmp_
     runs_folder = _runs_folder(tmp_path)
     processing = preset(ProcessingMode.ACTIVE)
     run = run_line(
-        processing.replace(windowing=processing.windowing.replace(step=2)),
+        processing.replace(windowing=processing.windowing.replace(receiver_step=2)),
         lines["active"][2],
         runs_folder,
         workers=WORKERS,
     )
     manifest = _manifest(runs_folder / run.run_id)
-    assert manifest.processing.windowing.step == 2
-    length = manifest.processing.windowing.length
-    assert manifest.position_count == len(range(0, RECEIVERS - length + 1, 2))
+    assert manifest.processing.windowing.receiver_step == 2
+    window_receiver_count = manifest.processing.windowing.receiver_count
+    assert manifest.position_count == len(range(0, RECEIVER_COUNT - window_receiver_count + 1, 2))

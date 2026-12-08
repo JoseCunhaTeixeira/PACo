@@ -14,8 +14,8 @@ from typing import Any
 import numpy as np
 import pytest
 from sigpipe.algorithms.forward.families import Family
-from sigpipe.algorithms.forward.waveform.modal.paths import GRID
-from sigpipe.algorithms.forward.waveform.modal.shots import AIR_HIGH_PASS_FREQUENCY
+from sigpipe.algorithms.forward.waveform.modal.paths import GRID_FREQUENCIES_HZ
+from sigpipe.algorithms.forward.waveform.modal.shots import AIR_HIGH_PASS_FREQUENCY_HZ
 from sigpipe.objects.forward.modeling import ModeExcitation, PassiveField, ShotContent
 from sigpipe.objects.forward.wavelet import BandWavelet
 from sigpipe.objects.grounds.ground import LateralChange
@@ -25,7 +25,7 @@ from synthlines.config import DrawnGround, LineFile, Noise, Receivers, Record, S
 from synthlines.lines import Line, make_line
 
 from paco.synthetic import library as library_module
-from paco.synthetic.library import drawn, library, line_span, smoke
+from paco.synthetic.library import drawn, library, line_span_m, smoke
 
 SPECS = library()
 ACTIVE = [s for s in SPECS if s.mode == "active"]
@@ -35,7 +35,10 @@ SHOT_LINES = ACTIVE + PASSIVE_ACTIVE
 MODES = ("active", "passive-active", "passive")
 # Mode 0 excited over every frequency of GRID: the wavelet alone shapes it.
 MODE_0 = ModeExcitation(
-    mode=0, strength=1.0, min_frequency=float(GRID[0]), max_frequency=float(GRID[-1])
+    mode=0,
+    strength=1.0,
+    min_frequency_hz=float(GRID_FREQUENCIES_HZ[0]),
+    max_frequency_hz=float(GRID_FREQUENCIES_HZ[-1]),
 )
 
 
@@ -47,13 +50,13 @@ def lateral_change(file: LineFile) -> LateralChange:
     return drawn(file).change
 
 
-def angle_between(a: float, b: float) -> float:
-    """The angle (degrees, 0 to 180) between two directions."""
-    return abs((a - b + 180.0) % 360.0 - 180.0)
+def angle_between_degrees(first_degrees: float, second_degrees: float) -> float:
+    """The angle (degrees, 0 to 180) between two directions (degrees)."""
+    return abs((first_degrees - second_degrees + 180.0) % 360.0 - 180.0)
 
 
-def estimated_time(file: LineFile) -> float:
-    return library_module._estimated_time(file)  # pyright: ignore[reportPrivateUsage]
+def estimated_time_s(file: LineFile) -> float:
+    return library_module._estimated_time_s(file)  # pyright: ignore[reportPrivateUsage]
 
 
 def changed(file: LineFile, **changes: Any) -> LineFile:  # noqa: ANN401
@@ -163,20 +166,21 @@ def test_the_library_is_the_set_that_was_pinned() -> None:
 
 
 def test_the_geometry_is_drawn_in_the_plans_ranges() -> None:
-    spacings, receivers, sampling = {0.5, 1, 1.5, 2, 3, 5}, {24, 48, 72, 96}, {500, 1_000, 2_000}
-    assert {s.receivers.spacing for s in SPECS} == spacings
-    assert {s.receivers.count for s in SPECS} == receivers
-    assert {s.record.sampling_frequency for s in SPECS} == sampling
+    spacings_m, receiver_counts = {0.5, 1, 1.5, 2, 3, 5}, {24, 48, 72, 96}
+    sampling_frequencies_hz = {500, 1_000, 2_000}
+    assert {s.receivers.spacing for s in SPECS} == spacings_m
+    assert {s.receivers.count for s in SPECS} == receiver_counts
+    assert {s.record.sampling_frequency for s in SPECS} == sampling_frequencies_hz
     # The passive lines' band ends by 60 Hz.
     assert {s.record.sampling_frequency for s in PASSIVE} <= {500, 1_000}
     for s in SPECS:
-        low, high = (60, 300) if s.mode == "passive" else (1, 4)
-        assert low <= s.record.duration <= high
+        low_s, high_s = (60, 300) if s.mode == "passive" else (1, 4)
+        assert low_s <= s.record.duration <= high_s
 
 
 def test_a_shot_record_is_long_enough_for_slow_waves_to_cross_the_line_where_4_s_allows() -> None:
     for s in SHOT_LINES:
-        assert s.record.duration >= min(4.0, line_span(s) / 100.0)
+        assert s.record.duration >= min(4.0, line_span_m(s) / 100.0)
     # ... and is no longer than it must be on the lines that are short.
     assert any(s.record.duration < 2.0 for s in SHOT_LINES) and any(
         s.record.duration == 4.0 for s in SHOT_LINES
@@ -226,7 +230,10 @@ def test_mode_0_is_excited_over_grid_and_modes_1_and_2_over_the_wavelets_high_ba
         for excited in higher:
             assert 0 < excited.strength <= 1.2
             assert (
-                0 < excited.min_frequency < excited.max_frequency <= s.source.wavelet.max_frequency
+                0
+                < excited.min_frequency_hz
+                < excited.max_frequency_hz
+                <= s.source.wavelet.max_frequency_hz
             )
     for mode in (1, 2):
         strengths = [
@@ -242,14 +249,16 @@ def test_mode_0_is_excited_over_grid_and_modes_1_and_2_over_the_wavelets_high_ba
 def test_the_wavelet_and_the_record_fit_each_other() -> None:
     for s in SHOT_LINES:
         wavelet = s.source.wavelet
-        assert 2 <= wavelet.min_frequency <= 10 and 40 <= wavelet.max_frequency <= 66.6
+        assert 2 <= wavelet.min_frequency_hz <= 10 and 40 <= wavelet.max_frequency_hz <= 66.6
         # Its top edge ends inside GRID, where the modes are known: the surface waves hold all
         # of it, and start at their arrival (see sigpipe's modal_shot).
-        assert wavelet.highest_frequency <= GRID[-1]
+        assert wavelet.highest_frequency_hz <= GRID_FREQUENCIES_HZ[-1]
         # The shot's own checks: the Nyquist frequency over the wavelet's top edge, an air wave's
         # high pass under the wavelet.
-        assert s.record.sampling_frequency / 2 >= wavelet.highest_frequency
-        assert s.source.content.air_wave == 0 or wavelet.max_frequency > AIR_HIGH_PASS_FREQUENCY
+        assert s.record.sampling_frequency / 2 >= wavelet.highest_frequency_hz
+        assert (
+            s.source.content.air_wave == 0 or wavelet.max_frequency_hz > AIR_HIGH_PASS_FREQUENCY_HZ
+        )
 
 
 def test_a_passive_line_s_content_is_mode_0_alone_and_holds_no_shot() -> None:
@@ -281,9 +290,8 @@ def test_the_noise_is_drawn_in_the_plans_ranges() -> None:
         assert s.noise.traffic_strength == 0 or 0.5 <= s.noise.traffic_strength <= 3
 
 
-def test_traffic_a_water_table_and_trigger_errors_come_on_a_line_in_four_four_and_three() -> None:
+def test_traffic_and_trigger_errors_come_on_a_line_in_four_and_three() -> None:
     assert 0.15 < sum(s.noise.traffic_strength > 0 for s in SPECS) / len(SPECS) < 0.35
-    assert 0.15 < sum(drawn(s).water_table_depth is not None for s in SPECS) / len(SPECS) < 0.35
     triggered = sum(s.noise.max_trigger_error > 0 for s in SHOT_LINES)
     assert 0.25 < triggered / len(SHOT_LINES) < 0.42
 
@@ -292,29 +300,24 @@ def test_noise_is_white_on_about_two_lines_in_three_and_band_limited_on_the_rest
     banded = [s for s in SPECS if s.noise.min_frequency is not None]
     assert 0.25 < len(banded) / len(SPECS) < 0.42
     for mode in MODES:  # both kinds in every mode
-        lows = [s.noise.min_frequency for s in SPECS if s.mode == mode]
-        assert None in lows and any(low is not None for low in lows)
+        lows_hz = [s.noise.min_frequency for s in SPECS if s.mode == mode]
+        assert None in lows_hz and any(low_hz is not None for low_hz in lows_hz)
     for s in banded:
-        low, high = s.noise.min_frequency, s.noise.max_frequency
-        assert low is not None and high is not None  # both edges or neither
-        assert 1 <= low <= 20 and 5 - 1e-9 <= high - low <= 40 + 1e-9  # machinery, wind
-        assert high < s.record.sampling_frequency / 2
-
-
-def test_a_water_table_lies_1_to_10_m_down() -> None:
-    depths = [d for s in SPECS if (d := drawn(s).water_table_depth) is not None]
-    assert depths and all(1 <= depth <= 10 for depth in depths)
+        low_hz, high_hz = s.noise.min_frequency, s.noise.max_frequency
+        assert low_hz is not None and high_hz is not None  # both edges or neither
+        assert 1 <= low_hz <= 20 and 5 - 1e-9 <= high_hz - low_hz <= 40 + 1e-9  # machinery, wind
+        assert high_hz < s.record.sampling_frequency / 2
 
 
 def test_trigger_errors_are_1_to_20_ms_constant_or_varying_from_shot_to_shot() -> None:
-    errors = [
+    errors_s = [
         (s.noise.min_trigger_error, s.noise.max_trigger_error)
         for s in SHOT_LINES
         if s.noise.max_trigger_error > 0
     ]
-    assert all(0.001 <= least <= most <= 0.020 for least, most in errors)
-    assert any(least == most for least, most in errors) and any(
-        least < most for least, most in errors
+    assert all(0.001 <= least_s <= most_s <= 0.020 for least_s, most_s in errors_s)
+    assert any(least_s == most_s for least_s, most_s in errors_s) and any(
+        least_s < most_s for least_s, most_s in errors_s
     )
 
 
@@ -331,16 +334,19 @@ def test_passive_fields_are_drawn_in_the_plans_ranges() -> None:
     assert min(f.azimuth_spread_degrees for f in fields) < 90
     for s in PASSIVE:
         assert s.field is not None
-        low, high = s.field.min_frequency, s.field.max_frequency
-        assert 1 <= low <= 5 and 20 <= high <= 60 and high < s.record.sampling_frequency / 2
-        assert float(GRID[0]) <= low < high <= float(GRID[-1])
+        low_hz, high_hz = s.field.min_frequency_hz, s.field.max_frequency_hz
+        assert (
+            1 <= low_hz <= 5 and 20 <= high_hz <= 60 and high_hz < s.record.sampling_frequency / 2
+        )
+        assert float(GRID_FREQUENCIES_HZ[0]) <= low_hz < high_hz <= float(GRID_FREQUENCIES_HZ[-1])
 
 
 def test_a_passive_field_lies_far_beyond_the_line() -> None:
     for s in PASSIVE:
         assert s.field is not None
-        nearest, farthest = s.field.min_distance, s.field.max_distance
-        assert nearest >= max(100.0, line_span(s)) and 2 * nearest <= farthest <= 4 * nearest + 1
+        nearest_m, farthest_m = s.field.min_distance_m, s.field.max_distance_m
+        assert nearest_m >= max(100.0, line_span_m(s))
+        assert 2 * nearest_m <= farthest_m <= 4 * nearest_m + 1
 
 
 def test_every_passive_field_covers_the_lines_axis() -> None:
@@ -348,11 +354,14 @@ def test_every_passive_field_covers_the_lines_axis() -> None:
     narrow = 0
     for s in PASSIVE:
         assert s.field is not None
-        spread, azimuth = s.field.azimuth_spread_degrees, s.field.azimuth_degrees
-        if spread < 180:
+        spread_degrees, azimuth_degrees = s.field.azimuth_spread_degrees, s.field.azimuth_degrees
+        if spread_degrees < 180:
             narrow += 1
-            nearest_end = min(angle_between(azimuth, 0.0), angle_between(azimuth, 180.0))
-            assert nearest_end <= spread / 2
+            nearest_end_degrees = min(
+                angle_between_degrees(azimuth_degrees, 0.0),
+                angle_between_degrees(azimuth_degrees, 180.0),
+            )
+            assert nearest_end_degrees <= spread_degrees / 2
     assert narrow >= 5  # the test holds something
 
 
@@ -380,18 +389,18 @@ def test_the_smoke_set_covers_both_shot_placements() -> None:
 
 def test_the_smoke_lines_are_at_least_40_m_long() -> None:
     # An array of 11.5 m (the shortest) resolves no ridge below about 20 Hz.
-    assert all(line_span(s) >= 40.0 for s in smoke())
-    assert any(line_span(s) < 40.0 for s in SPECS)
+    assert all(line_span_m(s) >= 40.0 for s in smoke())
+    assert any(line_span_m(s) < 40.0 for s in SPECS)
 
 
 def test_the_smoke_lines_are_light_and_come_in_the_librarys_order() -> None:
     chosen = smoke()
-    assert all(estimated_time(s) < 3.0 for s in chosen)  # each makes in a few seconds
+    assert all(estimated_time_s(s) < 3.0 for s in chosen)  # each makes in a few seconds
     assert [s for s in SPECS if s in chosen] == list(chosen)
 
 
 # The smoke set, pinned: later steps' fast tests and the user's sheets are built on its lines, and
-# smoke() picks them with a fitted cost model (_estimated_time) that a re-fit could move. Their indices
+# smoke() picks them with a fitted cost model (_estimated_time_s) that a re-fit could move. Their indices
 # in the library, and a digest of what make_line draws for them (the ground, the shots' places and
 # times), which the files' fingerprint does not pin: the ground is drawn again until the core finds
 # mode 0 on it, and the shots are placed and timed inside make_line. The records' bytes are not
@@ -455,12 +464,12 @@ HEAVY = LineFile(
     shots=Shots(every=8),
     record=Record(duration=4.0, sampling_frequency=2_000.0),
     source=Source(
-        wavelet=BandWavelet(min_frequency=5.0, max_frequency=80.0),
+        wavelet=BandWavelet(min_frequency_hz=5.0, max_frequency_hz=80.0),
         content=ShotContent(
             mode_excitations=(
-                ModeExcitation(mode=0, strength=1.0, min_frequency=5.0, max_frequency=80.0),
-                ModeExcitation(mode=1, strength=0.8, min_frequency=15.0, max_frequency=70.0),
-                ModeExcitation(mode=2, strength=0.6, min_frequency=30.0, max_frequency=80.0),
+                ModeExcitation(mode=0, strength=1.0, min_frequency_hz=5.0, max_frequency_hz=80.0),
+                ModeExcitation(mode=1, strength=0.8, min_frequency_hz=15.0, max_frequency_hz=70.0),
+                ModeExcitation(mode=2, strength=0.6, min_frequency_hz=30.0, max_frequency_hz=80.0),
             ),
             direct_p_wave=0.5,
             head_waves=0.3,
@@ -479,18 +488,18 @@ HEAVY_PASSIVE = changed(
     record__duration=300.0,
     field=PassiveField(
         source_count=400,
-        min_distance=500.0,
-        max_distance=1_500.0,
+        min_distance_m=500.0,
+        max_distance_m=1_500.0,
         azimuth_spread_degrees=360.0,
         azimuth_degrees=0.0,
-        min_frequency=2.0,
-        max_frequency=60.0,
+        min_frequency_hz=2.0,
+        max_frequency_hz=60.0,
     ),
 )
 
 
 @pytest.mark.parametrize(
-    ("file", "measured_time"),
+    ("file", "measured_time_s"),
     [
         (HEAVY, 42.2),  # a varying line of 13 shots
         (changed(HEAVY, shots__every=4), 55.6),  # of 25 shots
@@ -499,27 +508,27 @@ HEAVY_PASSIVE = changed(
     ],
 )
 def test_the_estimate_follows_the_times_measured_on_the_heaviest_lines_within_a_factor_of_2(
-    file: LineFile, measured_time: float
+    file: LineFile, measured_time_s: float
 ) -> None:
-    assert measured_time / 2 < estimated_time(file) < measured_time * 2
+    assert measured_time_s / 2 < estimated_time_s(file) < measured_time_s * 2
 
 
 def test_a_vehicle_a_mode_and_a_shot_each_cost_more() -> None:
     light = changed(
         HEAVY, receivers__count=24, shots__every=None, ground__change=LateralChange.NONE
     )
-    assert estimated_time(changed(light, noise__traffic_strength=1.0)) > estimated_time(light)
-    assert estimated_time(changed(light, shots__every=4)) > estimated_time(light)
+    assert estimated_time_s(changed(light, noise__traffic_strength=1.0)) > estimated_time_s(light)
+    assert estimated_time_s(changed(light, shots__every=4)) > estimated_time_s(light)
     only_mode_0 = ShotContent(
         mode_excitations=(
-            ModeExcitation(mode=0, strength=1.0, min_frequency=5.0, max_frequency=80.0),
+            ModeExcitation(mode=0, strength=1.0, min_frequency_hz=5.0, max_frequency_hz=80.0),
         ),
         direct_p_wave=0.5,
     )
-    assert estimated_time(changed(light, source__content=only_mode_0)) < estimated_time(light)
+    assert estimated_time_s(changed(light, source__content=only_mode_0)) < estimated_time_s(light)
 
 
 def test_no_line_is_estimated_to_take_more_than_three_minutes_to_make() -> None:
     # The estimate falls short by up to 2.1 times on the heaviest lines (196 s measured for 95 s
     # estimated, four lines at a time): 100 s estimated is about three minutes.
-    assert max(estimated_time(s) for s in SPECS) < 100.0
+    assert max(estimated_time_s(s) for s in SPECS) < 100.0

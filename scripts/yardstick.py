@@ -31,14 +31,19 @@ POINTS = 0.02  # the bar's other form: within 2 points of the best's error
 
 def _stick(stick: LineYardstick) -> dict[str, Any]:
     return {
-        "lengths": list(stick.lengths),
-        "xmids": list(stick.xmids),
-        "mean_errors": {str(n): sum(e) / len(e) for n, e in stick.errors.items()},
-        "errors": {str(n): e for n, e in stick.errors.items()},
-        "best_length": stick.best_length,
-        "ranges": {k: [asdict(c) for c in v] for k, v in stick.ranges.items()},
+        "window_receiver_counts": list(stick.window_receiver_counts),
+        "xmids_m": list(stick.xmids_m),
+        "mean_errors": {
+            str(count): sum(errors) / len(errors) for count, errors in stick.errors.items()
+        },
+        "errors": {str(count): errors for count, errors in stick.errors.items()},
+        "best_window_receiver_count": stick.best_window_receiver_count,
+        "ranges": {
+            stacking: [asdict(choice) for choice in choices]
+            for stacking, choices in stick.ranges.items()
+        },
         "sampled": stick.sampled,
-        "reach": stick.reach,
+        "reach_m": stick.reach_m,
     }
 
 
@@ -49,7 +54,7 @@ def _score(score: CodeScore) -> dict[str, Any]:
 
 def run_line(index: int, file: LineFile, out: Path, sample: int) -> dict[str, Any]:
     """The yardstick and code's score of the library's line `index` and of its twin."""
-    started = time.perf_counter()
+    started_s = time.perf_counter()
     scratch = out / "scratch" / str(index)
     scratch.mkdir(parents=True, exist_ok=True)
     ground = drawn(file)
@@ -62,7 +67,7 @@ def run_line(index: int, file: LineFile, out: Path, sample: int) -> dict[str, An
             "code": _score(code_score(line_file, stick, scratch)),
         }
     shutil.rmtree(scratch, ignore_errors=True)
-    found["seconds"] = round(time.perf_counter() - started, 1)
+    found["duration_s"] = round(time.perf_counter() - started_s, 1)
     (out / "lines" / f"{index}.json").write_text(json.dumps(found))
     return found
 
@@ -71,7 +76,8 @@ def _scores(results: list[dict[str, Any]], name: str) -> list[CodeScore]:
     def back(score: dict[str, Any]) -> CodeScore:
         ratios = [math.inf if r is None else r for r in score["range_ratios"]]
         return CodeScore(
-            score["length"], score["length_ratio"], ratios, tuple(score["length_errors"]),
+            score["window_receiver_count"], score["length_ratio"], ratios,
+            tuple(score["length_errors"]),
             [tuple(pair) for pair in score["range_errors"]],
             tuple(score["heldout_length_errors"]),
             [tuple(pair) for pair in score["heldout_range_errors"]],
@@ -126,13 +132,13 @@ def main() -> None:
             result = future.result()
             results.append(result)
             print(f"line {result['index']:3d} ({result['mode']}, {result['receivers']} receivers): "
-                  f"{result['seconds']} s", flush=True)  # fmt: skip
+                  f"{result['duration_s']} s", flush=True)  # fmt: skip
     report = {
         "lines": len(results),
         "sample": args.sample,
-        "seconds": {
-            "sum": sum(r["seconds"] for r in results),
-            "max": max(r["seconds"] for r in results),
+        "duration_s": {
+            "sum": sum(r["duration_s"] for r in results),
+            "max": max(r["duration_s"] for r in results),
         },
     }
     for name in ("line", "twin"):

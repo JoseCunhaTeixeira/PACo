@@ -19,22 +19,22 @@ async def reconnecting[T](
     """`create`'s result, asked again while the model server at `server` refuses or drops the
     connection, the waits doubling from 1 s, for `reconnect_s` at most; then its error. A timeout
     is not asked again: the server was there."""
-    waited, wait = 0.0, 1.0
+    waited_s, wait_s = 0.0, 1.0
     while True:
         try:
             return await create()
         except APITimeoutError:
             raise
         except APIConnectionError as error:
-            left = reconnect_s - waited
-            if left <= 0:
+            left_s = reconnect_s - waited_s
+            if left_s <= 0:
                 raise
-            pause = min(wait, left)
+            pause_s = min(wait_s, left_s)
             logger.warning(
                 "The model server at %s did not answer (%s): asked again in %g s",
                 server,
                 error,
-                pause,
+                pause_s,
             )
-            await sleep(pause)
-            waited, wait = waited + pause, wait * 2
+            await sleep(pause_s)
+            waited_s, wait_s = waited_s + pause_s, wait_s * 2

@@ -8,7 +8,7 @@ prints each difference and exits 1 if there is any.
 - A folder named as a run ID pairs with the run-ID folder at the same place in the other tree,
   in sorted order.
 - Text files are compared with their run IDs, ISO times and tree root replaced; JSON and JSONL
-  files as their parsed values, without the keys `run_id`, `duration`, `duration_s`, `made_of`
+  files as their parsed values, without the keys `run_id`, `duration_s`, `made_of`
   (the times of the files a product is made of) and `*_at`.
 - NumPy and HDF5 files are compared array by array (dtype and values, NaN equal to NaN), and
   HDF5 attributes likewise, but those keys; every other file byte for byte.
@@ -28,7 +28,7 @@ import numpy as np
 RUN_FOLDER = re.compile(r"^\d{8}-\d{6}-[0-9a-f]{4}$")
 RUN_ID = re.compile(r"\d{8}-\d{6}-[0-9a-f]{4}")
 TIME = re.compile(r"\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d+)?(Z|[+-]\d{2}:\d{2})?")
-VOLATILE_KEYS = frozenset({"run_id", "duration", "duration_s", "made_of"})
+VOLATILE_KEYS = frozenset({"run_id", "duration_s", "made_of"})
 NUMPY = frozenset({".npz", ".npy"})
 HDF5 = frozenset({".hdf5", ".h5"})
 

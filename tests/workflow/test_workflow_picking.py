@@ -29,7 +29,8 @@ def _imaged(lines: Lines, tmp_path: Path) -> tuple[Line, Profile, Path, list[Win
     processing = preset(ProcessingMode.ACTIVE)
     records = preprocess_records(processing, profile, profile_folder, folder, WORKERS)
     chosen, _ = line_length(profile, profile_folder, processing, records, folder, WORKERS)
-    return line, profile, folder / TRIALS_FOLDER / f"{chosen.length}", list(chosen.windows)
+    trial = folder / TRIALS_FOLDER / f"{chosen.window_receiver_count}"
+    return line, profile, trial, list(chosen.windows)
 
 
 @pytest.mark.xfail(
@@ -43,17 +44,20 @@ def test_mode_0_is_picked_within_5_percent_on_a_clean_line(lines: Lines, tmp_pat
     choices = pick_mode_0(folder, windows)
     scores: list[Mode0Score] = []
     for window in windows:
-        (made,) = choices[window_folder(window.xmid)]
+        (made,) = choices[window_folder(window.xmid_m)]
         assert made.setting == "rayleigh_0" and made.value != "none"
         # Mode 0 alone: the skeleton stops at mode 0.
-        (mode_0,) = load_curves(folder / window_folder(window.xmid))
+        (mode_0,) = load_curves(folder / window_folder(window.xmid_m))
         assert mode_0.mode == 0
-        order = np.argsort(mode_0.frequencies)
-        frequencies, velocities = mode_0.frequencies[order], mode_0.velocities[order]
-        x = [profile.receivers[i].x for i in window.receiver_indices]
+        order = np.argsort(mode_0.frequencies_hz)
+        frequencies_hz = mode_0.frequencies_hz[order]
+        velocities_m_per_s = mode_0.velocities_m_per_s[order]
+        x_m = [profile.receivers[i].x_m for i in window.receiver_indices]
         scores.append(
             mode_0_score(
-                frequencies, velocities, line.truth.mode_0_under(min(x), max(x), frequencies)
+                frequencies_hz,
+                velocities_m_per_s,
+                line.truth.mode_0_under(min(x_m), max(x_m), frequencies_hz),
             )
         )
     assert windows_within_5(scores) >= 0.8
@@ -61,7 +65,7 @@ def test_mode_0_is_picked_within_5_percent_on_a_clean_line(lines: Lines, tmp_pat
 
 def test_a_window_without_a_ridge_has_no_curve_and_a_reason(lines: Lines, tmp_path: Path) -> None:
     _, _, folder, windows = _imaged(lines, tmp_path)
-    flat, missing = (folder / window_folder(window.xmid) for window in windows[1:3])
+    flat, missing = (folder / window_folder(window.xmid_m) for window in windows[1:3])
     image = load_image(flat)
     image.replace(energies=np.zeros_like(image.energies)).save(flat / IMAGE_FILE)
     (missing / IMAGE_FILE).unlink()

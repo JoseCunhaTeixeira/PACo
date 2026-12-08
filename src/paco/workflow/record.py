@@ -12,8 +12,8 @@ WORKFLOW_FILE = "workflow.json"
 
 
 class Choice(Model):
-    """A setting the workflow chose (`setting`, as PAC's pages name it: windowing.length), its `value`
-    as written, and `why`."""
+    """A setting the workflow chose (`setting`, as PAC's pages name it: windowing.receiver_count),
+    its `value` as written, and `why`."""
 
     setting: str
     value: str
