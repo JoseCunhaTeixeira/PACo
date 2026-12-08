@@ -60,10 +60,10 @@ import math
 import numpy as np
 from sigpipe.algorithms.forward.families import Family
 from sigpipe.algorithms.forward.waveform.modal.paths import GRID
-from sigpipe.objects.ground import LateralChange
-from sigpipe.objects.modeling import ModeExcitation, PassiveField, ShotContent
-from sigpipe.objects.wavelet import BandWavelet, Wavelet
-from sigpipe.pipelines.steps.noises import BAD_KINDS, BadKind
+from sigpipe.objects.forward.modeling import ModeExcitation, PassiveField, ShotContent
+from sigpipe.objects.forward.wavelet import BandWavelet, Wavelet
+from sigpipe.objects.grounds.ground import LateralChange
+from sigpipe.pipelines.steps.forward import BAD_KINDS, BadKind
 from synthlines.config import (
     DrawnGround,
     LineFile,
@@ -188,7 +188,7 @@ _FIELD_TIME = 1.2e-7  # a field's source at one receiver and one frequency bin o
 _PADDED_VELOCITY = 10.0
 _TAIL_DURATION = 2.0
 _GRID_SPAN = 119
-# A vehicle is made over at most 20 s (sigpipe's pipelines.steps.noises), and passes during at most
+# A vehicle is made over at most 20 s (sigpipe's pipelines.steps.forward), and passes during at most
 # 3 of a line's shots (synthlines').
 _VEHICLE_WINDOW = 20.0
 _TRAFFIC_RECORDS = 3

@@ -19,7 +19,7 @@ from pathlib import Path
 from types import ModuleType
 
 import numpy as np
-from sigpipe.objects.dispersion import DispersionCurves
+from sigpipe.objects.dispersion.dispersion import DispersionCurves
 from synthlines.config import LineFile
 from synthlines.lines import LineTruth, lattice_step, line_ground
 

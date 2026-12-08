@@ -5,18 +5,18 @@ from pathlib import Path
 
 import numpy as np
 import pytest
+from sigpipe.algorithms.acquisition.windowing import build_windows
+from sigpipe.algorithms.dispersion.imaging.phase_shift import phase_shift
 from sigpipe.algorithms.forward.families import Family
-from sigpipe.algorithms.imaging.phase_shift import phase_shift
-from sigpipe.algorithms.windowing import build_windows
-from sigpipe.objects.acquisition import LinearAcquisition
+from sigpipe.applications.line.processing import window_records
+from sigpipe.io.profile_folder import read_profile
+from sigpipe.objects.acquisition.acquisition import LinearAcquisition
+from sigpipe.objects.acquisition.window import Window, Windowing
 from sigpipe.objects.coordinate import Coordinate
-from sigpipe.objects.modeling import PassiveField, ShotContent
-from sigpipe.objects.profile_folder import read_profile
-from sigpipe.objects.wavelet import BandWavelet
-from sigpipe.objects.window import Window, Windowing
-from sigpipe.pipelines.line.processing import window_records
+from sigpipe.objects.forward.modeling import PassiveField, ShotContent
+from sigpipe.objects.forward.wavelet import BandWavelet
 from sigpipe.pipelines.pipeline import Pipeline
-from sigpipe.pipelines.steps.processing import (
+from sigpipe.pipelines.steps.records import (
     ApodizeHanning,
     CorrelateActiveShot,
     StackLinear,
@@ -182,8 +182,8 @@ def test_a_passive_active_window_is_imaged_from_its_shots_correlations(
 
 
 def test_a_saved_image_reads_as_the_window_image_it_is() -> None:
-    from sigpipe.objects.acquisition import UNKNOWN_ACQUISITION
-    from sigpipe.objects.dispersion import DispersionImage
+    from sigpipe.objects.acquisition.acquisition import UNKNOWN_ACQUISITION
+    from sigpipe.objects.dispersion.dispersion import DispersionImage
 
     frequencies, velocities = np.linspace(5.0, 50.0, 10), np.linspace(100.0, 500.0, 41)
     values = np.random.default_rng(0).random((frequencies.size, velocities.size)).astype(np.float32)

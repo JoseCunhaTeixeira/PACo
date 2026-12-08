@@ -7,17 +7,22 @@ from collections.abc import Mapping, Sequence
 from pathlib import Path
 
 import numpy as np
-from sigpipe.algorithms.windowing import Geometry, apply_exclusions, build_windows, window_shots
-from sigpipe.objects.dispersion import WaveType
-from sigpipe.objects.limits import SignalLimits
+from sigpipe.algorithms.acquisition.windowing import (
+    Geometry,
+    apply_exclusions,
+    build_windows,
+    window_shots,
+)
+from sigpipe.applications.line.folder import RECORDS_FOLDER, RunError, load_image, window_folder
+from sigpipe.applications.line.manifest import RecordOutcome
+from sigpipe.applications.line.processing import LineProcessing
+from sigpipe.applications.line.runner import GEOMETRIES, process_windows
+from sigpipe.objects.acquisition.profile import ProcessingMode, Profile
+from sigpipe.objects.acquisition.window import Exclusions, Window
+from sigpipe.objects.dispersion.dispersion import WaveType
+from sigpipe.objects.measures.limits import SignalLimits
 from sigpipe.objects.model import Model
-from sigpipe.objects.profile import ProcessingMode, Profile
-from sigpipe.objects.window import Exclusions, Window
-from sigpipe.pipelines.line.folder import RECORDS_FOLDER, RunError, load_image, window_folder
-from sigpipe.pipelines.line.manifest import RecordOutcome
-from sigpipe.pipelines.line.processing import LineProcessing
-from sigpipe.pipelines.line.runner import GEOMETRIES, process_windows
-from sigpipe.pipelines.steps.processing import SliceSegments
+from sigpipe.pipelines.steps.records import SliceSegments
 
 from paco.workflow.images import from_dispersion_image
 from paco.workflow.reading import (

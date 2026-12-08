@@ -6,9 +6,9 @@ from pathlib import Path
 
 import numpy as np
 from sigpipe.algorithms.forward.families import Family
-from sigpipe.objects.ground import LateralChange
-from sigpipe.objects.modeling import ModeExcitation, PassiveField, ShotContent
-from sigpipe.objects.wavelet import BandWavelet
+from sigpipe.objects.forward.modeling import ModeExcitation, PassiveField, ShotContent
+from sigpipe.objects.forward.wavelet import BandWavelet
+from sigpipe.objects.grounds.ground import LateralChange
 from synthlines.config import (
     DrawnGround,
     LineFile,

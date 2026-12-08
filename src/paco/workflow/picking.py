@@ -4,12 +4,12 @@ labelled together, mode 0 where the images hold it, read beside the neighbouring
 from collections.abc import Sequence
 from pathlib import Path
 
-from sigpipe.algorithms.picking.line import WindowLabels
-from sigpipe.objects.dispersion import DispersionCurve, mode_name
-from sigpipe.objects.picking import LineRules, Picking
-from sigpipe.objects.window import Window
-from sigpipe.pipelines.line.folder import IMAGE_FILE, window_folder
-from sigpipe.pipelines.line.picking import label_run, labels_said, mode_curves, save_modes
+from sigpipe.algorithms.dispersion.picking.line import WindowLabels, mode_curves
+from sigpipe.applications.line.folder import IMAGE_FILE, load_image, window_folder
+from sigpipe.applications.line.picking import label_run, labels_said, save_modes
+from sigpipe.objects.acquisition.window import Window
+from sigpipe.objects.dispersion.dispersion import DispersionCurve, mode_name
+from sigpipe.objects.dispersion.picking import LineRules, Picking
 
 from paco.workflow.record import Choice
 from paco.workflow.windows import WAVE_TYPE
@@ -31,7 +31,7 @@ def pick_mode_0(run_folder: Path, windows: Sequence[Window]) -> dict[str, tuple[
     for folder in folders:
         found = labels.get(folder.name)
         curves = (
-            [curve for curve in mode_curves(folder, found, step) if curve.mode == 0]
+            [curve for curve in mode_curves(load_image(folder), found, step) if curve.mode == 0]
             if found is not None
             else []
         )

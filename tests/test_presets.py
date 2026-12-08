@@ -1,7 +1,7 @@
 """PACo's presets: the processing its workflow starts a line from in each mode."""
 
 import pytest
-from sigpipe.objects.profile import ProcessingMode
+from sigpipe.objects.acquisition.profile import ProcessingMode
 
 from paco.presets import preset
 

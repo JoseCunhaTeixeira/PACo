@@ -5,11 +5,11 @@ from pathlib import Path
 
 import numpy as np
 import pytest
-from sigpipe.objects.profile import ProcessingMode, Profile
-from sigpipe.objects.window import Window
-from sigpipe.pipelines.line.folder import IMAGE_FILE, load_image, window_folder
-from sigpipe.pipelines.line.picking import load_curves
-from sigpipe.pipelines.line.runner import preprocess_records
+from sigpipe.applications.line.folder import IMAGE_FILE, load_image, window_folder
+from sigpipe.applications.line.picking import load_curves
+from sigpipe.applications.line.runner import preprocess_records
+from sigpipe.objects.acquisition.profile import ProcessingMode, Profile
+from sigpipe.objects.acquisition.window import Window
 from synthlines.lines import Line
 from workflow_lines import WORKERS, run_folder
 

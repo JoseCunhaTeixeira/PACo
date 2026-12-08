@@ -1,5 +1,5 @@
 """The windows of the test profiles against the ones PAC's own build_windows gives; their own
-tests, on synthetic lines, are sigpipe's (sigpipe.algorithms.windowing)."""
+tests, on synthetic lines, are sigpipe's (sigpipe.algorithms.acquisition.windowing)."""
 
 import json
 import logging
@@ -7,9 +7,9 @@ from pathlib import Path
 from typing import TypedDict
 
 import pytest
-from sigpipe.algorithms.windowing import build_windows
-from sigpipe.objects.profile_folder import read_profile
-from sigpipe.objects.window import Window, Windowing
+from sigpipe.algorithms.acquisition.windowing import build_windows
+from sigpipe.io.profile_folder import read_profile
+from sigpipe.objects.acquisition.window import Window, Windowing
 
 
 # Format of tests/snapshots/pac_windows.json: the windows PAC's own build_windows gives for the

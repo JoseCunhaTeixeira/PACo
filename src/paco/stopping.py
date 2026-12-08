@@ -4,7 +4,7 @@ variable, and gives it a new event for each answer; a tool call pins the event o
 runs in (a later answer's cannot restart it), and work it starts in another thread keeps that
 event (bound).
 
-The work reads the event where it waits on its tasks (sigpipe.pipelines.line.stopping): at once,
+The work reads the event where it waits on its tasks (sigpipe.running.stopping): at once,
 what finished kept, nothing half-written. Without a host that sets a Signal (the MCP server alone)
 nothing can stop."""
 
@@ -15,7 +15,7 @@ import threading
 from collections.abc import Callable
 from dataclasses import dataclass, field
 
-from sigpipe.algorithms.tasks import Stopped
+from sigpipe.running.tasks import Stopped
 
 __all__ = ["SIGNAL", "Signal", "Stopped", "bound", "check", "current", "pin"]
 

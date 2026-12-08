@@ -3,8 +3,8 @@
 from pathlib import Path
 
 import pytest
-from sigpipe.objects.profile import Profile
-from sigpipe.objects.profile_folder import read_profile
+from sigpipe.io.profile_folder import read_profile
+from sigpipe.objects.acquisition.profile import Profile
 from synthlines.dataio.run import write_run
 from synthlines.lines import Line, make_line
 from workflow_lines import FILES

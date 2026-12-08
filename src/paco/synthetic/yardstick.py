@@ -35,15 +35,15 @@ from functools import lru_cache
 from pathlib import Path
 
 import numpy as np
+from sigpipe.algorithms.acquisition.windowing import build_windows
 from sigpipe.algorithms.measures.signal import line_reach
 from sigpipe.algorithms.measures.traces import trace_snrs
-from sigpipe.algorithms.windowing import build_windows
-from sigpipe.objects.limits import SignalLimits
-from sigpipe.objects.modeling import PassiveField
-from sigpipe.objects.profile import ProcessingMode, Profile
-from sigpipe.objects.profile_folder import read_profile
-from sigpipe.objects.window import Window, Windowing
-from sigpipe.pipelines.steps.imaging import DispersionPhaseShift
+from sigpipe.io.profile_folder import read_profile
+from sigpipe.objects.acquisition.profile import ProcessingMode, Profile
+from sigpipe.objects.acquisition.window import Window, Windowing
+from sigpipe.objects.forward.modeling import PassiveField
+from sigpipe.objects.measures.limits import SignalLimits
+from sigpipe.pipelines.steps.dispersion import DispersionPhaseShift
 from synthlines.config import LineFile
 from synthlines.dataio.run import write_run
 from synthlines.lines import Line, make_line

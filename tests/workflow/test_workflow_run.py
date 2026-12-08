@@ -6,17 +6,17 @@ from pathlib import Path
 
 import pytest
 from obspy import read
-from sigpipe.algorithms.tasks import Stopped
-from sigpipe.objects.dispersion import pseudo_section
-from sigpipe.objects.products import PseudoSections
-from sigpipe.objects.profile import ProcessingMode, Profile
-from sigpipe.pipelines.line.folder import IMAGE_FILE, window_folders, xmid_of
-from sigpipe.pipelines.line.manifest import RunManifest
-from sigpipe.pipelines.line.picking import load_curves
-from sigpipe.pipelines.line.processing import LineError
-from sigpipe.pipelines.line.products import load_product
-from sigpipe.pipelines.steps.imaging import DispersionPhaseShift
-from sigpipe.pipelines.steps.processing import SliceSegments
+from sigpipe.algorithms.dispersion.sections import pseudo_section
+from sigpipe.applications.line.folder import IMAGE_FILE, window_folders, xmid_of
+from sigpipe.applications.line.manifest import RunManifest
+from sigpipe.applications.line.picking import load_curves
+from sigpipe.applications.line.picking_products import PseudoSections
+from sigpipe.applications.line.processing import LineError
+from sigpipe.applications.line.products import load_product
+from sigpipe.objects.acquisition.profile import ProcessingMode, Profile
+from sigpipe.pipelines.steps.dispersion import DispersionPhaseShift
+from sigpipe.pipelines.steps.records import SliceSegments
+from sigpipe.running.tasks import Stopped
 from synthlines.config import Receivers
 from synthlines.dataio.run import write_run
 from synthlines.lines import Line, make_line

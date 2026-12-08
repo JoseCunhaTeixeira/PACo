@@ -10,10 +10,10 @@ import numpy as np
 import pytest
 from sigpipe.algorithms.forward.families import Family
 from sigpipe.objects.coordinate import Coordinate
-from sigpipe.objects.ground import LateralChange
-from sigpipe.objects.modeling import ModeExcitation, ShotContent
-from sigpipe.objects.velocity_model import VelocityModel
-from sigpipe.objects.wavelet import BandWavelet
+from sigpipe.objects.forward.modeling import ModeExcitation, ShotContent
+from sigpipe.objects.forward.wavelet import BandWavelet
+from sigpipe.objects.grounds.ground import LateralChange
+from sigpipe.objects.grounds.velocity_model import VelocityModel
 from synthlines.config import DrawnGround, LineFile, Noise, Receivers, Record, Source
 from synthlines.lines import Line, make_line
 

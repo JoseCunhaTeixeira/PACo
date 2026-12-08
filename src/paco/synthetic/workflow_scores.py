@@ -7,11 +7,11 @@ import time
 from pathlib import Path
 
 import numpy as np
+from sigpipe.applications.line.folder import xmid_of
+from sigpipe.applications.line.picking import load_curves
+from sigpipe.objects.acquisition.profile import ProcessingMode
+from sigpipe.objects.forward.modeling import PassiveField
 from sigpipe.objects.model import Model
-from sigpipe.objects.modeling import PassiveField
-from sigpipe.objects.profile import ProcessingMode
-from sigpipe.pipelines.line.folder import xmid_of
-from sigpipe.pipelines.line.picking import load_curves
 from synthlines.config import LineFile
 from synthlines.dataio.run import write_run
 from synthlines.lines import Line, make_line

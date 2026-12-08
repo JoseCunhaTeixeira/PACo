@@ -34,13 +34,13 @@ from pathlib import Path
 import numpy as np
 from matplotlib.axes import Axes
 from matplotlib.figure import Figure
+from sigpipe.algorithms.acquisition.windowing import build_windows
+from sigpipe.algorithms.dispersion.imaging.phase_shift import phase_shift
 from sigpipe.algorithms.forward.waveform.modal.paths import GRID
-from sigpipe.algorithms.imaging.phase_shift import phase_shift
-from sigpipe.algorithms.windowing import build_windows
-from sigpipe.objects.ground import LateralChange, LineGround
-from sigpipe.objects.modeling import PassiveField
-from sigpipe.objects.profile_folder import read_profile
-from sigpipe.objects.window import Window, Windowing
+from sigpipe.io.profile_folder import read_profile
+from sigpipe.objects.acquisition.window import Window, Windowing
+from sigpipe.objects.forward.modeling import PassiveField
+from sigpipe.objects.grounds.ground import LateralChange, LineGround
 from synthlines.config import LineFile
 from synthlines.dataio.run import write_run
 from synthlines.lines import Line, make_line

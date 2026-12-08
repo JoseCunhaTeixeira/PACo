@@ -10,19 +10,19 @@ from collections.abc import Sequence
 from datetime import UTC, datetime
 from pathlib import Path
 
-from sigpipe.algorithms.tasks import check
-from sigpipe.objects.limits import SignalLimits
-from sigpipe.objects.profile import Profile
-from sigpipe.objects.profile_folder import read_profile
-from sigpipe.objects.window import Exclusions
-from sigpipe.pipelines.line.folder import new_run_folder
-from sigpipe.pipelines.line.manifest import RecordOutcome, WindowOutcome
-from sigpipe.pipelines.line.measuring import record_reports
-from sigpipe.pipelines.line.processing import LineProcessing, check_line
-from sigpipe.pipelines.line.products import save_line, save_line_figures
-from sigpipe.pipelines.line.runner import preprocess_records, process_windows, write_manifest
-from sigpipe.pipelines.steps.imaging import DispersionPhaseShift
-from sigpipe.pipelines.steps.processing import SliceSegments
+from sigpipe.applications.line.folder import new_run_folder
+from sigpipe.applications.line.manifest import RecordOutcome, WindowOutcome
+from sigpipe.applications.line.measuring import record_reports
+from sigpipe.applications.line.processing import LineProcessing, check_line
+from sigpipe.applications.line.products import save_line, save_line_figures
+from sigpipe.applications.line.runner import preprocess_records, process_windows, write_manifest
+from sigpipe.io.profile_folder import read_profile
+from sigpipe.objects.acquisition.profile import Profile
+from sigpipe.objects.acquisition.window import Exclusions
+from sigpipe.objects.measures.limits import SignalLimits
+from sigpipe.pipelines.steps.dispersion import DispersionPhaseShift
+from sigpipe.pipelines.steps.records import SliceSegments
+from sigpipe.running.tasks import check
 
 from paco.presets import preset
 from paco.workflow.picking import pick_mode_0

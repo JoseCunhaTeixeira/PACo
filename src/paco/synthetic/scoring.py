@@ -28,7 +28,7 @@ from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 
 import numpy as np
-from sigpipe.objects.velocity_model import VelocityModel
+from sigpipe.objects.grounds.velocity_model import VelocityModel
 from synthlines.lines import LineTruth
 
 from paco.workflow.images import WindowImage

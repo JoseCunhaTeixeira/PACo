@@ -5,8 +5,8 @@ any run; this says why it is so."""
 from pathlib import Path
 
 from pydantic import Field
+from sigpipe.objects.acquisition.profile import ProcessingMode
 from sigpipe.objects.model import Model, write_atomic
-from sigpipe.objects.profile import ProcessingMode
 
 WORKFLOW_FILE = "workflow.json"
 

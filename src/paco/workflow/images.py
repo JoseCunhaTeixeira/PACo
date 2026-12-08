@@ -1,5 +1,5 @@
 """A window's dispersion image at given settings, made in memory from a line's records: the
-phase shift (sigpipe.algorithms.imaging.phase_shift) of each shot over the window's traces off
+phase shift (sigpipe.algorithms.dispersion.imaging.phase_shift) of each shot over the window's traces off
 the source, the shots' images stacked as PAC stacks an active window's (linearly) or by their
 square root (the yardstick's other stacking); a passive window's from its virtual shot, the
 correlations of its receivers with its first, stacked over the record's segments as PAC stacks
@@ -13,13 +13,13 @@ from collections.abc import Mapping
 from typing import Literal
 
 import numpy as np
-from sigpipe.algorithms.imaging.phase_shift import phase_shift
-from sigpipe.algorithms.processing.stacking.phase_weighted import phase_weighted_stack
-from sigpipe.objects.dispersion import DispersionImage
+from sigpipe.algorithms.dispersion.imaging.phase_shift import phase_shift
+from sigpipe.algorithms.records.processing.stacking.phase_weighted import phase_weighted_stack
+from sigpipe.objects.acquisition.window import Window
+from sigpipe.objects.dispersion.dispersion import DispersionImage
 from sigpipe.objects.model import Array, Float32Array, Model
-from sigpipe.objects.stream import Stream
-from sigpipe.objects.window import Window
-from sigpipe.pipelines.steps.processing import (
+from sigpipe.objects.records.stream import Stream
+from sigpipe.pipelines.steps.records import (
     ApodizeHanning,
     CorrelateActiveShot,
     StackLinear,

@@ -5,9 +5,9 @@ from pathlib import Path
 
 import numpy as np
 from sigpipe.objects.coordinate import Coordinate
-from sigpipe.objects.modeling import PassiveField
-from sigpipe.objects.velocity_model import VelocityModel
-from sigpipe.objects.wavelet import BandWavelet
+from sigpipe.objects.forward.modeling import PassiveField
+from sigpipe.objects.forward.wavelet import BandWavelet
+from sigpipe.objects.grounds.velocity_model import VelocityModel
 from synthlines.config import ColumnGround, LineFile, Receivers, Record, Shots, Source
 
 COLUMN = ColumnGround(
