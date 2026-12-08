@@ -3,9 +3,10 @@ phase shift (sigpipe.algorithms.imaging.phase_shift) of each shot over the windo
 the source, the shots' images stacked as PAC stacks an active window's (linearly) or by their
 square root (the yardstick's other stacking); a passive window's from its virtual shot, the
 correlations of its receivers with its first, stacked over the record's segments as PAC stacks
-correlations (phase-weighted) or linearly; a passive-active window's as PAC's pipeline makes it
-(sigpipe.transformers.composites.imaging), each shot's gather correlated with the receiver nearest
-its shot and the correlations stacked, phase-weighted or linearly."""
+correlations (phase-weighted) or linearly; a passive-active window's as PAC's processing makes it
+(sigpipe's passive-active preset: ApodizeHanning, CorrelateActiveShot and a stack), each shot's
+gather correlated with the receiver nearest its shot and the correlations stacked, phase-weighted
+or linearly."""
 
 import math
 from collections.abc import Mapping
@@ -18,7 +19,12 @@ from sigpipe.objects.dispersion import DispersionImage
 from sigpipe.objects.model import Array, Float32Array, Model
 from sigpipe.objects.stream import Stream
 from sigpipe.objects.window import Window
-from sigpipe.transformers import ActiveShotCorrelation, Apodize, Stack
+from sigpipe.pipelines.steps.processing import (
+    ApodizeHanning,
+    CorrelateActiveShot,
+    StackLinear,
+    StackPhaseWeighted,
+)
 
 type Stacking = Literal["linear", "root", "phase_weighted"]
 # The stackings each kind of window takes, PAC's first.
@@ -119,13 +125,12 @@ def _correlated_image(
         )
         for name, acq in zip(window.records, window.acquisitions, strict=True)
     ]
-    correlated = ActiveShotCorrelation(method="cross").transform(
-        Apodize(method="hanning", params={"taper_fraction": 0.1}).transform(streams)
-    )
+    taper = ApodizeHanning(taper_fraction=0.1)
+    correlated = CorrelateActiveShot().run([taper(stream) for stream in streams])
     if not correlated:
         return None
-    stage: dict[str, object] = {"coherence_power": 2} if method == "phase_weighted" else {}
-    stacked = Stack(method=method, params=stage).transform(correlated)[0]
+    stack = StackPhaseWeighted(coherence_power=2) if method == "phase_weighted" else StackLinear()
+    stacked = stack(correlated)
     offsets = np.abs(x - x[0])
     keep = offsets > 0  # the virtual source's own trace holds no wave to shift
     low, high, count = velocities

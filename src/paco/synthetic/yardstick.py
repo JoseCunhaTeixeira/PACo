@@ -37,14 +37,15 @@ from pathlib import Path
 import numpy as np
 from sigpipe.algorithms.measures.signal import line_reach
 from sigpipe.algorithms.measures.traces import trace_snrs
-from sigpipe.algorithms.presets import make_preset
 from sigpipe.algorithms.windowing.building import build_windows
 from sigpipe.base.workspace import Folders
 from sigpipe.dataio.profile import load_profile
 from sigpipe.objects.limits import SignalLimits
 from sigpipe.objects.modeling import PassiveField
-from sigpipe.objects.profile import Profile
+from sigpipe.objects.profile import ProcessingMode, Profile
 from sigpipe.objects.window import Window, Windowing
+from sigpipe.pipelines.line.processing import preset
+from sigpipe.pipelines.steps.imaging import DispersionPhaseShift
 from synthlines.config import LineFile
 from synthlines.dataio.run import write_run
 from synthlines.lines import Line, make_line
@@ -186,16 +187,15 @@ def _prepared(file: LineFile, scratch: Path) -> _Line:
     )
     found = under[np.isfinite(under)]
     velocities = (ROOM[0] * float(found.min()), ROOM[1] * float(found.max()), VELOCITIES)
-    grid = make_preset(file.mode, None).model_dump()["dispersion"]  # PAC's, as cap_band reads it
+    # PAC's imaging, the mode's preset's dispersion step: its band, held to the records' Nyquist
+    # frequency, and its velocities.
+    grid = preset(ProcessingMode(file.mode)).windows.first(DispersionPhaseShift)
+    assert grid is not None  # every preset images its windows
     workflow_band = (
-        float(grid["min_frequency"]),
-        min(float(grid["max_frequency"]), file.record.sampling_frequency / 2),
+        grid.min_frequency,
+        min(grid.max_frequency, file.record.sampling_frequency / 2),
     )
-    workflow_velocities = (
-        float(grid["min_velocity"]),
-        float(grid["max_velocity"]),
-        int(grid["velocity_count"]),
-    )
+    workflow_velocities = (grid.min_velocity, grid.max_velocity, grid.velocity_count)
     records = {name: stream.amplitudes for name, stream in line.records.items()}
     return _Line(
         line, records, profile, passive, band, velocities, reach, measured,

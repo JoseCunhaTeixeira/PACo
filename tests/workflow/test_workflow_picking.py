@@ -5,14 +5,14 @@ from pathlib import Path
 
 import numpy as np
 import pytest
-from sigpipe.algorithms.presets import make_preset, resolve_preset
 from sigpipe.base.workspace import Folders
 from sigpipe.dataio.dispersion.picks import load_curves
 from sigpipe.dataio.run import load_image
-from sigpipe.dataio.run.finding import IMAGE_FILE
-from sigpipe.objects.profile import Profile
+from sigpipe.objects.profile import ProcessingMode, Profile
 from sigpipe.objects.window import Window
-from sigpipe.runs.processing import preprocess_records, window_folder
+from sigpipe.pipelines.line.folder import IMAGE_FILE, window_folder
+from sigpipe.pipelines.line.processing import preset
+from sigpipe.pipelines.line.runner import preprocess_records
 from synthlines.lines import Line
 from workflow_lines import WORKERS, run_folder
 
@@ -28,9 +28,10 @@ def _imaged(lines: Lines, tmp_path: Path) -> tuple[Line, Profile, Path, list[Win
     folder (the length's trial)."""
     line, profile, folders = lines["active"]
     folder = run_folder(tmp_path)
-    preset = resolve_preset(make_preset("active", None), profile)
-    records = preprocess_records(preset, profile, folders.input_dir, folder, WORKERS)
-    chosen, _ = line_length(profile, folders.input_dir, preset, records, folder, WORKERS)
+    processing = preset(ProcessingMode.ACTIVE)
+    profile_folder = folders.input_dir / profile.name
+    records = preprocess_records(processing, profile, profile_folder, folder, WORKERS)
+    chosen, _ = line_length(profile, profile_folder, processing, records, folder, WORKERS)
     return line, profile, folder / TRIALS_FOLDER / f"{chosen.length}", list(chosen.windows)
 
 

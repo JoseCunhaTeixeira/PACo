@@ -6,85 +6,73 @@ in workflow.json."""
 
 import shutil
 import threading
-from collections.abc import Mapping, Sequence
+from collections.abc import Sequence
 from datetime import UTC, datetime
 from pathlib import Path
 
-from sigpipe.algorithms.presets import apply_overrides, make_preset, resolve_preset
 from sigpipe.algorithms.tasks import check
 from sigpipe.base.workspace import Workspace
 from sigpipe.dataio.profile import load_profile
-from sigpipe.dataio.run import RecordOutcome, WindowOutcome
-from sigpipe.dataio.run.writing import run_lock
 from sigpipe.objects.limits import SignalLimits
-from sigpipe.objects.profile import ProcessingMode, Profile
+from sigpipe.objects.profile import Profile
 from sigpipe.objects.window import Exclusions
-from sigpipe.runs.line import save_line, save_line_figures
-from sigpipe.runs.measuring import record_reports
-from sigpipe.runs.processing import (
-    new_run_folder,
-    preprocess_records,
-    process_windows,
-    write_manifest,
-)
+from sigpipe.pipelines.line.folder import new_run_folder
+from sigpipe.pipelines.line.manifest import RecordOutcome, WindowOutcome
+from sigpipe.pipelines.line.measuring import record_reports
+from sigpipe.pipelines.line.processing import LineProcessing, check_line, preset
+from sigpipe.pipelines.line.products import save_line, save_line_figures
+from sigpipe.pipelines.line.runner import preprocess_records, process_windows, write_manifest
+from sigpipe.pipelines.steps.imaging import DispersionPhaseShift
+from sigpipe.pipelines.steps.processing import SliceSegments
 
 from paco.workflow.picking import pick_mode_0
 from paco.workflow.record import Choice, Failure, WorkflowRun, write_record
-from paco.workflow.windows import (
-    WAVE_TYPE,
-    Preset,
-    at_length,
-    line_length,
-    own_ranges,
-    slicing_choices,
-)
+from paco.workflow.windows import at_length, line_length, own_ranges, slicing_choices
 
 # Whose versions run.json records beside sigpipe's.
 PACKAGES = ("paco",)
-# Who writes the run, as its lock names the workflow to the writers it refuses.
-OWNER = "PACo's workflow"
-# The settings the workflow chooses, by stage: a user's value for one is refused until the chat's
-# constraints meet the workflow's choices (the switch).
+# The settings the workflow chooses, by where a processing holds them (its windowing, its
+# SliceSegments step), and the waves its images are of, those it picks (WAVE_TYPE): a user's value
+# for one is refused until the chat's constraints meet the workflow's choices (the switch).
 CHOSEN = {
     "windowing": ("length", "min_distance", "max_distance"),
-    "slicing": ("segment_duration", "segment_step"),
+    "SliceSegments": ("segment_duration", "segment_step"),
+    "DispersionPhaseShift": ("wave_type",),
 }
 
 
 def run_line(
     profile: str,
-    mode: ProcessingMode,
-    overrides: Mapping[str, object] | None,
+    processing: LineProcessing,
     workspace: Workspace,
     stop: threading.Event | None = None,
 ) -> WorkflowRun:
-    """`profile` run end to end in `mode`, PAC's preset for it with the user's `overrides` (none
-    of the settings the workflow chooses, CHOSEN: ValueError), in a new run folder of the
-    workspace's; its record, written there as workflow.json.
+    """`profile` run end to end by `processing`, in a new run folder of the workspace's; its
+    record, written there as workflow.json. `processing` is sigpipe's for its mode (`preset`)
+    with the user's settings: none of those the workflow chooses (CHOSEN) may differ from the
+    preset's, else ValueError. It is checked against the profile before anything runs
+    (check_line: LineError, every problem a line).
 
     A record or a window that fails does not stop the run: a failed record is left out of the
     windows (the run's exclusions), every failure in the record. A line no window length fits,
     or whose windows hold no shot, raises RunError; a run stopped (`stop` set) raises Stopped.
-    A run that does not finish leaves nothing. The run is held for the workflow until it is made
-    (OWNER: another writer is refused meanwhile)."""
-    _refuse_chosen(overrides)
+    A run that does not finish leaves nothing."""
+    _refuse_chosen(processing)
     loaded = load_profile(profile, workspace)
-    preset = resolve_preset(make_preset(str(mode), overrides), loaded)
+    check_line(processing, loaded)
     check(stop)
     run_id, run_folder = new_run_folder(workspace.output_dir / profile)
     try:
-        with run_lock(run_folder, OWNER):
-            run = _run(
-                loaded,
-                workspace.input_dir,
-                mode,
-                preset,
-                run_id,
-                run_folder,
-                workspace.workers,
-                stop,
-            )
-            write_record(run, run_folder)
+        run = _run(
+            loaded,
+            workspace.input_dir / profile,
+            processing,
+            run_id,
+            run_folder,
+            workspace.workers,
+            stop,
+        )
+        write_record(run, run_folder)
     except BaseException:
         shutil.rmtree(run_folder, ignore_errors=True)
         raise
@@ -93,18 +81,19 @@ def run_line(
 
 def _run(
     profile: Profile,
-    input_dir: Path,
-    mode: ProcessingMode,
-    preset: Preset,
+    profile_folder: Path,
+    processing: LineProcessing,
     run_id: str,
     run_folder: Path,
     workers: int,
     stop: threading.Event | None,
 ) -> WorkflowRun:
-    """The run's steps, in PAC's order, into `run_folder`, on `profile`'s files in its folder
-    under `input_dir`: its record."""
+    """The run's steps, in PAC's order, into `run_folder`, on `profile`'s files in
+    `profile_folder`: its record."""
     started_at = datetime.now(UTC)
-    records = preprocess_records(preset, profile, input_dir, run_folder, workers, stop=stop)
+    records = preprocess_records(
+        processing, profile, profile_folder, run_folder, workers, stop=stop
+    )
     failed = tuple(sorted(record.name for record in records if record.status == "failed"))
     exclusions = Exclusions(records=failed) if failed else None
     # The records as sigpipe measured them: each trace's SNR, and the line's reach.
@@ -117,43 +106,53 @@ def _run(
     line: list[Choice] = []
     reach = next(iter(reports.values())).reach if reports else None
     if reach is not None:
-        preset = resolve_preset(
-            apply_overrides(preset, {"windowing": {"max_distance": reach}}), profile
-        )
+        processing = processing.replace(windowing=processing.windowing.replace(max_distance=reach))
         why = (
             "the line's reach: past it from the shots, the traces' median SNR falls under "
             f"{SignalLimits().reach_snr_db:g} dB"
         )
         line.append(Choice(setting="windowing.max_distance", value=f"{reach:g}", why=why))
     chosen, readings = line_length(
-        profile, input_dir, preset, records, run_folder, workers, exclusions=exclusions, stop=stop
+        profile,
+        profile_folder,
+        processing,
+        records,
+        run_folder,
+        workers,
+        exclusions=exclusions,
+        stop=stop,
     )
-    preset = at_length(preset, profile, chosen.length)
-    line += [chosen.choice, *slicing_choices(preset)]
+    processing = at_length(processing, profile, chosen.length)
+    line += [chosen.choice, *slicing_choices(processing)]
     windows, ranges = own_ranges(
-        chosen.windows, profile, mode, readings, snrs, preset.windowing.max_distance, exclusions
+        chosen.windows,
+        profile,
+        processing.mode,
+        readings,
+        snrs,
+        processing.windowing.max_distance,
+        exclusions,
     )
     outcomes = process_windows(
-        preset,
+        processing,
         profile,
-        input_dir,
+        profile_folder,
         windows,
         records,
         run_folder,
         workers,
-        wave_type=WAVE_TYPE,
         exclusions=exclusions,
         stop=stop,
     )
     write_manifest(
-        run_id, run_folder, profile, input_dir, preset, started_at, records, outcomes,
+        run_id, run_folder, profile, profile_folder, processing, started_at, records, outcomes,
         exclusions=exclusions, packages=PACKAGES,
     )  # fmt: skip
     picks = pick_mode_0(run_folder, windows)
     save_line_figures(run_folder, save_line(run_folder))
     return WorkflowRun(
         profile=profile.name,
-        mode=mode,
+        mode=processing.mode,
         run_id=run_id,
         line=tuple(line),
         windows={folder: (*ranges.get(folder, ()), *made) for folder, made in picks.items()},
@@ -161,16 +160,31 @@ def _run(
     )
 
 
-def _refuse_chosen(overrides: Mapping[str, object] | None) -> None:
-    """ValueError where `overrides` give a setting the workflow chooses (CHOSEN)."""
-    for stage, names in CHOSEN.items():
-        given = (overrides or {}).get(stage)
-        if isinstance(given, Mapping):
-            for name in names:
-                if name in given:
-                    raise ValueError(
-                        f"{stage}.{name} is the workflow's choice: leave it out of the overrides."
-                    )
+def _refuse_chosen(processing: LineProcessing) -> None:
+    """ValueError naming a setting the workflow chooses (CHOSEN) that `processing` sets other than
+    its mode's preset does."""
+    ours = _chosen(preset(processing.mode))
+    for setting, value in _chosen(processing).items():
+        if value != ours[setting]:
+            raise ValueError(
+                f"{setting} is the workflow's choice: leave it as the {processing.mode} preset has "
+                f"it ({ours[setting]})."
+            )
+
+
+def _chosen(processing: LineProcessing) -> dict[str, object]:
+    """The settings of CHOSEN as `processing` has them, by name (<holder>.<setting>); a step it
+    has none of gives none."""
+    holders = {
+        "windowing": processing.windowing,
+        "SliceSegments": processing.windows.first(SliceSegments),
+        "DispersionPhaseShift": processing.windows.first(DispersionPhaseShift),
+    }
+    return {
+        f"{holder}.{name}": None if found is None else getattr(found, name)
+        for holder, found in holders.items()
+        for name in CHOSEN[holder]
+    }
 
 
 def _failures(

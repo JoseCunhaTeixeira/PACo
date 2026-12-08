@@ -7,28 +7,32 @@ from types import SimpleNamespace
 import numpy as np
 import pytest
 from sigpipe.algorithms.measures.traces import snr_reach, trace_snrs
-from sigpipe.algorithms.presets import make_preset, resolve_preset
 from sigpipe.algorithms.windowing import build_windows
 from sigpipe.base.workspace import Folders
 from sigpipe.dataio.profile import load_profile
-from sigpipe.dataio.run import RunError
 from sigpipe.objects.limits import SignalLimits
 from sigpipe.objects.profile import ProcessingMode, Profile
 from sigpipe.objects.window import Exclusions, Window, Windowing
-from sigpipe.runs.measuring import record_reports
-from sigpipe.runs.processing import preprocess_records, window_folder
-from sigpipe.transformers.composites import shot_time_s, unmuted_record
+from sigpipe.pipelines.line.folder import window_folder
+from sigpipe.pipelines.line.manifest import RunError
+from sigpipe.pipelines.line.measuring import record_before_muting, record_reports
+from sigpipe.pipelines.line.processing import LineProcessing, preset
+from sigpipe.pipelines.line.runner import preprocess_records
+from sigpipe.pipelines.steps.files import Save
+from sigpipe.pipelines.steps.processing import Mute, SliceSegments
 from synthlines.lines import Line
 from workflow_lines import RECEIVERS, WORKERS, run_folder
 
 from paco.workflow.reading import RidgeReading
 from paco.workflow.windows import (
     LADDER,
+    at_length,
     ladder,
     line_length,
     own_ranges,
     passive_active_range,
     sized_slicing,
+    slicing_choices,
     window_range,
 )
 
@@ -36,18 +40,21 @@ Lines = dict[str, tuple[Line, Profile, Folders]]
 
 
 class _Chosen:
-    """A line's run up to its length: its profile, preset, records, length and readings."""
+    """A line's run up to its length: its profile, processing, records, length and readings; the
+    processing sigpipe's preset for its mode, unless given."""
 
-    def __init__(self, lines: Lines, mode: str, tmp_path: Path) -> None:
+    def __init__(
+        self, lines: Lines, mode: str, tmp_path: Path, processing: LineProcessing | None = None
+    ) -> None:
         _, self.profile, folders = lines[mode]
-        self.input_dir = folders.input_dir
+        self.profile_folder = folders.input_dir / self.profile.name
         self.folder = run_folder(tmp_path)
-        self.preset = resolve_preset(make_preset(mode, None), self.profile)
+        self.processing = processing or preset(ProcessingMode(mode))
         self.records = preprocess_records(
-            self.preset, self.profile, self.input_dir, self.folder, WORKERS
+            self.processing, self.profile, self.profile_folder, self.folder, WORKERS
         )
         self.length, self.readings = line_length(
-            self.profile, self.input_dir, self.preset, self.records, self.folder, WORKERS
+            self.profile, self.profile_folder, self.processing, self.records, self.folder, WORKERS
         )
 
 
@@ -65,14 +72,25 @@ def test_the_line_takes_the_length_read_clean_most(lines: Lines, mode: str, tmp_
 def test_a_line_no_length_fits_is_refused(lines: Lines, tmp_path: Path) -> None:
     _, profile, folders = lines["active"]
     folder = run_folder(tmp_path)
-    preset = resolve_preset(make_preset("active", None), profile)
-    records = preprocess_records(preset, profile, folders.input_dir, folder, WORKERS)
+    processing = preset(ProcessingMode.ACTIVE)
+    profile_folder = folders.input_dir / profile.name
+    records = preprocess_records(processing, profile, profile_folder, folder, WORKERS)
     with pytest.raises(RunError, match="No window length"):
-        line_length(profile, folders.input_dir, preset, records, folder, WORKERS, lengths=(47,))
+        line_length(profile, profile_folder, processing, records, folder, WORKERS, lengths=(47,))
+
+
+def _muted(processing: LineProcessing) -> LineProcessing:
+    """`processing` with each record muted of what is faster than 1.5 km/s, after its detrends."""
+    steps = processing.records.steps
+    at = next(index for index, step in enumerate(steps) if isinstance(step, Save))
+    muting = Mute(max_velocity=1_500.0)
+    return processing.replace(
+        records=processing.records.replace(steps=(*steps[:at], muting, *steps[at:]))
+    )
 
 
 def test_active_windows_take_their_own_shot_ranges(lines: Lines, tmp_path: Path) -> None:
-    run = _Chosen(lines, "active", tmp_path)
+    run = _Chosen(lines, "active", tmp_path, _muted(preset(ProcessingMode.ACTIVE)))
     # The records as sigpipe measured them: each trace's SNR before its muting, the line's reach.
     reports = record_reports(run.folder, run.records)
     snrs = {
@@ -84,14 +102,20 @@ def test_active_windows_take_their_own_shot_ranges(lines: Lines, tmp_path: Path)
     reach = next(iter(reports.values())).reach
     # As the workflow measured them itself before: on each record before its muting.
     limits = SignalLimits()
-    before = [
-        trace_snrs(
-            unmuted_record(run.preset, record, run.profile, run.input_dir),
-            limits.min_group_velocity, limits.max_group_velocity, limits.window_padding,
-            shot_time_s(run.preset, record),
+    before = []
+    for record in run.profile.records:
+        found = record_before_muting(run.processing, record, run.profile, run.profile_folder)
+        assert found is not None  # the line is muted: each record is made again before its muting
+        stream, shot = found
+        before.append(
+            trace_snrs(
+                stream,
+                limits.min_group_velocity,
+                limits.max_group_velocity,
+                limits.window_padding,
+                shot,
+            )
         )
-        for record in run.profile.records
-    ]  # fmt: skip
     span = run.profile.receivers[-1].x - run.profile.receivers[0].x
     measured = [one for one in before if one is not None]
     assert reach == pytest.approx(snr_reach(measured, limits.reach_snr_db, span / 15), abs=0.01)
@@ -139,9 +163,7 @@ def test_passive_windows_keep_their_records(lines: Lines, tmp_path: Path) -> Non
 
 def test_a_range_leaving_no_shot_keeps_the_window(lines: Lines) -> None:
     _, profile, _ = lines["active"]
-    window = build_windows(profile, resolve_preset(make_preset("active", None), profile).windowing)[
-        0
-    ]
+    window = build_windows(profile, preset(ProcessingMode.ACTIVE).windowing)[0]
     # Its longest wavelength 2 km: its nearest shot 1 km away, past the line's end.
     far_off = RidgeReading(
         fs=np.array([5.0, 10.0]),
@@ -244,9 +266,33 @@ def test_the_length_trial_slices_each_length_as_its_window_asks() -> None:
         records=[SimpleNamespace(duration=10.0)],
     )
 
-    def seconds(length: int) -> object:
-        sliced = sized_slicing(length, profile, 80.0)  # pyright: ignore[reportArgumentType]
-        return sliced["slicing"]
+    def sized(length: int) -> SliceSegments:
+        return sized_slicing(length, profile, 80.0)  # pyright: ignore[reportArgumentType]
 
-    assert seconds(15) == {"segment_duration": 2.62, "segment_step": 2.62}
-    assert seconds(61) == {"segment_duration": 10.0, "segment_step": 10.0}
+    assert sized(15) == SliceSegments(segment_duration=2.62, segment_step=2.62)
+    assert sized(61) == SliceSegments(segment_duration=10.0, segment_step=10.0)
+
+
+def test_a_passive_lines_segments_are_sized_to_each_length(lines: Lines) -> None:
+    _, profile, _ = lines["passive"]
+    processing = preset(ProcessingMode.PASSIVE)
+
+    at = at_length(processing, profile, 9)
+
+    sized = sized_slicing(9, profile, SignalLimits().min_group_velocity)
+    assert at.windowing == processing.windowing.replace(length=9)
+    assert at.windows.first(SliceSegments) == sized
+    assert [(choice.setting, choice.value) for choice in slicing_choices(at)] == [
+        ("slicing.segment_duration", f"{sized.segment_duration:g}"),
+        ("slicing.segment_step", f"{sized.segment_step:g}"),
+    ]
+
+
+def test_a_line_of_shots_has_no_segments_to_size(lines: Lines) -> None:
+    _, profile, _ = lines["active"]
+    processing = preset(ProcessingMode.ACTIVE)
+
+    at = at_length(processing, profile, 9)
+
+    assert at == processing.replace(windowing=processing.windowing.replace(length=9))
+    assert slicing_choices(at) == ()

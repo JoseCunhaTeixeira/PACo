@@ -7,23 +7,19 @@ from collections.abc import Mapping, Sequence
 from pathlib import Path
 
 import numpy as np
-from sigpipe.algorithms.presets import (
-    ActivePreset,
-    PassivePreset,
-    apply_overrides,
-    resolve_preset,
-    stage_kwargs,
-)
 from sigpipe.algorithms.windowing import apply_exclusions, build_windows
 from sigpipe.algorithms.windowing.building import Geometry, window_shots
-from sigpipe.dataio.run import RecordOutcome, RunError, load_image
-from sigpipe.dataio.run.finding import RECORDS_FOLDER
+from sigpipe.dataio.run import load_image
 from sigpipe.objects.dispersion import WaveType
 from sigpipe.objects.limits import SignalLimits
 from sigpipe.objects.model import Model
 from sigpipe.objects.profile import ProcessingMode, Profile
 from sigpipe.objects.window import Exclusions, Window
-from sigpipe.runs.processing import GEOMETRIES, process_windows, window_folder
+from sigpipe.pipelines.line.folder import RECORDS_FOLDER, window_folder
+from sigpipe.pipelines.line.manifest import RecordOutcome, RunError
+from sigpipe.pipelines.line.processing import LineProcessing
+from sigpipe.pipelines.line.runner import GEOMETRIES, process_windows
+from sigpipe.pipelines.steps.processing import SliceSegments
 
 from paco.workflow.images import from_dispersion_image
 from paco.workflow.reading import (
@@ -40,10 +36,10 @@ from paco.workflow.record import Choice
 LADDER = (5, 7, 9, 11, 13, 15, 17, 21, 25, 33, 41, 47)
 # Inside the run's folder: each length's images, <length>/xmid_<x>/.
 TRIALS_FOLDER = "trials"
-# The waves the workflow's lines are of, its images': PAC's, Rayleigh waves.
+# The waves the workflow's lines are of, its picks': PAC's, Rayleigh waves, as sigpipe's presets
+# image them.
 WAVE_TYPE: WaveType = "rayleigh"
 
-type Preset = ActivePreset | PassivePreset
 # A record's traces: their distance from its shot (m) and their SNR (dB), sigpipe's trace_snrs.
 type Snrs = tuple[np.ndarray, np.ndarray]
 # A window's bound on its shots' distance from its middle (m; None: none), and why.
@@ -64,8 +60,8 @@ class LineLength(Model):
 
 def line_length(
     profile: Profile,
-    input_dir: Path,
-    preset: Preset,
+    profile_folder: Path,
+    processing: LineProcessing,
     records: tuple[RecordOutcome, ...],
     run_folder: Path,
     workers: int,
@@ -74,13 +70,12 @@ def line_length(
     stop: threading.Event | None = None,
 ) -> tuple[LineLength, dict[float, RidgeReading]]:
     """The line's window length among `lengths` (ladder: those up to half its receivers), and the
-    readings of its windows' images, by xmid (its records' files in its folder under
-    `input_dir`). Every length's windows are imaged from the run's
-    preprocessed `records` into <run_folder>/TRIALS_FOLDER/<length>/ and read; at the xmids every
-    length holds (the longest's, each length's nearest window there), the length read clean at
-    the most is kept, the most consistent on a tie, then the shorter (choose_line_length); the
-    run's `exclusions` left out of every window. RunError where no length fits the line, or none
-    gives a window with a shot."""
+    readings of its windows' images, by xmid (its records' files in `profile_folder`). Every
+    length's windows are imaged from the run's preprocessed `records` into
+    <run_folder>/TRIALS_FOLDER/<length>/ and read; at the xmids every length holds (the longest's,
+    each length's nearest window there), the length read clean at the most is kept, the most
+    consistent on a tie, then the shorter (choose_line_length); the run's `exclusions` left out of
+    every window. RunError where no length fits the line, or none gives a window with a shot."""
     fitting = ladder(lengths, len(profile.receivers))
     if not fitting:
         raise RunError(
@@ -89,7 +84,7 @@ def line_length(
         )
     tried: dict[int, tuple[list[Window], dict[float, RidgeReading]]] = {}
     for length in fitting:
-        at = at_length(preset, profile, length)
+        at = at_length(processing, profile, length)
         windows = build_windows(profile, at.windowing)
         if windows:
             folder = run_folder / TRIALS_FOLDER / f"{length}"
@@ -98,7 +93,7 @@ def line_length(
                 read_images(
                     at,
                     profile,
-                    input_dir,
+                    profile_folder,
                     windows,
                     records,
                     run_folder,
@@ -127,32 +122,36 @@ def line_length(
     return LineLength(length=kept, why=why, windows=tuple(windows)), readings
 
 
-def at_length(preset: Preset, profile: Profile, length: int) -> Preset:
-    """`preset` with windows of `length` receivers; a passive line's segments sized to them
+def at_length(processing: LineProcessing, profile: Profile, length: int) -> LineProcessing:
+    """`processing` with windows of `length` receivers; a passive line's segments sized to them
     (sized_slicing: the slowest wave crossing the window ten times)."""
-    changes: dict[str, object] = {"windowing": {"length": length}}
-    if isinstance(preset, PassivePreset):
-        changes |= sized_slicing(length, profile, SignalLimits().min_group_velocity)
-    return resolve_preset(apply_overrides(preset, changes), profile)
+    sized = processing.replace(windowing=processing.windowing.replace(length=length))
+    if processing.mode != ProcessingMode.PASSIVE:
+        return sized
+    slicing = sized_slicing(length, profile, SignalLimits().min_group_velocity)
+    steps = tuple(
+        slicing if isinstance(step, SliceSegments) else step for step in sized.windows.steps
+    )
+    return sized.replace(windows=sized.windows.replace(steps=steps))
 
 
-def slicing_choices(preset: Preset) -> tuple[Choice, ...]:
+def slicing_choices(processing: LineProcessing) -> tuple[Choice, ...]:
     """A passive line's segments as at_length sized them, as the line's choices; none on a line
     of shots."""
-    if not isinstance(preset, PassivePreset):
+    slicing = processing.windows.first(SliceSegments)
+    if processing.mode != ProcessingMode.PASSIVE or slicing is None:
         return ()
-    slicing = stage_kwargs(preset, "slicing")
     why = "the slowest wave (min_group_velocity) crossing the window ten times, end to end"
-    return tuple(
-        Choice(setting=f"slicing.{name}", value=f"{slicing[name]:g}", why=why)
-        for name in ("segment_duration", "segment_step")
+    return (
+        Choice(setting="slicing.segment_duration", value=f"{slicing.segment_duration:g}", why=why),
+        Choice(setting="slicing.segment_step", value=f"{slicing.segment_step:g}", why=why),
     )
 
 
 def read_images(
-    preset: Preset,
+    processing: LineProcessing,
     profile: Profile,
-    input_dir: Path,
+    profile_folder: Path,
     windows: list[Window],
     records: tuple[RecordOutcome, ...],
     run_folder: Path,
@@ -166,19 +165,18 @@ def read_images(
     failed reads no ridge."""
     folder.mkdir(parents=True, exist_ok=True)
     outcomes = process_windows(
-        preset,
+        processing,
         profile,
-        input_dir,
+        profile_folder,
         windows,
         records,
         folder,
         workers,
-        wave_type=WAVE_TYPE,
         records_folder=run_folder / RECORDS_FOLDER,
         exclusions=exclusions,
         stop=stop,
     )
-    passive = isinstance(preset, PassivePreset)
+    passive = processing.mode == ProcessingMode.PASSIVE
     readings: dict[float, RidgeReading] = {}
     for window, outcome in zip(windows, outcomes, strict=True):
         image = (
@@ -311,9 +309,7 @@ def _geometry(window: Window, profile: Profile) -> tuple[float, float]:
 SEGMENT_CROSSINGS = 10.0
 
 
-def sized_slicing(
-    length: int, profile: Profile, min_velocity: float
-) -> dict[str, dict[str, float]]:
+def sized_slicing(length: int, profile: Profile, min_velocity: float) -> SliceSegments:
     """Segments for windows of `length` receivers, end to end, as long as the slowest wave takes
     to cross such a window `SEGMENT_CROSSINGS` times, within a tenth of a second and the
     shortest record."""
@@ -323,7 +319,7 @@ def sized_slicing(
     seconds = min(
         max(round(SEGMENT_CROSSINGS * (length - 1) * spacing / min_velocity, 2), 0.1), shortest
     )
-    return {"slicing": {"segment_duration": seconds, "segment_step": seconds}}
+    return SliceSegments(segment_duration=seconds, segment_step=seconds)
 
 
 def ladder(lengths: Sequence[int], receivers: int) -> tuple[int, ...]:

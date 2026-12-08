@@ -7,7 +7,6 @@ import numpy as np
 import pytest
 from sigpipe.algorithms.forward.families import Family
 from sigpipe.algorithms.imaging.phase_shift import phase_shift
-from sigpipe.algorithms.presets import make_preset
 from sigpipe.algorithms.windowing.building import build_windows
 from sigpipe.base.workspace import Folders
 from sigpipe.dataio.profile import load_profile
@@ -16,7 +15,14 @@ from sigpipe.objects.coordinate import Coordinate
 from sigpipe.objects.modeling import PassiveField, ShotContent
 from sigpipe.objects.wavelet import BandWavelet
 from sigpipe.objects.window import Window, Windowing
-from sigpipe.transformers.composites import window_correlations
+from sigpipe.pipelines.line.processing import window_records
+from sigpipe.pipelines.pipeline import Pipeline
+from sigpipe.pipelines.steps.processing import (
+    ApodizeHanning,
+    CorrelateActiveShot,
+    StackLinear,
+    StackPhaseWeighted,
+)
 from synthlines.config import DrawnGround, LineFile, Noise, Receivers, Record, Shots, Source
 from synthlines.dataio.run import write_run
 from synthlines.lines import Line, make_line
@@ -159,15 +165,11 @@ def test_a_passive_active_window_is_imaged_from_its_shots_correlations(
     )  # fmt: skip
 
     # PAC's pipeline: each shot's gather correlated with the receiver nearest its shot, the
-    # correlations stacked (PAC's stage, or linearly), then the phase shift from the first.
-    stage = (
-        {"method": "phase_weighted", "coherence_power": 2}
-        if stacking == "phase_weighted"
-        else {"method": "linear"}
-    )
-    preset = make_preset("passive-active", {"stacking": stage})
+    # correlations stacked (PAC's step, or linearly), then the phase shift from the first.
+    stack = StackPhaseWeighted(coherence_power=2) if stacking == "phase_weighted" else StackLinear()
+    correlating = Pipeline(steps=(ApodizeHanning(taper_fraction=0.1), CorrelateActiveShot(), stack))
     # The line's records are the streams of its shots, their sources and receivers known.
-    stacked = window_correlations(preset, window, line.records)  # pyright: ignore[reportArgumentType]
+    (stacked,) = correlating.run(window_records(window, line.records))
     x = line.receiver_positions[np.array(window.receiver_indices)]
     _, _, expected = phase_shift(
         stacked.amplitudes[1:],

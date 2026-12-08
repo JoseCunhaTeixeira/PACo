@@ -6,11 +6,10 @@ from pathlib import Path
 
 from sigpipe.algorithms.picking.line import WindowLabels
 from sigpipe.dataio.dispersion.modes import label_run, labels_said, mode_curves, save_modes
-from sigpipe.dataio.run.finding import IMAGE_FILE
 from sigpipe.objects.dispersion import DispersionCurve, mode_name
 from sigpipe.objects.picking import LineRules, Picking
 from sigpipe.objects.window import Window
-from sigpipe.runs.processing import window_folder
+from sigpipe.pipelines.line.folder import IMAGE_FILE, window_folder
 
 from paco.workflow.record import Choice
 from paco.workflow.windows import WAVE_TYPE

@@ -31,9 +31,9 @@ def load_failures(roots: Sequence[Path]) -> dict[str, str]:
 
 
 def test_same_outputs_ignores_times_run_ids_and_roots(tmp_path: Path) -> None:
-    for side, run, at in (
-        ("a", "20261204-004624-2666", "2026-12-04T00:51:50.24Z"),
-        ("b", "20261205-101010-abcd", "2026-12-05T10:10:10Z"),
+    for side, run, at, seconds in (
+        ("a", "20261204-004624-2666", "2026-12-04T00:51:50.24Z", 1.0),
+        ("b", "20261205-101010-abcd", "2026-12-05T10:10:10Z", 2.5),
     ):
         folder = tmp_path / side / "line" / run
         folder.mkdir(parents=True)
@@ -42,12 +42,24 @@ def test_same_outputs_ignores_times_run_ids_and_roots(tmp_path: Path) -> None:
                 {
                     "run_id": run,
                     "started_at": at,
-                    "duration_s": 1.0,
+                    "duration": seconds,
+                    "duration_s": seconds,
                     "folder": str(folder),
                     "windows": 3,
                 }
             )
         )
+    assert differences(tmp_path / "a", tmp_path / "b") == []
+
+
+def test_same_outputs_ignores_the_times_of_the_files_a_product_is_made_of(tmp_path: Path) -> None:
+    # A line's product, made again: the same window files, written at other times.
+    for side, written in (("a", 1_765_000_000_000_000_000), ("b", 1_765_000_123_000_000_000)):
+        (tmp_path / side).mkdir()
+        with h5py.File(tmp_path / side / "PseudoSections_0000.hdf5", "w") as file:
+            file["energies"] = np.array([1.0, 2.0])
+            file.attrs["made_of"] = json.dumps({"windows/xmid_0001/Image.hdf5": written})
+            file.attrs["position"] = json.dumps({"x": 1.0})
     assert differences(tmp_path / "a", tmp_path / "b") == []
 
 

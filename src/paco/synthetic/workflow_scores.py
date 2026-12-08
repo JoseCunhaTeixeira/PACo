@@ -9,10 +9,11 @@ from pathlib import Path
 import numpy as np
 from sigpipe.base.workspace import Folders
 from sigpipe.dataio.dispersion.picks import load_curves
-from sigpipe.dataio.run.finding import xmid_of
 from sigpipe.objects.model import Model
 from sigpipe.objects.modeling import PassiveField
 from sigpipe.objects.profile import ProcessingMode
+from sigpipe.pipelines.line.folder import xmid_of
+from sigpipe.pipelines.line.processing import preset
 from synthlines.config import LineFile
 from synthlines.dataio.run import write_run
 from synthlines.lines import Line, make_line
@@ -51,7 +52,7 @@ def score_line(file: LineFile, scratch: Path, workers: int = 1) -> LineScores:
     write_run(line, scratch / "input" / "line")
     workspace = Folders(input_dir=scratch / "input", output_dir=scratch / "output", workers=workers)
     started = time.perf_counter()
-    run = run_line("line", ProcessingMode(file.mode), None, workspace)
+    run = run_line("line", preset(ProcessingMode(file.mode)), workspace)
     seconds = time.perf_counter() - started
     length = int(next(choice.value for choice in run.line if choice.setting == "windowing.length"))
     if file.mode == "passive":

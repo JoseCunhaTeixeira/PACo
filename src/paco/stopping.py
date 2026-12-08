@@ -4,8 +4,8 @@ variable, and gives it a new event for each answer; a tool call pins the event o
 runs in (a later answer's cannot restart it), and work it starts in another thread keeps that
 event (bound).
 
-The work reads the event where it waits on its tasks (sigpipe.runs.stopping): at once, what
-finished kept, nothing half-written. Without a host that sets a Signal (the MCP server alone)
+The work reads the event where it waits on its tasks (sigpipe.pipelines.line.stopping): at once,
+what finished kept, nothing half-written. Without a host that sets a Signal (the MCP server alone)
 nothing can stop."""
 
 from __future__ import annotations

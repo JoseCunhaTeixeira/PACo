@@ -22,15 +22,10 @@ from sigpipe.dataio.petro_model.files import (
     load_petro_model,
     load_rock_physics,
 )
-from sigpipe.dataio.run.finding import IMAGE_FILE, load_image, window_folders
+from sigpipe.dataio.run import load_image
 from sigpipe.dataio.run.history import read_changes
-from sigpipe.dataio.run.models import RunManifest
-
-MANIFEST = "run.json"
-
-
-def _manifest(run: Path) -> RunManifest:
-    return RunManifest.model_validate_json((run / MANIFEST).read_text(encoding="utf-8"))
+from sigpipe.pipelines.line.folder import IMAGE_FILE, MANIFEST_FILE, window_folders
+from sigpipe.pipelines.line.manifest import RunManifest
 
 
 def _window_loaders(folder: Path) -> list[Callable[[], object]]:
@@ -63,8 +58,8 @@ def load_failures(roots: Sequence[Path]) -> dict[str, str]:
             return None
 
     for root in roots:
-        for run in sorted(manifest.parent for manifest in root.rglob(MANIFEST)):
-            attempt(run, partial(_manifest, run))
+        for run in sorted(manifest.parent for manifest in root.rglob(MANIFEST_FILE)):
+            attempt(run, partial(RunManifest.load, run / MANIFEST_FILE))
             for name in attempt(run, partial(window_folders, run)) or []:
                 for load in _window_loaders(run / name):
                     attempt(run / name, load)
