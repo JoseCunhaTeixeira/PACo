@@ -37,10 +37,9 @@ from matplotlib.figure import Figure
 from sigpipe.algorithms.forward.waveform.modal.paths import GRID
 from sigpipe.algorithms.imaging.phase_shift import phase_shift
 from sigpipe.algorithms.windowing.building import build_windows
-from sigpipe.base.workspace import Folders
-from sigpipe.dataio.profile import load_profile
 from sigpipe.objects.ground import LateralChange, LineGround
 from sigpipe.objects.modeling import PassiveField
+from sigpipe.objects.profile_folder import read_profile
 from sigpipe.objects.window import Window, Windowing
 from synthlines.config import LineFile
 from synthlines.dataio.run import write_run
@@ -186,9 +185,9 @@ def draw_sheet(line: Line, library_index: int, number: int, of: int, scratch: Pa
 def chosen_windows(line: Line, w: int, scratch: Path) -> list[Window]:
     """The first, middle and last windows of `w` receivers that PAC builds on the line's profile,
     written under `scratch` (its records' names are the line's)."""
-    write_run(line, scratch / "input" / "line")
-    folders = Folders(input_dir=scratch / "input", output_dir=scratch / "output", workers=1)
-    windows = build_windows(load_profile("line", folders), Windowing(length=w))
+    profile_folder = scratch / "input" / "line"
+    write_run(line, profile_folder)
+    windows = build_windows(read_profile(profile_folder), Windowing(length=w))
     if not windows:
         raise ValueError(f"No window of {w} receivers has a shot on {line.file}")
     return [windows[0], windows[len(windows) // 2], windows[-1]]

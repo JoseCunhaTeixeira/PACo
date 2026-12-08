@@ -7,10 +7,10 @@ from pathlib import Path
 import pytest
 from obspy import read
 from sigpipe.algorithms.tasks import Stopped
-from sigpipe.base.workspace import Folders
-from sigpipe.dataio.dispersion.picks import PseudoSections, load_curves
+from sigpipe.dataio.dispersion.picks import load_curves
 from sigpipe.dataio.run.products import load_product
 from sigpipe.objects.dispersion import pseudo_section
+from sigpipe.objects.products import PseudoSections
 from sigpipe.objects.profile import ProcessingMode, Profile
 from sigpipe.pipelines.line.folder import IMAGE_FILE, window_folders, xmid_of
 from sigpipe.pipelines.line.manifest import RunManifest
@@ -26,12 +26,12 @@ from paco.workflow import run as running
 from paco.workflow.record import read_record
 from paco.workflow.run import run_line
 
-Lines = dict[str, tuple[Line, Profile, Folders]]
+Lines = dict[str, tuple[Line, Profile, Path]]
 
 
-def _output(folders: Folders, tmp_path: Path) -> Folders:
-    """The line's input, its runs written in `tmp_path`."""
-    return Folders(input_dir=folders.input_dir, output_dir=tmp_path / "output", workers=WORKERS)
+def _runs_folder(tmp_path: Path) -> Path:
+    """Where the line's runs are made in `tmp_path`: an output folder's, the profile's."""
+    return tmp_path / "output" / "line"
 
 
 def _manifest(folder: Path) -> RunManifest:
@@ -40,9 +40,9 @@ def _manifest(folder: Path) -> RunManifest:
 
 @pytest.mark.parametrize("mode", ["active", "passive-active", "passive"])
 def test_a_line_runs_end_to_end(lines: Lines, mode: str, tmp_path: Path) -> None:
-    workspace = _output(lines[mode][2], tmp_path)
-    run = run_line("line", preset(ProcessingMode(mode)), workspace)
-    folder = workspace.output_dir / "line" / run.run_id
+    runs_folder = _runs_folder(tmp_path)
+    run = run_line(preset(ProcessingMode(mode)), lines[mode][2], runs_folder, workers=WORKERS)
+    folder = runs_folder / run.run_id
     assert read_record(folder) == run
     manifest = _manifest(folder)
     length = next(choice for choice in run.line if choice.setting == "windowing.length")
@@ -73,17 +73,17 @@ def test_a_line_runs_end_to_end(lines: Lines, mode: str, tmp_path: Path) -> None
 
 
 def test_a_failing_record_is_recorded_and_left_out(lines: Lines, tmp_path: Path) -> None:
-    folders = lines["active"][2]
-    shutil.copytree(folders.input_dir, tmp_path / "input")
-    workspace = Folders(input_dir=tmp_path / "input", output_dir=tmp_path / "output", workers=2)
-    path = workspace.input_dir / "line" / "3.mseed"
+    profile_folder = tmp_path / "input" / "line"
+    shutil.copytree(lines["active"][2], profile_folder)
+    runs_folder = _runs_folder(tmp_path)
+    path = profile_folder / "3.mseed"
     stream = read(path)
     stream[5].data = stream[5].data[:10]  # one trace cut short: the record is not read whole
     stream.write(path, format="MSEED")
-    run = run_line("line", preset(ProcessingMode.ACTIVE), workspace)
+    run = run_line(preset(ProcessingMode.ACTIVE), profile_folder, runs_folder, workers=2)
     (failure,) = [failure for failure in run.failures if failure.where == "3.mseed"]
     assert failure.error.startswith("ValueError")
-    manifest = _manifest(workspace.output_dir / "line" / run.run_id)
+    manifest = _manifest(runs_folder / run.run_id)
     assert manifest.exclusions.records == ("3.mseed",)
     assert any(window.status == "succeeded" for window in manifest.windows)
 
@@ -91,43 +91,44 @@ def test_a_failing_record_is_recorded_and_left_out(lines: Lines, tmp_path: Path)
 def test_a_stopped_run_leaves_nothing(
     lines: Lines, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    workspace = _output(lines["active"][2], tmp_path)
+    runs_folder = _runs_folder(tmp_path)
 
     def stopped(*_: object) -> None:
         raise Stopped()
 
     monkeypatch.setattr(running, "pick_mode_0", stopped)
     with pytest.raises(Stopped):
-        run_line("line", preset(ProcessingMode.ACTIVE), workspace)
-    assert list((workspace.output_dir / "line").iterdir()) == []
+        run_line(preset(ProcessingMode.ACTIVE), lines["active"][2], runs_folder, workers=WORKERS)
+    assert list(runs_folder.iterdir()) == []
 
 
 def test_a_line_too_short_for_a_window_is_refused_before_its_run(tmp_path: Path) -> None:
+    profile_folder = tmp_path / "input" / "line"
     write_run(
         make_line(FILES["active"].replace(receivers=Receivers(count=4, spacing=4.0))),
-        tmp_path / "input" / "line",
+        profile_folder,
     )
-    workspace = Folders(input_dir=tmp_path / "input", output_dir=tmp_path / "output", workers=2)
+    runs_folder = _runs_folder(tmp_path)
     with pytest.raises(LineError, match="4 receivers"):
-        run_line("line", preset(ProcessingMode.ACTIVE), workspace)
-    assert not (workspace.output_dir / "line").exists()
+        run_line(preset(ProcessingMode.ACTIVE), profile_folder, runs_folder, workers=2)
+    assert not runs_folder.exists()
 
 
 def test_the_settings_the_workflow_chooses_are_refused_in_the_processing(
     lines: Lines, tmp_path: Path
 ) -> None:
-    workspace = _output(lines["active"][2], tmp_path)
+    runs_folder = _runs_folder(tmp_path)
     processing = preset(ProcessingMode.ACTIVE)
     longer = processing.replace(windowing=processing.windowing.replace(length=13))
     with pytest.raises(ValueError, match=r"windowing\.length"):
-        run_line("line", longer, workspace)
-    assert not (workspace.output_dir / "line").exists()
+        run_line(longer, lines["active"][2], runs_folder, workers=WORKERS)
+    assert not runs_folder.exists()
 
 
 def test_a_passive_lines_segments_are_the_workflows_choice_too(
     lines: Lines, tmp_path: Path
 ) -> None:
-    workspace = _output(lines["passive"][2], tmp_path)
+    runs_folder = _runs_folder(tmp_path)
     processing = preset(ProcessingMode.PASSIVE)
     steps = tuple(
         step.replace(segment_duration=2.0) if isinstance(step, SliceSegments) else step
@@ -135,15 +136,18 @@ def test_a_passive_lines_segments_are_the_workflows_choice_too(
     )
     with pytest.raises(ValueError, match=r"SliceSegments\.segment_duration"):
         run_line(
-            "line", processing.replace(windows=processing.windows.replace(steps=steps)), workspace
+            processing.replace(windows=processing.windows.replace(steps=steps)),
+            lines["passive"][2],
+            runs_folder,
+            workers=WORKERS,
         )
-    assert not (workspace.output_dir / "line").exists()
+    assert not runs_folder.exists()
 
 
 def test_a_processing_imaging_other_waves_than_the_workflow_picks_is_refused(
     lines: Lines, tmp_path: Path
 ) -> None:
-    workspace = _output(lines["active"][2], tmp_path)
+    runs_folder = _runs_folder(tmp_path)
     processing = preset(ProcessingMode.ACTIVE)
     steps = tuple(
         step.replace(wave_type="love") if isinstance(step, DispersionPhaseShift) else step
@@ -151,18 +155,24 @@ def test_a_processing_imaging_other_waves_than_the_workflow_picks_is_refused(
     )
     with pytest.raises(ValueError, match=r"DispersionPhaseShift\.wave_type .*\(rayleigh\)"):
         run_line(
-            "line", processing.replace(windows=processing.windows.replace(steps=steps)), workspace
+            processing.replace(windows=processing.windows.replace(steps=steps)),
+            lines["active"][2],
+            runs_folder,
+            workers=WORKERS,
         )
-    assert not (workspace.output_dir / "line").exists()
+    assert not runs_folder.exists()
 
 
 def test_the_settings_the_workflow_leaves_are_the_processings(lines: Lines, tmp_path: Path) -> None:
-    workspace = _output(lines["active"][2], tmp_path)
+    runs_folder = _runs_folder(tmp_path)
     processing = preset(ProcessingMode.ACTIVE)
     run = run_line(
-        "line", processing.replace(windowing=processing.windowing.replace(step=2)), workspace
+        processing.replace(windowing=processing.windowing.replace(step=2)),
+        lines["active"][2],
+        runs_folder,
+        workers=WORKERS,
     )
-    manifest = _manifest(workspace.output_dir / "line" / run.run_id)
+    manifest = _manifest(runs_folder / run.run_id)
     assert manifest.processing.windowing.step == 2
     length = manifest.processing.windowing.length
     assert manifest.position_count == len(range(0, RECEIVERS - length + 1, 2))

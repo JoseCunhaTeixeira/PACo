@@ -66,8 +66,8 @@ def test_same_outputs_ignores_the_times_of_the_files_a_product_is_made_of(tmp_pa
 def test_same_outputs_reports_a_changed_number(tmp_path: Path) -> None:
     for side, value in (("a", 1.0), ("b", 1.5)):
         (tmp_path / side).mkdir()
-        np.savez(tmp_path / side / "Spectrum_0000.npz", f=np.array([value]))
-    assert differences(tmp_path / "a", tmp_path / "b") == ["Spectrum_0000.npz: f differs"]
+        np.savez(tmp_path / side / "Samples_0000.npz", f=np.array([value]))
+    assert differences(tmp_path / "a", tmp_path / "b") == ["Samples_0000.npz: f differs"]
 
 
 def test_same_outputs_takes_a_file_numpy_cannot_read_as_a_whole(tmp_path: Path) -> None:

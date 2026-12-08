@@ -8,11 +8,10 @@ import pytest
 from sigpipe.algorithms.forward.families import Family
 from sigpipe.algorithms.imaging.phase_shift import phase_shift
 from sigpipe.algorithms.windowing.building import build_windows
-from sigpipe.base.workspace import Folders
-from sigpipe.dataio.profile import load_profile
 from sigpipe.objects.acquisition import LinearAcquisition
 from sigpipe.objects.coordinate import Coordinate
 from sigpipe.objects.modeling import PassiveField, ShotContent
+from sigpipe.objects.profile_folder import read_profile
 from sigpipe.objects.wavelet import BandWavelet
 from sigpipe.objects.window import Window, Windowing
 from sigpipe.pipelines.line.processing import window_records
@@ -57,8 +56,7 @@ PASSIVE = SHOTS.replace(
 def line_and_windows(file: LineFile, folder: Path, length: int) -> tuple[Line, list[Window]]:
     line = make_line(file)
     write_run(line, folder / "input" / "line")
-    folders = Folders(input_dir=folder / "input", output_dir=folder / "output", workers=1)
-    profile = load_profile("line", folders)
+    profile = read_profile(folder / "input" / "line")
     return line, build_windows(profile, Windowing(length=length))
 
 
@@ -70,9 +68,7 @@ def traces(line: Line) -> dict[str, np.ndarray]:
 def test_a_window_keeps_the_shots_in_its_own_range(tmp_path: Path) -> None:
     line = make_line(SHOTS)
     write_run(line, tmp_path / "input" / "line")
-    profile = load_profile(
-        "line", Folders(input_dir=tmp_path / "input", output_dir=tmp_path / "output", workers=1)
-    )
+    profile = read_profile(tmp_path / "input" / "line")
     window = build_windows(profile, Windowing(length=5))[8]
 
     ranged = with_shot_range(window, profile, 4.0, 12.0)

@@ -5,7 +5,6 @@ from pathlib import Path
 
 import numpy as np
 import pytest
-from sigpipe.base.workspace import Folders
 from sigpipe.dataio.dispersion.picks import load_curves
 from sigpipe.dataio.run import load_image
 from sigpipe.objects.profile import ProcessingMode, Profile
@@ -20,16 +19,15 @@ from paco.synthetic.scoring import Mode0Score, mode_0_score, windows_within_5
 from paco.workflow.picking import pick_mode_0
 from paco.workflow.windows import TRIALS_FOLDER, line_length
 
-Lines = dict[str, tuple[Line, Profile, Folders]]
+Lines = dict[str, tuple[Line, Profile, Path]]
 
 
 def _imaged(lines: Lines, tmp_path: Path) -> tuple[Line, Profile, Path, list[Window]]:
     """The active line, its profile, and its windows of the line's length imaged in their run's
     folder (the length's trial)."""
-    line, profile, folders = lines["active"]
+    line, profile, profile_folder = lines["active"]
     folder = run_folder(tmp_path)
     processing = preset(ProcessingMode.ACTIVE)
-    profile_folder = folders.input_dir / profile.name
     records = preprocess_records(processing, profile, profile_folder, folder, WORKERS)
     chosen, _ = line_length(profile, profile_folder, processing, records, folder, WORKERS)
     return line, profile, folder / TRIALS_FOLDER / f"{chosen.length}", list(chosen.windows)

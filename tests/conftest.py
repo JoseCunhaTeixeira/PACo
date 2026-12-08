@@ -1,13 +1,9 @@
-import shutil
-from collections.abc import Callable, Iterator
+from collections.abc import Iterator
 from pathlib import Path
 
 import matplotlib
 import pytest
 from local_lines import ACTIVE, PASSIVE, link_active, link_passive, present
-from sigpipe.base.workspace import Folders
-from sigpipe.dataio.profile import load_profile
-from sigpipe.objects.profile import Profile
 from sigpipe.workers import one_thread_each
 
 from paco.llm.settings import ModelSettings
@@ -25,8 +21,6 @@ one_thread_each()
 DEMO_PROFILES = (ACTIVE, PASSIVE)
 SHOTS = ("101.dat", "117.dat", "133.dat", "149.dat", "165.dat", "181.dat", "197.dat")
 NOISE_RECORDS = 2
-
-type CopyDemo = Callable[[str, str], Path]
 
 
 @pytest.fixture(autouse=True)
@@ -50,48 +44,3 @@ def demo_input_dir(tmp_path_factory: pytest.TempPathFactory) -> Path:
     link_active(root, SHOTS)
     link_passive(root, NOISE_RECORDS)
     return root
-
-
-@pytest.fixture(scope="session")
-def profiles(demo_input_dir: Path) -> dict[str, Profile]:
-    """The test profiles, loaded once: profiles are frozen, so tests can share them."""
-    folders = Folders(input_dir=demo_input_dir, output_dir=demo_input_dir.parent / "output")
-    return {name: load_profile(name, folders) for name in DEMO_PROFILES}
-
-
-@pytest.fixture
-def demo_folders(demo_input_dir: Path, tmp_path: Path) -> Folders:
-    return Folders(input_dir=demo_input_dir, output_dir=tmp_path / "output")
-
-
-@pytest.fixture
-def input_dir(tmp_path: Path) -> Path:
-    path = tmp_path / "input"
-    path.mkdir()
-    return path
-
-
-@pytest.fixture
-def folders(input_dir: Path, tmp_path: Path) -> Folders:
-    return Folders(input_dir=input_dir, output_dir=tmp_path / "output")
-
-
-@pytest.fixture
-def copy_demo(demo_input_dir: Path, input_dir: Path) -> CopyDemo:
-    """Copy a test profile into `input_dir` under a new name, to be broken by a test.
-
-    YAML files are copied so tests can edit them; records are symlinked to avoid copying
-    tens of MB per test.
-    """
-
-    def copy(demo: str, name: str) -> Path:
-        destination = input_dir / name
-        destination.mkdir()
-        for path in (demo_input_dir / demo).iterdir():
-            if path.suffix == ".yaml":
-                shutil.copy(path, destination / path.name)
-            else:
-                (destination / path.name).symlink_to(path)
-        return destination
-
-    return copy

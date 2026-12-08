@@ -7,7 +7,6 @@ import time
 from pathlib import Path
 
 import numpy as np
-from sigpipe.base.workspace import Folders
 from sigpipe.dataio.dispersion.picks import load_curves
 from sigpipe.objects.model import Model
 from sigpipe.objects.modeling import PassiveField
@@ -49,10 +48,10 @@ def score_line(file: LineFile, scratch: Path, workers: int = 1) -> LineScores:
     window's receivers at PROBES frequencies over the source's band (its wavelet's; a passive
     line's noise field's), the curve read between its points."""
     line = make_line(file)
-    write_run(line, scratch / "input" / "line")
-    workspace = Folders(input_dir=scratch / "input", output_dir=scratch / "output", workers=workers)
+    profile_folder, runs_folder = scratch / "input" / "line", scratch / "output" / "line"
+    write_run(line, profile_folder)
     started = time.perf_counter()
-    run = run_line("line", preset(ProcessingMode(file.mode)), workspace)
+    run = run_line(preset(ProcessingMode(file.mode)), profile_folder, runs_folder, workers=workers)
     seconds = time.perf_counter() - started
     length = int(next(choice.value for choice in run.line if choice.setting == "windowing.length"))
     if file.mode == "passive":
@@ -62,7 +61,7 @@ def score_line(file: LineFile, scratch: Path, workers: int = 1) -> LineScores:
         low, high = file.source.wavelet.min_frequency, file.source.wavelet.max_frequency
     probes = np.linspace(low, high, PROBES)
     half = (length - 1) / 2 * file.receivers.spacing
-    run_folder = workspace.output_dir / "line" / run.run_id
+    run_folder = runs_folder / run.run_id
     folders = sorted(run.windows, key=xmid_of)
     scored = [_scored(line, run_folder / folder, half, probes) for folder in folders]
     return LineScores(

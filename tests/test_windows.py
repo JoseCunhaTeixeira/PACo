@@ -8,8 +8,7 @@ from typing import TypedDict
 
 import pytest
 from sigpipe.algorithms.windowing import build_windows
-from sigpipe.base.workspace import Folders
-from sigpipe.dataio.profile import load_profile
+from sigpipe.objects.profile_folder import read_profile
 from sigpipe.objects.window import Window, Windowing
 
 
@@ -54,8 +53,8 @@ def _describe(window: Window) -> WindowReference:
 
 
 @pytest.mark.parametrize("case", REFERENCE_CASES, ids=_case_id)
-def test_windows_match_pac(demo_folders: Folders, case: CaseReference) -> None:
-    profile = load_profile(case["profile"], demo_folders)
+def test_windows_match_pac(demo_input_dir: Path, case: CaseReference) -> None:
+    profile = read_profile(demo_input_dir / case["profile"])
     windows = build_windows(profile, Windowing.model_validate(case["params"]))
 
     assert len(windows) == len(case["windows"])
@@ -78,8 +77,8 @@ def test_reference_covers_skipped_windows() -> None:
 # ---------------------------------------------------------------- behaviour
 
 
-def test_passive_windows_use_the_first_receiver_as_source(demo_folders: Folders) -> None:
-    profile = load_profile("passive_test_profile", demo_folders)
+def test_passive_windows_use_the_first_receiver_as_source(demo_input_dir: Path) -> None:
+    profile = read_profile(demo_input_dir / "passive_test_profile")
     params = Windowing(length=24, step=24, min_distance=0, max_distance=1)
 
     for window in build_windows(profile, params):
@@ -88,9 +87,9 @@ def test_passive_windows_use_the_first_receiver_as_source(demo_folders: Folders)
 
 
 def test_windows_without_valid_shots_are_skipped_with_a_warning(
-    demo_folders: Folders, caplog: pytest.LogCaptureFixture
+    demo_input_dir: Path, caplog: pytest.LogCaptureFixture
 ) -> None:
-    profile = load_profile("active_test_profile", demo_folders)
+    profile = read_profile(demo_input_dir / "active_test_profile")
     params = Windowing(length=24, step=6, min_distance=0.5, max_distance=20)
 
     with caplog.at_level(logging.WARNING, logger="paco.windows"):
@@ -100,8 +99,8 @@ def test_windows_without_valid_shots_are_skipped_with_a_warning(
     assert sum("No valid shots" in message for message in caplog.messages) == 13 - 4
 
 
-def test_length_longer_than_the_line_is_rejected(demo_folders: Folders) -> None:
-    profile = load_profile("active_test_profile", demo_folders)
+def test_length_longer_than_the_line_is_rejected(demo_input_dir: Path) -> None:
+    profile = read_profile(demo_input_dir / "active_test_profile")
     params = Windowing(length=97, step=1, min_distance=0, max_distance=100)
 
     with pytest.raises(ValueError, match=r"length \(97\) exceeds the 96 receivers"):

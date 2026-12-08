@@ -27,7 +27,7 @@ def test_openai_chat_sends_the_conversation_and_reads_tool_calls() -> None:
                 {
                     "id": "call_1",
                     "type": "function",
-                    "function": {"name": "list_profiles", "arguments": "{}"},
+                    "function": {"name": "profile_names", "arguments": "{}"},
                 }
             ],
         }
@@ -49,7 +49,7 @@ def test_openai_chat_sends_the_conversation_and_reads_tool_calls() -> None:
     )
     messages: list[ChatCompletionMessageParam] = [{"role": "user", "content": "Profiles?"}]
     tools: list[ChatCompletionFunctionToolParam] = [
-        {"type": "function", "function": {"name": "list_profiles", "parameters": {}}}
+        {"type": "function", "function": {"name": "profile_names", "parameters": {}}}
     ]
 
     async def ask() -> Reply:
@@ -57,7 +57,7 @@ def test_openai_chat_sends_the_conversation_and_reads_tool_calls() -> None:
 
     reply = anyio.run(ask)
 
-    assert reply == Reply(content="", tool_calls=(ToolCall("call_1", "list_profiles", "{}"),))
+    assert reply == Reply(content="", tool_calls=(ToolCall("call_1", "profile_names", "{}"),))
     (request,) = requests
     assert request.url.path == "/v1/chat/completions"
     assert request.headers["authorization"] == "Bearer secret"

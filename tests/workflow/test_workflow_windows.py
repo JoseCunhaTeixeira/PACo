@@ -8,10 +8,9 @@ import numpy as np
 import pytest
 from sigpipe.algorithms.measures.traces import snr_reach, trace_snrs
 from sigpipe.algorithms.windowing import build_windows
-from sigpipe.base.workspace import Folders
-from sigpipe.dataio.profile import load_profile
 from sigpipe.objects.limits import SignalLimits
 from sigpipe.objects.profile import ProcessingMode, Profile
+from sigpipe.objects.profile_folder import read_profile
 from sigpipe.objects.window import Exclusions, Window, Windowing
 from sigpipe.pipelines.line.folder import window_folder
 from sigpipe.pipelines.line.manifest import RunError
@@ -36,7 +35,7 @@ from paco.workflow.windows import (
     window_range,
 )
 
-Lines = dict[str, tuple[Line, Profile, Folders]]
+Lines = dict[str, tuple[Line, Profile, Path]]
 
 
 class _Chosen:
@@ -46,8 +45,7 @@ class _Chosen:
     def __init__(
         self, lines: Lines, mode: str, tmp_path: Path, processing: LineProcessing | None = None
     ) -> None:
-        _, self.profile, folders = lines[mode]
-        self.profile_folder = folders.input_dir / self.profile.name
+        _, self.profile, self.profile_folder = lines[mode]
         self.folder = run_folder(tmp_path)
         self.processing = processing or preset(ProcessingMode(mode))
         self.records = preprocess_records(
@@ -70,10 +68,9 @@ def test_the_line_takes_the_length_read_clean_most(lines: Lines, mode: str, tmp_
 
 
 def test_a_line_no_length_fits_is_refused(lines: Lines, tmp_path: Path) -> None:
-    _, profile, folders = lines["active"]
+    _, profile, profile_folder = lines["active"]
     folder = run_folder(tmp_path)
     processing = preset(ProcessingMode.ACTIVE)
-    profile_folder = folders.input_dir / profile.name
     records = preprocess_records(processing, profile, profile_folder, folder, WORKERS)
     with pytest.raises(RunError, match="No window length"):
         line_length(profile, profile_folder, processing, records, folder, WORKERS, lengths=(47,))
@@ -205,9 +202,7 @@ def test_a_line_tries_the_ladders_lengths_up_to_half_its_receivers() -> None:
 
 
 def _window(demo_input_dir: Path) -> tuple[Profile, Window]:
-    profile = load_profile(
-        "active_test_profile", Folders(input_dir=demo_input_dir, output_dir=demo_input_dir)
-    )
+    profile = read_profile(demo_input_dir / "active_test_profile")
     return profile, build_windows(profile, Windowing(length=11, step=24))[1]
 
 

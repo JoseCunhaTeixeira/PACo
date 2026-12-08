@@ -38,11 +38,10 @@ import numpy as np
 from sigpipe.algorithms.measures.signal import line_reach
 from sigpipe.algorithms.measures.traces import trace_snrs
 from sigpipe.algorithms.windowing.building import build_windows
-from sigpipe.base.workspace import Folders
-from sigpipe.dataio.profile import load_profile
 from sigpipe.objects.limits import SignalLimits
 from sigpipe.objects.modeling import PassiveField
 from sigpipe.objects.profile import ProcessingMode, Profile
+from sigpipe.objects.profile_folder import read_profile
 from sigpipe.objects.window import Window, Windowing
 from sigpipe.pipelines.line.processing import preset
 from sigpipe.pipelines.steps.imaging import DispersionPhaseShift
@@ -147,10 +146,9 @@ def _prepared(file: LineFile, scratch: Path) -> _Line:
     name = hashlib.sha1(file.model_dump_json().encode()).hexdigest()[:12]
     folder = scratch / f"yardstick-{name}"
     shutil.rmtree(folder, ignore_errors=True)  # an earlier run's: the line is written anew
-    write_run(line, folder / "input" / "line")
-    profile = load_profile(
-        "line", Folders(input_dir=folder / "input", output_dir=folder / "output", workers=1)
-    )
+    profile_folder = folder / "input" / "line"
+    write_run(line, profile_folder)
+    profile = read_profile(profile_folder)
     passive = file.mode == "passive"
     if passive:
         noise_field = file.field or PassiveField()

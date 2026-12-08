@@ -11,10 +11,9 @@ from datetime import UTC, datetime
 from pathlib import Path
 
 from sigpipe.algorithms.tasks import check
-from sigpipe.base.workspace import Workspace
-from sigpipe.dataio.profile import load_profile
 from sigpipe.objects.limits import SignalLimits
 from sigpipe.objects.profile import Profile
+from sigpipe.objects.profile_folder import read_profile
 from sigpipe.objects.window import Exclusions
 from sigpipe.pipelines.line.folder import new_run_folder
 from sigpipe.pipelines.line.manifest import RecordOutcome, WindowOutcome
@@ -42,36 +41,31 @@ CHOSEN = {
 
 
 def run_line(
-    profile: str,
     processing: LineProcessing,
-    workspace: Workspace,
+    profile_folder: Path,
+    runs_folder: Path,
+    *,
+    workers: int,
     stop: threading.Event | None = None,
 ) -> WorkflowRun:
-    """`profile` run end to end by `processing`, in a new run folder of the workspace's; its
-    record, written there as workflow.json. `processing` is sigpipe's for its mode (`preset`)
-    with the user's settings: none of those the workflow chooses (CHOSEN) may differ from the
-    preset's, else ValueError. It is checked against the profile before anything runs
-    (check_line: LineError, every problem a line).
+    """The profile in `profile_folder` run end to end by `processing`, on `workers` processes, in a
+    new run folder of `runs_folder` (its profile's runs); its record, written there as
+    workflow.json. `processing` is sigpipe's for its mode (`preset`) with the user's settings:
+    none of those the workflow chooses (CHOSEN) may differ from the preset's, else ValueError. It
+    is checked against the profile before anything runs (check_line: LineError, every problem a
+    line).
 
     A record or a window that fails does not stop the run: a failed record is left out of the
     windows (the run's exclusions), every failure in the record. A line no window length fits,
     or whose windows hold no shot, raises RunError; a run stopped (`stop` set) raises Stopped.
     A run that does not finish leaves nothing."""
     _refuse_chosen(processing)
-    loaded = load_profile(profile, workspace)
-    check_line(processing, loaded)
+    profile = read_profile(profile_folder)
+    check_line(processing, profile)
     check(stop)
-    run_id, run_folder = new_run_folder(workspace.output_dir / profile)
+    run_id, run_folder = new_run_folder(runs_folder)
     try:
-        run = _run(
-            loaded,
-            workspace.input_dir / profile,
-            processing,
-            run_id,
-            run_folder,
-            workspace.workers,
-            stop,
-        )
+        run = _run(profile, profile_folder, processing, run_id, run_folder, workers, stop)
         write_record(run, run_folder)
     except BaseException:
         shutil.rmtree(run_folder, ignore_errors=True)
