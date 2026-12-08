@@ -15,7 +15,7 @@ import threading
 from collections.abc import Callable
 from dataclasses import dataclass, field
 
-from sigpipe.base.stopping import Stopped
+from sigpipe.algorithms.tasks import Stopped
 
 __all__ = ["SIGNAL", "Signal", "Stopped", "bound", "check", "current", "pin"]
 

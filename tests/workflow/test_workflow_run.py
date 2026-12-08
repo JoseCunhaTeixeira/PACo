@@ -9,7 +9,7 @@ from pathlib import Path
 import pytest
 from obspy import read
 from sigpipe.algorithms.presets import PresetError
-from sigpipe.base.stopping import Stopped
+from sigpipe.algorithms.tasks import Stopped
 from sigpipe.base.workspace import Folders
 from sigpipe.dataio.dispersion.picks import PseudoSections, load_curves
 from sigpipe.dataio.run import RunManifest, window_folders, xmid_of

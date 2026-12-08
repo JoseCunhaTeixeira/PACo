@@ -11,7 +11,7 @@ from datetime import UTC, datetime
 from pathlib import Path
 
 from sigpipe.algorithms.presets import apply_overrides, make_preset, resolve_preset
-from sigpipe.base.stopping import check
+from sigpipe.algorithms.tasks import check
 from sigpipe.base.workspace import Workspace
 from sigpipe.dataio.profile import load_profile
 from sigpipe.dataio.run import RecordOutcome, WindowOutcome

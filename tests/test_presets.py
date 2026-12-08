@@ -15,8 +15,8 @@ from sigpipe.algorithms.presets import (
     transformer_kwargs,
 )
 from sigpipe.algorithms.registries import WHITENING_METHODS
-from sigpipe.base.explaining import explain_errors
 from sigpipe.objects.acquisition import LinearAcquisition
+from sigpipe.objects.explaining import explain_errors
 from sigpipe.objects.inversion import FixedLayers, Sampling
 from sigpipe.objects.picking import Picking
 from sigpipe.objects.profile import Profile

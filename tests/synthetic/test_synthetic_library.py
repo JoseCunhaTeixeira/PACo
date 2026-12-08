@@ -20,7 +20,7 @@ from sigpipe.objects.ground import LateralChange
 from sigpipe.objects.model import Model
 from sigpipe.objects.modeling import ModeExcitation, PassiveField, ShotContent
 from sigpipe.objects.wavelet import BandWavelet
-from sigpipe.transformers.perturbing import BAD_KINDS
+from sigpipe.pipelines.steps.noises import BAD_KINDS
 from synthlines.config import DrawnGround, LineFile, Noise, Receivers, Record, Shots, Source
 from synthlines.lines import Line, make_line
 
