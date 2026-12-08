@@ -9,8 +9,7 @@ from obspy import read
 from sigpipe.algorithms.dispersion.sections import pseudo_section
 from sigpipe.applications.line.folder import IMAGE_FILE, window_folders, xmid_of
 from sigpipe.applications.line.manifest import RunManifest
-from sigpipe.applications.line.picking import load_curves
-from sigpipe.applications.line.picking_products import PseudoSections
+from sigpipe.applications.line.picking import PseudoSections, load_curves
 from sigpipe.applications.line.processing import LineError
 from sigpipe.applications.line.products import load_product
 from sigpipe.objects.acquisition.profile import ProcessingMode, Profile
