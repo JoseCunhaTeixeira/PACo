@@ -124,8 +124,8 @@ What it becomes (my calls, under "decide myself"):
   lobes filled, a gain (Ctrl+wheel), each trace to its peak or all to the gather's, zoom and pan.
   Copied into `synthlines/web`, each file saying it is adapted from PAC's (synthlines does not
   depend on PAC). The section stays an SVG (an editor's handles), the gathers a canvas.
-- Drawing freehand: a pen; a closed stroke is a smooth outline, an open one drawn left to right a
-  smooth layer, its points thinned to the cells.
+- No freehand pen (the user, 2026-12-08: removed): regions, the surface and the water table are
+  drawn by their points.
 - The water table: a drawn curve and its Vp (1_500 m/s by default); below it a cell's Vp is at
   least that, its Vs and density unchanged (as a line's water table). Both generators.
 - Topography: a drawn surface, no ground above it; each grid column's ground is the surface there

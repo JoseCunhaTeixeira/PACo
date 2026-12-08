@@ -182,9 +182,8 @@ The spec's "The user's feedback on the app" says what and why. Tasks 7–14 run 
    reason at its field, before any run.
 7. A surface drawn steeper than 45°, or crossing a region: the mesh still convex, the stations
    on the surface; a flat surface: the mesh and the records exactly as before.
-8. A freehand stroke that turns back in x, or one of two samples: no region, the reason said.
-9. A water table above the surface or below the section: the cells under it only.
-10. Dark theme: every plot (the section, its colour bar, the wiggles) readable.
+8. A water table above the surface or below the section: the cells under it only.
+9. Dark theme: every plot (the section, its colour bar, the wiggles) readable.
 
 ### Task 7: PAC's look
 
@@ -315,24 +314,17 @@ elevation; `Mesh.surface: Array` (top nodes, 2: r, z).
   before; the stations' and the source's z the surface's; the line's receivers' elevations.
 - [ ] GREEN; slow: SPECFEM2D on a gentle hill runs and holds (no growth). Commit.
 
-### Task 12: Freehand, the surface and the water table drawn
+### Task 12: The surface and the water table drawn
 
-**Files:** Create `web/src/stroke.ts` (+ `stroke.test.ts`). Modify `Section.tsx`, `App.tsx`,
-`edit.ts`, `icons.tsx`, `panels/Ground.tsx`, `model.ts`; e2e.
+The user, 2026-12-08: no freehand pen (it was this task's first part, removed).
 
-**Interfaces:** `thinned(points: Point[], tolerance: number): Point[]` (Ramer–Douglas–Peucker);
-`strokeRegion(points: Point[], shapes: Shapes): Region | string` (a smooth Body when the stroke
-ends within two cells of its start, a smooth Layer when it runs left to right, else the reason).
+**Files:** Modify `Section.tsx`, `App.tsx`, `edit.ts`, `icons.tsx`, `panels/Ground.tsx`,
+`model.ts`; e2e.
 
-- [ ] vitest RED then GREEN: thinned keeps the ends and drops points within the tolerance; a
-  closed stroke a smooth body; a left-to-right one a smooth layer; one turning back, or of two
-  samples, the reason.
-- [ ] The pen tool (D); the surface and water-table tools (clicks, or a stroke left to right; Enter
-  ends), their Ground panel parts (points, smooth, remove; the water table's Vp); the section
-  draws the surface in ink, empty above it, the water table dashed blue with its ▽; receivers
-  and shots stand on the surface.
-- [ ] e2e: a freehand outline becomes a smooth body; a surface drawn empties the cells above it
-  and lifts the receivers onto it. Commit.
+- [ ] The surface and water-table tools (clicks; Enter ends), their Ground panel parts (points,
+  smooth, remove; the water table's Vp); the section draws the surface in ink, empty above it, the
+  water table dashed blue with its ▽; receivers and shots stand on the surface.
+- [ ] e2e: a surface drawn empties the cells above it and lifts the receivers onto it. Commit.
 
 ### Task 14: Sources and receivers underground (the user, 2026-12-05: "place the sources or the sensors underground, I believe it is possible on specfem2d")
 
