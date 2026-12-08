@@ -73,7 +73,7 @@ Only what more than one repo uses, sigpipe included, goes into sigpipe; each add
     - gives its column at any x as a VelocityModel;
     - saved in HDF5, as sigpipe saves sections;
   - a section, for instance one PAC inverted;
-  - a drawn line ground: today's families, water table and lateral changes (varying, fault, channel).
+  - a drawn line ground: today's families and lateral changes (varying, fault, channel), dry (the user, 2026-12-08: elastic grounds are dry).
 
   Columns stay exact wherever the ground knows them, so the truth isn't cut to a grid's cells.
 - **`algorithms`**: the physics, on arrays and sigpipe objects:
@@ -96,7 +96,7 @@ Only what more than one repo uses, sigpipe included, goes into sigpipe; each add
 
 One YAML file sets up a line. Every key has a default except the ground, and unknown keys are errors. The builder names the keys, and each of today's 23 `LineSpec` options has a place:
 
-- `ground`: 1D layers written in the file, a grid file, a section file, or a drawn ground (family, lateral change, water table, seed).
+- `ground`: 1D layers written in the file, a grid file, a section file, or a drawn ground (family, lateral change, seed).
 - `mode`: active, passive or passive-active, with the passive noise field and traffic.
 - `receivers`: count and spacing.
 - `shots`: every n receivers or at given positions, at the receivers or between them.

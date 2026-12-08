@@ -126,8 +126,9 @@ What it becomes (my calls, under "decide myself"):
   depend on PAC). The section stays an SVG (an editor's handles), the gathers a canvas.
 - No freehand pen (the user, 2026-12-08: removed): regions, the surface and the water table are
   drawn by their points.
-- The water table: a drawn curve and its Vp (1_500 m/s by default); below it a cell's Vp is at
-  least that, its Vs and density unchanged (as a line's water table). Both generators.
+- The water table: a drawn curve, the soil regions' (their rock physics under it); an elastic
+  region is dry (the user, 2026-12-08: "You either model elastic models dry, or you model soil models with water table that are converted to elastic models through santiludo code"). A water table with no soil region is refused (nothing reads it). Both
+  generators.
 - Topography: a drawn surface, no ground above it; each grid column's ground is the surface there
   and its column starts at it (its position's z, sigpipe's top elevation); receivers and shots
   stand on it. SPECFEM2D's mesh follows it (no steeper than 45°, flat beside and under the
@@ -191,7 +192,7 @@ generic we could place several sources that will light up at different times"
   region's material is elastic (Vs, Vp, ρ given) or a soil (sigpipe's SoilType and N); a soil's
   Vp, Vs and ρ come column by column from santiludo's chain (van Genuchten, Hertz–Mindlin,
   Biot–Gassmann) under the drawn water table, and both generators see them through the grid. An
-  elastic region keeps Task 11's rule (Vp at least the water's under the table). SPECFEM2D's
+  elastic region is dry, whatever the water table. SPECFEM2D's
   poroelastic solver is not used: it needs porosity, permeability, viscosity and tortuosity per
   material, and its slow P wave a far smaller time step (the plan's Task 17).
 - What is not physical is refused: a water table at or above the surface, or steeper than 1 in 4

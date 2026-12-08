@@ -112,8 +112,10 @@ the free agent's atlas, which held single shots on one ground.
 - velocity inversions;
 - a stiff crust over soft soil;
 - thin layers;
-- shallow and deep bedrock;
-- a water table, with Vp jumping and Vs not.
+- shallow and deep bedrock.
+
+All dry: a water table is a soil model's, through the rock physics, never an elastic ground's
+(the user, 2026-12-08: "You either model elastic models dry, or you model soil models with water table that are converted to elastic models through santiludo code").
 
 Lines change along their length: gradually (a slope in layer depth or Vs), abruptly (a fault, a
 buried channel), or not at all. Each source-receiver path takes the ground between them (path

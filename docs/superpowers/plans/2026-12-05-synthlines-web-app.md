@@ -182,7 +182,8 @@ The spec's "The user's feedback on the app" says what and why. Tasks 7–14 run 
    reason at its field, before any run.
 7. A surface drawn steeper than 45°, or crossing a region: the mesh still convex, the stations
    on the surface; a flat surface: the mesh and the records exactly as before.
-8. A water table above the surface or below the section: the cells under it only.
+8. A water table above the surface or below the section: the soils' cells under it only, the
+   elastic regions dry.
 9. Dark theme: every plot (the section, its colour bar, the wiggles) readable.
 
 ### Task 7: PAC's look
@@ -295,6 +296,9 @@ the modes' frequencies its band.
 
 ### Task 11: The water table and the surface
 
+The user, 2026-12-08: elastic regions are dry, the water table the soils' only (the user, 2026-12-08: "You either model elastic models dry, or you model soil models with water table that are converted to elastic models through santiludo code"): WaterTable's
+`vp` and the wet cells' rule go (plan 4's Task 5d, which moves the drawing into sigpipe).
+
 **Files:** Modify `src/synthlines/app/shapes.py`, `app/server.py`, `grounds/kinds.py`
 (GridGround), `algorithms/mesh.py`, `algorithms/specfem.py`, `lines.py` (the receivers'
 elevations); tests in `tests/app/test_shapes.py`, `tests/grounds/test_kinds.py`,
@@ -322,7 +326,7 @@ The user, 2026-12-08: no freehand pen (it was this task's first part, removed).
 `model.ts`; e2e.
 
 - [ ] The surface and water-table tools (clicks; Enter ends), their Ground panel parts (points,
-  smooth, remove; the water table's Vp); the section draws the surface in ink, empty above it, the
+  smooth, remove; the water table for the soils); the section draws the surface in ink, empty above it, the
   water table dashed blue with its ▽; receivers and shots stand on the surface.
 - [ ] e2e: a surface drawn empties the cells above it and lifts the receivers onto it. Commit.
 
