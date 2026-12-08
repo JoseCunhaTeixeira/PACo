@@ -14,12 +14,12 @@ from sigpipe.algorithms.presets import (
     resolve_preset,
     stage_kwargs,
 )
-from sigpipe.algorithms.quality.measures import SignalLimits
 from sigpipe.algorithms.windowing import apply_exclusions, build_windows
 from sigpipe.algorithms.windowing.building import Geometry, window_shots
 from sigpipe.dataio.run import RecordOutcome, RunError, load_image
 from sigpipe.dataio.run.finding import RECORDS_FOLDER
 from sigpipe.objects.dispersion import WaveType
+from sigpipe.objects.limits import SignalLimits
 from sigpipe.objects.model import Model
 from sigpipe.objects.profile import ProcessingMode, Profile
 from sigpipe.objects.window import Exclusions, Window
@@ -132,7 +132,7 @@ def at_length(preset: Preset, profile: Profile, length: int) -> Preset:
     (sized_slicing: the slowest wave crossing the window ten times)."""
     changes: dict[str, object] = {"windowing": {"length": length}}
     if isinstance(preset, PassivePreset):
-        changes |= sized_slicing(length, profile, SignalLimits().vg_min)
+        changes |= sized_slicing(length, profile, SignalLimits().min_group_velocity)
     return resolve_preset(apply_overrides(preset, changes), profile)
 
 
@@ -142,7 +142,7 @@ def slicing_choices(preset: Preset) -> tuple[Choice, ...]:
     if not isinstance(preset, PassivePreset):
         return ()
     slicing = stage_kwargs(preset, "slicing")
-    why = "the slowest wave (vg_min) crossing the window ten times, end to end"
+    why = "the slowest wave (min_group_velocity) crossing the window ten times, end to end"
     return tuple(
         Choice(setting=f"slicing.{name}", value=f"{slicing[name]:g}", why=why)
         for name in ("segment_duration", "segment_step")

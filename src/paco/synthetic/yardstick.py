@@ -35,12 +35,13 @@ from functools import lru_cache
 from pathlib import Path
 
 import numpy as np
+from sigpipe.algorithms.measures.signal import line_reach
+from sigpipe.algorithms.measures.traces import trace_snrs
 from sigpipe.algorithms.presets import make_preset
-from sigpipe.algorithms.quality.measures import SignalLimits, line_reach
-from sigpipe.algorithms.quality.signal import trace_snrs
 from sigpipe.algorithms.windowing.building import build_windows
 from sigpipe.base.workspace import Folders
 from sigpipe.dataio.profile import load_profile
+from sigpipe.objects.limits import SignalLimits
 from sigpipe.objects.modeling import PassiveField
 from sigpipe.objects.profile import Profile
 from sigpipe.objects.window import Window, Windowing
@@ -165,7 +166,11 @@ def _prepared(file: LineFile, scratch: Path) -> _Line:
         # From each shot's time in its record, its trigger error, as the truth knows it.
         and (
             found := trace_snrs(
-                stream, limits.vg_min, limits.vg_max, limits.pad_s, line.truth.shot_time(name)
+                stream,
+                limits.min_group_velocity,
+                limits.max_group_velocity,
+                limits.window_padding,
+                line.truth.shot_time(name),
             )
         )
         is not None

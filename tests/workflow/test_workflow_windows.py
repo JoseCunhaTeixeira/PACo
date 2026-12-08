@@ -6,13 +6,13 @@ from types import SimpleNamespace
 
 import numpy as np
 import pytest
+from sigpipe.algorithms.measures.traces import snr_reach, trace_snrs
 from sigpipe.algorithms.presets import make_preset, resolve_preset
-from sigpipe.algorithms.quality.measures import SignalLimits
-from sigpipe.algorithms.quality.signal import snr_reach, trace_snrs
 from sigpipe.algorithms.windowing import build_windows
 from sigpipe.base.workspace import Folders
 from sigpipe.dataio.profile import load_profile
 from sigpipe.dataio.run import RunError
+from sigpipe.objects.limits import SignalLimits
 from sigpipe.objects.profile import ProcessingMode, Profile
 from sigpipe.objects.window import Exclusions, Window, Windowing
 from sigpipe.runs.measuring import record_reports
@@ -75,15 +75,20 @@ def test_active_windows_take_their_own_shot_ranges(lines: Lines, tmp_path: Path)
     run = _Chosen(lines, "active", tmp_path)
     # The records as sigpipe measured them: each trace's SNR before its muting, the line's reach.
     reports = record_reports(run.folder, run.records)
-    snrs = {name: one.snrs for name, one in reports.items() if one.snrs is not None}
+    snrs = {
+        name: (one.trace_distances, one.trace_snrs_db)
+        for name, one in reports.items()
+        if one.trace_distances is not None and one.trace_snrs_db is not None
+    }
     assert set(snrs) == {record.name for record in run.records}
-    reach = next(iter(reports.values())).reach_m
+    reach = next(iter(reports.values())).reach
     # As the workflow measured them itself before: on each record before its muting.
     limits = SignalLimits()
     before = [
         trace_snrs(
             unmuted_record(run.preset, record, run.profile, run.input_dir),
-            limits.vg_min, limits.vg_max, limits.pad_s, shot_time_s(run.preset, record),
+            limits.min_group_velocity, limits.max_group_velocity, limits.window_padding,
+            shot_time_s(run.preset, record),
         )
         for record in run.profile.records
     ]  # fmt: skip

@@ -19,7 +19,7 @@ from collections.abc import Mapping, Sequence
 from itertools import pairwise
 
 import numpy as np
-from sigpipe.algorithms.quality.signal import snr_reach
+from sigpipe.algorithms.measures.traces import snr_reach
 from sigpipe.objects.model import Array, Model
 
 from paco.workflow.images import WindowImage

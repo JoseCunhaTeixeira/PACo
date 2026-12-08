@@ -11,12 +11,12 @@ from datetime import UTC, datetime
 from pathlib import Path
 
 from sigpipe.algorithms.presets import apply_overrides, make_preset, resolve_preset
-from sigpipe.algorithms.quality.measures import SignalLimits
 from sigpipe.base.stopping import check
 from sigpipe.base.workspace import Workspace
 from sigpipe.dataio.profile import load_profile
 from sigpipe.dataio.run import RecordOutcome, WindowOutcome
 from sigpipe.dataio.run.writing import run_lock
+from sigpipe.objects.limits import SignalLimits
 from sigpipe.objects.profile import ProcessingMode, Profile
 from sigpipe.objects.window import Exclusions
 from sigpipe.runs.line import save_line, save_line_figures
@@ -109,9 +109,13 @@ def _run(
     exclusions = Exclusions(records=failed) if failed else None
     # The records as sigpipe measured them: each trace's SNR, and the line's reach.
     reports = record_reports(run_folder, records)
-    snrs = {name: report.snrs for name, report in reports.items() if report.snrs is not None}
+    snrs = {
+        name: (report.trace_distances, report.trace_snrs_db)
+        for name, report in reports.items()
+        if report.trace_distances is not None and report.trace_snrs_db is not None
+    }
     line: list[Choice] = []
-    reach = next(iter(reports.values())).reach_m if reports else None
+    reach = next(iter(reports.values())).reach if reports else None
     if reach is not None:
         preset = resolve_preset(
             apply_overrides(preset, {"windowing": {"max_distance": reach}}), profile
