@@ -92,7 +92,7 @@ uv run pytest -n 0 tests/test_agent.py            # one file, in one process
 uv run pre-commit install                         # lint, format, types and tests on commit
 ```
 
-The tests read PAC's test profiles, `active_test_profile` and `passive_test_profile` (in PAC's
+The tests read PAC's test profiles, `test_active_profile` and `test_passive_profile` (in PAC's
 `data/input`, beside this folder, or the folder `PACO_TEST_INPUT_DIR` names); without them, the
 tests that read them are skipped.
 

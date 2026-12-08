@@ -1,6 +1,6 @@
 """The lines the tests read: PAC's test profiles, in PAC's data folder (../PAC/data/input), or the
-folder PACO_TEST_INPUT_DIR names. active_test_profile: 96 receivers 1.5 m apart and 25 shots of
-3 s, 6 m apart; passive_test_profile: 10 records of ambient noise, 120 s long, on the same
+folder PACO_TEST_INPUT_DIR names. test_active_profile: 96 receivers 1.5 m apart and 25 shots of
+3 s, 6 m apart; test_passive_profile: 10 records of ambient noise, 120 s long, on the same
 receivers. Each suite links the shots and records it reads into a folder of its own, by name: the
 same data from a folder holding the whole lines."""
 
@@ -15,8 +15,8 @@ LOCAL_INPUT_DIR = Path(
     os.environ.get("PACO_TEST_INPUT_DIR")
     or Path(__file__).resolve().parents[2] / "PAC" / "data" / "input"
 )
-ACTIVE = "active_test_profile"
-PASSIVE = "passive_test_profile"
+ACTIVE = "test_active_profile"
+PASSIVE = "test_passive_profile"
 # The active test profile's 25 shots, 6 m apart: one in four of the real line's 97.
 PROFILE_SHOTS = tuple(f"{shot}.dat" for shot in range(101, 198, 4))
 

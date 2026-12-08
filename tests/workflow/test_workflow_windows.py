@@ -202,7 +202,7 @@ def test_a_line_tries_the_ladders_lengths_up_to_half_its_receivers() -> None:
 
 
 def _window(demo_input_dir: Path) -> tuple[Profile, Window]:
-    profile = read_profile(demo_input_dir / "active_test_profile")
+    profile = read_profile(demo_input_dir / "test_active_profile")
     return profile, build_windows(profile, Windowing(length=11, step=24))[1]
 
 
