@@ -58,7 +58,7 @@ def _choice(labels: WindowLabels | None, curves: Sequence[DispersionCurve]) -> C
     else:
         (mode_0,) = curves
         margin = labels_said(labels, wave_type=WAVE_TYPE)["modes"][FUNDAMENTAL].get("margin")
-        low_hz, high_hz = float(min(mode_0.frequencies_hz)), float(max(mode_0.frequencies_hz))
+        low_hz, high_hz = mode_0.frequency_band_hz
         band = f"{low_hz:.3g} to {high_hz:.3g} Hz"
         why = f"read as {FUNDAMENTAL} with the line's windows (PAC's Auto-pick), " + (
             f"by a margin of {margin:g} over the next labelling"
