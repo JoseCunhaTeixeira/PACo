@@ -1,6 +1,6 @@
 # The same checks as before a commit: lint, format, types, tests, sigpipe installed from GitHub at
-# the commit uv.lock pins. The tests that read PAC's test profiles (its data/input, beside this
-# folder) are skipped here: run them with PAC cloned beside PACo (README, Develop).
+# the commit uv.lock pins. The tests that read PAC's test profiles (its data/records, beside
+# this folder) are skipped here: run them with PAC cloned beside PACo (README, Develop).
 name: CI
 
 on: [push, pull_request]
