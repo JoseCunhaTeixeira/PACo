@@ -87,8 +87,10 @@ def test_every_line_is_one_of_its_own_made_of_python_values() -> None:
 # tracked on, so a change to its draws, from this module or from numpy's generator, must fail here
 # and be pinned anew on purpose. Pinned under numpy PINNED_NUMPY when the library moved onto
 # sigpipe's line descriptions: 180 active lines, no passive line, modal content or traffic (their
-# draws gone, every value after them drawn anew), its Q drawn as before (log-uniform, 10 to 60).
-FINGERPRINT = "7a0b48253fee474feddb83c516294f071cfd9e0c85f13d86bbefe176368fe3f9"
+# draws gone, every value after them drawn anew), its Q drawn as before (log-uniform, 10 to 60);
+# pinned anew when sigpipe's shots gained their depths (depths_m, None: on the surface), the draws
+# the same (without it, the specs hash to the digest before, 7a0b4825...).
+FINGERPRINT = "384d0225f18a37ef173c776f51937edd5815ecb74303de362eab153422f5386f"
 PINNED_NUMPY = "2.5.3"
 
 

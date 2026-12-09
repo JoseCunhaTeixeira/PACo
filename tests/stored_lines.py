@@ -39,6 +39,7 @@ def short_line(made_folder: Path, folder: Path, receiver_count: int) -> None:
                 for name, stream in made.records.items()
             },
             drew=made.drew,
+            meshes=(),  # cut from the line's records: no run of its own
         ),
         folder,
     )
