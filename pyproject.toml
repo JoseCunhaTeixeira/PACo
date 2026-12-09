@@ -17,7 +17,7 @@ dependencies = [
     "pydantic>=2.13.5",
     "pydantic-settings>=2.15.0",
     "pyyaml>=6.0.3",
-    "sigpipe @ git+https://github.com/JoseCunhaTeixeira/sigpipe",
+    "sigpipe[fullwave] @ git+https://github.com/JoseCunhaTeixeira/sigpipe",
 ]
 
 [project.scripts]
