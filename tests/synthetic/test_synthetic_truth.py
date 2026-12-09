@@ -53,7 +53,9 @@ FAULT = ChangingGround(
 def drawn_ground(change: LateralChange, seed: int) -> ChangingGround:
     """A steps ground drawn along 46 m, changing as `change` says."""
     rng = np.random.default_rng(seed)
-    return ChangingGround(ground=draw_line_ground(Family.STEPS, change, 46.0, rng, path_step_m=1.0))
+    return ChangingGround(
+        ground=draw_line_ground(Family.STEPS, change, 46.0, rng, lattice_step_m=1.0)
+    )
 
 
 @cache

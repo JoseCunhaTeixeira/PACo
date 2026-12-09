@@ -104,9 +104,9 @@ def test_a_window_with_no_shot_has_no_image() -> None:
 
 @pytest.mark.parametrize("stacking", ["phase_weighted", "linear"])
 def test_a_passive_active_window_is_imaged_from_its_shots_correlations(
-    demo_input_dir: Path, stacking: str
+    test_records_dir: Path, stacking: str
 ) -> None:
-    profile, streams = _real_line(demo_input_dir / "test_active_profile")
+    profile, streams = _real_line(test_records_dir / "test_active_profile")
     window = build_windows(profile, Windowing(receiver_count=12))[6]
     traces = {name: stream.amplitudes for name, stream in streams.items()}
     x_m = np.array([receiver.x_m for receiver in profile.receivers])
@@ -139,9 +139,9 @@ def test_a_passive_active_window_is_imaged_from_its_shots_correlations(
 
 @pytest.mark.parametrize("stacking", ["phase_weighted", "linear"])
 def test_a_passive_window_is_imaged_from_its_virtual_shot(
-    demo_input_dir: Path, stacking: str
+    test_records_dir: Path, stacking: str
 ) -> None:
-    profile, streams = _real_line(demo_input_dir / "test_passive_profile")
+    profile, streams = _real_line(test_records_dir / "test_passive_profile")
     window = build_windows(profile, Windowing(receiver_count=12))[6]
     traces = {name: stream.amplitudes for name, stream in streams.items()}
     x_m = np.array([receiver.x_m for receiver in profile.receivers])
@@ -185,3 +185,6 @@ def test_a_saved_image_reads_as_the_window_image_it_is() -> None:
     assert image.energies.shape == (frequencies_hz.size, velocities_m_per_s.size)
     assert image.trace_count == 12
     assert (image.spacing_m, image.span_m) == (1.5, 16.5)
+    # Its window's geometry not given: not known, None (0 would be receivers 0 m apart).
+    unplaced = from_dispersion_image(saved, 12)
+    assert (unplaced.spacing_m, unplaced.span_m) == (None, None)

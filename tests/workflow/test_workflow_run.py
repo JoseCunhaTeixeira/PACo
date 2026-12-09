@@ -20,13 +20,13 @@ from workflow_lines import RECEIVER_COUNT, WORKERS, Lines
 
 from paco.presets import preset
 from paco.workflow import run as running
-from paco.workflow.record import read_record
+from paco.workflow.record import read_workflow_record
 from paco.workflow.run import run_line
 
 
 def _runs_folder(tmp_path: Path) -> Path:
-    """Where the line's runs are made in `tmp_path`: an output folder's, the profile's."""
-    return tmp_path / "output" / "line"
+    """Where the line's runs are made in `tmp_path`: a processing folder's, the profile's."""
+    return tmp_path / "processing" / "line"
 
 
 def _manifest(folder: Path) -> RunManifest:
@@ -37,7 +37,7 @@ def test_a_line_runs_end_to_end(lines: Lines, tmp_path: Path) -> None:
     runs_folder = _runs_folder(tmp_path)
     run = run_line(preset(ProcessingMode.ACTIVE), lines["active"][2], runs_folder, workers=WORKERS)
     folder = runs_folder / run.run_id
-    assert read_record(folder) == run
+    assert read_workflow_record(folder) == run
     manifest = _manifest(folder)
     chosen = next(choice for choice in run.line if choice.setting == "windowing.receiver_count")
     assert manifest.processing.windowing.receiver_count == int(chosen.value)
@@ -63,7 +63,7 @@ def test_a_line_runs_end_to_end(lines: Lines, tmp_path: Path) -> None:
 
 
 def test_a_failing_record_is_recorded_and_left_out(lines: Lines, tmp_path: Path) -> None:
-    profile_folder = tmp_path / "input" / "line"
+    profile_folder = tmp_path / "records" / "line"
     shutil.copytree(lines["active"][2], profile_folder)
     runs_folder = _runs_folder(tmp_path)
     path = profile_folder / "3.mseed"
@@ -95,7 +95,7 @@ def test_a_stopped_run_leaves_nothing(
 def test_a_line_too_short_for_a_window_is_refused_before_its_run(
     made_lines: dict[str, Path], tmp_path: Path
 ) -> None:
-    profile_folder = tmp_path / "input" / "line"
+    profile_folder = tmp_path / "records" / "line"
     short_line(made_lines["active"], profile_folder, 4)
     runs_folder = _runs_folder(tmp_path)
     with pytest.raises(LineError, match="4 receivers"):

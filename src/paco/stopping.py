@@ -22,7 +22,9 @@ __all__ = ["SIGNAL", "Signal", "Stopped", "bound", "check", "current", "pin"]
 
 @dataclass
 class Signal:
-    """A conversation's stop: the event of the answer running."""
+    """A conversation's stop: the event of the answer running. A live object, not data: a
+    dataclass, not one of sigpipe's Models (PACo's one kind of data class), its event renewed for
+    each answer."""
 
     event: threading.Event = field(default_factory=threading.Event)
 

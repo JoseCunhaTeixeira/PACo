@@ -1,7 +1,7 @@
 """Grounds drawn at random for synthetic lines: layered grounds drawn from their families, and a
 line's ground along its length (unchanged, or varying smoothly, with a fault or a channel in it or
-not). Every draw comes from the numpy Generator it is given, in the order the old generator drew
-them: a seed gives the same grounds."""
+not). Every draw comes from the numpy Generator it is given, in a fixed order: a seed gives the
+same grounds."""
 
 import math
 from collections.abc import Sequence
@@ -243,7 +243,6 @@ def _ground(
         shear_velocities_m_per_s=shear_velocities_m_per_s,
         compressional_velocities_m_per_s=ratio * shear_velocities_m_per_s,
         densities_kg_per_m3=rng.uniform(*_DENSITY_KG_PER_M3, shear_velocities_m_per_s.size),
-        shear_velocity_stds_m_per_s=np.zeros(shear_velocities_m_per_s.size),
         # At a line's start: draw_line_ground places a second ground.
         position=Coordinate(x_m=0.0, y_m=0.0, z_m=0.0),
     )
@@ -313,16 +312,16 @@ def draw_line_ground(
     length_m: float,
     rng: np.random.Generator,
     *,
-    path_step_m: float = 1.0,
+    lattice_step_m: float = 1.0,
 ) -> LineGround:
     """The ground along a line `length_m` (m) long (at least MIN_LINE_LENGTH_M): a `family` ground
     at its start, changing as `change` says. The whole is drawn again until, in the ground at every
-    point of the line's lattice (the positions `path_step_m` apart from its start, its end too;
+    point of the line's lattice (the positions `lattice_step_m` apart from its start, its end too;
     whole metres by default), the neighbouring layers' shear velocities keep the order of the
     ground varied there, the half-space's lies in its family's range, and the fundamental mode
-    exists at every frequency of GRID_FREQUENCIES_HZ. A line whose paths are taken at a step is
-    drawn with that step: mode 0 is guaranteed on GRID_FREQUENCIES_HZ at the lattice's points, not
-    between them.
+    exists at every frequency of GRID_FREQUENCIES_HZ. A line whose truth is read on a finer lattice
+    (the library's: its receivers and their middles) is drawn with that step: mode 0 is guaranteed
+    on GRID_FREQUENCIES_HZ at the lattice's points, not between them.
 
     - NONE: it does not (`right` is `left`, change_start_m = change_end_m = 0, no variation).
     - VARYING: a ground varying along the whole line (change_start_m = 0, change_end_m = its
@@ -339,9 +338,9 @@ def draw_line_ground(
     no wider than the family's range leaves room for."""
     if not length_m >= MIN_LINE_LENGTH_M:
         raise ValueError(f"A line must be at least {MIN_LINE_LENGTH_M:g} m long, got {length_m}")
-    if not (math.isfinite(path_step_m) and path_step_m > 0):
-        raise ValueError(f"path_step_m must be finite and > 0, got {path_step_m}")
-    positions_m = [*np.arange(0.0, length_m, path_step_m).tolist(), length_m]
+    if not (math.isfinite(lattice_step_m) and lattice_step_m > 0):
+        raise ValueError(f"lattice_step_m must be finite and > 0, got {lattice_step_m}")
+    positions_m = [*np.arange(0.0, length_m, lattice_step_m).tolist(), length_m]
     while True:
         line = _draw_line(family, change, length_m, rng)
         if all(_keeps_its_family(line, family, position_m) for position_m in positions_m) and all(

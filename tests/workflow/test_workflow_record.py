@@ -9,8 +9,8 @@ from paco.workflow.record import (
     Choice,
     Failure,
     WorkflowRun,
-    read_record,
-    write_record,
+    read_workflow_record,
+    write_workflow_record,
 )
 
 RUN = WorkflowRun(
@@ -37,10 +37,10 @@ RUN = WorkflowRun(
 
 
 def test_a_record_is_read_as_written(tmp_path: Path) -> None:
-    write_record(RUN, tmp_path)
+    write_workflow_record(RUN, tmp_path)
     assert (tmp_path / WORKFLOW_FILE).is_file()
-    assert read_record(tmp_path) == RUN
+    assert read_workflow_record(tmp_path) == RUN
 
 
 def test_a_run_without_its_record_has_none(tmp_path: Path) -> None:
-    assert read_record(tmp_path) is None
+    assert read_workflow_record(tmp_path) is None

@@ -5,7 +5,7 @@ from paco import prompts
 from paco.agent.loop import ROLE
 
 # The prompts' version: update it with the prompt, once its change is reviewed.
-VERSION = "prompts-625c1b7b"
+VERSION = "prompts-d03f7866"
 
 
 def test_the_prompts_version_is_the_one_reviewed() -> None:
@@ -19,6 +19,10 @@ def test_every_prompt_comes_from_its_file() -> None:
 
 
 def test_the_role_sends_the_user_to_pacs_pages_by_their_names() -> None:
-    # PAC's tests check the other side: each name is one of its pages.
-    for page in prompts.PAC_PAGES:
-        assert page in ROLE, page
+    # PAC's tests check the other side: these are its menu's pages.
+    for app, pages in prompts.PAC_PAGES.items():
+        assert app in ROLE, app
+        for page in pages:
+            # A name two apps' pages carry, said with its app's.
+            shared = sum(page in others for others in prompts.PAC_PAGES.values()) > 1
+            assert (f"{app}'s {page}" if shared else page) in ROLE, (app, page)

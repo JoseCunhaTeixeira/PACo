@@ -8,15 +8,14 @@ set or a cache.
 The set: the lines take the families in turn, seven lines a lateral change, the changes in the
 cycle _CHANGES (varying, fault, channel, unchanged, varying, fault, channel, varying): the 28
 (family, change) cases are in its first 28 lines, and 21 of the 180 lines (about one in nine) are
-unchanged. A spec's other values are drawn in the order below, in the plan's ranges and, where the
-plan gives none, in realistic ones:
+unchanged. A spec's other values are drawn in the order below, in realistic ranges:
 
 - Geometry: receivers 24, 48, 72 or 96; spacing 0.5, 1, 1.5, 2, 3 or 5 m; sampling 500, 1000 or
   2000 Hz; duration 1 to 4 s, at least the time waves of 100 m/s take to cross the receivers' span
   where 4 s allows.
 - Shots: interior shots every 1, 2, 3, 4, 6 or 8 receivers (`Shots.every`, besides the two end
-  shots), between receivers on half the lines (half a spacing off them, as P2's) and at them on
-  the others; a wavelet of min frequency 2 to 10 Hz and max frequency 40 to 66.6 Hz, so that its
+  shots), between receivers on half the lines (half a spacing off them) and at them on the
+  others; a wavelet of min frequency 2 to 10 Hz and max frequency 40 to 66.6 Hz, so that its
   top edge ends inside GRID_FREQUENCIES_HZ (BandWavelet.highest_frequency_hz: the truth holds the
   modes up to 120 Hz); the ground's quality factor log-uniform from 10 to 60 (rounded to 0.1), one
   in every layer; a trigger error on one line in three, half of them constant (1 to 20 ms) and
@@ -183,7 +182,7 @@ def describe(spec: LineSpec) -> LineDescription:
         spec.change,
         line_span_m(spec),
         np.random.default_rng(spec.seed),
-        path_step_m=unit_m / math.ceil(unit_m),
+        lattice_step_m=unit_m / math.ceil(unit_m),
     )
     return LineDescription(
         ground=ChangingGround(ground=ground),

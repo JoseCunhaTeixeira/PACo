@@ -12,8 +12,8 @@ from pydantic_settings import BaseSettings, SettingsConfigDict
 # server (vLLM, Ollama, LM Studio, OpenRouter, a gateway) serves it.
 type Provider = Literal["anthropic", "openai", "gemini", "mistral", "server"]
 # A server's address has no default, its key is optional, and its model is a small one. The
-# context assumed when the settings give none: on a server, the one PAC's and PACo's compose files
-# serve vLLM with; on a provider's API, a frontier model's.
+# context assumed when the settings give none: on a server, the one PACo's compose file serves vLLM
+# with; on a provider's API, a frontier model's.
 LOCAL = ("server",)
 LOCAL_CONTEXT = 16_384
 FRONTIER_CONTEXT = 131_072
@@ -45,7 +45,7 @@ class ModelSettings(BaseSettings):
     # The user's API key; a server started without a key accepts any.
     llm_api_key: SecretStr = SecretStr(NO_KEY)
     # The model's context, in tokens: the one the server serves (vLLM's --max-model-len, set from
-    # it in PAC's and PACo's compose files). Unset: LOCAL_CONTEXT or FRONTIER_CONTEXT (context()).
+    # it in PACo's compose file). Unset: LOCAL_CONTEXT or FRONTIER_CONTEXT (context()).
     llm_context: int | None = Field(default=None, ge=1)
 
     @field_validator(

@@ -32,6 +32,7 @@ from anthropic.types import (
     Message,
     MessageParam,
     ModelCapabilities,
+    StopReason,
     TextBlockParam,
     ThinkingConfigParam,
     ToolChoiceParam,
@@ -40,7 +41,7 @@ from anthropic.types import (
 )
 from openai.types.chat import ChatCompletionFunctionToolParam, ChatCompletionMessageParam
 
-from paco.llm.protocol import RECONNECT_S, Reply, ToolCall
+from paco.llm.protocol import RECONNECT_S, Ending, Reply, ToolCall
 from paco.llm.reconnecting import reconnecting
 
 logger = logging.getLogger(__name__)
@@ -63,13 +64,23 @@ _STATUS: dict[int, type[openai.APIStatusError]] = {
     422: openai.UnprocessableEntityError,
     429: openai.RateLimitError,
 }
+# How a reply ended, by the stop_reason Anthropic's API gives; None for a turn paused (a server
+# tool's, which this client offers none of).
+_ENDINGS: dict[StopReason, Ending] = {
+    "end_turn": "complete",
+    "stop_sequence": "complete",
+    "tool_use": "complete",
+    "max_tokens": "cut",
+    "model_context_window_exceeded": "cut",
+    "refusal": "refused",
+}
 
 
 class AnthropicChat:
     """Claude through Anthropic's API, as PACo's ChatModel: `thinking` unless a call says
     otherwise, at the model's own effort. A server that refuses or drops the connection is asked
-    again for up to `reconnect_s`, waiting with `sleep`, as the other client does. `hour`: the prompt's fixed parts cached an hour (Anthropic's
-    own API), else 5 minutes as every part."""
+    again for up to `reconnect_s`, waiting with `sleep`, as the other client does. `hour`: the
+    prompt's fixed parts cached an hour (Anthropic's own API), else 5 minutes as every part."""
 
     def __init__(
         self,
@@ -130,9 +141,11 @@ class AnthropicChat:
             kept = [block.model_dump(mode="json", exclude_none=True) for block in response.content]
             self._replies |= dict.fromkeys((call.id for call in calls), kept)
         prompt, cached, completion = _tokens(response.usage)
+        stop = response.stop_reason
         return Reply(
             content=_text(response),
             tool_calls=calls,
+            ending=_ENDINGS.get(stop) if stop is not None else None,
             prompt_tokens=prompt,
             completion_tokens=completion,
             cached_tokens=cached,

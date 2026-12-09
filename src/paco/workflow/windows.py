@@ -18,7 +18,7 @@ from sigpipe.applications.line.manifest import RecordOutcome
 from sigpipe.applications.line.processing import LineProcessing
 from sigpipe.applications.line.runner import GEOMETRIES, process_windows
 from sigpipe.objects.acquisition.profile import ProcessingMode, Profile
-from sigpipe.objects.acquisition.window import Exclusions, Window
+from sigpipe.objects.acquisition.window import Exclusions, Window, Windowing
 from sigpipe.objects.dispersion.dispersion import WaveType
 from sigpipe.objects.measures.limits import SignalLimits
 from sigpipe.objects.model import Model
@@ -138,7 +138,8 @@ def at_length(
     processing: LineProcessing, profile: Profile, window_receiver_count: int
 ) -> LineProcessing:
     """`processing` with windows of `window_receiver_count` receivers; a passive line's segments
-    sized to them (sized_slicing: the slowest wave crossing the window ten times)."""
+    sized to them (sized_slicing: the slowest wave crossing the window SEGMENT_CROSSINGS
+    times)."""
     sized = processing.replace(
         windowing=processing.windowing.replace(receiver_count=window_receiver_count)
     )
@@ -159,7 +160,10 @@ def slicing_choices(processing: LineProcessing) -> tuple[Choice, ...]:
     slicing = processing.windows.first(SliceSegments)
     if processing.mode != ProcessingMode.PASSIVE or slicing is None:
         return ()
-    why = "the slowest wave (min_group_velocity) crossing the window ten times, end to end"
+    why = (
+        f"the slowest wave (min_group_velocity) crossing the window {SEGMENT_CROSSINGS:g} times, "
+        "end to end"
+    )
     return (
         Choice(
             setting="slicing.segment_duration_s", value=f"{slicing.segment_duration_s:g}", why=why
@@ -218,15 +222,16 @@ def own_ranges(
     mode: ProcessingMode,
     readings: Mapping[float, RidgeReading],
     snrs: Mapping[str, Snrs],
-    line_far_m: float | None,
+    windowing: Windowing,
     exclusions: Exclusions | None = None,
 ) -> tuple[list[Window], dict[str, tuple[Choice, ...]]]:
     """Each window with its own shot range (step 1), and its choices by folder (xmid_<x>). Active:
     its nearest shot past the near field of the longest wavelength its image's ridge resolves
     (`readings`, by xmid), its farthest where its own traces' SNR falls under reach_snr_db (`snrs`),
-    else at the line's `line_far_m`. Passive-active: its shots one to two window lengths away.
+    else at the line's farthest. Passive-active: its shots one to two window lengths away.
     Passive: its records as built, no choice. A range that leaves a window no shot the run's
-    `exclusions` keep leaves it the line's bounds."""
+    `exclusions` keep leaves it the line's bounds, its `windowing`'s (the windows built with
+    it)."""
     if mode == ProcessingMode.PASSIVE:
         return list(windows), {}
     bin_m = _line_span(profile) / 15
@@ -236,14 +241,15 @@ def own_ranges(
         near, far = (
             _correlated(window, profile)
             if mode == ProcessingMode.PASSIVE_ACTIVE
-            else _imaged(window, readings.get(window.xmid_m), snrs, bin_m, line_far_m)
+            else _imaged(window, readings.get(window.xmid_m), snrs, bin_m, windowing.max_distance_m)
         )
         made = with_shot_range(window, profile, near[0], far[0])
         if not made.records or (
             exclusions is not None and apply_exclusions(made, exclusions, GEOMETRIES[mode]) is None
         ):
             why = f"the line's: its own range, {_text(near[0])} to {_text(far[0])} m, leaves it no shot"
-            made, near, far = window, (window.min_distance_m, why), (window.max_distance_m, why)
+            made = window
+            near, far = (windowing.min_distance_m, why), (windowing.max_distance_m, why)
         ranged.append(made)
         choices[window_folder(window.xmid_m)] = (
             Choice(setting="windowing.min_distance_m", value=_text(near[0]), why=near[1]),
@@ -316,12 +322,12 @@ def _traces(window: Window, passive: bool) -> int:
     return max(1, count - 1 if passive else count)
 
 
-def _geometry(window: Window, profile: Profile) -> tuple[float, float]:
-    """A window's receiver spacing and span (m), which bound the wavelengths its image resolves."""
+def _geometry(window: Window, profile: Profile) -> tuple[float | None, float]:
+    """A window's receiver spacing (None: a single receiver, no spacing) and span (m), which bound
+    the wavelengths its image resolves."""
     x_m = np.array([profile.receivers[i].x_m for i in window.receiver_indices])
-    if x_m.size < 2:
-        return 0.0, 0.0
-    return float(np.median(np.abs(np.diff(x_m)))), float(abs(x_m[-1] - x_m[0]))
+    spacing_m = float(np.median(np.abs(np.diff(x_m)))) if x_m.size > 1 else None
+    return spacing_m, float(abs(x_m[-1] - x_m[0]))
 
 
 # The segments a passive window's line is sliced into: the slowest wave crosses the window this

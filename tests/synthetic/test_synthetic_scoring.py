@@ -63,7 +63,8 @@ def test_mode_0_score_is_the_error_of_the_curve_over_the_truth_whichever_way_it_
     too_fast = mode_0_score(FREQUENCIES_HZ, TRUE_M_PER_S / 0.9, TRUE_M_PER_S)
     assert too_slow.median_error == pytest.approx(0.1)
     assert too_fast.median_error == pytest.approx(1 / 0.9 - 1)
-    assert mode_0_score(FREQUENCIES_HZ, TRUE_M_PER_S, TRUE_M_PER_S) == Mode0Score(0.0, 1.0, 1.0)
+    exact = Mode0Score(median_error=0.0, within_5=1.0, covered=1.0)
+    assert mode_0_score(FREQUENCIES_HZ, TRUE_M_PER_S, TRUE_M_PER_S) == exact
 
 
 def test_mode_0_score_leaves_out_the_points_where_either_curve_is_nan() -> None:
@@ -241,7 +242,6 @@ GROUND = VelocityModel(
     shear_velocities_m_per_s=np.array([200.0, 300.0, 500.0]),
     compressional_velocities_m_per_s=np.array([500.0, 700.0, 1_200.0]),
     densities_kg_per_m3=np.array([1_800.0, 1_900.0, 2_000.0]),
-    shear_velocity_stds_m_per_s=np.zeros(3),
     position=Coordinate(x_m=0.0, y_m=0.0, z_m=0.0),
 )
 DEPTHS_M = np.arange(0.0, 10.0, 0.1)
@@ -354,7 +354,7 @@ def truth_as(lateral_change: LateralChange) -> LineTruth:
     """The truth of a line of 24 receivers 2 m apart on a gradient ground changing as
     `lateral_change` says."""
     ground = draw_line_ground(
-        Family.GRADIENT, lateral_change, 46.0, np.random.default_rng(2), path_step_m=1.0
+        Family.GRADIENT, lateral_change, 46.0, np.random.default_rng(2), lattice_step_m=1.0
     )
     return line_truth(described(ChangingGround(ground=ground)))
 

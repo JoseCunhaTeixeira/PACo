@@ -41,12 +41,12 @@ class WorkflowRun(Model):
     failures: tuple[Failure, ...] = ()
 
 
-def write_record(run: WorkflowRun, folder: Path) -> None:
+def write_workflow_record(run: WorkflowRun, folder: Path) -> None:
     """Write `run` into the run's `folder`, in place of its record."""
     write_atomic(folder / WORKFLOW_FILE, run.model_dump_json(indent=2))
 
 
-def read_record(folder: Path) -> WorkflowRun | None:
+def read_workflow_record(folder: Path) -> WorkflowRun | None:
     """The record of the run in `folder`; None where the workflow did not make it."""
     path = folder / WORKFLOW_FILE
     return (

@@ -3,8 +3,8 @@ phase shift (sigpipe.algorithms.dispersion.imaging.phase_shift) of each shot ove
 the source, the shots' images stacked as PAC stacks an active window's (linearly) or by their
 square root (the yardstick's other stacking); a passive window's from its virtual shot, the
 correlations of its receivers with its first, stacked over the record's segments as PAC stacks
-correlations (phase-weighted) or linearly; a passive-active window's as PAC's processing makes it
-(sigpipe's passive-active preset: ApodizeHanning, CorrelateActiveShot and a stack), each shot's
+correlations (phase-weighted) or linearly; a passive-active window's as PACo's passive-active
+preset makes it (paco.presets: ApodizeHanning, CorrelateActiveShot and a stack), each shot's
 gather correlated with the receiver nearest its shot and the correlations stacked, phase-weighted
 or linearly."""
 
@@ -38,14 +38,14 @@ class WindowImage(Model):
     """A window's image: its `energies` by frequency (`frequencies_hz`) and phase velocity
     (`velocities_m_per_s`), made of `trace_count` traces a shot (the fewest of its shots); the
     window's receiver spacing `spacing_m` and span `span_m` (its first receiver to its last),
-    which bound the wavelengths it resolves (0: not known)."""
+    which bound the wavelengths it resolves (None: not known)."""
 
     frequencies_hz: Array
     velocities_m_per_s: Array
     energies: Float32Array
     trace_count: int
-    spacing_m: float = 0.0
-    span_m: float = 0.0
+    spacing_m: float | None = None
+    span_m: float | None = None
 
     @property
     def noise_floor(self) -> float:
@@ -54,7 +54,10 @@ class WindowImage(Model):
 
 
 def from_dispersion_image(
-    image: DispersionImage, trace_count: int, spacing_m: float = 0.0, span_m: float = 0.0
+    image: DispersionImage,
+    trace_count: int,
+    spacing_m: float | None = None,
+    span_m: float | None = None,
 ) -> WindowImage:
     """A window's image as PAC's pipeline saved it (`image`, its energies by frequency and
     velocity, the phase shift's scale: each shot's image over its traces, stacked as their mean),
@@ -144,7 +147,7 @@ def _correlated_image(
         max_velocity_m_per_s=max_velocity_m_per_s,
         velocity_count=velocity_count,
     )
-    spacing_m = float(np.median(np.abs(np.diff(x_m)))) if x_m.size > 1 else 0.0
+    spacing_m = float(np.median(np.abs(np.diff(x_m)))) if x_m.size > 1 else None
     return WindowImage(
         frequencies_hz=np.asarray(frequencies_hz),
         velocities_m_per_s=np.asarray(velocities_m_per_s),
@@ -213,7 +216,7 @@ def window_image(
         images.append(image)
     cube = np.stack(images)
     values = np.mean(np.sqrt(cube), axis=0) ** 2 if method == "root" else cube.mean(axis=0)
-    spacing_m = float(np.median(np.abs(np.diff(x_m)))) if x_m.size > 1 else 0.0
+    spacing_m = float(np.median(np.abs(np.diff(x_m)))) if x_m.size > 1 else None
     return WindowImage(
         frequencies_hz=np.asarray(frequencies_hz),
         velocities_m_per_s=np.asarray(velocities_m_per_s),

@@ -17,10 +17,20 @@ from openai.types.chat import (
     ChatCompletionMessageParam,
 )
 
-from paco.llm.protocol import RECONNECT_S, Reply, ToolCall, without_thinking
+from paco.llm.protocol import RECONNECT_S, Ending, Reply, ToolCall, without_thinking
 from paco.llm.reconnecting import reconnecting
 
 logger = logging.getLogger(__name__)
+
+# How a reply ended, by the finish_reason OpenAI's chat API gives; None for a reason it does not
+# list (a server's own).
+_ENDINGS: dict[str, Ending] = {
+    "stop": "complete",
+    "tool_calls": "complete",
+    "function_call": "complete",
+    "length": "cut",
+    "content_filter": "refused",
+}
 
 # How an API takes what the client sends beside OpenAI's chat API: a server, vLLM's chat-template
 # switch of thinking, which Qwen3's template reads (a server that refuses it, such as a gateway in
@@ -90,7 +100,8 @@ class OpenAIChat:
             )
 
         response = await self._sent(create, think)
-        message = response.choices[0].message
+        choice = response.choices[0]
+        message = choice.message
         for call in message.tool_calls or ():
             extra = (call.model_extra or {}).get("extra_content")
             if extra is not None:
@@ -104,6 +115,7 @@ class OpenAIChat:
         return Reply(
             content=without_thinking(message.content or ""),
             tool_calls=calls,
+            ending=_ENDINGS.get(choice.finish_reason),
             prompt_tokens=prompt,
             completion_tokens=completion,
             cached_tokens=cached,

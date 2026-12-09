@@ -44,7 +44,6 @@ ACTIVE = LineDescription(
             shear_velocities_m_per_s=np.array([180.0, 400.0]),
             compressional_velocities_m_per_s=np.array([360.0, 800.0]),
             densities_kg_per_m3=np.array([1_800.0, 2_000.0]),
-            shear_velocity_stds_m_per_s=np.zeros(2),
             position=Coordinate(x_m=0.0, y_m=0.0, z_m=0.0),
         )
     ),

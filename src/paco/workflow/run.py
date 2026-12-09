@@ -26,7 +26,7 @@ from sigpipe.running.tasks import check
 
 from paco.presets import preset
 from paco.workflow.picking import pick_mode_0
-from paco.workflow.record import Choice, Failure, WorkflowRun, write_record
+from paco.workflow.record import Choice, Failure, WorkflowRun, write_workflow_record
 from paco.workflow.windows import at_length, line_length, own_ranges, slicing_choices
 
 # Whose versions run.json records beside sigpipe's.
@@ -67,7 +67,7 @@ def run_line(
     run_id, run_folder = new_run_folder(runs_folder)
     try:
         run = _run(profile, profile_folder, processing, run_id, run_folder, workers, stop)
-        write_record(run, run_folder)
+        write_workflow_record(run, run_folder)
     except BaseException:
         shutil.rmtree(run_folder, ignore_errors=True)
         raise
@@ -127,7 +127,7 @@ def _run(
         processing.mode,
         readings,
         snrs,
-        processing.windowing.max_distance_m,
+        processing.windowing,
         exclusions,
     )
     outcomes = process_windows(

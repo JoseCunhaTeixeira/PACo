@@ -30,7 +30,6 @@ step chooses (step 5 chooses the band and the grid)."""
 
 import math
 from collections.abc import Sequence
-from dataclasses import dataclass, field
 from functools import lru_cache
 from pathlib import Path
 
@@ -42,6 +41,7 @@ from sigpipe.applications.line.modeling import receiver_spacing_m
 from sigpipe.objects.acquisition.profile import ProcessingMode
 from sigpipe.objects.acquisition.window import Window, Windowing
 from sigpipe.objects.measures.limits import SignalLimits
+from sigpipe.objects.model import Float32Array, Float64Array, Model
 from sigpipe.pipelines.steps.dispersion import DispersionPhaseShift
 
 from paco.presets import preset
@@ -61,8 +61,7 @@ VELOCITY_COUNT = 400
 ROOM = (0.6, 1.8)
 
 
-@dataclass(frozen=True, slots=True)
-class ShotChoice:
+class ShotChoice(Model):
     """A window's shot range (from its middle; None: no bound) and stacking, and its error."""
 
     xmid_m: float
@@ -72,8 +71,7 @@ class ShotChoice:
     error: float
 
 
-@dataclass(frozen=True, slots=True)
-class LineYardstick:
+class LineYardstick(Model):
     """The yardstick of the line made in `folder`: its window lengths in receivers,
     `window_receiver_counts`, the `xmids_m` compared (every `sampled`-th of those every length
     holds), each length's `errors` and `readings` there (every shot to the line's reach, PAC's
@@ -93,8 +91,7 @@ class LineYardstick:
     reach_m: float | None = None
 
 
-@dataclass(frozen=True, slots=True)
-class CodeScore:
+class CodeScore(Model):
     """Code's choices on a line: its window length in receivers, `window_receiver_count`, its error
     over the best length's (`length_ratio`), and at each xmid its range's error over the best
     range's at that length (`range_ratios`, PAC's stacking); the errors themselves beside, code's
@@ -110,20 +107,19 @@ class CodeScore:
     range_errors: list[tuple[float, float]]
     heldout_length_errors: tuple[float, float]
     heldout_range_errors: list[tuple[float, float]]
-    ranges_m: list[tuple[float | None, float | None]] = field(default_factory=list)
+    ranges_m: list[tuple[float | None, float | None]]
 
 
-@dataclass(frozen=True)
-class _Line:
+class _Line(Model):
     """A line made and read back, with what its images share."""
 
     made: MadeLine
-    records: dict[str, np.ndarray]  # each record's traces, as the images read them
-    receiver_x_m: np.ndarray
+    records: dict[str, Float32Array]  # each record's traces, as the images read them
+    receiver_x_m: Float64Array
     band_hz: tuple[float, float]
     velocity_grid: tuple[float, float, int]  # least and most m/s, and how many
     reach_m: float | None
-    measured: dict[str, tuple[np.ndarray, np.ndarray]]  # each record's offsets and SNRs
+    measured: dict[str, tuple[Float64Array, Float64Array]]  # each record's offsets and SNRs
     workflow_band_hz: tuple[float, float]  # PACo's preset's, to the records' Nyquist
     workflow_velocity_grid: tuple[float, float, int]
 
@@ -188,9 +184,16 @@ def _prepared(folder: Path) -> _Line:
     )
     records = {name: stream.amplitudes for name, stream in made.records.items()}
     return _Line(
-        made, records, receiver_x_m, band_hz, velocity_grid, reach_m, measured,
-        workflow_band_hz, workflow_velocity_grid,
-    )  # fmt: skip
+        made=made,
+        records=records,
+        receiver_x_m=receiver_x_m,
+        band_hz=band_hz,
+        velocity_grid=velocity_grid,
+        reach_m=reach_m,
+        measured=measured,
+        workflow_band_hz=workflow_band_hz,
+        workflow_velocity_grid=workflow_velocity_grid,
+    )
 
 
 def _key(xmid_m: float) -> float:
@@ -265,7 +268,13 @@ def _best_range(
         ranged = with_shot_range(window, line.made.profile, low_m, high_m)
         error = _error(line, ranged, _image(line, ranged, stacking))
         if best is None or error < best.error:
-            best = ShotChoice(window.xmid_m, low_m, high_m, stacking, error)
+            best = ShotChoice(
+                xmid_m=window.xmid_m,
+                min_distance_m=low_m,
+                max_distance_m=high_m,
+                stacking=stacking,
+                error=error,
+            )
     assert best is not None
     return best
 
@@ -309,16 +318,16 @@ def yardstick(folder: Path, sample: int = 1) -> LineYardstick:
         for stacking in ACTIVE_STACKINGS
     }
     return LineYardstick(
-        folder,
-        window_receiver_counts,
-        xmids_m,
-        errors,
-        readings,
-        best,
-        ranges,
-        sample,
-        code_readings,
-        line.reach_m,
+        folder=folder,
+        window_receiver_counts=window_receiver_counts,
+        xmids_m=xmids_m,
+        errors=errors,
+        readings=readings,
+        best_window_receiver_count=best,
+        ranges=ranges,
+        sampled=sample,
+        code_readings=code_readings,
+        reach_m=line.reach_m,
     )
 
 
@@ -407,9 +416,15 @@ def code_score(folder: Path, stick: LineYardstick, held_out: Path) -> CodeScore:
     if held_out != folder:
         _prepared.cache_clear()  # the other draw too: the next line read alone
     return CodeScore(
-        window_receiver_count, ratio, ratios, length_errors, errors, heldout_lengths, heldout,
-        [code_range_m for _, code_range_m, _ in chosen],
-    )  # fmt: skip
+        window_receiver_count=window_receiver_count,
+        length_ratio=ratio,
+        range_ratios=ratios,
+        length_errors=length_errors,
+        range_errors=errors,
+        heldout_length_errors=heldout_lengths,
+        heldout_range_errors=heldout,
+        ranges_m=[code_range_m for _, code_range_m, _ in chosen],
+    )
 
 
 def _ratio(error: float, best: float) -> float:

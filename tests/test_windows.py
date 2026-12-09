@@ -56,8 +56,8 @@ def _describe(window: Window) -> WindowReference:
 
 
 @pytest.mark.parametrize("case", REFERENCE_CASES, ids=_case_id)
-def test_windows_match_pac(demo_input_dir: Path, case: CaseReference) -> None:
-    profile = read_profile(demo_input_dir / case["profile"])
+def test_windows_match_pac(test_records_dir: Path, case: CaseReference) -> None:
+    profile = read_profile(test_records_dir / case["profile"])
     windows = build_windows(profile, Windowing.model_validate(case["params"]))
 
     assert len(windows) == len(case["windows"])
@@ -80,8 +80,8 @@ def test_reference_covers_skipped_windows() -> None:
 # ---------------------------------------------------------------- behaviour
 
 
-def test_passive_windows_use_the_first_receiver_as_source(demo_input_dir: Path) -> None:
-    profile = read_profile(demo_input_dir / "test_passive_profile")
+def test_passive_windows_use_the_first_receiver_as_source(test_records_dir: Path) -> None:
+    profile = read_profile(test_records_dir / "test_passive_profile")
     params = Windowing(receiver_count=24, receiver_step=24, min_distance_m=0, max_distance_m=1)
 
     for window in build_windows(profile, params):
@@ -90,9 +90,9 @@ def test_passive_windows_use_the_first_receiver_as_source(demo_input_dir: Path) 
 
 
 def test_windows_without_valid_shots_are_skipped_with_a_warning(
-    demo_input_dir: Path, caplog: pytest.LogCaptureFixture
+    test_records_dir: Path, caplog: pytest.LogCaptureFixture
 ) -> None:
-    profile = read_profile(demo_input_dir / "test_active_profile")
+    profile = read_profile(test_records_dir / "test_active_profile")
     params = Windowing(receiver_count=24, receiver_step=6, min_distance_m=0.5, max_distance_m=20)
 
     with caplog.at_level(logging.WARNING, logger="paco.windows"):
@@ -102,8 +102,8 @@ def test_windows_without_valid_shots_are_skipped_with_a_warning(
     assert sum("No valid shots" in message for message in caplog.messages) == 13 - 4
 
 
-def test_receiver_count_longer_than_the_line_is_rejected(demo_input_dir: Path) -> None:
-    profile = read_profile(demo_input_dir / "test_active_profile")
+def test_receiver_count_longer_than_the_line_is_rejected(test_records_dir: Path) -> None:
+    profile = read_profile(test_records_dir / "test_active_profile")
     params = Windowing(receiver_count=97, receiver_step=1, min_distance_m=0, max_distance_m=100)
 
     with pytest.raises(ValueError, match=r"receiver_count \(97\) exceeds the 96 receivers"):

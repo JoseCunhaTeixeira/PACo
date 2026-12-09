@@ -3,11 +3,11 @@ code's choices scored against them, and the bars' summary.
 
     uv run --no-sync python scripts/yardstick.py OUT [--lines 0,5,12] [--sample N] [--workers W] [--resume]
 
-writes OUT/lines/<index>.json (the line's yardstick and code's score, its twin's beside) and
-OUT/summary.json: the shares of lines whose length, and of xmids whose shot range, meet the bars
-(1.2 times the best's error; and the same or within 2 points), on the lines and on their twins,
-on the draw the choices were made on and on the line's other noise draw (heldout), with the luck:
-how much the best's and code's errors move from one draw to the other.
+writes OUT/lines/<index>.json (the line's yardstick, its readings left out, and code's score, its
+twin's beside) and OUT/summary.json: the shares of lines whose length, and of xmids whose shot
+range, meet the bars (1.2 times the best's error; and the same or within 2 points), on the lines
+and on their twins, on the draw the choices were made on and on the line's other noise draw
+(heldout), with the luck: how much the best's and code's errors move from one draw to the other.
 The lines are modeled (SPECFEM2D: minutes a line, on one core) in scratch folders under OUT, each
 removed when its line is done; a line's other noise draw is modeled beside it, its twin standing for
 its own (a clean line draws no noise).
@@ -19,41 +19,20 @@ import math
 import shutil
 import time
 from concurrent.futures import ProcessPoolExecutor
-from dataclasses import asdict
 from pathlib import Path
 from typing import Any
 
 from paco.synthetic.library import LineSpec, describe, library
 from paco.synthetic.lines import clean_twin, make_line
-from paco.synthetic.yardstick import CodeScore, LineYardstick, code_score, summary, yardstick
+from paco.synthetic.yardstick import CodeScore, code_score, summary, yardstick
 
 POINTS = 0.02  # the bar's other form: within 2 points of the best's error
+# What a line's file leaves out of its yardstick: its scratch folder, removed with the line, and
+# its readings, most of it, which no bar reads.
+LEFT_OUT = {"folder", "readings", "code_readings"}
 
 
-def _stick(stick: LineYardstick) -> dict[str, Any]:
-    return {
-        "window_receiver_counts": list(stick.window_receiver_counts),
-        "xmids_m": list(stick.xmids_m),
-        "mean_errors": {
-            str(count): sum(errors) / len(errors) for count, errors in stick.errors.items()
-        },
-        "errors": {str(count): errors for count, errors in stick.errors.items()},
-        "best_window_receiver_count": stick.best_window_receiver_count,
-        "ranges": {
-            stacking: [asdict(choice) for choice in choices]
-            for stacking, choices in stick.ranges.items()
-        },
-        "sampled": stick.sampled,
-        "reach_m": stick.reach_m,
-    }
-
-
-def _score(score: CodeScore) -> dict[str, Any]:
-    finite = [r if math.isfinite(r) else None for r in score.range_ratios]
-    return {**asdict(score), "range_ratios": finite}
-
-
-def run_line(index: int, spec: LineSpec, out: Path, sample: int) -> dict[str, Any]:
+def scored_line(index: int, spec: LineSpec, out: Path, sample: int) -> dict[str, Any]:
     """The yardstick and code's score of the library's line `index` and of its twin."""
     started_s = time.perf_counter()
     scratch = out / "scratch" / str(index)
@@ -70,8 +49,8 @@ def run_line(index: int, spec: LineSpec, out: Path, sample: int) -> dict[str, An
     for name, held_out in (("line", "other"), ("twin", "twin")):
         stick = yardstick(scratch / name, sample)
         found[name] = {
-            "yardstick": _stick(stick),
-            "code": _score(code_score(scratch / name, stick, scratch / held_out)),
+            "yardstick": stick.model_dump(mode="json", exclude=LEFT_OUT),
+            "code": code_score(scratch / name, stick, scratch / held_out).model_dump(mode="json"),
         }
     shutil.rmtree(scratch, ignore_errors=True)
     found["duration_s"] = round(time.perf_counter() - started_s, 1)
@@ -80,17 +59,7 @@ def run_line(index: int, spec: LineSpec, out: Path, sample: int) -> dict[str, An
 
 
 def _scores(results: list[dict[str, Any]], name: str) -> list[CodeScore]:
-    def back(score: dict[str, Any]) -> CodeScore:
-        ratios = [math.inf if r is None else r for r in score["range_ratios"]]
-        return CodeScore(
-            score["window_receiver_count"], score["length_ratio"], ratios,
-            tuple(score["length_errors"]),
-            [tuple(pair) for pair in score["range_errors"]],
-            tuple(score["heldout_length_errors"]),
-            [tuple(pair) for pair in score["heldout_range_errors"]],
-        )  # fmt: skip
-
-    return [back(r[name]["code"]) for r in results]
+    return [CodeScore.model_validate(result[name]["code"]) for result in results]
 
 
 def _luck(scores: list[CodeScore]) -> dict[str, float]:
@@ -134,7 +103,7 @@ def main() -> None:
         shutil.rmtree(args.out / "scratch", ignore_errors=True)  # an interrupted run's lines
         print(f"{len(done)} lines kept, {len(chosen)} to run", flush=True)
     with ProcessPoolExecutor(args.workers) as pool:
-        futures = [pool.submit(run_line, i, specs[i], args.out, args.sample) for i in chosen]
+        futures = [pool.submit(scored_line, i, specs[i], args.out, args.sample) for i in chosen]
         for future in futures:
             result = future.result()
             results.append(result)

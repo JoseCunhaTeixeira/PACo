@@ -12,16 +12,6 @@ the truth under its receivers, over the source's band (the wavelet's).
 - outside: the mean share of a pick's span outside the source's band, where the records hold no
   energy.
 
-| Step | Lines: within 5 % | error | covered | outside | Twins: within 5 % | error | covered | outside |
-|---|---|---|---|---|---|---|---|---|
-| Skeleton (2026-12-05): step 1's windows, PAC's defaults elsewhere | 0.56 | 4.4 % | 0.50 | 0.22 | 0.71 | 2.3 % | 0.58 | 0.18 |
-
-Within 5 % by mode, lines / twins:
-
-| Step | Active | Passive-active | Passive |
-|---|---|---|---|
-| Skeleton | 0.56 / 0.68 | 0.56 / 0.77 | 0.44 / 0.72 |
-
-These scores are of the old modal lines (active, passive-active and passive, mode 0 excited as it
-was before sigpipe's 2026-12-07 forces); the library now holds SPECFEM2D's active lines only, and
-they are made again on them with the synthetic data.
+Each step adds a row here: within 5 %, error, covered and outside, on the lines and on their twins.
+No step is scored yet on the library's lines (SPECFEM2D's active shots): the first row comes with
+the synthetic data.

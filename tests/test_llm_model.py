@@ -1,6 +1,6 @@
 """PACo's client of OpenAI's chat API (paco.llm.model), on a stand-in server: the conversation
-sent and the tool calls read back, a server refusing the connection asked again, and the thinking
-left out."""
+sent and the tool calls read back, how a reply ended, a server refusing the connection asked
+again, and the thinking left out."""
 
 import json
 
@@ -12,7 +12,7 @@ from openai import AsyncOpenAI
 from openai.types.chat import ChatCompletionFunctionToolParam, ChatCompletionMessageParam
 
 from paco.agent import OpenAIChat, Reply, ToolCall
-from paco.llm.protocol import without_thinking
+from paco.llm.protocol import Ending, without_thinking
 
 
 def test_openai_chat_sends_the_conversation_and_reads_tool_calls() -> None:
@@ -57,7 +57,11 @@ def test_openai_chat_sends_the_conversation_and_reads_tool_calls() -> None:
 
     reply = anyio.run(ask)
 
-    assert reply == Reply(content="", tool_calls=(ToolCall("call_1", "profile_names", "{}"),))
+    assert reply == Reply(
+        content="",
+        tool_calls=(ToolCall(id="call_1", name="profile_names", arguments="{}"),),
+        ending="complete",
+    )
     (request,) = requests
     assert request.url.path == "/v1/chat/completions"
     assert request.headers["authorization"] == "Bearer secret"
@@ -69,6 +73,35 @@ def test_openai_chat_sends_the_conversation_and_reads_tool_calls() -> None:
     )
     # Each call is chosen after the result of the one before.
     assert body["parallel_tool_calls"] is False
+
+
+@pytest.mark.parametrize(
+    ("finish_reason", "ending"),
+    [
+        ("stop", "complete"),
+        ("tool_calls", "complete"),
+        ("length", "cut"),
+        ("content_filter", "refused"),
+        ("a_servers_own", None),
+    ],
+)
+def test_openai_chat_says_how_a_reply_ended(finish_reason: str, ending: Ending | None) -> None:
+    def server(_: httpx2.Request) -> httpx2.Response:
+        message = {"role": "assistant", "content": "The profiles are"}
+        choice = {"index": 0, "finish_reason": finish_reason, "message": message}
+        completion = {"id": "c", "object": "chat.completion", "created": 0, "model": "m"}
+        return httpx2.Response(200, json={**completion, "choices": [choice]})
+
+    client = AsyncOpenAI(
+        base_url="http://vllm.test/v1",
+        api_key="secret",
+        http_client=httpx2.AsyncClient(transport=httpx2.MockTransport(server)),
+    )
+
+    async def ask() -> Reply:
+        return await OpenAIChat(client, "m")([{"role": "user", "content": "Profiles?"}], [])
+
+    assert anyio.run(ask).ending == ending
 
 
 def test_openai_chat_asks_again_while_the_server_refuses_the_connection() -> None:

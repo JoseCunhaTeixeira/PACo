@@ -231,9 +231,10 @@ def test_the_smoke_lines_are_light_and_come_in_the_librarys_order() -> None:
 # smoke() picks them by a proxy of their cost (_work) that a change could move. Their indices in the
 # library, and a digest of the grounds `describe` draws for them, which the specs' fingerprint does
 # not pin: the ground is drawn again until mode 0 exists on it along the lattice of the truth.
-# Pinned under numpy PINNED_NUMPY.
+# Pinned under numpy PINNED_NUMPY; pinned anew when a drawn ground's Vs spread became not known
+# (None, not 0), the draws the same (with zeros, they hash to the digest before, f406c8a1...).
 SMOKE_INDICES = [16, 21, 22, 45, 60, 61, 78, 97, 124, 162, 164, 179]
-SMOKE_DRAWS = "f406c8a1094a7fcec639a152745f59996bcbbc793d118faf444b901f730d7ba6"
+SMOKE_DRAWS = "93b321aeae25bce672846b249292c48e9ca66c571a692328bf9de2ea1bdf2718"
 
 
 def test_the_smoke_set_is_the_set_that_was_pinned() -> None:

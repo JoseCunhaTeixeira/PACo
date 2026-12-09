@@ -5,10 +5,11 @@ from datetime import datetime
 from pathlib import Path
 from typing import Annotated, Any, Literal
 
-from pydantic import BaseModel, Field
+from pydantic import Field
+from sigpipe.objects.model import Model
 
 
-class ModelStep(BaseModel):
+class ModelStep(Model):
     """One call to the model."""
 
     kind: Literal["model"] = "model"
@@ -21,7 +22,7 @@ class ModelStep(BaseModel):
     cached_tokens: int | None = None
 
 
-class ToolStep(BaseModel):
+class ToolStep(Model):
     """One tool call the model asked for."""
 
     kind: Literal["tool"] = "tool"
@@ -40,7 +41,7 @@ class ToolStep(BaseModel):
 type Step = Annotated[ModelStep | ToolStep, Field(discriminator="kind")]
 
 
-class Transcript(BaseModel):
+class Transcript(Model):
     """A whole conversation: the messages as the model saw them, and every step with its cost."""
 
     started_at: datetime

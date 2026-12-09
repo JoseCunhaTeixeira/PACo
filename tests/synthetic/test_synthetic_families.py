@@ -54,6 +54,8 @@ def test_every_family_draws_a_valid_ground() -> None:
         for _ in range(20):
             g = draw_ground(family, rng)
             assert g.densities_kg_per_m3 is not None  # a drawn ground's are its own
+            # Drawn, not inverted: its Vs has no spread to know (0 would say it is known exactly).
+            assert g.shear_velocity_stds_m_per_s is None
             assert (
                 len(g.shear_velocities_m_per_s)
                 == len(g.compressional_velocities_m_per_s)
@@ -230,7 +232,7 @@ VARYING_KINDS = (LateralChange.VARYING, LateralChange.FAULT, LateralChange.CHANN
 
 
 def factors_along(
-    line: LineGround, path_step_m: float = 1.0
+    line: LineGround, lattice_step_m: float = 1.0
 ) -> list[tuple[np.ndarray, np.ndarray]]:
     """`line`'s variation factors (thickness, velocity) at its lattice points."""
     variation = line.variation
@@ -240,7 +242,7 @@ def factors_along(
         (np.asarray(thickness_factors), np.asarray(velocity_factors))
         for thickness_factors, velocity_factors in (
             variation.factors(x_m)
-            for x_m in [*np.arange(0.0, length_m, path_step_m).tolist(), length_m]
+            for x_m in [*np.arange(0.0, length_m, lattice_step_m).tolist(), length_m]
         )
     ]
 
@@ -500,9 +502,9 @@ def test_line_grounds_are_deterministic(change: LateralChange) -> None:
     assert a.model_dump_json() == b.model_dump_json()
 
 
-def lattice(length_m: float, path_step_m: float) -> list[float]:
-    """The positions `path_step_m` apart from the start of a line `length_m` long, its end too."""
-    return [*np.arange(0.0, length_m, path_step_m).tolist(), length_m]
+def lattice(length_m: float, lattice_step_m: float) -> list[float]:
+    """The positions `lattice_step_m` apart from the start of a line `length_m` long, its end too."""
+    return [*np.arange(0.0, length_m, lattice_step_m).tolist(), length_m]
 
 
 def test_a_ground_lacking_mode_0_only_between_metres_is_found_on_a_finer_lattice(
@@ -522,9 +524,11 @@ def test_a_ground_lacking_mode_0_only_between_metres_is_found_on_a_finer_lattice
     first, second = varying(0), varying(1)  # no ground of the second is the first's
     lacking = layers_of(first.column(7.5))  # a ground that no whole metre of the first line gives
     assert all(layers_of(first.column(float(m))) != lacking for m in range(51))
-    for path_step_m in (0.5, 0.75):  # the lattices that 7.5 m lies on
-        assert 7.5 in lattice(50.0, path_step_m)
-        assert all(layers_of(second.column(x_m)) != lacking for x_m in lattice(50.0, path_step_m))
+    for lattice_step_m in (0.5, 0.75):  # the lattices that 7.5 m lies on
+        assert 7.5 in lattice(50.0, lattice_step_m)
+        assert all(
+            layers_of(second.column(x_m)) != lacking for x_m in lattice(50.0, lattice_step_m)
+        )
     monkeypatch.setattr(families, "_has_mode_0", lambda ground: layers_of(ground) != lacking)  # pyright: ignore[reportUnknownLambdaType]
 
     def draw(**keywords: float) -> tuple[LineGround, int]:
@@ -536,34 +540,34 @@ def test_a_ground_lacking_mode_0_only_between_metres_is_found_on_a_finer_lattice
         return line, len(drawn)
 
     assert draw() == (first, 1)  # whole metres by default: it is not looked at
-    assert draw(path_step_m=1.0) == (first, 1)
-    assert draw(path_step_m=0.5) == (second, 0)  # on the lattice, it is: the line is drawn again
-    assert draw(path_step_m=0.75) == (second, 0)
+    assert draw(lattice_step_m=1.0) == (first, 1)
+    assert draw(lattice_step_m=0.5) == (second, 0)  # on the lattice, it is: the line is drawn again
+    assert draw(lattice_step_m=0.75) == (second, 0)
 
 
-@pytest.mark.parametrize("path_step_m", [0.5, 0.75, 1.0])
+@pytest.mark.parametrize("lattice_step_m", [0.5, 0.75, 1.0])
 @pytest.mark.parametrize("change", list(LateralChange))
 def test_every_point_of_the_lattice_has_mode_0_on_grid(
-    change: LateralChange, path_step_m: float
+    change: LateralChange, lattice_step_m: float
 ) -> None:
     length_m = (
-        46 * path_step_m + 0.3
+        46 * lattice_step_m + 0.3
     )  # the line's end is off the lattice: it is a point of it all the same
-    points = lattice(length_m, path_step_m)
-    assert points == [*(k * path_step_m for k in range(47)), length_m]
+    points = lattice(length_m, lattice_step_m)
+    assert points == [*(k * lattice_step_m for k in range(47)), length_m]
     rng = np.random.default_rng(14)
     for family in (Family.GRADIENT, Family.THIN_LAYERS, Family.STIFF_CRUST):
-        line = draw_line_ground(family, change, length_m, rng, path_step_m=path_step_m)
+        line = draw_line_ground(family, change, length_m, rng, lattice_step_m=lattice_step_m)
         for x_m in points:
             assert has_mode_0(line.column(x_m)), (family, x_m)
 
 
-@pytest.mark.parametrize("path_step_m", [0.0, -0.5, math.nan, math.inf])
-def test_a_lattice_step_must_be_positive_and_finite(path_step_m: float) -> None:
+@pytest.mark.parametrize("lattice_step_m", [0.0, -0.5, math.nan, math.inf])
+def test_a_lattice_step_must_be_positive_and_finite(lattice_step_m: float) -> None:
     rng = np.random.default_rng(0)
     state = rng.bit_generator.state
-    with pytest.raises(ValueError, match="path_step_m"):
-        draw_line_ground(Family.STEPS, LateralChange.NONE, 30.0, rng, path_step_m=path_step_m)
+    with pytest.raises(ValueError, match="lattice_step_m"):
+        draw_line_ground(Family.STEPS, LateralChange.NONE, 30.0, rng, lattice_step_m=lattice_step_m)
     assert rng.bit_generator.state == state  # refused before any draw
 
 
@@ -700,7 +704,7 @@ def test_the_references_grounds_are_drawn_again() -> None:
             LateralChange(spec["change"]),
             receiver_positions_m[-1],
             np.random.default_rng(spec["seed"]),
-            path_step_m=entry["step_m"],
+            lattice_step_m=entry["step_m"],
         )
         for position_m, expected in zip(receiver_positions_m, entry["columns"], strict=True):
             for values, wanted in zip(layers_of(line.column(position_m)), expected, strict=True):

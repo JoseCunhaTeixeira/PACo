@@ -13,9 +13,7 @@ ground:
     densities_kg_per_m3:
     - 1800.0
     - 2000.0
-    shear_velocity_stds_m_per_s:
-    - 0.0
-    - 0.0
+    shear_velocity_stds_m_per_s: null
     position:
       x_m: 0.0
       y_m: 0.0

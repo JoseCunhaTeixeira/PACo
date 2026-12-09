@@ -21,10 +21,10 @@ What they share:
 
 import math
 from collections.abc import Mapping, Sequence
-from dataclasses import dataclass
 
 import numpy as np
 from sigpipe.objects.grounds.velocity_model import VelocityModel
+from sigpipe.objects.model import Model
 
 from paco.synthetic.truth import LineTruth
 from paco.workflow.images import WindowImage
@@ -33,8 +33,7 @@ from paco.workflow.images import WindowImage
 WITHIN_5 = 0.05 + 1e-9
 
 
-@dataclass(frozen=True, slots=True)
-class Mode0Score:
+class Mode0Score(Model):
     """A mode 0 curve's scores (NaN: nothing to score): `median_error`, the median of
     |vs / true - 1| over the points both curves hold, `within_5`, the share of those within 5 %,
     and `covered`, the share of the truth's finite points at which the curve is finite. The error
@@ -74,9 +73,13 @@ def mode_0_score(
     covered = float(np.mean(np.isfinite(velocities_m_per_s[known]))) if known.any() else math.nan
     scored = np.isfinite(velocities_m_per_s) & known
     if not scored.any():
-        return Mode0Score(math.nan, math.nan, covered)
+        return Mode0Score(median_error=math.nan, within_5=math.nan, covered=covered)
     error = np.abs(velocities_m_per_s[scored] / true_velocities_m_per_s[scored] - 1)
-    return Mode0Score(float(np.median(error)), float(np.mean(error <= WITHIN_5)), covered)
+    return Mode0Score(
+        median_error=float(np.median(error)),
+        within_5=float(np.mean(error <= WITHIN_5)),
+        covered=covered,
+    )
 
 
 def windows_within_5(scores: Sequence[Mode0Score]) -> float:

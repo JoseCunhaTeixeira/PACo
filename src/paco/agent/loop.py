@@ -6,7 +6,6 @@ import textwrap
 import time
 import uuid
 from collections.abc import Callable
-from dataclasses import dataclass
 from datetime import UTC, datetime
 from typing import Any, cast
 
@@ -15,17 +14,24 @@ from mcp import Client
 from mcp.shared.exceptions import MCPError
 from mcp.types import REQUEST_TIMEOUT, RequestParamsMeta
 from openai.types.chat import ChatCompletionFunctionToolParam, ChatCompletionMessageParam
+from sigpipe.objects.model import Model
 
 from paco import logs, prompts
 from paco.agent.conversion import result_for_model, tools_for_model
 from paco.agent.model import ChatModel, Reply, ToolCall
 from paco.agent.record import ModelStep, Step, ToolStep, Transcript
+from paco.llm.protocol import Ending
 from paco.llm.settings import LOCAL_CONTEXT, ModelSettings
 
 # The answer a stopped question leaves in the conversation (see Agent.answer).
 STOPPED = "(Stopped on the user's request before the answer was complete.)"
-# How an answer a cap ended or a repeat begins.
+# How an answer a cap, a repeat or a reply that did not end whole ended begins.
 CAPPED = "PACo stopped this answer"
+# Why an answer ends at a reply the model did not end whole (Reply.ending).
+_UNENDED: dict[Ending | None, str] = {
+    "cut": "the model's reply reached its cap of tokens",
+    "refused": "the model refused to reply",
+}
 
 # The role the model plays: prompts/role.md.
 ROLE = prompts.prompt("role")
@@ -40,8 +46,7 @@ _REPEATS = 2
 _SHOWN = 40
 
 
-@dataclass(frozen=True)
-class Limits:
+class Limits(Model):
     """The caps on one answer (tool calls, time, the model's tokens), one tool call's
     timeout, and the model's context (the loop warns near it)."""
 
@@ -129,7 +134,8 @@ class Agent:
             raise
 
     async def _turn(self) -> str:
-        """The model's calls and their results until it answers, within the answer's caps."""
+        """The model's calls and their results until it answers, within the answer's caps; a
+        reply the model does not end whole (cut, refused) ends the answer."""
         calls = repeats = tokens = 0
         failed: dict[tuple[str, str], str] = {}  # calls that failed in this answer: their error
         made: set[tuple[str, str]] = set()  # calls made in this answer
@@ -151,6 +157,11 @@ class Agent:
                     cached_tokens=reply.cached_tokens,
                 )
             )
+            # A reply cut or refused is no answer: the answer ends without it, nor its calls
+            # (a cut call's arguments may be half written).
+            if (unended := _UNENDED.get(reply.ending)) is not None:
+                self._on_event(f"   (stopped: {unended})")
+                return self._ended(f"{CAPPED}: {unended}.")
             at = len(self.messages)
             self.messages.append(_assistant_message(reply))
             if not reply.tool_calls:

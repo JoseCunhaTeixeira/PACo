@@ -20,6 +20,7 @@ from openai.types.chat import ChatCompletionFunctionToolParam, ChatCompletionMes
 from paco import server
 from paco.agent import Agent, Limits, ModelStep, Reply, ToolCall, ToolStep
 from paco.agent.loop import ROLE, STOPPED, as_data
+from paco.llm.protocol import Ending
 
 # A tool's result as the conversation carries it (as_data): its tool, and the result.
 DATA = re.compile(r'<data from="([^"]*)">\n(.*)\n</data>', re.DOTALL)
@@ -249,6 +250,31 @@ def test_an_answer_stops_at_its_caps() -> None:
         answer == "PACo stopped this answer: it reached its cap of 20 tokens written by the model."
     )
     assert events[-1] == "   (stopped: cap of 20 tokens written by the model)"
+
+
+@pytest.mark.parametrize(
+    ("ending", "said"),
+    [
+        ("cut", "the model's reply reached its cap of tokens"),
+        ("refused", "the model refused to reply"),
+    ],
+)
+def test_a_reply_cut_or_refused_ends_the_answer_with_the_loops_line(
+    ending: Ending, said: str
+) -> None:
+    # Half an answer and a call whose arguments the cap cut: neither the answer, nor made.
+    cut = ToolCall(id="call_0", name="add", arguments='{"a": 1')
+    model = ScriptedModel(Reply(content="2 and 3", tool_calls=(cut,), ending=ending))
+
+    (answer,), agent, events = _converse(model, "What are 2 and 3?")
+
+    assert answer == f"PACo stopped this answer: {said}."
+    assert events == [f"   (stopped: {said})"]
+    assert agent.messages[1:] == [
+        {"role": "user", "content": "What are 2 and 3?"},
+        {"role": "assistant", "content": answer},
+    ]
+    assert [type(step) for step in agent.steps] == [ModelStep]
 
 
 def test_a_long_conversation_is_said() -> None:

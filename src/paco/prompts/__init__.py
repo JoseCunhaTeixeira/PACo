@@ -8,16 +8,20 @@ from importlib.resources import files
 
 # Every prompt, by file name (without .md).
 NAMES = ("role",)
-# The pages of PAC the role sends the user to: PAC's tests check each is one of its pages.
-PAC_PAGES = (
-    "Active",
-    "Passive",
-    "Passive-active",
-    "Dispersion picking",
-    "Seismic inversion",
-    "Petrophysical inversion",
-    "Visualization",
-)
+# The pages of PAC the role sends the user to, by app, as PAC's menu names them: PAC's tests check
+# they are its menu's, every page but its home and the agent's own.
+PAC_PAGES: dict[str, tuple[str, ...]] = {
+    "Processing": (
+        "Active",
+        "Passive",
+        "Passive-active",
+        "Dispersion picking",
+        "Seismic inversion",
+        "Petrophysical inversion",
+        "Visualization",
+    ),
+    "Modeling": ("Computing", "Visualization"),
+}
 
 
 @cache

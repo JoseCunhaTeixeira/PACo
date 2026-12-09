@@ -61,9 +61,9 @@ def _peaks(image: WindowImage) -> list[np.ndarray]:
     with np.errstate(divide="ignore"):
         wavelengths_m = inner_velocities_m_per_s[None, :] / image.frequencies_hz[:, None]
     peak &= (image.frequencies_hz > 0)[:, None]
-    if image.spacing_m > 0:
+    if image.spacing_m is not None:
         peak &= wavelengths_m >= 2 * image.spacing_m
-    if image.span_m > 0:
+    if image.span_m is not None:
         peak &= wavelengths_m <= image.span_m
     return [inner_velocities_m_per_s[np.flatnonzero(row)] for row in peak]
 
@@ -136,7 +136,7 @@ def read_ridge(image: WindowImage | None) -> RidgeReading:
         velocities_m_per_s[start] = last_velocity_m_per_s
         for k in range(start + 1, image.frequencies_hz.size):
             if (
-                image.spacing_m > 0
+                image.spacing_m is not None
                 and last_velocity_m_per_s / image.frequencies_hz[k] < 2 * image.spacing_m
             ):
                 band[k:] = False  # Mode 0 aliases from here: nothing it can be read in
@@ -230,8 +230,8 @@ def choose_line_length(readings: Mapping[int, Sequence[RidgeReading]]) -> int:
 
 def nearest_shot(reading: RidgeReading) -> float | None:
     """A window's nearest shot (m from its middle): half the longest wavelength its ridge
-    resolves, so that the near field does not bend the longest wavelengths its image holds (the
-    rule PAC's workflow kept on its trial curves); None where the reading holds no ridge."""
+    resolves, so that the near field does not bend the longest wavelengths its image holds; None
+    where the reading holds no ridge."""
     found = np.isfinite(reading.velocities_m_per_s)
     if not found.any():
         return None

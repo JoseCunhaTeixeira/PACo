@@ -1,8 +1,10 @@
 """The model's client, made from the settings: Claude through
 Anthropic's own client (paco.llm.claude); the others through the client of OpenAI's chat API
 (paco.llm.model), in the dialect each takes: OpenAI's, Gemini's, Mistral's, or a server's (vLLM,
-Ollama, LM Studio, OpenRouter, a company's gateway). Both are PACo's ChatModel."""
+Ollama, LM Studio, OpenRouter, a company's gateway). Both are PACo's ChatModel. And why the model
+the settings name does not answer (`unanswered`), for the person who set it."""
 
+import anthropic
 from anthropic import AsyncAnthropic
 from openai import APIConnectionError, APIStatusError, AsyncOpenAI, OpenAI
 from pydantic import SecretStr
@@ -24,6 +26,23 @@ DIALECTS: dict[Provider, Dialect] = {
     "gemini": "gemini",
     "mistral": "plain",
     "server": "server",
+}
+# The providers' own APIs, as a person names them.
+APIS: dict[Provider, str] = {
+    "anthropic": "Anthropic's API",
+    "openai": "OpenAI's API",
+    "gemini": "Google's Gemini API",
+    "mistral": "Mistral's API",
+}
+# What a provider's API refuses, by the status it answers a question about the model with: the
+# key; the model, unknown to it; the request as made, as Gemini's refuses a key. Any other status
+# is an answer: a key barred from the models' list alone (403, as OpenAI's restricted keys may
+# be), a limit reached, the API overloaded, which the chat says if they last.
+REFUSALS: dict[int, str] = {
+    401: "{api} refused the API key ({error}). Set a valid one in the agent's settings.",
+    404: "{api} does not know the model {model} ({error}). Choose another in the agent's settings.",
+    400: "{api} refused the model's settings ({error}). Check the key and the model's name in the "
+    "agent's settings.",
 }
 
 
@@ -70,21 +89,54 @@ def chat_model(settings: ModelSettings, *, reconnect_s: float = RECONNECT_S) -> 
     )
 
 
-def unanswered(base_url: str, api_key: SecretStr, wait_s: float) -> str | None:
-    """Why the server at `base_url` does not answer, reached as the model's client reaches it (its
-    proxies, the system's certificates, as a company's gateway asks): asked for its models, within
-    about `wait_s` seconds, half for the connection, half for the answer. None when it answers,
-    whatever it says: a gateway may serve no model list, or guard it otherwise."""
-    client = OpenAI(
-        base_url=base_url, api_key=api_key.get_secret_value(), timeout=wait_s / 2, max_retries=0
-    )
-    try:
-        client.models.list()
-    except APIStatusError:
+def unanswered(settings: ModelSettings, wait_s: float) -> str | None:
+    """Why the model `settings` name does not answer, for the person who set it, what to do
+    said; None when it answers. Asked of its models API, which costs no token, as the model's
+    client reaches it (its proxies, the system's certificates, as a company's gateway asks), within
+    about `wait_s` seconds, half for the connection, half for the answer: at the address the
+    settings give (a server's, or a proxy in front of a provider's API), any answer will do (a
+    gateway may serve no model list, or guard it otherwise); a provider's own API must take the
+    key and know the model (REFUSALS)."""
+    key = settings.llm_api_key.get_secret_value()
+    if settings.llm_base_url:
+        try:
+            with OpenAI(
+                base_url=settings.llm_base_url, api_key=key, timeout=wait_s / 2, max_retries=0
+            ) as server:
+                server.models.list()
+        except APIStatusError:
+            return None
+        except APIConnectionError as error:
+            return (
+                f"The model server at {settings.llm_base_url.rstrip('/')} does not answer "
+                f"({_cause(error)}). Start it, or choose another model in the agent's settings."
+            )
         return None
-    except APIConnectionError as error:
-        cause = error.__cause__ or error
-        return f"{type(cause).__name__}: {cause}" if str(cause) else type(cause).__name__
-    finally:
-        client.close()
+    provider, model = settings.llm_provider, settings.llm_model
+    api = APIS.get(provider, provider)
+    try:
+        if provider == "anthropic":
+            with anthropic.Anthropic(api_key=key, timeout=wait_s / 2, max_retries=0) as claude:
+                claude.models.retrieve(model)
+        else:
+            with OpenAI(
+                api_key=key, base_url=ADDRESSES.get(provider), timeout=wait_s / 2, max_retries=0
+            ) as other:
+                other.models.retrieve(model)
+    except (anthropic.APIStatusError, APIStatusError) as error:
+        said = REFUSALS.get(error.status_code)
+        if said is None:
+            return None
+        return said.format(api=api, model=model, error=f"{type(error).__name__}: {error}")
+    except (anthropic.APIConnectionError, APIConnectionError) as error:
+        return (
+            f"{api} does not answer ({_cause(error)}). Check this machine's connection, or choose "
+            "another model in the agent's settings."
+        )
     return None
+
+
+def _cause(error: Exception) -> str:
+    """What a failed connection says of its cause: its kind, and its message where it has one."""
+    cause = error.__cause__ or error
+    return f"{type(cause).__name__}: {cause}" if str(cause) else type(cause).__name__
