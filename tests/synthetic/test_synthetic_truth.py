@@ -13,7 +13,7 @@ from layered_grounds import layered, layers_of
 from sigpipe.algorithms.dispersion.imaging.phase_shift import phase_shift
 from sigpipe.algorithms.forward.dispersion.seismic import mode_velocities
 from sigpipe.algorithms.forward.waveform.fullwave.runs import Q_REFERENCE_FREQUENCY_HZ
-from sigpipe.applications.line.modelling import ChangingGround, ColumnGround
+from sigpipe.applications.line.modeling import ChangingGround, ColumnGround
 from sigpipe.objects.dispersion.dispersion import mode_name
 from sigpipe.objects.grounds.ground import LateralChange, LineGround
 

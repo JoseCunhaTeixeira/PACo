@@ -21,7 +21,7 @@ best is not flattered by its own noise (the least of many tries is partly the lu
 scored again on the same line drawn with other noise (its description's noise.draw), the choices
 made on the first draw.
 
-The lines are the ones made (paco.synthetic.lines.make_line) in their folders: modelling one takes
+The lines are the ones made (paco.synthetic.lines.make_line) in their folders: modeling one takes
 minutes, so the yardstick reads them and models nothing.
 
 The yardstick's images' band is the wavelet's and their velocities cover the true mode 0 under the
@@ -38,7 +38,7 @@ import numpy as np
 from sigpipe.algorithms.acquisition.windowing import build_windows
 from sigpipe.algorithms.measures.signal import line_reach
 from sigpipe.algorithms.measures.traces import trace_snrs
-from sigpipe.applications.line.modelling import receiver_spacing_m
+from sigpipe.applications.line.modeling import receiver_spacing_m
 from sigpipe.objects.acquisition.profile import ProcessingMode
 from sigpipe.objects.acquisition.window import Window, Windowing
 from sigpipe.objects.measures.limits import SignalLimits

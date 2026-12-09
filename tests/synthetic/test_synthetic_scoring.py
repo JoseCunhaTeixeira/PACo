@@ -9,7 +9,7 @@ from functools import cache
 import numpy as np
 import pytest
 from described_lines import described
-from sigpipe.applications.line.modelling import (
+from sigpipe.applications.line.modeling import (
     ChangingGround,
     ColumnGround,
     Receivers,

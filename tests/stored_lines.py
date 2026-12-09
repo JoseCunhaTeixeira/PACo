@@ -5,7 +5,7 @@ reads a line's truth reads a copy that holds it (`made_lines`, tests/conftest.py
 
 from pathlib import Path
 
-from sigpipe.applications.line.modelling import ModeledLine, named_files, write_line
+from sigpipe.applications.line.modeling import ModeledLine, named_files, write_line
 from sigpipe.objects.acquisition.acquisition import LinearAcquisition
 
 from paco.synthetic.lines import read_line

@@ -6,7 +6,7 @@ them, with their truths."""
 from pathlib import Path
 
 import numpy as np
-from sigpipe.applications.line.modelling import read_line_files
+from sigpipe.applications.line.modeling import read_line_files
 from stored_lines import short_line
 
 from paco.synthetic import scoring

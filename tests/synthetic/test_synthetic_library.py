@@ -13,7 +13,7 @@ from itertools import product
 from statistics import median
 
 import numpy as np
-from sigpipe.applications.line.modelling import (
+from sigpipe.applications.line.modeling import (
     ChangingGround,
     LineDescription,
     Receivers,

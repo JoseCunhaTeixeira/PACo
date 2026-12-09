@@ -27,7 +27,7 @@ from pathlib import Path
 import numpy as np
 from sigpipe.algorithms.forward.dispersion.seismic import mode_velocities
 from sigpipe.algorithms.forward.waveform.fullwave.runs import Q_REFERENCE_FREQUENCY_HZ
-from sigpipe.applications.line.modelling import (
+from sigpipe.applications.line.modeling import (
     LineDescription,
     described_ground,
     receiver_positions_m,

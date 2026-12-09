@@ -34,7 +34,7 @@ from matplotlib.axes import Axes
 from matplotlib.figure import Figure
 from sigpipe.algorithms.acquisition.windowing import build_windows
 from sigpipe.algorithms.dispersion.imaging.phase_shift import phase_shift
-from sigpipe.applications.line.modelling import ChangingGround, DrawnShot
+from sigpipe.applications.line.modeling import ChangingGround, DrawnShot
 from sigpipe.figures.style import INCHES_PER_M
 from sigpipe.objects.acquisition.window import Window, Windowing
 from sigpipe.objects.grounds.ground import LateralChange

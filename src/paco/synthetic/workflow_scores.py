@@ -8,7 +8,7 @@ from pathlib import Path
 
 import numpy as np
 from sigpipe.applications.line.folder import xmid_of
-from sigpipe.applications.line.modelling import read_line_files, receiver_spacing_m
+from sigpipe.applications.line.modeling import read_line_files, receiver_spacing_m
 from sigpipe.applications.line.picking import load_curves
 from sigpipe.objects.acquisition.profile import ProcessingMode
 from sigpipe.objects.model import Model

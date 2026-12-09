@@ -8,8 +8,8 @@ OUT/summary.json: the shares of lines whose length, and of xmids whose shot rang
 (1.2 times the best's error; and the same or within 2 points), on the lines and on their twins,
 on the draw the choices were made on and on the line's other noise draw (heldout), with the luck:
 how much the best's and code's errors move from one draw to the other.
-The lines are modelled (SPECFEM2D: minutes a line, on one core) in scratch folders under OUT, each
-removed when its line is done; a line's other noise draw is modelled beside it, its twin standing for
+The lines are modeled (SPECFEM2D: minutes a line, on one core) in scratch folders under OUT, each
+removed when its line is done; a line's other noise draw is modeled beside it, its twin standing for
 its own (a clean line draws no noise).
 """
 

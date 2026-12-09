@@ -25,7 +25,7 @@ uv sync
 
 `uv sync` installs PACo with its dev tools and [sigpipe](https://github.com/JoseCunhaTeixeira/sigpipe) from GitHub, with its `fullwave` extra (Gmsh).
 
-The synthetic lines (`paco.synthetic`, `scripts/`) are modelled by SPECFEM2D, which sigpipe builds (the tests read the stored lines and do not need it):
+The synthetic lines (`paco.synthetic`, `scripts/`) are modeled by SPECFEM2D, which sigpipe builds (the tests read the stored lines and do not need it):
 
 ```sh
 uv run python -m sigpipe.specfem2d install   # built into ~/.local/share/sigpipe/specfem2d/8.1.0

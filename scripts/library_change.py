@@ -19,7 +19,7 @@ from pathlib import Path
 from types import ModuleType
 
 import numpy as np
-from sigpipe.applications.line.modelling import receiver_positions_m
+from sigpipe.applications.line.modeling import receiver_positions_m
 from sigpipe.objects.dispersion.dispersion import DispersionCurves
 
 from paco.synthetic.library import LineSpec, describe, library

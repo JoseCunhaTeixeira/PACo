@@ -8,7 +8,7 @@ writes OUT/lines/<index>.json (the line's and its twin's scores, window by windo
 place in the library) and OUT/summary.json: on the lines and on their twins, the windows' share
 whose mode 0 is within 5 % (the bar: 95 %), the median of their median errors, the median share of
 the source's band they cover, the windows without mode 0 and the mean share of the picks' span
-outside the band. The lines run one after the other, each modelled (SPECFEM2D: minutes) and run on
+outside the band. The lines run one after the other, each modeled (SPECFEM2D: minutes) and run on
 W cores, in scratch folders under OUT, each removed when its line is done.
 """
 

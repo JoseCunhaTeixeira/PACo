@@ -1,4 +1,4 @@
-"""A synthetic line made: its description's records modelled by sigpipe (SPECFEM2D's shots, which
+"""A synthetic line made: its description's records modeled by sigpipe (SPECFEM2D's shots, which
 take minutes) and written as the profile sigpipe reads, its truth (truth.line_truth) beside it. A
 line's folder is read back whole by `read_line`."""
 
@@ -6,7 +6,7 @@ import threading
 from pathlib import Path
 
 import numpy as np
-from sigpipe.applications.line.modelling import (
+from sigpipe.applications.line.modeling import (
     DrawnLine,
     LineDescription,
     model_line,
@@ -49,7 +49,7 @@ def make_line(
     on_progress: ProgressCallback | None = None,
     stop: threading.Event | None = None,
 ) -> None:
-    """The line `description` describes, modelled on `workers` cores and written into the new or
+    """The line `description` describes, modeled on `workers` cores and written into the new or
     empty `folder` (sigpipe's model_line and write_line: ValueError where the physics refuses the
     line, sigpipe.running.tasks.Stopped where `stop` is set), its truth beside it (TRUTH_FILE). The
     truth is made first: a ground it cannot be made on is refused before any run."""

@@ -16,7 +16,7 @@ import time
 from pathlib import Path
 
 import numpy as np
-from sigpipe.applications.line.modelling import (
+from sigpipe.applications.line.modeling import (
     ColumnGround,
     LineDescription,
     LineNoise,

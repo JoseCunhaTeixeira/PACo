@@ -5,7 +5,7 @@ from pathlib import Path
 import matplotlib
 import pytest
 from local_lines import ACTIVE, PASSIVE, link_active, link_passive, present
-from sigpipe.applications.line.modelling import read_line_files
+from sigpipe.applications.line.modeling import read_line_files
 from sigpipe.running.workers import one_thread_each
 from stored_lines import STORED
 

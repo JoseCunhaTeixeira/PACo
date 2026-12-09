@@ -29,7 +29,7 @@ plan gives none, in realistic ones:
 
 A line is SPECFEM2D's shots in plane strain, a vertical force each: one geometry for all, the only
 one that runs a ground that changes along the line. SPECFEM2D takes minutes a line: the library is
-modelled at the synthetic-data step. `smoke` takes the 12 lightest lines (by `_work`, a proxy: the
+modeled at the synthetic-data step. `smoke` takes the 12 lightest lines (by `_work`, a proxy: the
 shots times the width of the section round them times the record's duration, not a fitted cost)
 that cover every family, lateral change and shot placement, among the lines at least 40 m long (an
 array of 11.5 m, the shortest, resolves no ridge below about 20 Hz)."""
@@ -38,7 +38,7 @@ import math
 
 import numpy as np
 from sigpipe.algorithms.acquisition.shots import END_SHOT_SPACING_COUNTS, interior_shot_positions_m
-from sigpipe.applications.line.modelling import (
+from sigpipe.applications.line.modeling import (
     ChangingGround,
     LineDescription,
     LineNoise,

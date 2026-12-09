@@ -1,6 +1,6 @@
 """A line's description on a given ground, for the tests that read its truth and model nothing."""
 
-from sigpipe.applications.line.modelling import (
+from sigpipe.applications.line.modeling import (
     ChangingGround,
     ColumnGround,
     LineDescription,
