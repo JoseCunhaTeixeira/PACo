@@ -2,8 +2,9 @@
 scored by the truth (scoring.ridge_error), and code's choices scored against it.
 
 A line's windows are compared at the xmids every length of the ladder holds (those of its longest
-length; the lengths the workflow tries, paco.workflow.windows.ladder: up to half the line's
-receivers), so that no length is favoured by the number of its windows, every `sample`-th of them:
+length, each length's window there the one paco.workflow.windows.at_xmid finds; the lengths the
+workflow tries, paco.workflow.windows.ladder: up to half the line's receivers), so that no length
+is favoured by the number of its windows, every `sample`-th of them:
 - each length's image at each xmid, with every shot off the window out to the line's reach
   (sigpipe's snr_reach) and PAC's stacking; the best single length the one whose mean error is the
   least (the shorter on a tie);
@@ -49,7 +50,13 @@ from paco.synthetic import scoring
 from paco.synthetic.lines import MadeLine, read_line, source_band_hz
 from paco.workflow.images import ACTIVE_STACKINGS, Stacking, WindowImage, window_image
 from paco.workflow.reading import RidgeReading, choose_line_length, read_ridge
-from paco.workflow.windows import WINDOW_RECEIVER_COUNTS, ladder, window_range, with_shot_range
+from paco.workflow.windows import (
+    WINDOW_RECEIVER_COUNTS,
+    at_xmid,
+    ladder,
+    window_range,
+    with_shot_range,
+)
 
 # The nearest and farthest shot searched, times the window's span (m); None: no nearest, and the
 # line's reach for the farthest.
@@ -196,17 +203,22 @@ def _prepared(folder: Path) -> _Line:
     )
 
 
-def _key(xmid_m: float) -> float:
-    return round(xmid_m, 6)
-
-
-def _windows(line: _Line, window_receiver_count: int) -> dict[float, Window]:
-    """The line's windows of `window_receiver_count` receivers by xmid, every shot off them out to
-    the line's reach."""
+def _windows_at(line: _Line, window_receiver_count: int, xmids_m: Sequence[float]) -> list[Window]:
+    """The line's windows of `window_receiver_count` receivers at `xmids_m` (at_xmid), every shot
+    off them out to the line's reach. ValueError where the line has none at an xmid."""
     built = build_windows(line.made.profile, Windowing(receiver_count=window_receiver_count))
-    if line.reach_m is not None:
-        built = [with_shot_range(w, line.made.profile, None, line.reach_m) for w in built]
-    return {_key(w.xmid_m): w for w in built}
+    by_xmid = {window.xmid_m: window for window in built}
+    windows = []
+    for xmid_m in xmids_m:
+        window = at_xmid(by_xmid, xmid_m)
+        if window is None:
+            raise ValueError(
+                f"The line has no window of {window_receiver_count} receivers at {xmid_m:g} m"
+            )
+        if line.reach_m is not None:
+            window = with_shot_range(window, line.made.profile, None, line.reach_m)
+        windows.append(window)
+    return windows
 
 
 def _image(line: _Line, window: Window, stacking: Stacking | None = None) -> WindowImage | None:
@@ -284,24 +296,24 @@ def yardstick(folder: Path, sample: int = 1) -> LineYardstick:
     holds (the module says how)."""
     line = _prepared(folder)
     window_receiver_counts = ladder(WINDOW_RECEIVER_COUNTS, line.receiver_x_m.size)
+    longest = build_windows(line.made.profile, Windowing(receiver_count=window_receiver_counts[-1]))
+    xmids_m = tuple(sorted(window.xmid_m for window in longest))[::sample]
     windows_by_count = {
-        window_receiver_count: _windows(line, window_receiver_count)
+        window_receiver_count: _windows_at(line, window_receiver_count, xmids_m)
         for window_receiver_count in window_receiver_counts
     }
-    xmids_m = tuple(sorted(windows_by_count[window_receiver_counts[-1]]))[::sample]
     errors: dict[int, list[float]] = {}
     readings: dict[int, list[RidgeReading]] = {}
     code_readings: dict[int, list[RidgeReading]] = {}
     for window_receiver_count in window_receiver_counts:
         windows = windows_by_count[window_receiver_count]
-        images = [_image(line, windows[xmid_m]) for xmid_m in xmids_m]
+        images = [_image(line, window) for window in windows]
         errors[window_receiver_count] = [
-            _error(line, windows[xmid_m], image)
-            for xmid_m, image in zip(xmids_m, images, strict=True)
+            _error(line, window, image) for window, image in zip(windows, images, strict=True)
         ]
         readings[window_receiver_count] = [read_ridge(image) for image in images]
         code_readings[window_receiver_count] = [
-            read_ridge(_workflow_image(line, windows[xmid_m])) for xmid_m in xmids_m
+            read_ridge(_workflow_image(line, window)) for window in windows
         ]
     means = {
         window_receiver_count: float(np.mean(errors[window_receiver_count]))
@@ -312,9 +324,7 @@ def yardstick(folder: Path, sample: int = 1) -> LineYardstick:
         key=lambda window_receiver_count: (means[window_receiver_count], window_receiver_count),
     )
     ranges = {
-        stacking: [
-            _best_range(line, windows_by_count[best][xmid_m], best, stacking) for xmid_m in xmids_m
-        ]
+        stacking: [_best_range(line, window, best, stacking) for window in windows_by_count[best]]
         for stacking in ACTIVE_STACKINGS
     }
     return LineYardstick(
@@ -344,12 +354,8 @@ def _window_measured(line: _Line, window: Window) -> list[tuple[np.ndarray, np.n
 def _mean_error(line: _Line, window_receiver_count: int, xmids_m: Sequence[float]) -> float:
     """The mean error at `xmids_m` of the line's windows of `window_receiver_count` receivers,
     every shot to its reach."""
-    windows = _windows(line, window_receiver_count)
-    return float(
-        np.mean(
-            [_error(line, windows[xmid_m], _image(line, windows[xmid_m])) for xmid_m in xmids_m]
-        )
-    )
+    windows = _windows_at(line, window_receiver_count, xmids_m)
+    return float(np.mean([_error(line, window, _image(line, window)) for window in windows]))
 
 
 def code_score(folder: Path, stick: LineYardstick, held_out: Path) -> CodeScore:
@@ -365,13 +371,12 @@ def code_score(folder: Path, stick: LineYardstick, held_out: Path) -> CodeScore:
     ratios: list[float] = []
     errors: list[tuple[float, float]] = []
     # Each xmid's two ranges, code's and the best's at code's length, to score on the other draw.
-    chosen: list[tuple[float, tuple[float | None, float | None], tuple[float | None, float | None]]]
+    chosen: list[tuple[tuple[float | None, float | None], tuple[float | None, float | None]]]
     chosen = []
-    windows = _windows(line, window_receiver_count)
+    windows = _windows_at(line, window_receiver_count, stick.xmids_m)
     span_m = float(line.receiver_x_m[-1] - line.receiver_x_m[0])
     fixed = ACTIVE_STACKINGS[0]
-    for i, xmid_m in enumerate(stick.xmids_m):
-        window = windows[xmid_m]
+    for i, window in enumerate(windows):
         ranged = window_range(
             window, line.made.profile, stick.code_readings[window_receiver_count][i],
             _window_measured(line, window), SignalLimits().reach_snr_db, span_m / 15,
@@ -383,11 +388,10 @@ def code_score(folder: Path, stick: LineYardstick, held_out: Path) -> CodeScore:
             if window_receiver_count == stick.best_window_receiver_count
             else _best_range(line, window, window_receiver_count, fixed)
         )
-        ratios.append(_ratio(error, best.error))
+        ratios.append(scoring.error_ratio(error, best.error))
         errors.append((error, best.error))
         chosen.append(
             (
-                xmid_m,
                 (ranged.min_distance_m, ranged.max_distance_m),
                 (best.min_distance_m, best.max_distance_m),
             )
@@ -403,10 +407,10 @@ def code_score(folder: Path, stick: LineYardstick, held_out: Path) -> CodeScore:
         _mean_error(other, stick.best_window_receiver_count, stick.xmids_m),
     )
     heldout: list[tuple[float, float]] = []
-    others = _windows(other, window_receiver_count)
-    for xmid_m, code_range_m, best_range_m in chosen:
-        code_there = with_shot_range(others[xmid_m], other.made.profile, *code_range_m)
-        best_there = with_shot_range(others[xmid_m], other.made.profile, *best_range_m)
+    others = _windows_at(other, window_receiver_count, stick.xmids_m)
+    for there, (code_range_m, best_range_m) in zip(others, chosen, strict=True):
+        code_there = with_shot_range(there, other.made.profile, *code_range_m)
+        best_there = with_shot_range(there, other.made.profile, *best_range_m)
         heldout.append(
             (
                 _error(other, code_there, _image(other, code_there)),
@@ -423,15 +427,8 @@ def code_score(folder: Path, stick: LineYardstick, held_out: Path) -> CodeScore:
         range_errors=errors,
         heldout_length_errors=heldout_lengths,
         heldout_range_errors=heldout,
-        ranges_m=[code_range_m for _, code_range_m, _ in chosen],
+        ranges_m=[code_range_m for code_range_m, _ in chosen],
     )
-
-
-def _ratio(error: float, best: float) -> float:
-    """`error` over `best`: 1 where both are 0, infinite where only `best` is."""
-    if best == 0.0:
-        return 1.0 if error == 0.0 else math.inf
-    return error / best
 
 
 def summary(
@@ -447,7 +444,7 @@ def summary(
 
     def kept(code: float, best: float) -> bool:
         close = points is not None and code - best <= points
-        return close or _ratio(code, best) <= within
+        return close or scoring.error_ratio(code, best) <= within
 
     lengths = [kept(*(s.heldout_length_errors if heldout else s.length_errors)) for s in scores]
     ranges = [

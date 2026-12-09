@@ -24,7 +24,7 @@ from sigpipe.pipelines.steps.records import (
 from stored_lines import ACTIVE
 
 from paco.workflow.images import from_dispersion_image, window_image
-from paco.workflow.windows import with_shot_range
+from paco.workflow.windows import at_xmid, with_shot_range
 
 
 def _real_line(folder: Path) -> tuple[Profile, dict[str, Stream]]:
@@ -46,14 +46,11 @@ def test_a_window_keeps_the_shots_in_its_own_range() -> None:
         4.0 < abs(a.source.x_m - window.xmid_m) < 12.0 for a in ranged.acquisitions
     )
     # Windows of the line's few shots are dropped where none lies in the range: this one is kept.
-    (bounded,) = (
-        w
-        for w in build_windows(
-            profile, Windowing(receiver_count=5, min_distance_m=4.0, max_distance_m=12.0)
-        )
-        if w.xmid_m == window.xmid_m
+    built = build_windows(
+        profile, Windowing(receiver_count=5, min_distance_m=4.0, max_distance_m=12.0)
     )
-    assert ranged.records == bounded.records
+    bounded = at_xmid({w.xmid_m: w for w in built}, window.xmid_m)
+    assert bounded is not None and ranged.records == bounded.records
     assert ranged.receiver_indices == window.receiver_indices
 
 

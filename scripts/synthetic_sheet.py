@@ -68,6 +68,9 @@ SECTION_DEPTH_FACTOR = 1.25
 MODE_0_COLOR = "dodgerblue"
 # The images' windows: the first, the middle and the last, by these names.
 WINDOW_NAMES = ("first", "middle", "last")
+# Two trigger errors (s) this close are one: far over the floats' rounding, far under the 0.1 ms
+# the library draws them to.
+TRIGGER_MARGIN_S = 1e-6
 
 
 def main() -> None:
@@ -206,9 +209,9 @@ def describe_line(
 
 def trigger(spec: LineSpec) -> str:
     least_s, most_s = spec.noise.min_trigger_error_s, spec.noise.max_trigger_error_s
-    if most_s == 0:
+    if most_s <= 0:
         return "none"
-    if least_s == most_s:
+    if most_s - least_s <= TRIGGER_MARGIN_S:
         return f"{least_s * 1e3:g} ms (constant)"
     return f"{least_s * 1e3:g} to {most_s * 1e3:g} ms (varying)"
 

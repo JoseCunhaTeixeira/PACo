@@ -15,8 +15,10 @@ What they share:
   the half hertz of GRID_FREQUENCIES_HZ it holds: where mode 0 changes faster than that (two
   modes nearly meeting, on a stiff crust), a ridge leaves the truth between them, over a little of
   the band, on a few lines.
-- "Within 5 %" is |error| <= 0.05 + 1e-9: an error of exactly 5 % is within 5 %, and floats round
-  it up (1.05 * v / v - 1 is 0.05000000000000004).
+- Two errors within ERROR_MARGIN are one: "within 5 %" is |error| <= 0.05 + ERROR_MARGIN, so that
+  an error of exactly 5 % is within 5 % though floats round it up (1.05 * v / v - 1 is
+  0.05000000000000004), and a ratio of errors (error_ratio) is 1 for two errors one to the
+  floats' rounding.
 """
 
 import math
@@ -29,8 +31,12 @@ from sigpipe.objects.model import Model
 from paco.synthetic.truth import LineTruth
 from paco.workflow.images import WindowImage
 
+# Two errors (shares, or |vs / true - 1|) this close are one: far over the floats' rounding of an
+# error or of a mean of them (1e-16), far under the least error a score tells apart (a frequency
+# of the hundred or so a window is read at).
+ERROR_MARGIN = 1e-9
 # The error "within 5 %" allows: 5 %, and the rounding of floats.
-WITHIN_5 = 0.05 + 1e-9
+WITHIN_5 = 0.05 + ERROR_MARGIN
 
 
 class Mode0Score(Model):
@@ -170,11 +176,11 @@ def ridge_error(
 
 
 def length_ratio(errors_by_window_receiver_count: Mapping[int, float], chosen: int) -> float:
-    """The error of the `chosen` window length (receivers) over the best length's: the mode 0 error
-    of each length that was tried (`errors_by_window_receiver_count`), the least of them the best.
-    1 for the best length. A best error of 0 makes the ratio 1 for a chosen error of 0 too, and
-    infinite for any other. The lengths with no error (NaN) are left out of the best; NaN if the
-    chosen length has none. ValueError if `chosen` is not a length that was tried."""
+    """The error of the `chosen` window length (receivers) over the best length's (error_ratio):
+    the mode 0 error of each length that was tried (`errors_by_window_receiver_count`), the least
+    of them the best. 1 for the best length. The lengths with no error (NaN) are left out of the
+    best; NaN if the chosen length has none. ValueError if `chosen` is not a length that was
+    tried."""
     if chosen not in errors_by_window_receiver_count:
         tried = ", ".join(str(count) for count in sorted(errors_by_window_receiver_count))
         raise ValueError(f"The chosen length {chosen} is not among the lengths scored ({tried})")
@@ -182,9 +188,15 @@ def length_ratio(errors_by_window_receiver_count: Mapping[int, float], chosen: i
     if math.isnan(error):
         return math.nan
     best = min(e for e in errors_by_window_receiver_count.values() if not math.isnan(e))
-    if error == best:
+    return error_ratio(error, best)
+
+
+def error_ratio(error: float, best: float) -> float:
+    """`error` over the `best` error: 1 where the two are one (within ERROR_MARGIN), infinite
+    where the best alone is 0 (within it), no ratio to an error of 0."""
+    if abs(error - best) <= ERROR_MARGIN:
         return 1.0
-    return math.inf if best == 0 else error / best
+    return math.inf if best <= ERROR_MARGIN else error / best
 
 
 def shear_velocity_score(

@@ -42,6 +42,10 @@ TRIALS_FOLDER = "trials"
 # The waves the workflow's lines are of, its picks': PAC's, Rayleigh waves, as PACo's presets
 # (paco.presets) image them.
 WAVE_TYPE: WaveType = "rayleigh"
+# Two xmids (m) this close are one window's: a millimetre, far over the float noise of an xmid
+# sigpipe computes from the receivers' positions (1e-12 m and less), far under half a receiver
+# spacing, the least two windows' xmids lie apart.
+XMID_MARGIN_M = 1e-3
 
 # A record's traces: their distance from its shot (m) and their SNR (dB), sigpipe's trace_snrs.
 type Snrs = tuple[np.ndarray, np.ndarray]
@@ -227,11 +231,11 @@ def own_ranges(
 ) -> tuple[list[Window], dict[str, tuple[Choice, ...]]]:
     """Each window with its own shot range (step 1), and its choices by folder (xmid_<x>). Active:
     its nearest shot past the near field of the longest wavelength its image's ridge resolves
-    (`readings`, by xmid), its farthest where its own traces' SNR falls under reach_snr_db (`snrs`),
-    else at the line's farthest. Passive-active: its shots one to two window lengths away.
-    Passive: its records as built, no choice. A range that leaves a window no shot the run's
-    `exclusions` keep leaves it the line's bounds, its `windowing`'s (the windows built with
-    it)."""
+    (`readings`, by xmid: at_xmid), its farthest where its own traces' SNR falls under
+    reach_snr_db (`snrs`), else at the line's farthest. Passive-active: its shots one to two
+    window lengths away. Passive: its records as built, no choice. A range that leaves a window no
+    shot the run's `exclusions` keep leaves it the line's bounds, its `windowing`'s (the windows
+    built with it)."""
     if mode == ProcessingMode.PASSIVE:
         return list(windows), {}
     bin_m = _line_span(profile) / 15
@@ -241,7 +245,9 @@ def own_ranges(
         near, far = (
             _correlated(window, profile)
             if mode == ProcessingMode.PASSIVE_ACTIVE
-            else _imaged(window, readings.get(window.xmid_m), snrs, bin_m, windowing.max_distance_m)
+            else _imaged(
+                window, at_xmid(readings, window.xmid_m), snrs, bin_m, windowing.max_distance_m
+            )
         )
         made = with_shot_range(window, profile, near[0], far[0])
         if not made.records or (
@@ -305,10 +311,17 @@ def _line_span(profile: Profile) -> float:
     return max(positions_m) - min(positions_m)
 
 
+def at_xmid[T](by_xmid: Mapping[float, T], xmid_m: float) -> T | None:
+    """What `by_xmid` (by window xmid, m) holds for the window at `xmid_m`: the value of the xmid
+    within XMID_MARGIN_M of it; None where none is."""
+    return next(
+        (value for key_m, value in by_xmid.items() if abs(key_m - xmid_m) <= XMID_MARGIN_M), None
+    )
+
+
 def _nearest(readings: dict[float, RidgeReading], xmid_m: float) -> RidgeReading:
     """The reading of the window whose xmid is nearest `xmid_m`."""
-    xmids_m = np.fromiter(readings, dtype=float)
-    return readings[float(xmids_m[np.argmin(np.abs(xmids_m - xmid_m))])]
+    return min(readings.items(), key=lambda item: abs(item[0] - xmid_m))[1]
 
 
 def _traces(window: Window, passive: bool) -> int:

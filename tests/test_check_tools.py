@@ -1,13 +1,17 @@
-"""The check for changes that must not change results: scripts/same_outputs.py. (The check that
+"""The scripts, loaded as modules: the check for changes that must not change results
+(same_outputs.py) and the synthetic sheets' account of a line (synthetic_sheet.py). (The check that
 old runs still load, scripts/load_runs.py, is PAC's: it loads their history too.)"""
 
 import importlib.util
 import json
+import math
 from pathlib import Path
 from types import ModuleType
 
 import h5py
 import numpy as np
+
+from paco.synthetic.library import library
 
 SCRIPTS = Path(__file__).resolve().parents[1] / "scripts"
 
@@ -114,3 +118,17 @@ def test_same_outputs_compares_numbers_within_rtol(tmp_path: Path) -> None:
     assert differences(tmp_path / "a", tmp_path / "b", atol=1e-6) == changed
     assert differences(tmp_path / "a", tmp_path / "b", rtol=1e-6) == []
     assert differences(tmp_path / "a", tmp_path / "b", rtol=1e-7) == changed
+
+
+def test_a_sheet_reads_a_lines_trigger_errors_through_float_noise() -> None:
+    sheet = _script("synthetic_sheet")
+    spec = library()[0]
+
+    def said(least_s: float, most_s: float) -> str:
+        noise = spec.noise.replace(min_trigger_error_s=least_s, max_trigger_error_s=most_s)
+        return sheet.trigger(spec.replace(noise=noise))
+
+    # Its ends a float step apart, as two sums of one error make them: constant.
+    assert said(0.003, math.nextafter(0.003, 1.0)) == "3 ms (constant)"
+    assert said(0.002, 0.009) == "2 to 9 ms (varying)"
+    assert said(0.0, 0.0) == "none"

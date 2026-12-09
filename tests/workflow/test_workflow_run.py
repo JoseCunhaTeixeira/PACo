@@ -1,7 +1,9 @@
 """A line's run end to end: its records, its length, each window's shot range, the images and
 each window's mode 0, in a run folder PAC's pages open, the workflow's choices in workflow.json."""
 
+import math
 import shutil
+import threading
 from pathlib import Path
 
 import pytest
@@ -14,6 +16,7 @@ from sigpipe.applications.line.processing import LineError
 from sigpipe.applications.line.products import load_product
 from sigpipe.objects.acquisition.profile import ProcessingMode
 from sigpipe.pipelines.steps.dispersion import DispersionPhaseShift
+from sigpipe.pipelines.steps.records import SliceSegments
 from sigpipe.running.tasks import Stopped
 from stored_lines import short_line
 from workflow_lines import RECEIVER_COUNT, WORKERS, Lines
@@ -129,6 +132,32 @@ def test_a_processing_imaging_other_waves_than_the_workflow_picks_is_refused(
             lines["active"][2],
             runs_folder,
             workers=WORKERS,
+        )
+    assert not runs_folder.exists()
+
+
+def test_a_setting_the_workflow_chooses_given_as_the_presets_to_float_noise_is_left(
+    test_records_dir: Path, tmp_path: Path
+) -> None:
+    # The passive preset's segments a float step longer, as another sum makes 1 s: the preset's,
+    # not refused; the run stopped before it starts, so nothing runs.
+    runs_folder = _runs_folder(tmp_path)
+    processing = preset(ProcessingMode.PASSIVE)
+    steps = tuple(
+        step.replace(segment_duration_s=math.nextafter(step.segment_duration_s, math.inf))
+        if isinstance(step, SliceSegments)
+        else step
+        for step in processing.windows.steps
+    )
+    stop = threading.Event()
+    stop.set()
+    with pytest.raises(Stopped):
+        run_line(
+            processing.replace(windows=processing.windows.replace(steps=steps)),
+            test_records_dir / "test_passive_profile",
+            runs_folder,
+            workers=WORKERS,
+            stop=stop,
         )
     assert not runs_folder.exists()
 

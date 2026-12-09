@@ -190,6 +190,13 @@ def test_length_ratio_when_the_best_error_is_zero() -> None:
     assert length_ratio({9: 0.0}, chosen=9) == 1.0
 
 
+def test_length_ratio_takes_errors_equal_to_float_rounding_as_one() -> None:
+    # 0.1 + 0.2 is 0.30000000000000004: as good as the best's 0.3. A best of 0.1 + 0.2 - 0.3
+    # (5.6e-17, the floats' rounding) is a best of 0. (Exact: 1 and inf, as the margin makes them.)
+    assert length_ratio({9: 0.1 + 0.2, 13: 0.3}, chosen=9) == 1.0
+    assert length_ratio({9: 0.1 + 0.2 - 0.3, 13: 0.02}, chosen=13) == math.inf
+
+
 def test_length_ratio_of_a_length_that_was_not_scored_is_refused_with_the_ones_that_were() -> None:
     with pytest.raises(ValueError, match=r"length 11.*9, 13, 17"):
         length_ratio({17: 0.03, 9: 0.04, 13: 0.02}, chosen=11)

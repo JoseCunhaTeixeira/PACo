@@ -1,6 +1,7 @@
 """A line's windows: its length, every length of the ladder up to half the line imaged and read,
 the one read clean at the most xmids kept; each window's own shot range."""
 
+import math
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -200,6 +201,21 @@ READ = RidgeReading(
     rises=True,
     clean=True,
 )
+
+
+def test_a_windows_reading_is_found_through_float_noise_in_its_xmid(lines: Lines) -> None:
+    _, profile, _ = lines["active"]
+    windowing = preset(ProcessingMode.ACTIVE).windowing
+    window = build_windows(profile, windowing)[0]  # 0 to 8 m: its xmid 4 m
+
+    def nearest(readings: dict[float, RidgeReading]) -> str:
+        _, choices = own_ranges([window], profile, ProcessingMode.ACTIVE, readings, {}, windowing)
+        return choices[window_folder(window.xmid_m)][0].value
+
+    # Its reading keyed by its xmid a float step off, as another sum makes it: READ's nearest
+    # shot, 30 m. One half a spacing away (1 m) is another window's: no ridge, no nearest shot.
+    assert nearest({math.nextafter(window.xmid_m, math.inf): READ}) == "30"
+    assert nearest({window.xmid_m + 1.0: READ}) == "none"
 
 
 def test_a_line_tries_the_ladders_lengths_up_to_half_its_receivers() -> None:

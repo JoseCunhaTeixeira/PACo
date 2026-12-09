@@ -3,14 +3,17 @@ the xmids every length holds, the best single length, the best shot range and st
 xmid, and code's choices scored against them. The lines are the stored ones as `made_lines` copies
 them, with their truths."""
 
+import math
 from pathlib import Path
 
 import numpy as np
+import pytest
 from sigpipe.applications.line.modeling import read_line_files
 from stored_lines import short_line
 
 from paco.synthetic import scoring
-from paco.synthetic.yardstick import LineYardstick, code_score, yardstick
+from paco.synthetic.yardstick import CodeScore, LineYardstick, code_score, summary, yardstick
+from paco.workflow.windows import XMID_MARGIN_M
 
 
 def measured(folder: Path) -> LineYardstick:
@@ -63,7 +66,7 @@ def test_the_clean_twin_is_scored_too(made_lines: dict[str, Path]) -> None:
     twin = measured(made_lines["active_clean"])
     line = measured(made_lines["active"])
     assert twin.window_receiver_counts == line.window_receiver_counts
-    assert twin.xmids_m == line.xmids_m
+    assert twin.xmids_m == pytest.approx(line.xmids_m, abs=XMID_MARGIN_M)  # the same windows
 
 
 def test_code_reads_images_as_the_workflow_makes_them(made_lines: dict[str, Path]) -> None:
@@ -90,3 +93,35 @@ def test_the_choices_are_scored_on_another_noise_draw(made_lines: dict[str, Path
     twin_score = code_score(twin, measured(twin), twin)
     assert twin_score.heldout_range_errors == twin_score.range_errors
     assert twin_score.heldout_length_errors == twin_score.length_errors
+
+
+def test_the_xmids_compared_find_their_windows_through_float_noise(
+    made_lines: dict[str, Path],
+) -> None:
+    # Each xmid a float step off, as another sum makes it: the same windows, scored alike (exact:
+    # the same computations). Half a spacing off (1 m), no window is there.
+    line = made_lines["active"]
+    stick = measured(line)
+    noisy = stick.replace(xmids_m=tuple(math.nextafter(x_m, math.inf) for x_m in stick.xmids_m))
+    shifted = stick.replace(xmids_m=tuple(x_m + 1.0 for x_m in stick.xmids_m))
+
+    assert code_score(line, noisy, line) == code_score(line, stick, line)
+    with pytest.raises(ValueError, match="no window of"):
+        code_score(line, shifted, line)
+
+
+def test_an_error_equal_to_the_bests_to_float_rounding_is_within_it() -> None:
+    # Code's error 0.1 + 0.2 (0.30000000000000004), the best's 0.3: as good as the best.
+    errors = (0.1 + 0.2, 0.3)
+    score = CodeScore(
+        window_receiver_count=9,
+        length_ratio=1.0,
+        range_ratios=[1.0],
+        length_errors=errors,
+        range_errors=[errors],
+        heldout_length_errors=errors,
+        heldout_range_errors=[errors],
+        ranges_m=[(None, None)],
+    )
+
+    assert summary([score], within=1.0) == {"lines_within": 1.0, "xmids_within": 1.0}

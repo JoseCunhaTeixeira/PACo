@@ -4,6 +4,7 @@ the images and each window's mode 0, in a run folder PAC's pages open (sigpipe's
 xmid_<x>/ and their picks, the line saved with its figures), the workflow's choices and failures
 in workflow.json."""
 
+import math
 import shutil
 import threading
 from collections.abc import Sequence
@@ -39,6 +40,9 @@ CHOSEN = {
     "SliceSegments": ("segment_duration_s", "segment_step_s"),
     "DispersionPhaseShift": ("wave_type",),
 }
+# Two values of a float setting of CHOSEN (a distance, a duration) this close, a fraction of the
+# larger, are one: far over the floats' rounding (1e-16), far under any change a user means.
+CHOSEN_MARGIN_FRACTION = 1e-9
 
 
 def run_line(
@@ -162,10 +166,16 @@ def _refuse_chosen(processing: LineProcessing) -> None:
     its mode's preset does."""
     ours = _chosen(preset(processing.mode))
     for setting, value in _chosen(processing).items():
-        if value != ours[setting]:
+        preset_value = ours[setting]
+        same = (
+            math.isclose(value, preset_value, rel_tol=CHOSEN_MARGIN_FRACTION)
+            if isinstance(value, float) and isinstance(preset_value, float)
+            else value == preset_value
+        )
+        if not same:
             raise ValueError(
                 f"{setting} is the workflow's choice: leave it as the {processing.mode} preset has "
-                f"it ({ours[setting]})."
+                f"it ({preset_value})."
             )
 
 

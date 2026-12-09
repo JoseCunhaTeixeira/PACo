@@ -45,6 +45,10 @@ from paco.synthetic.families import GRID_FREQUENCIES_HZ
 TRUTH_FILE = "truth.json"
 # The Rayleigh modes the truth holds a curve of.
 MODES = (0, 1, 2)
+# A span (m) this short is read at its point: far over the float noise of positions along a line
+# (1e-12 m and less), far under the lattice's step (half a receiver spacing), along which 1/c is
+# linear.
+POINT_MARGIN_M = 1e-6
 
 
 class LineTruth(Model):
@@ -71,8 +75,8 @@ class LineTruth(Model):
         the line, either way round) at `frequencies_hz` (Hz, one dimension): that of the span's
         slowness, the mean of 1/c along it, 1/c the lattice's curves' at each point of the
         lattice and linear between them (and between GRID_FREQUENCIES_HZ), the ground's end's
-        beyond the lattice. NaN where mode 0 is missing at a point the span reads, and at
-        frequencies outside GRID_FREQUENCIES_HZ."""
+        beyond the lattice; a span POINT_MARGIN_M long or less, at its point. NaN where mode 0 is
+        missing at a point the span reads, and at frequencies outside GRID_FREQUENCIES_HZ."""
         frequencies_hz = np.asarray(frequencies_hz, dtype=float)
         if frequencies_hz.ndim != 1:
             raise ValueError(
@@ -91,7 +95,7 @@ class LineTruth(Model):
                 for row in along
             ]
         )
-        if high_m == low_m:
+        if high_m - low_m <= POINT_MARGIN_M:
             return 1.0 / slownesses_s_per_m[0]
         widths_m = np.diff(points_m)[:, None]
         mean = np.sum(widths_m * (slownesses_s_per_m[:-1] + slownesses_s_per_m[1:]) / 2, axis=0) / (

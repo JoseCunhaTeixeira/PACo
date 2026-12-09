@@ -121,6 +121,17 @@ def test_mode_0_under_a_span_is_the_same_either_way_round_and_at_a_point_its_gro
     )
 
 
+def test_mode_0_under_a_span_of_float_noise_is_its_point() -> None:
+    # On the fault's ramp (1/c linear from 19 to 20 m), a span a float step long, as another sum
+    # makes a point: the point's mode 0 (exact: both read at the point).
+    truth = fault_truth()
+    point = truth.mode_0_under(19.5, 19.5, GRID_FREQUENCIES_HZ)
+
+    np.testing.assert_array_equal(
+        truth.mode_0_under(19.5, math.nextafter(19.5, math.inf), GRID_FREQUENCIES_HZ), point
+    )
+
+
 def test_mode_0_under_is_read_between_the_grids_frequencies_and_is_nan_off_it() -> None:
     truth = fault_truth()
     on_grid = truth.mode_0_under(0.0, 46.0, np.array([12.0, 12.5, 40.0, 40.5]))
