@@ -13,21 +13,22 @@ repos:
       - id: mixed-line-ending
 
   - repo: https://github.com/astral-sh/ruff-pre-commit
-    rev: v0.16.4
+    rev: v0.16.5
     hooks:
       - id: ruff-check
         args: [--fix]
       - id: ruff-format
 
-  # The type check and the fast tests (C2), on every core.
   - repo: local
     hooks:
       - id: pyright
         name: pyright
-        entry: uv run pyright src tests
+        entry: uv run pyright
         language: system
         pass_filenames: false
         types: [python]
+
+      # The fast tests (C2), on every core.
       - id: fast-tests
         name: fast tests
         entry: uv run pytest -q -p no:cacheprovider

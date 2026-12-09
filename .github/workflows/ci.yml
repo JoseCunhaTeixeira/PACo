@@ -1,11 +1,9 @@
 # The same checks as before a commit: lint, format, types, tests, sigpipe installed from GitHub at
-# the commit uv.lock pins. The tests that read real lines (PAC's local active_p2 and passive_p2,
-# kept in no repository) are skipped here: run them where those lines are (README, Develop).
+# the commit uv.lock pins. The tests that read PAC's test profiles (its data/input, beside this
+# folder) are skipped here: run them with PAC cloned beside PACo (README, Develop).
 name: CI
 
-on:
-  push:
-  pull_request:
+on: [push, pull_request]
 
 jobs:
   checks:
@@ -18,12 +16,12 @@ jobs:
           version: "0.10.9"
           enable-cache: true
       - name: Install
-        run: uv sync --frozen
+        run: uv sync --locked
       - name: Lint
         run: uv run ruff check
       - name: Format
         run: uv run ruff format --check
       - name: Types
-        run: uv run pyright src tests
+        run: uv run pyright
       - name: Tests
         run: uv run pytest

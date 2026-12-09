@@ -26,7 +26,7 @@ paco-server = "paco.server:main"
 [dependency-groups]
 dev = [
     "pytest>=8",
-    "ruff>=0.14",
+    "ruff==0.16.5",
     "pyright>=1.1",
     "pre-commit>=4",
     "pytest-xdist>=3.8.0",
@@ -55,7 +55,7 @@ paco = ["prompts/*.md", "presets/*.yaml"]
 pythonVersion = "3.14"
 typeCheckingMode = "strict"
 
-include = ["src"]
+include = ["src", "tests", "scripts"]
 
 exclude = [
     "**/__pycache__",

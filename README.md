@@ -15,13 +15,24 @@ to, and the MASW workflow it is built to run, on
 
 ## Install
 
-PACo needs Python 3.14 and [uv](https://docs.astral.sh/uv/).
+PACo needs Python 3.14, [uv](https://docs.astral.sh/uv/) and Git.
 
 ```sh
 git clone https://github.com/JoseCunhaTeixeira/PACo.git
 cd PACo
 uv sync
 ```
+
+`uv sync` installs PACo with its dev tools and [sigpipe](https://github.com/JoseCunhaTeixeira/sigpipe) from GitHub, with its `fullwave` extra (Gmsh).
+
+The synthetic lines (`paco.synthetic`, `scripts/`) are modelled by SPECFEM2D, which sigpipe builds (the tests read the stored lines and do not need it):
+
+```sh
+uv run python -m sigpipe.specfem2d install   # built into ~/.local/share/sigpipe/specfem2d/8.1.0
+uv run python -m sigpipe.specfem2d check     # which SPECFEM2D sigpipe finds, where, CPU or GPU
+```
+
+What it builds and needs, and how its shots are made: sigpipe's [README](https://github.com/JoseCunhaTeixeira/sigpipe#installation) and [docs/specfem2d.md](https://github.com/JoseCunhaTeixeira/sigpipe/blob/main/docs/specfem2d.md).
 
 ## The model
 
@@ -86,7 +97,7 @@ The 4-bit formats (AWQ, GPTQ) do not run on AMD GPUs: the model runs in FP8, on 
 
 ```sh
 uv run ruff check && uv run ruff format --check   # lint and format
-uv run pyright src tests                          # types
+uv run pyright                                    # types: src, tests and scripts
 uv run pytest                                     # the tests, on every core (pytest-xdist)
 uv run pytest -n 0 tests/test_agent.py            # one file, in one process
 uv run pre-commit install                         # lint, format, types and tests on commit
