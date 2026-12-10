@@ -9,7 +9,13 @@ import numpy as np
 import pytest
 from sigpipe.algorithms.acquisition.windowing import build_windows
 from sigpipe.algorithms.measures.traces import snr_reach, trace_snrs
-from sigpipe.applications.line.folder import RunError, window_folder
+from sigpipe.applications.line.folder import (
+    RECORDS_FOLDER,
+    RunError,
+    record_folder,
+    window_folder,
+    xmid_of,
+)
 from sigpipe.applications.line.measuring import record_before_muting, record_reports
 from sigpipe.applications.line.processing import LineProcessing
 from sigpipe.applications.line.runner import preprocess_records
@@ -26,6 +32,7 @@ from paco.workflow.reading import RidgeReading
 from paco.workflow.windows import (
     WINDOW_RECEIVER_COUNTS,
     at_length,
+    at_xmid,
     ladder,
     line_length,
     own_ranges,
@@ -50,7 +57,7 @@ class _Chosen:
             self.processing, self.profile, self.profile_folder, self.folder, WORKERS
         )
         self.chosen, self.readings = line_length(
-            self.profile, self.profile_folder, self.processing, self.records, self.folder, WORKERS
+            self.profile, self.processing, self.records, self.folder, WORKERS
         )
 
 
@@ -74,7 +81,6 @@ def test_a_line_no_length_fits_is_refused(lines: Lines, tmp_path: Path) -> None:
     with pytest.raises(RunError, match="No window length"):
         line_length(
             profile,
-            profile_folder,
             processing,
             records,
             folder,
@@ -108,8 +114,10 @@ def test_active_windows_take_their_own_shot_ranges(lines: Lines, tmp_path: Path)
     limits = SignalLimits()
     before = []
     for record in run.profile.records:
-        found = record_before_muting(run.processing, record, run.profile, run.profile_folder)
-        assert found is not None  # the line is muted: each record is made again before its muting
+        found = record_before_muting(
+            run.processing, record, record_folder(run.folder / RECORDS_FOLDER, record.name)
+        )
+        assert found is not None  # the line is muted: each record's folder holds it unmuted
         stream, shot = found
         before.append(
             trace_snrs(
@@ -216,6 +224,16 @@ def test_a_windows_reading_is_found_through_float_noise_in_its_xmid(lines: Lines
     # shot, 30 m. One half a spacing away (1 m) is another window's: no ridge, no nearest shot.
     assert nearest({math.nextafter(window.xmid_m, math.inf): READ}) == "30"
     assert nearest({window.xmid_m + 1.0: READ}) == "none"
+
+
+def test_a_windows_reading_is_found_from_the_xmid_its_folder_holds() -> None:
+    # A window at 4.003 m (receivers surveyed to the millimetre), its folder xmid_4.00: the xmid
+    # read back from its folder (to the centimetre: 3 mm off) is the window's, within sigpipe's
+    # XMID_MARGIN_M; 7 mm off, past half the centimetre, none is.
+    xmid_m = 4.003
+    read_back_m = xmid_of(window_folder(xmid_m))
+    assert at_xmid({read_back_m: READ}, xmid_m) is READ
+    assert at_xmid({read_back_m + 0.01: READ}, xmid_m) is None
 
 
 def test_a_line_tries_the_ladders_lengths_up_to_half_its_receivers() -> None:

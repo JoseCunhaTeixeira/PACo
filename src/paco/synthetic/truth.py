@@ -32,8 +32,6 @@ from sigpipe.applications.line.modeling import (
     described_ground,
     receiver_positions_m,
 )
-from sigpipe.objects.acquisition.acquisition import LinearAcquisition
-from sigpipe.objects.coordinate import Coordinate
 from sigpipe.objects.dispersion.dispersion import DispersionCurve, mode_name
 from sigpipe.objects.dispersion.sections import DispersionSection
 from sigpipe.objects.grounds.velocity_model import VelocityModel, VelocitySection
@@ -180,16 +178,16 @@ def _elastic_velocities(column: VelocityModel, frequencies_hz: np.ndarray) -> np
 
 def _curve(column: VelocityModel, mode: int, velocities_m_per_s: np.ndarray) -> DispersionCurve:
     """The curve of `mode` under `column`: `velocities_m_per_s` (on GRID_FREQUENCIES_HZ) where
-    they are known, its acquisition its receiver alone, its source there too."""
+    they are known, at the column's position under no receivers, as sigpipe models a curve."""
     known = np.isfinite(velocities_m_per_s)
-    here = Coordinate(x_m=column.position.x_m, y_m=0.0, z_m=column.position.z_m)
     return DispersionCurve(
         frequencies_hz=GRID_FREQUENCIES_HZ[known],
         velocities_m_per_s=velocities_m_per_s[known],
         wave_type="rayleigh",
         velocity_type="phase",
         mode=mode,
-        acquisition=LinearAcquisition(source=here, receivers=(here,)),
+        acquisition=None,
+        position=column.position,
     )
 
 

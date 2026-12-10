@@ -9,12 +9,20 @@ from pathlib import Path
 import pytest
 from obspy import read
 from sigpipe.algorithms.dispersion.sections import pseudo_section
-from sigpipe.applications.line.folder import IMAGE_FILE, window_folders, xmid_of
-from sigpipe.applications.line.manifest import RunManifest
+from sigpipe.applications.line.folder import (
+    ERROR_LOG_FILE,
+    IMAGE_FILE,
+    being_computed,
+    window_folders,
+    xmid_of,
+)
+from sigpipe.applications.line.manifest import RecordOutcome, RunManifest, WindowOutcome
 from sigpipe.applications.line.picking import PseudoSections, load_curves
-from sigpipe.applications.line.processing import LineError
+from sigpipe.applications.line.processing import LineError, LineProcessing
 from sigpipe.applications.line.products import load_product
-from sigpipe.objects.acquisition.profile import ProcessingMode
+from sigpipe.applications.line.runner import RunFailed, process_windows
+from sigpipe.objects.acquisition.profile import ProcessingMode, Profile
+from sigpipe.objects.acquisition.window import Exclusions, Window
 from sigpipe.pipelines.steps.dispersion import DispersionPhaseShift
 from sigpipe.pipelines.steps.records import SliceSegments
 from sigpipe.running.tasks import Stopped
@@ -81,7 +89,51 @@ def test_a_failing_record_is_recorded_and_left_out(lines: Lines, tmp_path: Path)
     assert any(window.status == "succeeded" for window in manifest.windows)
 
 
-def test_a_stopped_run_leaves_nothing(
+def test_a_run_failing_after_its_first_window_keeps_it_and_says_it_failed(
+    lines: Lines, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    runs_folder = _runs_folder(tmp_path)
+    computed: list[bool] = []
+
+    def first_then_fail(
+        processing: LineProcessing,
+        profile: Profile,
+        windows: list[Window],
+        records: tuple[RecordOutcome, ...],
+        run_folder: Path,
+        workers: int,
+        *,
+        exclusions: Exclusions | None = None,
+        stop: threading.Event | None = None,
+    ) -> tuple[WindowOutcome, ...]:
+        # The run's windows' loop failing itself once its first window finished, as sigpipe's says.
+        computed.append(being_computed(run_folder))
+        kept = process_windows(
+            processing,
+            profile,
+            windows[:1],
+            records,
+            run_folder,
+            workers,
+            exclusions=exclusions,
+            stop=stop,
+        )
+        raise RunFailed(RuntimeError("the loop broke"), kept)
+
+    monkeypatch.setattr(running, "process_windows", first_then_fail)
+    with pytest.raises(RuntimeError, match="the loop broke"):
+        run_line(preset(ProcessingMode.ACTIVE), lines["active"][2], runs_folder, workers=WORKERS)
+    (folder,) = runs_folder.iterdir()
+    manifest = _manifest(folder)
+    assert (manifest.ended, manifest.error) == ("failed", "RuntimeError: the loop broke")
+    (window,) = manifest.windows
+    assert window.status == "succeeded" and (folder / window.folder / IMAGE_FILE).exists()
+    assert "the loop broke" in (folder / ERROR_LOG_FILE).read_text(encoding="utf-8")
+    # Being computed (its lock held: read-only to PAC's pages) while it ran, no longer once failed.
+    assert computed == [True] and not being_computed(folder)
+
+
+def test_a_run_stopped_after_its_windows_keeps_them_and_says_so(
     lines: Lines, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     runs_folder = _runs_folder(tmp_path)
@@ -90,6 +142,26 @@ def test_a_stopped_run_leaves_nothing(
         raise Stopped()
 
     monkeypatch.setattr(running, "pick_mode_0", stopped)
+    with pytest.raises(Stopped) as raised:
+        run_line(preset(ProcessingMode.ACTIVE), lines["active"][2], runs_folder, workers=WORKERS)
+    (folder,) = runs_folder.iterdir()
+    manifest = _manifest(folder)
+    assert manifest.ended == "stopped" and manifest.error is None
+    assert isinstance(raised.value.kept, RunManifest) and raised.value.kept.run_id == folder.name
+    assert any(window.status == "succeeded" for window in manifest.windows)
+
+
+def test_a_run_stopped_before_its_windows_leaves_nothing(
+    lines: Lines, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # Stopped in its trials, as sigpipe's runner stops (a trial window finished, not the run's):
+    # no window of the run succeeded, nothing to keep.
+    runs_folder = _runs_folder(tmp_path)
+
+    def stopped(*_: object, **__: object) -> None:
+        raise Stopped((WindowOutcome(xmid_m=4.0, folder="xmid_4.00", status="succeeded"),))
+
+    monkeypatch.setattr(running, "line_length", stopped)
     with pytest.raises(Stopped):
         run_line(preset(ProcessingMode.ACTIVE), lines["active"][2], runs_folder, workers=WORKERS)
     assert list(runs_folder.iterdir()) == []

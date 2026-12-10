@@ -48,10 +48,10 @@ from sigpipe.applications.line.modeling import (
     receiver_positions_m,
 )
 from sigpipe.objects.forward.modeling import Specfem2D
+from sigpipe.objects.forward.noises import BAD_KINDS, BadKind
 from sigpipe.objects.forward.wavelet import BandWavelet
 from sigpipe.objects.grounds.ground import LateralChange
 from sigpipe.objects.model import Model
-from sigpipe.pipelines.steps.forward import BAD_KINDS, BadKind
 
 from paco.synthetic.families import Family, draw_line_ground
 

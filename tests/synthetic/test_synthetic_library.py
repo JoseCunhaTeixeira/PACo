@@ -21,9 +21,9 @@ from sigpipe.applications.line.modeling import (
     receiver_positions_m,
 )
 from sigpipe.objects.forward.modeling import Specfem2D
+from sigpipe.objects.forward.noises import BAD_KINDS
 from sigpipe.objects.grounds.ground import LateralChange
 from sigpipe.objects.model import Model
-from sigpipe.pipelines.steps.forward import BAD_KINDS
 
 from paco.synthetic import library as library_module
 from paco.synthetic.families import GRID_FREQUENCIES_HZ, Family
@@ -232,9 +232,11 @@ def test_the_smoke_lines_are_light_and_come_in_the_librarys_order() -> None:
 # library, and a digest of the grounds `describe` draws for them, which the specs' fingerprint does
 # not pin: the ground is drawn again until mode 0 exists on it along the lattice of the truth.
 # Pinned under numpy PINNED_NUMPY; pinned anew when a drawn ground's Vs spread became not known
-# (None, not 0), the draws the same (with zeros, they hash to the digest before, f406c8a1...).
+# (None, not 0), the draws the same (with zeros, they hash to the digest before, f406c8a1...), and
+# when a variation stopped holding its strength and each ground said its kind (sigpipe 984db86),
+# the draws the same (with the one and without the other, they hash to 93b321ae...).
 SMOKE_INDICES = [16, 21, 22, 45, 60, 61, 78, 97, 124, 162, 164, 179]
-SMOKE_DRAWS = "93b321aeae25bce672846b249292c48e9ca66c571a692328bf9de2ea1bdf2718"
+SMOKE_DRAWS = "41137f9750d9f5451879a15232aac0c1ba477629787e83d1c2278b50727aeeb8"
 
 
 def test_the_smoke_set_is_the_set_that_was_pinned() -> None:

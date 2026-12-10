@@ -8,12 +8,12 @@ from pathlib import Path
 
 import numpy as np
 import pytest
+from sigpipe.applications.line.folder import XMID_MARGIN_M
 from sigpipe.applications.line.modeling import read_line_files
 from stored_lines import short_line
 
 from paco.synthetic import scoring
 from paco.synthetic.yardstick import CodeScore, LineYardstick, code_score, summary, yardstick
-from paco.workflow.windows import XMID_MARGIN_M
 
 
 def measured(folder: Path) -> LineYardstick:

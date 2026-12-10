@@ -7,23 +7,29 @@ in workflow.json."""
 import math
 import shutil
 import threading
+import traceback
 from collections.abc import Sequence
 from datetime import UTC, datetime
 from pathlib import Path
 
-from sigpipe.applications.line.folder import new_run_folder
-from sigpipe.applications.line.manifest import RecordOutcome, WindowOutcome
+from sigpipe.applications.line.folder import ERROR_LOG_FILE, computing, new_run_folder
+from sigpipe.applications.line.manifest import RecordOutcome, RunEnd, RunManifest, WindowOutcome
 from sigpipe.applications.line.measuring import record_reports
 from sigpipe.applications.line.processing import LineProcessing, check_line
 from sigpipe.applications.line.products import save_line, save_line_figures
-from sigpipe.applications.line.runner import preprocess_records, process_windows, write_manifest
+from sigpipe.applications.line.runner import (
+    RunFailed,
+    preprocess_records,
+    process_windows,
+    write_manifest,
+)
 from sigpipe.io.profile_folder import read_profile
 from sigpipe.objects.acquisition.profile import Profile
 from sigpipe.objects.acquisition.window import Exclusions
 from sigpipe.objects.measures.limits import SignalLimits
 from sigpipe.pipelines.steps.dispersion import DispersionPhaseShift
 from sigpipe.pipelines.steps.records import SliceSegments
-from sigpipe.running.tasks import check
+from sigpipe.running.tasks import Stopped, check
 
 from paco.presets import preset
 from paco.workflow.picking import pick_mode_0
@@ -62,20 +68,24 @@ def run_line(
 
     A record or a window that fails does not stop the run: a failed record is left out of the
     windows (the run's exclusions), every failure in the record. A line no window length fits,
-    or whose windows hold no shot, raises RunError; a run stopped (`stop` set) raises Stopped.
-    A run that does not finish leaves nothing."""
+    or whose windows hold no shot, raises RunError. The run is being computed while it runs
+    (sigpipe's computing: read-only to PAC's pages). It ends as sigpipe's line runner ends one:
+    a run that fails keeps the windows that had finished, its run.json saying it failed and why
+    (the traceback in its ERROR_LOG_FILE), and its error is raised; a run stopped (`stop` set)
+    keeps them too, its run.json saying it was stopped, and raises Stopped, unless none had
+    succeeded: it is then removed."""
     _refuse_chosen(processing)
     profile = read_profile(profile_folder)
     check_line(processing, profile)
     check(stop)
     run_id, run_folder = new_run_folder(runs_folder)
     try:
-        run = _run(profile, profile_folder, processing, run_id, run_folder, workers, stop)
-        write_workflow_record(run, run_folder)
-    except BaseException:
-        shutil.rmtree(run_folder, ignore_errors=True)
+        with computing(run_folder):
+            return _run(profile, profile_folder, processing, run_id, run_folder, workers, stop)
+    except Stopped as stopped:
+        if stopped.kept is None:  # no window succeeded: nothing to keep
+            shutil.rmtree(run_folder, ignore_errors=True)
         raise
-    return run
 
 
 def _run(
@@ -88,77 +98,97 @@ def _run(
     stop: threading.Event | None,
 ) -> WorkflowRun:
     """The run's steps, in PAC's order, into `run_folder`, on `profile`'s files in
-    `profile_folder`: its record."""
+    `profile_folder`: its record, written there. Its manifest is written before the picks (they
+    read it), and again if the run is stopped or fails: the windows that had finished, how it
+    ended."""
     started_at = datetime.now(UTC)
-    records = preprocess_records(
-        processing, profile, profile_folder, run_folder, workers, stop=stop
-    )
-    failed = tuple(sorted(record.name for record in records if record.status == "failed"))
-    exclusions = Exclusions(records=failed) if failed else None
-    # The records as sigpipe measured them: each trace's SNR, and the line's reach.
-    reports = record_reports(run_folder, records)
-    snrs = {
-        name: (report.trace_distances_m, report.trace_snrs_db)
-        for name, report in reports.items()
-        if report.trace_distances_m is not None and report.trace_snrs_db is not None
-    }
-    line: list[Choice] = []
-    reach_m = next(iter(reports.values())).reach_m if reports else None
-    if reach_m is not None:
-        processing = processing.replace(
-            windowing=processing.windowing.replace(max_distance_m=reach_m)
+    records: tuple[RecordOutcome, ...] = ()
+    exclusions: Exclusions | None = None
+    outcomes: tuple[WindowOutcome, ...] = ()  # the run's windows that finished
+
+    def manifest(ended: RunEnd = "completed", error: str | None = None) -> RunManifest:
+        """The run's manifest as the run stands, written: how it `ended`, a failure's `error`."""
+        return write_manifest(
+            run_id, run_folder, profile, profile_folder, processing, started_at, records, outcomes,
+            exclusions=exclusions, packages=PACKAGES, ended=ended, error=error,
+        )  # fmt: skip
+
+    try:
+        records = preprocess_records(
+            processing, profile, profile_folder, run_folder, workers, stop=stop
         )
-        why = (
-            "the line's reach: past it from the shots, the traces' median SNR falls under "
-            f"{SignalLimits().reach_snr_db:g} dB"
+        failed = tuple(sorted(record.name for record in records if record.status == "failed"))
+        exclusions = Exclusions(records=failed) if failed else None
+        # The records as sigpipe measured them: each trace's SNR, and the line's reach.
+        reports = record_reports(run_folder, records)
+        snrs = {
+            name: (report.trace_distances_m, report.trace_snrs_db)
+            for name, report in reports.items()
+            if report.trace_distances_m is not None and report.trace_snrs_db is not None
+        }
+        line: list[Choice] = []
+        reach_m = next(iter(reports.values())).reach_m if reports else None
+        if reach_m is not None:
+            processing = processing.replace(
+                windowing=processing.windowing.replace(max_distance_m=reach_m)
+            )
+            why = (
+                "the line's reach: past it from the shots, the traces' median SNR falls under "
+                f"{SignalLimits().reach_snr_db:g} dB"
+            )
+            line.append(Choice(setting="windowing.max_distance_m", value=f"{reach_m:g}", why=why))
+        chosen, readings = line_length(
+            profile, processing, records, run_folder, workers, exclusions=exclusions, stop=stop
         )
-        line.append(Choice(setting="windowing.max_distance_m", value=f"{reach_m:g}", why=why))
-    chosen, readings = line_length(
-        profile,
-        profile_folder,
-        processing,
-        records,
-        run_folder,
-        workers,
-        exclusions=exclusions,
-        stop=stop,
-    )
-    processing = at_length(processing, profile, chosen.window_receiver_count)
-    line += [chosen.choice, *slicing_choices(processing)]
-    windows, ranges = own_ranges(
-        chosen.windows,
-        profile,
-        processing.mode,
-        readings,
-        snrs,
-        processing.windowing,
-        exclusions,
-    )
-    outcomes = process_windows(
-        processing,
-        profile,
-        profile_folder,
-        windows,
-        records,
-        run_folder,
-        workers,
-        exclusions=exclusions,
-        stop=stop,
-    )
-    write_manifest(
-        run_id, run_folder, profile, profile_folder, processing, started_at, records, outcomes,
-        exclusions=exclusions, packages=PACKAGES,
-    )  # fmt: skip
-    picks = pick_mode_0(run_folder, windows)
-    save_line_figures(run_folder, save_line(run_folder))
-    return WorkflowRun(
-        profile=profile.name,
-        mode=processing.mode,
-        run_id=run_id,
-        line=tuple(line),
-        windows={folder: (*ranges.get(folder, ()), *made) for folder, made in picks.items()},
-        failures=_failures(records, outcomes),
-    )
+        processing = at_length(processing, profile, chosen.window_receiver_count)
+        line += [chosen.choice, *slicing_choices(processing)]
+        windows, ranges = own_ranges(
+            chosen.windows,
+            profile,
+            processing.mode,
+            readings,
+            snrs,
+            processing.windowing,
+            exclusions,
+        )
+        try:
+            outcomes = process_windows(
+                processing,
+                profile,
+                windows,
+                records,
+                run_folder,
+                workers,
+                exclusions=exclusions,
+                stop=stop,
+            )
+        except Stopped as stopped:
+            kept = stopped.kept if isinstance(stopped.kept, tuple) else ()
+            outcomes = tuple(one for one in kept if isinstance(one, WindowOutcome))
+            raise
+        except RunFailed as loop_failed:
+            outcomes = loop_failed.kept
+            raise loop_failed.error from None
+        manifest()
+        picks = pick_mode_0(run_folder, windows)
+        save_line_figures(run_folder, save_line(run_folder))
+        run = WorkflowRun(
+            profile=profile.name,
+            mode=processing.mode,
+            run_id=run_id,
+            line=tuple(line),
+            windows={folder: (*ranges.get(folder, ()), *made) for folder, made in picks.items()},
+            failures=_failures(records, outcomes),
+        )
+        write_workflow_record(run, run_folder)
+    except Stopped:
+        if not any(window.status == "succeeded" for window in outcomes):
+            raise Stopped() from None  # no window of the run succeeded: nothing to keep
+        raise Stopped(manifest("stopped")) from None
+    except Exception as error:
+        manifest("failed", _failure(error, run_folder))
+        raise
+    return run
 
 
 def _refuse_chosen(processing: LineProcessing) -> None:
@@ -192,6 +222,15 @@ def _chosen(processing: LineProcessing) -> dict[str, object]:
         for holder, found in holders.items()
         for name in CHOSEN[holder]
     }
+
+
+def _failure(error: Exception, run_folder: Path) -> str:
+    """`error` as run.json says a failed run's, "<type>: <message>", its traceback in the run's
+    ERROR_LOG_FILE, as sigpipe's line runner writes one."""
+    (run_folder / ERROR_LOG_FILE).write_text(
+        "".join(traceback.format_exception(error)), encoding="utf-8"
+    )
+    return f"{type(error).__name__}: {error}"
 
 
 def _failures(

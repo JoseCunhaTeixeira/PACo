@@ -28,7 +28,7 @@ def _imaged(
     folder = run_folder(tmp_path)
     processing = preset(ProcessingMode.ACTIVE)
     records = preprocess_records(processing, profile, profile_folder, folder, WORKERS)
-    chosen, _ = line_length(profile, profile_folder, processing, records, folder, WORKERS)
+    chosen, _ = line_length(profile, processing, records, folder, WORKERS)
     trial = folder / TRIALS_FOLDER / f"{chosen.window_receiver_count}"
     return truth, profile, trial, list(chosen.windows)
 

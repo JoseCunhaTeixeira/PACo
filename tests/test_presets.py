@@ -7,6 +7,7 @@ import numpy as np
 import pytest
 from sigpipe.algorithms.acquisition.windowing import build_windows
 from sigpipe.applications.line.folder import IMAGE_FILE, load_image
+from sigpipe.applications.line.manifest import WindowOutcome
 from sigpipe.applications.line.processing import LineProcessing
 from sigpipe.applications.line.runner import preprocess_records, process_windows
 from sigpipe.io.profile_folder import read_profile
@@ -32,6 +33,25 @@ def test_each_preset_reads_as_its_mode(mode: ProcessingMode) -> None:
     assert steps == ["DetrendConstant", "DetrendLinear", "Save", "Plot"]
 
 
+def _window_outcome(
+    processing: LineProcessing,
+    profile_folder: Path,
+    run_folder: Path,
+    window_index: int,
+    exclusions: Exclusions | None = None,
+) -> WindowOutcome:
+    """The outcome of the line's window `window_index` (as `processing` builds them) run by
+    `processing` into `run_folder`, its records preprocessed there, `exclusions` left out."""
+    run_folder.mkdir(exist_ok=True)
+    profile = read_profile(profile_folder)
+    records = preprocess_records(processing, profile, profile_folder, run_folder, WORKERS)
+    window = build_windows(profile, processing.windowing)[window_index]
+    (outcome,) = process_windows(
+        processing, profile, [window], records, run_folder, WORKERS, exclusions=exclusions
+    )
+    return outcome
+
+
 def _windows_run(
     processing: LineProcessing,
     profile_folder: Path,
@@ -39,22 +59,9 @@ def _windows_run(
     window_index: int,
     exclusions: Exclusions | None = None,
 ) -> Path:
-    """The folder of the line's window `window_index` (as `processing` builds them) run by
-    `processing` into `run_folder`, its records preprocessed there, `exclusions` left out."""
-    run_folder.mkdir(exist_ok=True)
-    profile = read_profile(profile_folder)
-    records = preprocess_records(processing, profile, profile_folder, run_folder, WORKERS)
-    window = build_windows(profile, processing.windowing)[window_index]
-    (outcome,) = process_windows(
-        processing,
-        profile,
-        profile_folder,
-        [window],
-        records,
-        run_folder,
-        WORKERS,
-        exclusions=exclusions,
-    )
+    """The folder of the line's window `window_index` run as _window_outcome runs it, which
+    succeeded."""
+    outcome = _window_outcome(processing, profile_folder, run_folder, window_index, exclusions)
     assert outcome.status == "succeeded", outcome.error
     return run_folder / outcome.folder
 
@@ -78,6 +85,23 @@ def test_an_uneven_passive_active_window_saves_one_image(tmp_path: Path) -> None
     stacks = sorted(path.name for path in folder.glob("Stream_*.hdf5"))
     assert stacks == ["Stream_0000.hdf5", "Stream_0001.hdf5"]
     assert _images(folder) == [IMAGE_FILE]
+
+
+def test_an_uneven_passive_window_is_refused_by_the_fk_selection_saying_what_to_do(
+    test_records_dir: Path, tmp_path: Path
+) -> None:
+    # The passive test profile, its second receiver left out of every record: the first window's
+    # receivers unevenly spaced, where the f-k selection needs them even. Its window fails, the
+    # error saying what to do.
+    profile_folder = test_records_dir / "test_passive_profile"
+    names = [record.name for record in read_profile(profile_folder).records]
+    excluded = Exclusions(traces=dict.fromkeys(names, (1,)))
+
+    outcome = _window_outcome(preset(ProcessingMode.PASSIVE), profile_folder, tmp_path, 0, excluded)
+
+    assert outcome.status == "failed" and outcome.error is not None
+    assert "the f-k selection needs evenly spaced receivers" in outcome.error
+    assert "include the trace again, or select the segments otherwise" in outcome.error
 
 
 @pytest.mark.parametrize("mode", [ProcessingMode.PASSIVE_ACTIVE, ProcessingMode.PASSIVE])

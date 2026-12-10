@@ -157,7 +157,6 @@ def test_a_passive_window_is_imaged_from_its_virtual_shot(
 
 
 def test_a_saved_image_reads_as_the_window_image_it_is() -> None:
-    from sigpipe.objects.acquisition.acquisition import UNKNOWN_ACQUISITION
     from sigpipe.objects.dispersion.dispersion import DispersionImage
 
     frequencies_hz = np.linspace(5.0, 50.0, 10)
@@ -173,7 +172,8 @@ def test_a_saved_image_reads_as_the_window_image_it_is() -> None:
         velocities_m_per_s=velocities_m_per_s,
         wave_type="rayleigh",
         velocity_type="phase",
-        acquisition=UNKNOWN_ACQUISITION,
+        acquisition=None,  # neither its receivers nor its place known
+        position=None,
     )
 
     image = from_dispersion_image(saved, 12, 1.5, 16.5)

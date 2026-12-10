@@ -4,12 +4,12 @@ labelled together, mode 0 where the images hold it, read beside the neighbouring
 from collections.abc import Sequence
 from pathlib import Path
 
-from sigpipe.algorithms.dispersion.picking.line import WindowLabels, mode_curves
+from sigpipe.algorithms.dispersion.picking.line import labels_said, mode_curves
 from sigpipe.applications.line.folder import IMAGE_FILE, load_image, window_folder
-from sigpipe.applications.line.picking import label_run, labels_said, save_modes
+from sigpipe.applications.line.picking import label_run, save_modes
 from sigpipe.objects.acquisition.window import Window
 from sigpipe.objects.dispersion.dispersion import DispersionCurve, mode_name
-from sigpipe.objects.dispersion.picking import LineRules, Picking
+from sigpipe.objects.dispersion.picking import LineRules, Picking, WindowLabels
 
 from paco.workflow.record import Choice
 from paco.workflow.windows import WAVE_TYPE
@@ -57,7 +57,7 @@ def _choice(labels: WindowLabels | None, curves: Sequence[DispersionCurve]) -> C
         why = f"its {FUNDAMENTAL} holds too few points for a curve: no curve"
     else:
         (mode_0,) = curves
-        margin = labels_said(labels, wave_type=WAVE_TYPE)["modes"][FUNDAMENTAL].get("margin")
+        margin = labels_said(labels, wave_type=WAVE_TYPE).modes[FUNDAMENTAL].margin
         low_hz, high_hz = mode_0.frequency_band_hz
         band = f"{low_hz:.3g} to {high_hz:.3g} Hz"
         why = f"read as {FUNDAMENTAL} with the line's windows (PAC's Auto-pick), " + (

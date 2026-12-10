@@ -1,6 +1,7 @@
 """Grounds drawn at random (paco.synthetic.families): layered grounds drawn from their families,
 and a line's ground along its length, unchanged or varying."""
 
+import copy
 import json
 import math
 from collections.abc import Callable, Iterable, Sequence
@@ -259,12 +260,27 @@ def test_a_varying_line_spans_the_whole_line() -> None:
 
 
 @pytest.mark.parametrize("change", VARYING_KINDS)
-def test_a_varying_line_stays_within_its_drawn_size(change: LateralChange) -> None:
+def test_a_varying_line_stays_within_its_drawn_size(
+    change: LateralChange, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    strengths: list[float] = []  # each variation's drawn, the kept line's last
+
+    def drawn(
+        layer_count: int,
+        span_m: tuple[float, float],
+        rng: np.random.Generator,
+        *,
+        trend: bool = False,
+    ) -> Variation:
+        strengths.append(_next_strength(rng))
+        return draw_variation(layer_count, span_m, rng, trend=trend)
+
+    monkeypatch.setattr(families, "draw_variation", drawn)
     rng = np.random.default_rng(21)
     for family in Family:
         line = draw_line_ground(family, change, 80.0, rng)
         assert line.variation is not None
-        bound_t, bound_v = _drawn_bounds(line.variation.strength)
+        bound_t, bound_v = _drawn_bounds(strengths[-1])
         bound_t *= math.exp(abs(line.variation.trend) / 2)  # the trend, half of it either end
         deep = _deeper(line.left.layer_count)
         for thickness_factors, velocity_factors in factors_along(line):
@@ -310,6 +326,12 @@ def _deeper(layer_count: int) -> range:
     return range(above - count, above)
 
 
+def _next_strength(rng: np.random.Generator) -> float:
+    """The strength draw_variation draws first from `rng` (a variation does not hold it), `rng`
+    left as it is."""
+    return float(copy.deepcopy(rng).uniform(0.0, 1.0))
+
+
 def _drawn_bounds(strength: float) -> tuple[float, float]:
     """The deeper layers' thickness and velocity bounds at `strength`: 1.5 to 3, 1.25 to 1.6."""
     return (
@@ -322,8 +344,9 @@ def test_the_deeper_layers_vary_within_their_drawn_bound() -> None:
     rng = np.random.default_rng(31)
     for _ in range(400):
         n = int(rng.integers(2, 9))
+        strength = _next_strength(rng)
         variation = draw_variation(n, (0.0, 200.0), rng)
-        bound_t, bound_v = _drawn_bounds(variation.strength)
+        bound_t, bound_v = _drawn_bounds(strength)
         deep = _deeper(n)
         for x_m in np.linspace(0.0, 200.0, 101).tolist():
             thickness_factors, velocity_factors = variation.factors(x_m)
@@ -341,8 +364,8 @@ def test_the_strength_spans_gentle_to_strong() -> None:
     widest = 1.0
     for _ in range(400):
         n = int(rng.integers(2, 9))
+        strengths.append(_next_strength(rng))
         variation = draw_variation(n, (0.0, 200.0), rng)
-        strengths.append(variation.strength)
         for x_m in np.linspace(0.0, 200.0, 101).tolist():
             thickness_factors, _ = variation.factors(x_m)
             widest = max(

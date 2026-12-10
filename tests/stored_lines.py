@@ -6,7 +6,8 @@ reads a line's truth reads a copy that holds it (`made_lines`, tests/conftest.py
 from pathlib import Path
 
 from sigpipe.applications.line.modeling import ModeledLine, named_files, write_line
-from sigpipe.objects.acquisition.acquisition import LinearAcquisition
+from sigpipe.objects.acquisition.acquisition import LinearAcquisition, known_acquisition
+from sigpipe.objects.records.stream import Stream
 
 from paco.synthetic.lines import read_line
 from paco.synthetic.truth import TRUTH_FILE, line_truth
@@ -29,13 +30,7 @@ def short_line(made_folder: Path, folder: Path, receiver_count: int) -> None:
         ModeledLine(
             description=description,
             records={
-                name: stream.replace(
-                    amplitudes=stream.amplitudes[:receiver_count],
-                    acquisition=LinearAcquisition(
-                        source=stream.acquisition.source,
-                        receivers=stream.acquisition.receivers[:receiver_count],
-                    ),
-                )
+                name: _first_receivers(stream, receiver_count)
                 for name, stream in made.records.items()
             },
             drew=made.drew,
@@ -45,3 +40,15 @@ def short_line(made_folder: Path, folder: Path, receiver_count: int) -> None:
         folder,
     )
     line_truth(description).save(folder / TRUTH_FILE)
+
+
+def _first_receivers(stream: Stream, receiver_count: int) -> Stream:
+    """`stream`, a made line's record (its source and receivers known), with its first
+    `receiver_count` receivers alone."""
+    acquisition = known_acquisition(stream.acquisition)
+    return stream.replace(
+        amplitudes=stream.amplitudes[:receiver_count],
+        acquisition=LinearAcquisition(
+            source=acquisition.source, receivers=acquisition.receivers[:receiver_count]
+        ),
+    )

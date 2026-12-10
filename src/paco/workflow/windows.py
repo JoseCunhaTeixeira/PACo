@@ -13,7 +13,13 @@ from sigpipe.algorithms.acquisition.windowing import (
     build_windows,
     window_shots,
 )
-from sigpipe.applications.line.folder import RECORDS_FOLDER, RunError, load_image, window_folder
+from sigpipe.applications.line.folder import (
+    RECORDS_FOLDER,
+    XMID_MARGIN_M,
+    RunError,
+    load_image,
+    window_folder,
+)
 from sigpipe.applications.line.manifest import RecordOutcome
 from sigpipe.applications.line.processing import LineProcessing
 from sigpipe.applications.line.runner import GEOMETRIES, process_windows
@@ -42,10 +48,6 @@ TRIALS_FOLDER = "trials"
 # The waves the workflow's lines are of, its picks': PAC's, Rayleigh waves, as PACo's presets
 # (paco.presets) image them.
 WAVE_TYPE: WaveType = "rayleigh"
-# Two xmids (m) this close are one window's: a millimetre, far over the float noise of an xmid
-# sigpipe computes from the receivers' positions (1e-12 m and less), far under half a receiver
-# spacing, the least two windows' xmids lie apart.
-XMID_MARGIN_M = 1e-3
 
 # A record's traces: their distance from its shot (m) and their SNR (dB), sigpipe's trace_snrs.
 type Snrs = tuple[np.ndarray, np.ndarray]
@@ -70,7 +72,6 @@ class LineLength(Model):
 
 def line_length(
     profile: Profile,
-    profile_folder: Path,
     processing: LineProcessing,
     records: tuple[RecordOutcome, ...],
     run_folder: Path,
@@ -80,12 +81,12 @@ def line_length(
     stop: threading.Event | None = None,
 ) -> tuple[LineLength, dict[float, RidgeReading]]:
     """The line's window length among `window_receiver_counts` (ladder: those up to half its
-    receivers), and the readings of its windows' images, by xmid (its records' files in
-    `profile_folder`). Every length's windows are imaged from the run's preprocessed `records` into
-    <run_folder>/TRIALS_FOLDER/<receiver count>/ and read; at the xmids every length holds (the longest's,
-    each length's nearest window there), the length read clean at the most is kept, the most
-    consistent on a tie, then the shorter (choose_line_length); the run's `exclusions` left out of
-    every window. RunError where no length fits the line, or none gives a window with a shot."""
+    receivers), and the readings of its windows' images, by xmid. Every length's windows are
+    imaged from the run's preprocessed `records` into <run_folder>/TRIALS_FOLDER/<receiver count>/
+    and read; at the xmids every length holds (the longest's, each length's nearest window there),
+    the length read clean at the most is kept, the most consistent on a tie, then the shorter
+    (choose_line_length); the run's `exclusions` left out of every window. RunError where no
+    length fits the line, or none gives a window with a shot."""
     fitting = ladder(window_receiver_counts, len(profile.receivers))
     if not fitting:
         raise RunError(
@@ -103,7 +104,6 @@ def line_length(
                 read_images(
                     at,
                     profile,
-                    profile_folder,
                     windows,
                     records,
                     run_folder,
@@ -179,7 +179,6 @@ def slicing_choices(processing: LineProcessing) -> tuple[Choice, ...]:
 def read_images(
     processing: LineProcessing,
     profile: Profile,
-    profile_folder: Path,
     windows: list[Window],
     records: tuple[RecordOutcome, ...],
     run_folder: Path,
@@ -195,7 +194,6 @@ def read_images(
     outcomes = process_windows(
         processing,
         profile,
-        profile_folder,
         windows,
         records,
         folder,
@@ -313,7 +311,8 @@ def _line_span(profile: Profile) -> float:
 
 def at_xmid[T](by_xmid: Mapping[float, T], xmid_m: float) -> T | None:
     """What `by_xmid` (by window xmid, m) holds for the window at `xmid_m`: the value of the xmid
-    within XMID_MARGIN_M of it; None where none is."""
+    within sigpipe's XMID_MARGIN_M of it (an xmid read back from its window's folder is one);
+    None where none is."""
     return next(
         (value for key_m, value in by_xmid.items() if abs(key_m - xmid_m) <= XMID_MARGIN_M), None
     )

@@ -12,7 +12,7 @@ import numpy as np
 from sigpipe.algorithms.forward.dispersion.seismic import mode_velocities
 from sigpipe.objects.coordinate import Coordinate
 from sigpipe.objects.grounds.ground import (
-    Curve,
+    FactorCurve,
     LateralChange,
     LineGround,
     Term,
@@ -275,9 +275,9 @@ def draw_variation(
         weights /= weights.sum()
         return tuple(zip(wavelengths_m.tolist(), phases.tolist(), weights.tolist(), strict=True))
 
-    def curves(bounds: Sequence[float]) -> tuple[Curve, ...]:
+    def curves(bounds: Sequence[float]) -> tuple[FactorCurve, ...]:
         shared, shared_fraction = terms(), float(rng.uniform(*_SHARED_FRACTION))
-        drawn: list[Curve] = []
+        drawn: list[FactorCurve] = []
         for largest in bounds:
             amplitude = float(rng.uniform(0.25, 1.0)) * math.log(largest)
             mixed = tuple(
@@ -299,7 +299,6 @@ def draw_variation(
         span_m=span_m,
         thickness_curves=curves(thickness_bounds_m),
         velocity_curves=curves(velocity_bounds_m_per_s),
-        strength=strength,
     )
     if not trend:
         return drawn
@@ -410,8 +409,16 @@ def _draw_line(
     )
     variation = draw_variation(
         left.layer_count, (0.0, length_m), rng, trend=change is LateralChange.VARYING
-    ).within(max(room, 0.0))
-    return line.replace(variation=variation)
+    )
+    return line.replace(variation=_half_space_within(variation, max(room, 0.0)))
+
+
+def _half_space_within(variation: Variation, room: float) -> Variation:
+    """`variation` with its half-space's velocity factor within e^±`room`: its curve's amplitude
+    `room` at most."""
+    amplitude, terms = variation.velocity_curves[-1]
+    last = (min(amplitude, room), terms)
+    return variation.replace(velocity_curves=(*variation.velocity_curves[:-1], last))
 
 
 def _lens(ground: VelocityModel, factor: float) -> VelocityModel:

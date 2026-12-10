@@ -19,7 +19,14 @@ from sigpipe.objects.grounds.ground import LateralChange, LineGround
 
 from paco.synthetic.families import GRID_FREQUENCIES_HZ, Family, draw_line_ground
 from paco.synthetic.lines import read_line
-from paco.synthetic.truth import MODES, TRUTH_FILE, LineTruth, line_truth, load_truth
+from paco.synthetic.truth import (
+    MODES,
+    POINT_MARGIN_M,
+    TRUTH_FILE,
+    LineTruth,
+    line_truth,
+    load_truth,
+)
 
 # The lattice of a line of 24 receivers 2 m apart (described_lines): the receivers and the middle
 # of each pair of neighbours, every metre from 0 to 46.
@@ -206,7 +213,10 @@ def test_the_curves_are_each_positions_modes_in_order() -> None:
         assert section is not None and mode_name("rayleigh", mode) in truth.curves
         for curve in section.curves:
             assert (curve.wave_type, curve.velocity_type, curve.mode) == ("rayleigh", "phase", mode)
-            assert curve.acquisition.source.x_m in LATTICE_M
+            # At its column's place under no receivers, as sigpipe models a curve: a point of the
+            # lattice.
+            assert curve.acquisition is None and curve.position is not None
+            assert np.min(np.abs(LATTICE_M - curve.position.x_m)) <= POINT_MARGIN_M
             assert set(curve.frequencies_hz) <= set(GRID_FREQUENCIES_HZ)
             assert np.all(np.isfinite(curve.velocities_m_per_s) & (curve.velocities_m_per_s > 0))
     mode_0, mode_1 = truth.curves_of(0), truth.curves_of(1)
