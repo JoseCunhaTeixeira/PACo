@@ -7,14 +7,16 @@ in user messages only).
 
 What Claude's API adds, used here:
 
-- Prompt caching: the tools, the system prompt, the conversation's first turn and the
-  conversation up to the model's last reply are marked for the cache, so that each call reads
-  them back; the host keeps the prompt's beginning the same from call to call. On Anthropic's own
+- Prompt caching: the tools, the system prompt, the conversation's first turn and the whole
+  conversation, to its last message, are marked for the cache, so that each call reads back all
+  the one before it sent, each part written to the cache once; the host keeps the prompt's
+  beginning the same from call to call. On Anthropic's own
   API the fixed parts (the tools, the system prompt, the first turn) are kept an hour: a tool that
   runs longer than the cache's 5 minutes leaves them read back.
 - Thinking as the model takes it, which the models API says: adaptive where it can, else a budget
-  of tokens; its blocks given back unchanged with the calls they led to, as the API asks within a
-  tool loop.
+  of tokens; off as the model turns it off (disabled, or between tools where it refuses that); its
+  blocks given back unchanged with the calls they led to, as the API asks within a tool loop. The
+  same API says the model's context.
 
 Its errors are raised as the OpenAI SDK's of the same kind, which the host tells apart."""
 
@@ -95,6 +97,8 @@ class AnthropicChat:
         self._client = client
         self._fixed = FIXED if hour else CACHED
         self.name = model
+        # The model's context, as the models API says it once asked (None: not said).
+        self.context: int | None = None
         self.thinking = thinking
         self._reconnect_s = reconnect_s
         self._sleep = sleep
@@ -152,7 +156,8 @@ class AnthropicChat:
         )
 
     async def _described(self) -> None:
-        """The model's capabilities and its most tokens, from the models API, asked once, calls
+        """The model's capabilities, its context and its most tokens, from the models API, asked
+        once, calls
         made at once waiting for that answer; its defaults where the API does not say (a proxy
         that does not serve it)."""
         if self._asked:
@@ -174,11 +179,13 @@ class AnthropicChat:
             finally:
                 self._asked = True
             self._capabilities = info.capabilities
+            self.context = info.max_input_tokens
             self._max_tokens = info.max_tokens
 
     def _thinking(self, think: bool) -> ThinkingConfigParam | None:
         """Thinking as the model takes it: adaptive where it can, else a budget; off where it
-        can be turned off; None (the model's default) where the models API did not say."""
+        can be turned off, disabled or else between tools (Claude Sonnet 5.5 refuses disabled);
+        None (the model's default) where the models API did not say."""
         capabilities = self._capabilities
         if capabilities is None:
             return None
@@ -192,6 +199,8 @@ class AnthropicChat:
             return None
         if not think and kinds.disabled.supported:
             return {"type": "disabled"}
+        if not think and kinds.between_tools.supported:
+            return {"type": "between_tools"}
         return None
 
     def _tokens(self, wanted: int) -> int:
@@ -215,8 +224,8 @@ class AnthropicChat:
         """`messages`, in OpenAI's format, as Anthropic's API takes them: the system prompt, and
         the turns, a role's messages in a row merged into one, each result first in its turn,
         the cache marked at the end of the system prompt and of the first turn (fixed for the
-        phase), and at the end of the model's last reply: the results after it shrink once read,
-        the conversation up to it does not."""
+        phase), and at the end of the last message: the next call reads the whole conversation
+        back."""
         system: list[dict[str, Any]] = []
         turns: list[dict[str, Any]] = []
         previous = ""
@@ -251,9 +260,8 @@ class AnthropicChat:
             system[-1]["cache_control"] = self._fixed
         if len(turns) > 1 and turns[0]["role"] == "user":
             turns[0]["content"][-1]["cache_control"] = self._fixed
-        replies = [index for index, turn in enumerate(turns) if turn["role"] == "assistant"]
-        if replies:
-            turns[replies[-1]]["content"][-1]["cache_control"] = CACHED
+        if turns:
+            turns[-1]["content"][-1]["cache_control"] = CACHED
         return cast(list[TextBlockParam], system), cast(list[MessageParam], turns)
 
     def _assistant(self, message: dict[str, Any]) -> list[dict[str, Any]]:

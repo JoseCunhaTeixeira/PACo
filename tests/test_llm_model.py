@@ -11,8 +11,8 @@ import pytest
 from openai import AsyncOpenAI
 from openai.types.chat import ChatCompletionFunctionToolParam, ChatCompletionMessageParam
 
-from paco.agent import OpenAIChat, Reply, ToolCall
-from paco.llm.protocol import Ending, without_thinking
+from paco.llm.model import OpenAIChat
+from paco.llm.protocol import Ending, Reply, ToolCall, without_thinking
 
 
 def test_openai_chat_sends_the_conversation_and_reads_tool_calls() -> None:

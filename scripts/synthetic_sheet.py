@@ -40,7 +40,13 @@ from sigpipe.objects.acquisition.window import Window, Windowing
 from sigpipe.objects.grounds.ground import LateralChange
 
 from paco.synthetic.families import GRID_FREQUENCIES_HZ
-from paco.synthetic.library import LineSpec, describe, library, smoke
+from paco.synthetic.library import (
+    LineSpec,
+    describe,
+    library,
+    sheet_window_receiver_count,
+    smoke,
+)
 from paco.synthetic.lines import MadeLine, make_line, read_line, source_band_hz
 
 FIGURE_SIZE_M = (0.48, 0.29)
@@ -101,11 +107,6 @@ def main() -> None:
         sheet.savefig(path, dpi=DPI)
         print(f"{path} ({time.perf_counter() - begun_s:.1f} s)")
     print(f"{time.perf_counter() - started_s:.1f} s in all")
-
-
-def sheet_window_receiver_count(receiver_count: int) -> int:
-    """The receivers of a sheet's windows: a quarter of the line's, from 5 to 12."""
-    return max(5, min(12, receiver_count // 4))
 
 
 def draw_sheet(line: MadeLine, spec: LineSpec, library_index: int, number: int, of: int) -> Figure:

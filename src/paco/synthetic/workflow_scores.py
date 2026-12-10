@@ -7,10 +7,11 @@ import time
 from pathlib import Path
 
 import numpy as np
-from sigpipe.applications.line.folder import xmid_of
-from sigpipe.applications.line.modeling import read_line_files, receiver_spacing_m
+from sigpipe.applications.line.folder import WINDOW_FILE, xmid_of
+from sigpipe.applications.line.modeling import read_line_files, receiver_positions_m
 from sigpipe.applications.line.picking import load_curves
-from sigpipe.objects.acquisition.profile import ProcessingMode
+from sigpipe.applications.line.processing import ProcessingMode
+from sigpipe.objects.acquisition.window import Window
 from sigpipe.objects.model import Model
 
 from paco.presets import preset
@@ -55,31 +56,36 @@ def score_line(folder: Path, runs_folder: Path, workers: int = 1) -> LineScores:
         next(choice.value for choice in run.line if choice.setting == "windowing.receiver_count")
     )
     probe_frequencies_hz = np.linspace(*source_band_hz(description), PROBE_COUNT)
-    half_span_m = (window_receiver_count - 1) / 2 * receiver_spacing_m(description.receivers)
+    receiver_x_m = np.array(receiver_positions_m(description.receivers))
     run_folder = runs_folder / run.run_id
-    folders = sorted(run.windows, key=xmid_of)
+    folders = [run_folder / name for name in sorted(run.windows, key=xmid_of)]
+    windows = [Window.load(folder / WINDOW_FILE) for folder in folders]
     scored = [
-        _scored(truth, run_folder / folder_name, half_span_m, probe_frequencies_hz)
-        for folder_name in folders
+        window_score(truth, folder, window, receiver_x_m, probe_frequencies_hz)
+        for folder, window in zip(folders, windows, strict=True)
     ]
     return LineScores(
         window_receiver_count=window_receiver_count,
-        xmids_m=tuple(xmid_of(folder_name) for folder_name in folders),
+        xmids_m=tuple(window.xmid_m for window in windows),
         scores=tuple(score for score, _ in scored),
         outside=tuple(fraction for _, fraction in scored),
         duration_s=duration_s,
     )
 
 
-def _scored(
-    truth: LineTruth, folder: Path, half_span_m: float, probe_frequencies_hz: np.ndarray
+def window_score(
+    truth: LineTruth,
+    folder: Path,
+    window: Window,
+    receiver_x_m: np.ndarray,
+    probe_frequencies_hz: np.ndarray,
 ) -> tuple[Mode0Score, float]:
-    """The mode 0 picked in window `folder` against the truth under its receivers (`half_span_m`
-    its span either side of its middle), at `probe_frequencies_hz` (the source's band), the curve
-    read between its points; and the share of its frequency span outside the band."""
-    xmid_m = xmid_of(folder.name)
+    """The mode 0 picked in the folder `folder` of `window` against the truth under the window's
+    receivers (the line's at `receiver_x_m`), at `probe_frequencies_hz` (the source's band), the
+    curve read between its points; and the share of its frequency span outside the band."""
+    window_x_m = receiver_x_m[np.array(window.receiver_indices)]
     true_velocities_m_per_s = truth.mode_0_under(
-        xmid_m - half_span_m, xmid_m + half_span_m, probe_frequencies_hz
+        float(window_x_m[0]), float(window_x_m[-1]), probe_frequencies_hz
     )
     curves = load_curves(folder)
     mode_0 = next((curve for curve in curves if curve.mode == 0), None) if curves else None

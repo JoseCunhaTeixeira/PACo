@@ -22,5 +22,5 @@ ENV PATH=/app/.venv/bin:$PATH \
     MPLBACKEND=Agg
 USER paco
 WORKDIR /home/paco
-EXPOSE 8000
+EXPOSE 8002
 CMD ["paco-server"]

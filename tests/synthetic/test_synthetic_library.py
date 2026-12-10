@@ -27,7 +27,14 @@ from sigpipe.objects.model import Model
 
 from paco.synthetic import library as library_module
 from paco.synthetic.families import GRID_FREQUENCIES_HZ, Family
-from paco.synthetic.library import LineSpec, describe, library, line_span_m, smoke
+from paco.synthetic.library import (
+    LineSpec,
+    describe,
+    library,
+    line_span_m,
+    sheet_window_receiver_count,
+    smoke,
+)
 from paco.synthetic.truth import line_truth
 
 SPECS = library()
@@ -291,3 +298,14 @@ def test_mode_0_exists_at_every_frequency_where_the_truth_reads_the_ground() -> 
         assert all(
             np.array_equal(curve.frequencies_hz, GRID_FREQUENCIES_HZ) for curve in section.curves
         )
+
+
+def test_a_sheets_windows_hold_a_quarter_of_the_lines_receivers_from_5_to_12() -> None:
+    assert [sheet_window_receiver_count(count) for count in (8, 20, 24, 40, 48, 96)] == [
+        5,
+        5,
+        6,
+        10,
+        12,
+        12,
+    ]

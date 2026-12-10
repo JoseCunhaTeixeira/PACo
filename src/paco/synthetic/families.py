@@ -66,7 +66,8 @@ class Family(StrEnum):
     DEEP_BEDROCK = "deep_bedrock"  # a gradient over bedrock tens of metres down
 
 
-# The half-space's Vs (m/s) of each family, lowest and highest.
+# The half-space's Vs (m/s) of each family, lowest and highest: what its grounds draw and its
+# lines keep (thin layers': one value, their trend's end).
 _HALF_SPACE_SHEAR_VELOCITY_M_PER_S = {
     Family.GRADIENT: (400.0, 1_200.0),
     Family.STEPS: (500.0, 1_500.0),
@@ -146,64 +147,78 @@ def _draw(family: Family, rng: np.random.Generator, upper_layer_count: int) -> V
 
 def _gradient(rng: np.random.Generator, upper_layer_count: int) -> VelocityModel:
     """`upper_layer_count` layers 1 to 6 m thick, the top's Vs 100 to 250 and each layer's, the
-    half-space's too, 1.15 to 1.5 times the one above's; the half-space's 400 to 1200."""
+    half-space's too, 1.15 to 1.5 times the one above's; the half-space's in its family's range."""
     steps = [_STEP] * (upper_layer_count - 1)
     shear_velocities_m_per_s = _shear_velocities(
-        rng, (100.0, 250.0), steps, (400.0, 1_200.0), _STEP
+        rng, (100.0, 250.0), steps, _HALF_SPACE_SHEAR_VELOCITY_M_PER_S[Family.GRADIENT], _STEP
     )
     return _ground(rng.uniform(*_LAYER_M, upper_layer_count), shear_velocities_m_per_s, rng)
 
 
 def _steps(rng: np.random.Generator, upper_layer_count: int) -> VelocityModel:
     """`upper_layer_count` layers 1 to 6 m thick, the top's Vs 100 to 300 and each layer's, the
-    half-space's too, 1.5 to 3 times the one above's; the half-space's 500 to 1500."""
+    half-space's too, 1.5 to 3 times the one above's; the half-space's in its family's range."""
     steps = [(1.5, 3.0)] * (upper_layer_count - 1)
     shear_velocities_m_per_s = _shear_velocities(
-        rng, (100.0, 300.0), steps, (500.0, 1_500.0), (1.5, 3.0)
+        rng, (100.0, 300.0), steps, _HALF_SPACE_SHEAR_VELOCITY_M_PER_S[Family.STEPS], (1.5, 3.0)
     )
     return _ground(rng.uniform(*_LAYER_M, upper_layer_count), shear_velocities_m_per_s, rng)
 
 
 def _inversion(rng: np.random.Generator) -> VelocityModel:
     """A soft layer (Vs 100 to 250), a stiffer one (1.5 to 2.5 times it), a softer one (0.5 to 0.8
-    times the stiff one), each 1 to 6 m thick, over a half-space of 400 to 1000 stiffer than the
-    softer one."""
+    times the stiff one), each 1 to 6 m thick, over a half-space in its family's range, stiffer
+    than the softer one."""
     steps = [(1.5, 2.5), (0.5, 0.8)]
     shear_velocities_m_per_s = _shear_velocities(
-        rng, (100.0, 250.0), steps, (400.0, 1_000.0), (_STEP[0], math.inf)
+        rng,
+        (100.0, 250.0),
+        steps,
+        _HALF_SPACE_SHEAR_VELOCITY_M_PER_S[Family.INVERSION],
+        (_STEP[0], math.inf),
     )
     return _ground(rng.uniform(*_LAYER_M, 3), shear_velocities_m_per_s, rng)
 
 
 def _stiff_crust(rng: np.random.Generator) -> VelocityModel:
     """A crust 0.5 to 2 m thick (Vs 300 to 600) over soft soil 3 to 8 m thick (100 to 200), over
-    a half-space of 400 to 900."""
-    shear_velocities_m_per_s = rng.uniform((300.0, 100.0, 400.0), (600.0, 200.0, 900.0))
+    a half-space in its family's range."""
+    low_m_per_s, high_m_per_s = _HALF_SPACE_SHEAR_VELOCITY_M_PER_S[Family.STIFF_CRUST]
+    shear_velocities_m_per_s = rng.uniform(
+        (300.0, 100.0, low_m_per_s), (600.0, 200.0, high_m_per_s)
+    )
     return _ground(rng.uniform((0.5, 3.0), (2.0, 8.0)), shear_velocities_m_per_s, rng)
 
 
 def _thin_layers(rng: np.random.Generator, upper_layer_count: int) -> VelocityModel:
     """`upper_layer_count` layers 0.5 to 1.5 m thick, their Vs alternately 10 to 25 % above and
-    below a trend rising from 150 at the top to 500 at the half-space, whose Vs it is."""
+    below a trend rising from 150 at the top to the half-space's Vs, its family's one value."""
     count = upper_layer_count
-    trend = np.linspace(150.0, 500.0, count + 1)
+    half_space_m_per_s, _ = _HALF_SPACE_SHEAR_VELOCITY_M_PER_S[Family.THIN_LAYERS]
+    trend = np.linspace(150.0, half_space_m_per_s, count + 1)
     swing = rng.uniform(0.10, 0.25, count) * rng.choice((-1.0, 1.0)) * (-1.0) ** np.arange(count)
     shear_velocities_m_per_s = np.append(trend[:count] * (1 + swing), trend[count])
     return _ground(rng.uniform(0.5, 1.5, count), shear_velocities_m_per_s, rng)
 
 
 def _shallow_bedrock(rng: np.random.Generator) -> VelocityModel:
-    """Soft soil (Vs 150 to 300) over bedrock (800 to 2000) 2 to 8 m down."""
-    return _ground(rng.uniform(2.0, 8.0, 1), rng.uniform((150.0, 800.0), (300.0, 2_000.0)), rng)
+    """Soft soil (Vs 150 to 300) 2 to 8 m thick over bedrock in its family's range."""
+    low_m_per_s, high_m_per_s = _HALF_SPACE_SHEAR_VELOCITY_M_PER_S[Family.SHALLOW_BEDROCK]
+    thicknesses_m = rng.uniform(2.0, 8.0, 1)
+    return _ground(thicknesses_m, rng.uniform((150.0, low_m_per_s), (300.0, high_m_per_s)), rng)
 
 
 def _deep_bedrock(rng: np.random.Generator, upper_layer_count: int) -> VelocityModel:
     """A gradient of `upper_layer_count` layers (the top's Vs 100 to 250, each layer's 1.15 to
-    1.5 times the one above's) over bedrock (800 to 2000, at least 1.15 times the last layer's)
-    15 to 40 m down, the depth shared among the layers at random."""
+    1.5 times the one above's) over bedrock (in its family's range, at least 1.15 times the last
+    layer's) 15 to 40 m down, the depth shared among the layers at random."""
     steps = [_STEP] * (upper_layer_count - 1)
     shear_velocities_m_per_s = _shear_velocities(
-        rng, (100.0, 250.0), steps, (800.0, 2_000.0), (_STEP[0], math.inf)
+        rng,
+        (100.0, 250.0),
+        steps,
+        _HALF_SPACE_SHEAR_VELOCITY_M_PER_S[Family.DEEP_BEDROCK],
+        (_STEP[0], math.inf),
     )
     weights = rng.uniform(0.5, 1.5, upper_layer_count)
     return _ground(rng.uniform(15.0, 40.0) * weights / weights.sum(), shear_velocities_m_per_s, rng)

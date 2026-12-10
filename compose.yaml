@@ -45,7 +45,7 @@ services:
       # Listening on 0.0.0.0 in the container: check the Host header against DNS rebinding.
       PACO_ALLOWED_HOSTS: '["paco-server:*", "127.0.0.1:*", "localhost:*"]'
     ports:
-      - 127.0.0.1:8000:8000  # this machine only: anyone who reaches it can run PACo's tools
+      - 127.0.0.1:8002:8002  # this machine only: anyone who reaches it can run PACo's tools
 
 volumes:
   huggingface:

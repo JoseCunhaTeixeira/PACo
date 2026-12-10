@@ -33,7 +33,7 @@ dev = [
 ]
 
 [build-system]
-requires = ["setuptools>=61"]
+requires = ["setuptools>=77"]  # a licence as an SPDX expression (PEP 639)
 build-backend = "setuptools.build_meta"
 
 [tool.setuptools.package-dir]
@@ -54,6 +54,10 @@ paco = ["prompts/*.md", "presets/*.yaml"]
 [tool.pyright]
 pythonVersion = "3.14"
 typeCheckingMode = "strict"
+# The project's environment, as uv makes it: found by its folder, without running its interpreter
+# (which pyright cannot do on some Windows machines).
+venvPath = "."
+venv = ".venv"
 
 include = ["src", "tests", "scripts"]
 
@@ -110,6 +114,9 @@ ignore = [
 [tool.ruff.lint.per-file-ignores]
 "__init__.py" = ["F401"]
 
+
+[tool.ruff.lint.isort]
+known-first-party = ["paco"]
 
 [tool.ruff.format]
 quote-style = "double"

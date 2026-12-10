@@ -8,10 +8,9 @@ import pytest
 from sigpipe.algorithms.acquisition.windowing import build_windows
 from sigpipe.applications.line.folder import IMAGE_FILE, load_image
 from sigpipe.applications.line.manifest import WindowOutcome
-from sigpipe.applications.line.processing import LineProcessing
+from sigpipe.applications.line.processing import LineProcessing, ProcessingMode
 from sigpipe.applications.line.runner import preprocess_records, process_windows
 from sigpipe.io.profile_folder import read_profile
-from sigpipe.objects.acquisition.profile import ProcessingMode
 from sigpipe.objects.acquisition.window import Exclusions
 from sigpipe.pipelines.steps.dispersion import StackImagesLinear
 from stored_lines import ACTIVE

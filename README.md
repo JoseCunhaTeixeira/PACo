@@ -9,7 +9,9 @@ to, and the MASW workflow it is built to run, on
 - **The server** (`paco-server`): an [MCP](https://modelcontextprotocol.io) server, the frame the
   workflow's tools go in. It has none yet.
 - **The workflow** (`paco.workflow`): one window length for a line, each window's shot range, and
-  each window's mode 0 read from its image. It is built step by step and scored on synthetic lines
+  each window's mode 0 read from its image. Its run is a sigpipe run folder, with two things of its
+  own: `workflow.json` (each choice and its reason) and `trials/<receiver count>/xmid_<x>/` (the
+  images of each window length it tried). It is built step by step and scored on synthetic lines
   with known answers (`paco.synthetic`: the library, the scores and the yardstick; `scripts/`
   holds their reports).
 
@@ -56,7 +58,8 @@ vllm serve <model> --port 8001 --max-model-len 16384 \
 ```
 
 Then set `PACO_LLM_BASE_URL=http://127.0.0.1:8001/v1`, `PACO_LLM_MODEL=<model>` and
-`PACO_LLM_CONTEXT=16384`, the same number as `--max-model-len` (port 8000 is `paco-server`'s).
+`PACO_LLM_CONTEXT=16384`, the same number as `--max-model-len` (port 8002 is `paco-server`'s,
+8000 PAC's).
 
 **A GPU on another machine.** Run the same command there, and reach it through SSH:
 `ssh -N -L 8001:127.0.0.1:8001 user@gpu-machine`. The model stays off the network. If the tunnel
@@ -66,7 +69,7 @@ drops, PACo tries again for up to 30 s.
 
 ## The server
 
-`uv run paco-server` serves it over Streamable HTTP at http://127.0.0.1:8000/mcp, this machine
+`uv run paco-server` serves it over Streamable HTTP at http://127.0.0.1:8002/mcp, this machine
 only (`PACO_HOST`, `PACO_PORT`; `PACO_ALLOWED_HOSTS`, the host names it accepts when it listens
 beyond this machine). PAC's chat runs its own, in its process.
 
@@ -82,7 +85,7 @@ docker compose up -d vllm paco-server   # the first start downloads the model
 Set `PACO_LLM_MODEL` to your model in `.env`, and `VLLM_PARSERS` to its family's parsers:
 `--tool-call-parser=<parser>`, with `--reasoning-parser=<parser>` for a model that thinks (vLLM's
 docs list them). `PACO_LLM_CONTEXT` (16384 by default) sets vLLM's context, and `HF_TOKEN` can go
-there too. The ports (8000 for the server, 8001 for vLLM) are open to this machine only.
+there too. The ports (8002 for the server, 8001 for vLLM) are open to this machine only.
 
 On an AMD GPU (ROCm: Radeon RX 9000 or 7900 series, Instinct), add `compose.rocm.yaml`. It uses
 vLLM's ROCm image and the models already in `~/.cache/huggingface`:

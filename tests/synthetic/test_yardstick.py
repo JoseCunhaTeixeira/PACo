@@ -4,15 +4,20 @@ xmid, and code's choices scored against them. The lines are the stored ones as `
 them, with their truths."""
 
 import math
+import shutil
 from pathlib import Path
 
 import numpy as np
 import pytest
 from sigpipe.applications.line.folder import XMID_MARGIN_M
 from sigpipe.applications.line.modeling import read_line_files
+from sigpipe.applications.line.processing import LineProcessing, ProcessingMode
+from sigpipe.pipelines.steps.dispersion import DispersionPhaseShift
 from stored_lines import short_line
 
+from paco.presets import preset
 from paco.synthetic import scoring
+from paco.synthetic import yardstick as yardstick_module
 from paco.synthetic.yardstick import CodeScore, LineYardstick, code_score, summary, yardstick
 
 
@@ -39,6 +44,37 @@ def test_a_short_line_takes_only_the_lengths_it_has(
 ) -> None:
     short_line(made_lines["active"], tmp_path / "short", 16)
     assert measured(tmp_path / "short").window_receiver_counts == (5, 7)
+
+
+def test_a_line_remade_in_its_folder_is_read_anew(
+    made_lines: dict[str, Path], tmp_path: Path
+) -> None:
+    folder = tmp_path / "line"
+    short_line(made_lines["active"], folder, 16)
+    assert measured(folder).window_receiver_counts == (5, 7)
+    shutil.rmtree(folder)
+    short_line(made_lines["active"], folder, 20)
+
+    assert measured(folder).window_receiver_counts == (5, 7, 9)
+
+
+def test_a_preset_imaging_no_window_is_refused(
+    made_lines: dict[str, Path], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    active = preset(ProcessingMode.ACTIVE)
+    steps = tuple(
+        step for step in active.windows.steps if not isinstance(step, DispersionPhaseShift)
+    )
+    imaging_nothing = active.replace(windows=active.windows.replace(steps=steps))
+
+    def preset_imaging_nothing(mode: ProcessingMode) -> LineProcessing:
+        del mode
+        return imaging_nothing
+
+    monkeypatch.setattr(yardstick_module, "preset", preset_imaging_nothing)
+
+    with pytest.raises(ValueError, match="The active preset images no window"):
+        yardstick(made_lines["active"])
 
 
 def test_code_s_range_leaves_the_farthest_shot_unbound_where_the_wave_never_fades(

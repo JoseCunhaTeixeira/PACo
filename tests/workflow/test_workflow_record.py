@@ -2,7 +2,7 @@
 
 from pathlib import Path
 
-from sigpipe.objects.acquisition.profile import ProcessingMode
+from sigpipe.applications.line.processing import ProcessingMode
 
 from paco.workflow.record import (
     WORKFLOW_FILE,

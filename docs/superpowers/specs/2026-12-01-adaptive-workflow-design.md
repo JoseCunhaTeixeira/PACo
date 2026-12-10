@@ -1,6 +1,10 @@
 # The adaptive workflow and agent: PAC's settings, tuned along the line
 
-Status: draft for approval. Branch `agent/workflow` in sigpipe, PACo and PAC; nothing pushed.
+Status: approved; revised 2026-12-10 for the user's choices of 2026-12-08: the synthetic lines are
+SPECFEM2D's active shots alone (the modal generator, its arrival times, the air wave, traffic and
+the synthetic passive lines gone), a line's truth its modes' curves with Q's effect, computed by
+PACo; what was M0 is mode 0 (`rayleigh_0` in the code). Branch `agent/workflow` in sigpipe, PACo
+and PAC; nothing pushed.
 
 ## Intent
 
@@ -8,7 +12,7 @@ PACo's workflow and agent set the same parameters, in the same order, as a perso
 hand pages, but adapt each one along the line instead of holding one value for the whole run.
 A parameter an algorithm can tune almost perfectly and generally is tuned by code. One it cannot
 is left to the model, in the autonomous mode, when the model can do it. Some parameters are fixed
-or left out. Only M0 is picked. Everything the new workflow no longer needs is removed from
+or left out. Only mode 0 is picked. Everything the new workflow no longer needs is removed from
 sigpipe, PACo and PAC, and the pages that explain a run say what the new workflow did and why.
 
 Why: a person sets one value per run because it is easier by hand, but the ground, the noise and
@@ -84,10 +88,10 @@ the code it replaces goes at once.
   card in Visualization, not edited in the hand forms.
 - Filtering is left out. Stacking is fixed at the earlier workflow's methods: linear image
   stacking for active shots, phase-weighted for correlations.
-- M0 is what every step is judged on. The higher modes stay as today (labelled with M0, inverted,
+- mode 0 is what every step is judged on. The higher modes stay as today (labelled with mode 0, inverted,
   checked by G5) until they are measured: kept only if their points pass step 6's
   identification bar and, at step 7, synthetic lines inverted with them give clearly better Vs models
-  against truth than M0 alone, no line clearly worse; else removed (your call, 2026-12-04: M0
+  against truth tha mode 0 alone, no line clearly worse; else removed (your call, 2026-12-04: mode 0
   only unless they prove better; your fear, the modes misidentified).
 - Code tunes a parameter when an algorithm can do it almost perfectly and generally; the model
   does it otherwise.
@@ -95,18 +99,18 @@ the code it replaces goes at once.
 - One phase-velocity grid for the whole line.
 - Settings typed in the chat apply to the whole line and are never adapted.
 - Auto-pick on the Dispersion picking hand page picks the modes the workflow picks.
-- The synthetic physics: modal summation plus arrival times, not full-waveform modelling.
+- The synthetic physics: SPECFEM2D's active shots, exact (the user, 2026-12-08).
 - The adapted settings stored in run.json; old composite and free-agent runs shown as plain runs;
   the chat's evaluation suite kept and rewritten.
 - Synthetic lines from complicated, diverse models first, with nothing tuned on p2.
 
 ## The synthetic lines (step 0)
 
-A generator in PACo (`paco.synthetic`, moved from sigpipe on 2026-12-03 by the rule above), with
-the library, the scores and the yardstick. It replaces
-the free agent's atlas, which held single shots on one ground.
+sigpipe makes the lines (its SPECFEM2D runner); PACo (`paco.synthetic`) holds what only tunes the
+workflow: the ground families, the library, each line's truth, the scores and the yardstick. They
+replace the free agent's atlas, which held single shots on one ground.
 
-**Grounds.** Layered 1D models drawn from families, each with randomized parameters:
+**Grounds.** Layered models drawn from families, each with randomized parameters:
 
 - soft over stiff, in steps or a gradient;
 - velocity inversions;
@@ -118,53 +122,42 @@ All dry: a water table is a soil model's, through the rock physics, never an ela
 (the user, 2026-12-08: "You either model elastic models dry, or you model soil models with water table that are converted to elastic models through santiludo code").
 
 Lines change along their length: gradually (a slope in layer depth or Vs), abruptly (a fault, a
-buried channel), or not at all. Each source-receiver path takes the ground between them (path
-average, local 1D).
+buried channel), or not at all.
 
-**Shots.** Each shot holds, from the ground itself:
-
-- **Rayleigh modes:** M0 and higher modes from sigpipe's surf96 forward model, summed with the
-  Hankel form, so the near field is in it, and excited with variable strength by frequency.
-- **Body waves:** the direct P wave, refracted P and S head waves from each interface (critical
-  distances and intercepts from the layers), and reflections.
-- **The air wave:** about 343 m/s, high-pass.
-- **A source wavelet** of variable band.
+**Shots** (the user, 2026-12-08: SPECFEM2D's active shots alone, exact, on a Gmsh mesh following
+every boundary): the whole wavefield of the 2D ground, surface-wave modes and body waves alike,
+attenuated where the line sets it by one quality factor in every layer, from a source wavelet of
+variable band. No air wave: the model holds no air.
 
 **Noise and defects:**
 
 - white and band-limited noise;
 - bursts and spikes;
-- another source (traffic moving along or across the line);
 - dead, clipped, reversed and ringing traces;
 - trigger errors, constant or varying from shot to shot.
 
-**Passive and passive-active lines.** Ambient noise as many sources with uneven directions and
-spectra through the same ground, as long records. Passive-active lines come from the shots.
+**Passive and passive-active lines:** none synthetic (the user, 2026-12-08); their settings are
+tuned on real lines.
 
 **Geometry:** spacing, receiver count, shot positions (ends, inside the line, several), record
 length, sampling and line length, all varied.
 
-**Truth recorded for every line:**
+**Truth recorded for every line** (PACo's, from the ground: `paco.synthetic.truth`):
 
-- the M0 phase velocity under each window, for any length (from the ground under it);
-- each trace's surface-wave arrival window;
-- each body wave's and the air wave's arrival times;
+- each mode's phase velocity under each window, for any length, with Q's effect (the attenuation
+  SPECFEM2D applies, to first order in 1/Q);
 - the true Vs model under each position.
-
-**Physics** (your call): modal summation and analytic body-wave arrivals, not full-waveform
-modelling. That is enough to approximate the diversity you asked for, and it is fast enough for a
-library of hundreds of lines.
 
 **The scoring harness.** The same scores serve every step:
 
-- the mute: the share of true surface-wave energy kept, and of body-wave and air-wave energy
-  removed;
-- the window length: M0 error against truth on the chosen image, against the best length at
+- the mute: the share of true surface-wave energy kept, and of body-wave energy removed (how
+  they are measured on SPECFEM2D's records, which hold every wave together, is step 2's design);
+- the window length: mode 0 error against truth on the chosen image, against the best length at
   that position;
-- the band and the grid: whether the image holds the true M0;
-- M0: its error against truth, and the share of windows within 5 %;
+- the band and the grid: whether the image holds the true mode 0;
+- mode 0: its error against truth, and the share of windows within 5 %;
 - the modes' identification, point by point: each point of each curve the workflow or the
-  agent names, M0 included, on the wrong mode when it lies within 5 % of another true mode and
+  agent names, mode 0 included, on the wrong mode when it lies within 5 % of another true mode and
   not within 5 % of its own (where two modes nearly meet, a point near both is right);
 - the inversion: Vs error against truth, down to the depth informed.
 
@@ -179,11 +172,11 @@ None come from p2.
 
 **The bars** (your call, starting values; a step can only tighten them):
 - the mute keeps at least 95 % of the true surface-wave energy and removes at least 90 % of the
-  body-wave and air-wave energy outside the surface waves' velocities, on 95 % of shots;
-- the window length gives an M0 error at most 1.2 times the best single length's, or within 2
+  body-wave energy outside the surface waves' velocities, on 95 % of shots;
+- the window length gives a mode 0 error at most 1.2 times the best single length's, or within 2
   points of it, on 90 % of lines (the 2 points the user's, 2026-12-03, step 1's design); (Changed 2026-12-03: one window length for the whole line, the same at every xmid, as in PAC; `2026-12-03-step1-windows-design.md`.)
-- M0 is within 5 % of truth in 95 % of the windows that hold it;
-- no point of M0 on another mode in 95 % of the windows (the median error above lets a partial
+- mode 0 is within 5 % of truth in 95 % of the windows that hold it;
+- no point of mode 0 on another mode in 95 % of the windows (the median error above lets a partial
   jump pass, often at the low end, which sets the deepest Vs); the same for each higher mode in
   95 % of the windows where it is named.
 
@@ -205,9 +198,9 @@ at every position is too high.
      receivers. Keep the clearest image, judged on the image itself as you define clear: the
      slowest ridge continuous at every frequency and rising into its lobe at the low ones. A
      smooth or wide ridge is fine: no reward for sharpness, depth or any setting. No ranking by
-     an M0 picked from each candidate. The lengths are kept coherent along the line: no
+     a mode 0 picked from each candidate. The lengths are kept coherent along the line: no
      single-position spike unless the images demand it.
-   - Scored on M0 against truth, relative to the best length at each position. If code misses
+   - Scored on mode 0 against truth, relative to the best length at each position. If code misses
      the bar, the model chooses among code's top candidates by eye, in the autonomous mode.
 2. **Step.** Fixed at 1 receiver, so every position is computed. Reason: a position is what the
    rest adapts to.
@@ -215,12 +208,12 @@ at every position is too high.
    - Decision: tuned by code, per position.
    - How: keep shots far enough that the near field doesn't bias the longest wavelengths the
      position's image resolves.
-   - Scored on M0 error at long wavelengths, on synthetic shots with the near field in them.
+   - Scored on mode 0 error at long wavelengths, on synthetic shots with the near field in them.
 4. **Farthest shot** (distance_max). Today: the line's reach from G1.
    - Decision: tuned by code, per position.
    - How: keep shots whose surface waves reach the window above the noise (G1's signal-to-noise
      ratio by offset).
-   - Scored on M0 error and image clarity with and without far shots.
+   - Scored on mode 0 error and image clarity with and without far shots.
 
 ### Preprocessing card
 
@@ -236,7 +229,7 @@ at every position is too high.
      shot, and a taper. Body waves arrive earlier and faster and are cut. The air wave, when it
      falls inside the surface waves' velocities, can't be cut by velocity: G3's air-wave check
      stays for that.
-   - Scored on the share of true surface-wave energy kept and of body-wave and air-wave energy
+   - Scored on the share of true surface-wave energy kept and of body-wave energy
      removed, on every synthetic shot. If code misses the bar, the model checks each shot's
      gather with the mute drawn on it and moves the bounds, in the autonomous mode.
 7. **Filtering.** Left out: it stays off, nothing tunes it (your call).
@@ -247,13 +240,13 @@ at every position is too high.
    - Decision: tuned by code, per position.
    - How: the segment is long enough for the slowest wave to cross the position's window a set
      number of times.
-   - Scored on M0 against truth on synthetic passive lines.
+   - Tuned on real passive lines (none synthetic since 2026-12-08).
 9. **Segment selection** (FK threshold, velocity band, passive). Today: a trial on sample
    windows.
    - Decision: tuned by code, per position.
    - How: the selection whose kept segments' correlations converge best (the two halves' virtual
      shots agree), with enough segments kept.
-   - Scored on M0 against truth with directional noise.
+   - Tuned on real passive lines.
 10. **Spectral whitening** (passive). Fixed at one-bit, the earlier workflow's default (your
     call, 2026-12-04).
 11. **Temporal normalization** (passive). Fixed at one-bit, the earlier workflow's default (your
@@ -267,7 +260,7 @@ at every position is too high.
     - Decision: tuned by code, per position.
     - How: the usable band of the window's own records (signal over noise, from G1), below
       Nyquist.
-    - Scored on whether the image holds the true M0's band.
+    - Scored on whether the image holds the true mode 0's band.
 14. **Phase velocities** (from, to, steps). Today: PAC's defaults, widened when G2 asks.
     - Decision: tuned by code, one grid for the line (your call: images along the line stay
       comparable, and the grid is a sampling choice, not the ground's).
@@ -278,20 +271,20 @@ at every position is too high.
 
 ### Picking (Dispersion picking)
 
-16. **M0.** Today: the line's modes M0, M1 and M2 labelled together, then the judge and the agent.
-    - Decision: code, per position. The line labeller keeps M0: the slowest ridge from its lobe
+16. **mode 0.** Today: the line's modes mode 0, M1 and M2 labelled together, then the judge and the agent.
+    - Decision: code, per position. The line labeller keeps mode 0: the slowest ridge from its lobe
       up, continuous along the line, from λmin (two receiver spacings) up. The other ridges tell
-      which ridge is M0; their curves (M1, M2) stay as today until step 7 decides.
+      which ridge is mode 0; their curves (M1, M2) stay as today until step 7 decides.
     - The model's part, in the autonomous mode, only where the scores show code falls short.
-      Likely candidates: M0's low end where its ridge stops showing, and a big bump of mixed
+      Likely candidates: mode 0's low end where its ridge stops showing, and a big bump of mixed
       modes. Every model change is refereed: kept only when G3 is no worse.
     - The tracker's own settings (threshold, corridor, wavelengths and the rest): step 6 decides
       which follow the position (your call, 2026-12-04).
-    - Scored on M0 against truth: the median error and the share of windows within 5 %.
+    - Scored on mode 0 against truth: the median error and the share of windows within 5 %.
 
 ### Inversion (Seismic inversion)
 
-17. **Curves.** M0, with the higher modes until step 7's measurement decides.
+17. **Curves.** mode 0, with the higher modes until step 7's measurement decides.
 18. **Layers, bounds, deepest interface, half-space, Vs drop.** Code, per position, from the
     curve (today's checks before the inversion), reviewed against truth on synthetic lines. The
     layering is the free one, the data choosing the layers at each position, as today; the
@@ -313,12 +306,12 @@ for a line-wide change to asking for a per-shot or per-position change.
   keeps and how much early energy survives. G1's standing "no filter, no mute asks" rule is
   replaced: its mute check asks for a change of that shot's mute.
 - **G2 image** (per window). Kept: coherent energy, ridges at the grid's edges, band edges, band
-  against usable. Its "competing ridges" check is now only a note (M0 is judged). Its actions ask the
+  against usable. Its "competing ridges" check is now only a note (mode 0 is judged). Its actions ask the
   window's own length, band or the line's grid. The line loop's line-wide changes go.
-- **G3 curve** (per window). Kept on M0: sharpness, prominence, on_data, wavelength range,
+- **G3 curve** (per window). Kept on mode 0: sharpness, prominence, on_data, wavelength range,
   points, mode jump, the air wave, normal dispersion. Checks about other modes stay until step 7 decides on the higher modes.
 - **G4 profile** (whole line). Kept, and more important now that settings vary along the line:
-  M0 against its neighbours. An outlier is picked again guided by its neighbours, as today.
+  mode 0 against its neighbours. An outlier is picked again guided by its neighbours, as today.
 - **G5 model** (per window), **G6 models** (whole line). Kept; reviewed against synthetic truth.
 - **G7 petrophysics** (per window), **G8 petrophysical line**. Kept; reviewed.
 - **S2 rules and S4 checks.** S2's line-level ladder and trials are replaced by the per-position
@@ -333,8 +326,8 @@ for a line-wide change to asking for a per-shot or per-position change.
 - **How the model is asked.** In structured forms with images:
   - the shot's gather with the mute drawn, for the mute;
   - code's top candidate images at a position, for the length;
-  - the window's image beside its neighbours with M0 drawn, for M0.
-- **Prompts.** One short prompt per task, with the same rules as today: M0 the slowest ridge
+  - the window's image beside its neighbours with mode 0 drawn, for mode 0.
+- **Prompts.** One short prompt per task, with the same rules as today: mode 0 the slowest ridge
   from its lobe up, read from the neighbours, small bumps are the ground, big bumps are mixed
   modes, no ridge means no mode.
 - **Referee.** A model change is kept only when its gates are no worse than code's result.
@@ -353,7 +346,7 @@ the whole line and stay as given; the rest adapts along the line (your call).
 **sigpipe:**
 - the composite package;
 - if step 7 finds they do not help, the higher-mode outputs (M1 and M2 curves, their labels and
-  records), keeping what the labeller needs to find M0;
+  records), keeping what the labeller needs to find mode 0;
 - whatever only those used.
 
 **PACo:**
@@ -370,7 +363,7 @@ the whole line and stay as given; the rest adapts along the line (your call).
   studies, and, if step 7 removes them, higher modes on the workflow's runs;
 - the free agent's leftovers in the chat;
 - the hand pages are not touched.
-- Auto-pick on Dispersion picking picks what the workflow picks: M0 alone if step 7 removes the
+- Auto-pick on Dispersion picking picks what the workflow picks: mode 0 alone if step 7 removes the
   higher modes, sigpipe's higher-mode labelling then going. A person can still lasso and name any
   mode by hand.
 - Old runs made by the composite or the free agent: no compatibility code is kept, so they show
@@ -401,7 +394,7 @@ has been run as the final check, and the code it replaces is gone.
    removed.
 5. Dispersion image: the band per position, the grid per line, stacking fixed. The line loop is
    removed.
-6. M0: the labeller, G3 and G4, the model's part if the scores ask for it; the higher modes as
+6. mode 0: the labeller, G3 and G4, the model's part if the scores ask for it; the higher modes as
    they are.
 7. Inversion and petrophysics: reviewed against truth, with G5 to G8; synthetic lines inverted
    with and without the higher modes, which are kept or removed by the result.
@@ -415,10 +408,9 @@ has been run as the final check, and the code it replaces is gone.
 ## Success
 
 - On the synthetic library: every tuned parameter meets its bar, set and recorded at its step.
-  The mute keeps nearly all surface-wave energy and removes nearly all body-wave and air-wave
-  energy. The window length is close to the best single length for each line. M0 is within
+  The mute keeps nearly all surface-wave energy and removes nearly all body-wave energy. The window length is close to the best single length for each line. mode 0 is within
   5 % of truth in nearly every window that holds it.
-- On p2, run once at the end: M0 continuous along the line, with fewer flips where resolved than
+- On p2, run once at the end: mode 0 continuous along the line, with fewer flips where resolved than
   today's workflow, and no gate passing fewer windows. Nothing tuned to it.
 
 ## Left to the builder

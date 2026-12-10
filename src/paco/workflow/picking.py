@@ -1,15 +1,16 @@
-"""Each window's mode 0, as PAC's Auto-pick picks it (step 6 sets its own rule): the line's windows
-labelled together, mode 0 where the images hold it, read beside the neighbouring images."""
+"""Each window's mode 0, as sigpipe's automatic picks make it (PAC's Auto-pick too; step 6 sets
+its own rule): the line's windows labelled together, mode 0 where the images hold it, read beside
+the neighbouring images."""
 
 from collections.abc import Sequence
 from pathlib import Path
 
-from sigpipe.algorithms.dispersion.picking.line import labels_said, mode_curves
-from sigpipe.applications.line.folder import IMAGE_FILE, load_image, window_folder
-from sigpipe.applications.line.picking import label_run, save_modes
+from sigpipe.algorithms.dispersion.picking.line import labels_said
+from sigpipe.applications.line.folder import IMAGE_FILE, window_folder
+from sigpipe.applications.line.picking import automatic_picks, save_modes
 from sigpipe.objects.acquisition.window import Window
 from sigpipe.objects.dispersion.dispersion import DispersionCurve, mode_name
-from sigpipe.objects.dispersion.picking import LineRules, Picking, WindowLabels
+from sigpipe.objects.dispersion.picking import WindowLabels
 
 from paco.workflow.record import Choice
 from paco.workflow.windows import WAVE_TYPE
@@ -19,29 +20,20 @@ FUNDAMENTAL = mode_name(WAVE_TYPE, 0)
 
 
 def pick_mode_0(run_folder: Path, windows: Sequence[Window]) -> dict[str, tuple[Choice, ...]]:
-    """Each window's mode 0 picked as PAC's Auto-pick picks it (sigpipe's label_run, LineRules'
-    defaults: the windows imaged in `run_folder` labelled together) and saved as its picks (the
-    files PAC's picking page reads); a window without an image or without mode 0 gets no curve.
-    Each window's choice, by folder (xmid_<x>), with its reason."""
+    """Each window's mode 0 picked by sigpipe's automatic_picks (the windows imaged in
+    `run_folder` labelled together) and saved as its picks (the files PAC's picking page reads); a
+    window without an image or without mode 0 gets no curve. Each window's choice, by folder
+    (xmid_<x>), with its reason."""
     folders = [run_folder / window_folder(window.xmid_m) for window in windows]
     imaged = [folder for folder in folders if (folder / IMAGE_FILE).exists()]
-    labels = label_run(imaged, LineRules()) if imaged else {}
-    wavelength_step_m = Picking().wavelength_step_m
+    picks = automatic_picks(imaged) if imaged else {}
     choices: dict[str, tuple[Choice, ...]] = {}
     for folder in folders:
-        found = labels.get(folder.name)
-        curves = (
-            [
-                curve
-                for curve in mode_curves(load_image(folder), found, wavelength_step_m)
-                if curve.mode == 0
-            ]
-            if found is not None
-            else []
-        )
-        if curves:
-            save_modes(folder, curves, ())
-        choices[folder.name] = (_choice(found, curves),)
+        labels, curves = picks.get(folder.name, (None, []))
+        mode_0 = [curve for curve in curves if curve.mode == 0]
+        if mode_0:
+            save_modes(folder, mode_0, ())
+        choices[folder.name] = (_choice(labels, mode_0),)
     return choices
 
 

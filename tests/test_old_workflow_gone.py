@@ -33,6 +33,7 @@ OLD = [
     "paco.agent.host",
     "paco.agent.terminal",
     "paco.agent.trace",
+    "paco.agent.model",
 ]
 
 

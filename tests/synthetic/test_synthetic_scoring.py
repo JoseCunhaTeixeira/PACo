@@ -435,6 +435,15 @@ def test_the_yardstick_reads_the_slowest_ridge_above_the_noise() -> None:
     )
 
 
+def test_the_yardstick_reads_a_ridge_5_percent_off_as_within_5_percent() -> None:
+    true_m_per_s = np.full(RIDGE_FREQUENCIES_HZ.size, 200.0)
+    # 210 / 200 - 1 is 0.05000000000000004 in floats: 5 % is within 5 %, as for a curve.
+    five_percent_off = (np.full(RIDGE_FREQUENCIES_HZ.size, 210.0), 0.8, None)
+    assert ridge_error(_image(five_percent_off), true_m_per_s, RIDGE_FREQUENCIES_HZ) == 0.0
+    just_over = (np.full(RIDGE_FREQUENCIES_HZ.size, 211.0), 0.8, None)
+    assert ridge_error(_image(just_over), true_m_per_s, RIDGE_FREQUENCIES_HZ) == 1.0
+
+
 def test_the_yardstick_counts_only_the_frequencies_the_truth_holds() -> None:
     # The truth missing over the first third, the ridge only over the middle third: 1/2 of the
     # frequencies the truth holds are missed.

@@ -19,10 +19,10 @@ from sigpipe.applications.line.folder import (
 )
 from sigpipe.applications.line.manifest import RecordOutcome, RunManifest, WindowOutcome
 from sigpipe.applications.line.picking import PseudoSections, load_curves
-from sigpipe.applications.line.processing import LineError, LineProcessing
+from sigpipe.applications.line.processing import LineProcessing, ProcessingMode
 from sigpipe.applications.line.products import load_product
 from sigpipe.applications.line.runner import RunFailed, process_windows
-from sigpipe.objects.acquisition.profile import ProcessingMode, Profile
+from sigpipe.objects.acquisition.profile import Profile
 from sigpipe.objects.acquisition.window import Exclusions, Window
 from sigpipe.pipelines.steps.dispersion import DispersionPhaseShift
 from sigpipe.pipelines.steps.records import SliceSegments
@@ -233,7 +233,7 @@ def test_a_line_too_short_for_a_window_is_refused_before_its_run(
     profile_folder = tmp_path / "records" / "line"
     short_line(made_lines["active"], profile_folder, 4)
     runs_folder = _runs_folder(tmp_path)
-    with pytest.raises(LineError, match="4 receivers"):
+    with pytest.raises(ValueError, match="4 receivers"):
         run_line(preset(ProcessingMode.ACTIVE), profile_folder, runs_folder, workers=2)
     assert not runs_folder.exists()
 

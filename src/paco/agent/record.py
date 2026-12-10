@@ -17,7 +17,7 @@ class ModelStep(Model):
     prompt_tokens: int | None  # the context it read: the number to watch in an 8k window
     completion_tokens: int | None
     # How many it asked for; 0 when it answered the user.
-    tool_calls: int
+    tool_call_count: int
     # Of the prompt's tokens, those the server read from its cache (none in older transcripts).
     cached_tokens: int | None = None
 

@@ -2,14 +2,11 @@
 back, and what the clients share (the reconnection budget, the thinking left out of a reply). The
 real models are paco.llm's clients; the tests use scripted ones."""
 
-import logging
 import re
 from typing import Literal, Protocol
 
 from openai.types.chat import ChatCompletionFunctionToolParam, ChatCompletionMessageParam
 from sigpipe.objects.model import Model
-
-logger = logging.getLogger(__name__)
 
 # Qwen3 thinks aloud between these tags, unless vLLM's reasoning parser removes them.
 _THINKING = re.compile(r"<think>.*?</think>\s*", re.DOTALL)
@@ -44,12 +41,22 @@ class Reply(Model):
 
 
 class ChatModel(Protocol):
-    """What the agent asks of its model: a reply to the conversation, offered the tools."""
+    """What the agent asks of its model: a reply to the conversation, offered the tools, thinking
+    first unless `thinking` says not (None: the model's own way); and what it reads of it, its name
+    (None: it has none) and its context in tokens, as its API says it (None: not said)."""
+
+    @property
+    def name(self) -> str | None: ...
+
+    @property
+    def context(self) -> int | None: ...
 
     async def __call__(
         self,
         messages: list[ChatCompletionMessageParam],
         tools: list[ChatCompletionFunctionToolParam],
+        *,
+        thinking: bool | None = None,
     ) -> Reply: ...
 
 

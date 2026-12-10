@@ -2,7 +2,7 @@
 
 Settings come from the server's environment (PACO_* variables or .env), never from the model.
 PAC's chat connects to it in its own process; `paco-server` serves it over Streamable HTTP at
-http://<PACO_HOST>:<PACO_PORT>/mcp, by default http://127.0.0.1:8000/mcp, this machine only.
+http://<PACO_HOST>:<PACO_PORT>/mcp, by default http://127.0.0.1:8002/mcp, this machine only.
 """
 
 from mcp.server import MCPServer

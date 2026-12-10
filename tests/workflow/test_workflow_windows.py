@@ -17,10 +17,10 @@ from sigpipe.applications.line.folder import (
     xmid_of,
 )
 from sigpipe.applications.line.measuring import record_before_muting, record_reports
-from sigpipe.applications.line.processing import LineProcessing
+from sigpipe.applications.line.processing import LineProcessing, ProcessingMode
 from sigpipe.applications.line.runner import preprocess_records
 from sigpipe.io.profile_folder import read_profile
-from sigpipe.objects.acquisition.profile import ProcessingMode, Profile
+from sigpipe.objects.acquisition.profile import Profile
 from sigpipe.objects.acquisition.window import Exclusions, Window, Windowing
 from sigpipe.objects.measures.limits import SignalLimits
 from sigpipe.pipelines.steps.files import Save

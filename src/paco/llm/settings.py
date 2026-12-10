@@ -19,8 +19,6 @@ LOCAL_CONTEXT = 16_384
 FRONTIER_CONTEXT = 131_072
 # The key of a server started without one, which takes any.
 NO_KEY = "EMPTY"
-# What a command says when the model's settings are missing.
-NO_MODEL = "Set {missing} in .env (the model: its server and name)."
 
 
 class ModelSettings(BaseSettings):
@@ -45,7 +43,8 @@ class ModelSettings(BaseSettings):
     # The user's API key; a server started without a key accepts any.
     llm_api_key: SecretStr = SecretStr(NO_KEY)
     # The model's context, in tokens: the one the server serves (vLLM's --max-model-len, set from
-    # it in PACo's compose file). Unset: LOCAL_CONTEXT or FRONTIER_CONTEXT (context()).
+    # it in PACo's compose file). Unset: LOCAL_CONTEXT or FRONTIER_CONTEXT (context()). A model
+    # whose API says its context (Anthropic's) is watched against that one.
     llm_context: int | None = Field(default=None, ge=1)
 
     @field_validator(

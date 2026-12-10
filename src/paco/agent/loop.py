@@ -18,9 +18,8 @@ from sigpipe.objects.model import Model
 
 from paco import logs, prompts
 from paco.agent.conversion import result_for_model, tools_for_model
-from paco.agent.model import ChatModel, Reply, ToolCall
 from paco.agent.record import ModelStep, Step, ToolStep, Transcript
-from paco.llm.protocol import Ending
+from paco.llm.protocol import ChatModel, Ending, Reply, ToolCall
 from paco.llm.settings import LOCAL_CONTEXT, ModelSettings
 
 # The answer a stopped question leaves in the conversation (see Agent.answer).
@@ -48,9 +47,9 @@ _SHOWN = 40
 
 class Limits(Model):
     """The caps on one answer (tool calls, time, the model's tokens), one tool call's
-    timeout, and the model's context (the loop warns near it)."""
+    timeout, and the model's context where its API does not say it (the loop warns near it)."""
 
-    tool_calls: int = 15
+    tool_call_count: int = 15
     duration_s: float = 7_200.0
     tokens: int = 40_000  # the model's completion tokens over the answer, thinking included
     tool_duration_s: float = 3_600.0
@@ -88,8 +87,8 @@ class Agent:
             "turn": 0,
             "prompts": prompts.version(),
         }
-        if isinstance(name := getattr(model, "name", None), str):
-            self.meta["model"] = name
+        if model.name is not None:
+            self.meta["model"] = model.name
         # Each tool's arguments, as its card declares them: others are left out, said.
         self._declared: dict[str, frozenset[str]] = {
             tool["function"]["name"]: _arguments(tool) for tool in tools
@@ -153,7 +152,7 @@ class Agent:
                     duration_s=round(time.perf_counter() - start_s, 3),
                     prompt_tokens=reply.prompt_tokens,
                     completion_tokens=reply.completion_tokens,
-                    tool_calls=len(reply.tool_calls),
+                    tool_call_count=len(reply.tool_calls),
                     cached_tokens=reply.cached_tokens,
                 )
             )
@@ -182,7 +181,7 @@ class Agent:
                 repeats += again
                 step = await self._call(
                     call,
-                    over_budget=calls > self._limits.tool_calls,
+                    over_budget=calls > self._limits.tool_call_count,
                     failed_before=failed.get(key),
                     repeated=again,
                 )
@@ -210,9 +209,12 @@ class Agent:
         return None
 
     def _watch_context(self, prompt_tokens: int | None) -> None:
-        """Warn when the model read most of its context: the conversation is long."""
-        if prompt_tokens is not None and prompt_tokens > CONTEXT_WARNING * self._limits.context:
-            fraction = prompt_tokens / self._limits.context
+        """Warn when the model read most of its context, as its API says it, else as the limits
+        say it: the conversation is long."""
+        said = self._model.context
+        context = self._limits.context if said is None else said
+        if prompt_tokens is not None and prompt_tokens > CONTEXT_WARNING * context:
+            fraction = prompt_tokens / context
             self._on_event(f"   (the conversation fills {fraction:.0%} of the model's context)")
 
     def transcript(self, model: str) -> Transcript:
@@ -249,7 +251,7 @@ class Agent:
             )
         if over_budget:
             return refused(
-                f"Not called: this answer already made {self._limits.tool_calls} tool calls. "
+                f"Not called: this answer already made {self._limits.tool_call_count} tool calls. "
                 "Answer the user with what you have, and say what is left to do."
             )
         if failed_before is not None:

@@ -3,7 +3,17 @@
 import math
 from pathlib import Path
 
-from paco.synthetic.workflow_scores import score_line
+import numpy as np
+import pytest
+from sigpipe.applications.line.folder import window_folder
+from sigpipe.objects.acquisition.acquisition import LinearAcquisition
+from sigpipe.objects.acquisition.window import Window
+from sigpipe.objects.coordinate import Coordinate
+
+from paco.synthetic.workflow_scores import score_line, window_score
+
+# Two positions this close are one: far under a millimetre, far over the floats' rounding.
+POSITION_MARGIN_M = 1e-9
 
 
 def test_a_clean_lines_scores_are_finite_shares(
@@ -20,3 +30,39 @@ def test_a_clean_lines_scores_are_finite_shares(
     assert 0.8 <= scores.within_5 <= 1
     assert all(0 <= fraction <= 1 for fraction in scores.outside if not math.isnan(fraction))
     assert scores.duration_s > 0
+
+
+class SpansAsked:
+    """A line's truth that keeps each span it is read under; its mode 0 300 m/s everywhere."""
+
+    def __init__(self) -> None:
+        self.spans_m: list[tuple[float, float]] = []
+
+    def mode_0_under(self, low_m: float, high_m: float, frequencies_hz: np.ndarray) -> np.ndarray:
+        self.spans_m.append((low_m, high_m))
+        return np.full(np.asarray(frequencies_hz).size, 300.0)
+
+
+def test_a_windows_truth_is_read_under_its_own_receivers(tmp_path: Path) -> None:
+    # Receivers 0.75 m apart from 7.5 m; a window of the 3rd to the 6th, its middle 10.125 m and
+    # its folder named to the centimetre (xmid_10.12): the truth is read under its receivers, not
+    # around its folder's name.
+    receiver_x_m = 7.5 + 0.75 * np.arange(8)
+    receivers = tuple(Coordinate(x_m=float(x), y_m=0.0, z_m=0.0) for x in receiver_x_m[2:6])
+    shot = Coordinate(x_m=0.0, y_m=0.0, z_m=0.0)
+    window = Window(
+        xmid_m=10.125,
+        records=("1.mseed",),
+        receiver_indices=(2, 3, 4, 5),
+        acquisitions=(LinearAcquisition(source=shot, receivers=receivers),),
+    )
+    folder = tmp_path / window_folder(window.xmid_m)
+    folder.mkdir()
+    truth = SpansAsked()
+
+    window_score(truth, folder, window, receiver_x_m, np.linspace(10.0, 40.0, 5))  # pyright: ignore[reportArgumentType]
+
+    assert folder.name == "xmid_10.12"
+    ((low_m, high_m),) = truth.spans_m
+    assert low_m == pytest.approx(9.0, abs=POSITION_MARGIN_M)
+    assert high_m == pytest.approx(11.25, abs=POSITION_MARGIN_M)

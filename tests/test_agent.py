@@ -18,9 +18,9 @@ from mcp.types import REQUEST_TIMEOUT, CallToolResult
 from openai.types.chat import ChatCompletionFunctionToolParam, ChatCompletionMessageParam
 
 from paco import server
-from paco.agent import Agent, Limits, ModelStep, Reply, ToolCall, ToolStep
-from paco.agent.loop import ROLE, STOPPED, as_data
-from paco.llm.protocol import Ending
+from paco.agent.loop import ROLE, STOPPED, Agent, Limits, as_data
+from paco.agent.record import ModelStep, ToolStep
+from paco.llm.protocol import Ending, Reply, ToolCall
 
 # A tool's result as the conversation carries it (as_data): its tool, and the result.
 DATA = re.compile(r'<data from="([^"]*)">\n(.*)\n</data>', re.DOTALL)
@@ -50,9 +50,10 @@ def meta(ctx: Context) -> str:
 class ScriptedModel:
     """Stands in for the model: gives its replies in order, and keeps what it was sent."""
 
-    def __init__(self, *replies: Reply) -> None:
+    def __init__(self, *replies: Reply, context: int | None = None) -> None:
         self._replies = list(replies)
         self.name: str | None = None  # a model behind a server names itself
+        self.context = context  # the model's context, as its API says it
         self.seen: list[list[ChatCompletionMessageParam]] = []
         self.tools: list[ChatCompletionFunctionToolParam] = []
 
@@ -60,6 +61,8 @@ class ScriptedModel:
         self,
         messages: list[ChatCompletionMessageParam],
         tools: list[ChatCompletionFunctionToolParam],
+        *,
+        thinking: bool | None = None,  # noqa: ARG002
     ) -> Reply:
         self.seen.append(list(messages))
         self.tools = tools
@@ -175,7 +178,7 @@ def test_an_answer_has_a_tool_call_budget() -> None:
         _calls(("add", {"a": 1, "b": 1}), ("add", {"a": 2, "b": 2})), _says("Done.")
     )
 
-    _, agent, _ = _converse(model, "Add twice.", limits=Limits(tool_calls=1))
+    _, agent, _ = _converse(model, "Add twice.", limits=Limits(tool_call_count=1))
 
     assert _results(agent)[1] == (
         "Not called: this answer already made 1 tool calls. Answer the user with what you have, "
@@ -287,6 +290,17 @@ def test_a_long_conversation_is_said() -> None:
     assert events == ["   (the conversation fills 90% of the model's context)"]
 
 
+def test_a_long_conversation_is_said_against_the_context_the_models_api_says() -> None:
+    model = ScriptedModel(
+        Reply(content="Yes.", tool_calls=(), prompt_tokens=900), _says("Still yes."), context=1_000
+    )
+
+    # The settings' context (assumed: they set none) gives way to the API's.
+    _, _, events = _converse(model, "Long?", limits=Limits(context=1_000_000))
+
+    assert events == ["   (the conversation fills 90% of the model's context)"]
+
+
 class Endless:
     """Stands in for a server: every call outlives its timeout, or never ends."""
 
@@ -350,8 +364,10 @@ def test_an_answer_that_fails_leaves_the_question_and_why() -> None:
             self,
             messages: list[ChatCompletionMessageParam],
             tools: list[ChatCompletionFunctionToolParam],
+            *,
+            thinking: bool | None = None,
         ) -> Reply:
-            del messages, tools  # it fails whatever it is sent
+            del messages, tools, thinking  # it fails whatever it is sent
             raise ConnectionError("the model's server is down")
 
     agent = Agent(cast(Client, Endless(timeout=True)), Broken(), [], None, lambda _: None)

@@ -68,6 +68,8 @@ class OpenAIChat:
     ) -> None:
         self._client = client
         self.name = model
+        # The model's context: OpenAI's chat API does not say it.
+        self.context: int | None = None
         self.thinking = thinking
         self.dialect: Dialect = dialect
         # Gemini's thought signatures, by the call they came with: given back with it.

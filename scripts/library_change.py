@@ -1,52 +1,30 @@
-"""How much the true mode 0 changes along the library's lines, against P2's picked mode 0: each
-line's `mode_0_change` at 15 Hz under the sheets' windows (W receivers, one apart;
-scripts/synthetic_sheet.py), from the truth of its description (no record is made), and the same
-ratio of P2's picked mode 0 at 15 Hz along its run, read only.
+"""How much the true mode 0 changes along the library's lines, against a field line's picked mode
+0: each line's `mode_0_change` at 15 Hz under the sheets' windows (sheet_window_receiver_count
+receivers, one apart), from the truth of its description (no record is made), and, given a run
+folder (`--field RUN`), the same ratio of its picked mode 0 at 15 Hz along its line, read only.
 
-    uv run --no-sync python scripts/library_change.py OUT [--p2 RUN] [--workers N]
+    uv run --no-sync python scripts/library_change.py OUT [--field RUN] [--workers N]
 
 writes OUT/library_change.json (each line's change, by lateral change, the quartiles and the fractions
-past 1.5 and 2 times) and prints the summary.
+past 1.5 and 2 times, the field line's ratio, null without one) and prints the summary.
 """
 
 import argparse
-import importlib.util
 import json
 import math
 from concurrent.futures import ProcessPoolExecutor
-from functools import cache
 from pathlib import Path
-from types import ModuleType
 
 import numpy as np
+from sigpipe.applications.line.folder import held_windows
 from sigpipe.applications.line.modeling import receiver_positions_m
-from sigpipe.objects.dispersion.dispersion import DispersionCurves
+from sigpipe.applications.line.picking import load_curves
 
-from paco.synthetic.library import LineSpec, describe, library
+from paco.synthetic.library import LineSpec, describe, library, sheet_window_receiver_count
 from paco.synthetic.scoring import mode_0_change
 from paco.synthetic.truth import line_truth
 
-SCRIPT = Path(__file__).resolve()
-P2_RUN = SCRIPT.parents[2] / "PAC" / "data" / "output" / "active_p2" / "20261201-123632-f14a"
 FREQUENCY_HZ = 15.0
-
-
-@cache
-def _sheet_script() -> ModuleType:
-    """scripts/synthetic_sheet.py, loaded once a process."""
-    found = importlib.util.spec_from_file_location(
-        "synthetic_sheet", SCRIPT.parent / "synthetic_sheet.py"
-    )
-    assert found is not None and found.loader is not None
-    module = importlib.util.module_from_spec(found)
-    found.loader.exec_module(module)
-    return module
-
-
-def _sheet_window_receiver_count(spec: LineSpec) -> int:
-    """The receivers of the sheets' windows for `spec` (scripts/synthetic_sheet.py's
-    sheet_window_receiver_count)."""
-    return _sheet_script().sheet_window_receiver_count(spec.receiver_count)
 
 
 def line_change(spec: LineSpec) -> float:
@@ -55,16 +33,19 @@ def line_change(spec: LineSpec) -> float:
     description = describe(spec)
     receiver_x_m = np.array(receiver_positions_m(description.receivers))
     return mode_0_change(
-        line_truth(description), receiver_x_m, _sheet_window_receiver_count(spec), FREQUENCY_HZ
+        line_truth(description),
+        receiver_x_m,
+        sheet_window_receiver_count(spec.receiver_count),
+        FREQUENCY_HZ,
     )
 
 
-def p2_change(run: Path) -> float:
-    """The largest over the smallest of the run's picked mode 0 at FREQUENCY_HZ, over its xmids that
-    picked it there."""
+def field_change(run: Path) -> float:
+    """The largest over the smallest of run folder `run`'s picked mode 0 at FREQUENCY_HZ, over its
+    windows that picked it there; NaN when none did."""
     picked_m_per_s: list[float] = []
-    for path in sorted(run.glob("xmid_*/DispersionCurves_0000.json")):
-        for curve in DispersionCurves.load(path).curves:
+    for name in held_windows(run):
+        for curve in load_curves(run / name):
             order = np.argsort(curve.frequencies_hz)
             frequencies_hz = np.asarray(curve.frequencies_hz[order], dtype=float)
             velocities_m_per_s = np.asarray(curve.velocities_m_per_s[order], dtype=float)
@@ -78,9 +59,11 @@ def p2_change(run: Path) -> float:
 def main() -> None:
     parser = argparse.ArgumentParser(description=(__doc__ or "").splitlines()[0])
     parser.add_argument("out", type=Path)
-    parser.add_argument("--p2", type=Path, default=P2_RUN)
+    parser.add_argument("--field", type=Path, help="a run folder of a field line, read only")
     parser.add_argument("--workers", type=int, default=12)
     args = parser.parse_args()
+    if args.field is not None and not args.field.is_dir():
+        parser.error(f"--field: no run folder at {args.field}")
     specs = library()
     with ProcessPoolExecutor(args.workers) as pool:
         changes = list(pool.map(line_change, specs, chunksize=4))
@@ -97,7 +80,7 @@ def main() -> None:
         "median_by_lateral_change": {
             k: float(np.nanmedian(v)) for k, v in sorted(by_lateral_change.items())
         },
-        "p2": p2_change(args.p2) if args.p2.exists() else math.nan,
+        "field": None if args.field is None else field_change(args.field),
     }
     args.out.mkdir(parents=True, exist_ok=True)
     report = {"summary": summary, "lines": [[i, c] for i, c in enumerate(changes)]}

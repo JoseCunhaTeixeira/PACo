@@ -202,6 +202,13 @@ def line_span_m(spec: LineSpec) -> float:
     return (spec.receiver_count - 1) * spec.spacing_m
 
 
+def sheet_window_receiver_count(receiver_count: int) -> int:
+    """The receivers of the windows a line's sheet shows (scripts/synthetic_sheet.py), and its
+    change along the line is read under (scripts/library_change.py): a quarter of the line's
+    `receiver_count`, from 5 to 12."""
+    return max(5, min(12, receiver_count // 4))
+
+
 def _pick[T](rng: np.random.Generator, values: tuple[T, ...]) -> T:
     return values[int(rng.integers(len(values)))]
 

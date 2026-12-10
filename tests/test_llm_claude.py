@@ -48,9 +48,12 @@ def no_token(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.delenv("ANTHROPIC_AUTH_TOKEN", raising=False)
 
 
-def described(kinds: tuple[str, ...], max_tokens: int = 64_000) -> dict[str, Any]:
-    """What Anthropic's models API says of the model: its most tokens a reply, and the kinds of
-    thinking it takes (adaptive, enabled: within a budget; disabled: none)."""
+def described(
+    kinds: tuple[str, ...], max_tokens: int = 64_000, context: int | None = None
+) -> dict[str, Any]:
+    """What Anthropic's models API says of the model: its most tokens a reply, its context
+    (None: not said), and the kinds of thinking it takes (adaptive, enabled: within a budget;
+    disabled, between_tools: none)."""
     types = {
         kind: {"supported": kind in kinds}
         for kind in ("adaptive", "enabled", "disabled", "between_tools")
@@ -62,6 +65,7 @@ def described(kinds: tuple[str, ...], max_tokens: int = 64_000) -> dict[str, Any
         "display_name": "Claude Test",
         "created_at": "2026-01-01T00:00:00Z",
         "max_tokens": max_tokens,
+        "max_input_tokens": context,
         "capabilities": {"thinking": thinking},
     }
 
@@ -212,9 +216,10 @@ def test_claude_reads_the_conversation_into_anthropics_turns() -> None:
                 }
             ],
         },
-        # The model's last reply: the conversation up to it read back from the cache.
-        {"role": "assistant", "content": [{**text("Two profiles."), "cache_control": CACHED}]},
-        {"role": "user", "content": [text("And the first?")]},
+        {"role": "assistant", "content": [text("Two profiles.")]},
+        # The last message: the next call reads the whole conversation back from the cache,
+        # each part written to it once.
+        {"role": "user", "content": [{**text("And the first?"), "cache_control": CACHED}]},
     ]
     assert sent["tools"] == [
         {
@@ -262,9 +267,18 @@ def test_claude_gives_its_thinking_back_with_its_calls() -> None:
 
     assert (first.content, first.ending) == ("", "complete")
     assert first.tool_calls == (ToolCall(id="toolu_1", name="profile_names", arguments="{}"),)
-    # The reply as it came, its thinking unchanged, as the API asks within a tool loop.
-    given = api.sent[1]["messages"][1]
-    assert given == {"role": "assistant", "content": [thought, {**call, "cache_control": CACHED}]}
+    # The reply as it came, its thinking unchanged, as the API asks within a tool loop; the
+    # result after it, the last message, marked: written to the cache once, by the call sending it.
+    _, given, result = api.sent[1]["messages"]
+    assert given == {"role": "assistant", "content": [thought, call]}
+    assert result["content"] == [
+        {
+            "type": "tool_result",
+            "tool_use_id": "toolu_1",
+            "content": "line_a, line_b",
+            "cache_control": CACHED,
+        }
+    ]
 
 
 @pytest.mark.parametrize(
@@ -277,6 +291,8 @@ def test_claude_gives_its_thinking_back_with_its_calls() -> None:
         (("enabled",), 8_192, None, {"type": "enabled", "budget_tokens": 4_096}),
         # Off where the model can be turned off; else its own default.
         (("adaptive", "disabled"), 64_000, False, {"type": "disabled"}),
+        # Or between tools where the model refuses disabled, as Claude Sonnet 5.5 does.
+        (("adaptive", "between_tools"), 64_000, False, {"type": "between_tools"}),
         (("adaptive",), 64_000, False, None),
     ],
 )
@@ -301,6 +317,16 @@ def test_claude_where_the_models_api_does_not_answer_takes_the_models_defaults()
     # Asked once; then no thinking said (the model's default), and the client's cap.
     assert [one.url.path for one in api.asked] == [f"/v1/models/{MODEL}", *["/v1/messages"] * 2]
     assert all("thinking" not in body and body["max_tokens"] == REPLY_TOKENS for body in api.sent)
+    assert model.context is None
+
+
+def test_claudes_context_is_the_one_its_models_api_says() -> None:
+    api = AnthropicAPI(message(text("Hello.")), model=described(("adaptive",), context=1_000_000))
+    model = AnthropicChat(api.client(), MODEL)
+
+    reply_to(model, HELLO)
+
+    assert model.context == 1_000_000
 
 
 @pytest.mark.parametrize(
@@ -452,7 +478,9 @@ def test_each_provider_s_client_answers_the_connection_test(
         # Its model described first (thinking it can turn off), the question asked without.
         assert [one[0] for one in asked] == [f"/v1/models/{MODEL}", "/v1/messages"]
         assert (key, body["thinking"]) == ("a-key", {"type": "disabled"})
-        assert body["messages"] == [{"role": "user", "content": [text(PROBE)]}]
+        assert body["messages"] == [
+            {"role": "user", "content": [{**text(PROBE), "cache_control": CACHED}]}
+        ]
         return
     assert isinstance(model, OpenAIChat) and model.dialect == dialect
     assert (path, key) == ("/v1/chat/completions", "Bearer a-key")

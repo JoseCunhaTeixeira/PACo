@@ -19,7 +19,7 @@ from sigpipe.applications.line.manifest import (
     RunManifest,
     WindowOutcome,
 )
-from sigpipe.applications.line.measuring import record_reports
+from sigpipe.applications.line.measuring import measured_reach_m, record_reports
 from sigpipe.applications.line.processing import LineProcessing, check_line
 from sigpipe.applications.line.products import save_line, save_line_figures
 from sigpipe.applications.line.runner import (
@@ -43,7 +43,7 @@ from paco.workflow.record import Choice, Failure, WorkflowRun, write_workflow_re
 from paco.workflow.windows import at_length, line_length, own_ranges, slicing_choices
 
 # Whose versions run.json records beside sigpipe's.
-PACKAGES = ("paco",)
+PACKAGES = ("PACo",)
 # The settings the workflow chooses, by where a processing holds them (its windowing, its
 # SliceSegments step), and the waves its images are of, those it picks (WAVE_TYPE): a user's value
 # for one is refused until the chat's constraints meet the workflow's choices (the switch).
@@ -69,7 +69,7 @@ def run_line(
     new run folder of `runs_folder` (its profile's runs); its record, written there as
     workflow.json. `processing` is PACo's preset for its mode (paco.presets) with the user's
     settings: none of those the workflow chooses (CHOSEN) may differ from the preset's, else
-    ValueError. It is checked against the profile before anything runs (check_line: LineError,
+    ValueError. It is checked against the profile before anything runs (check_line: ValueError,
     every problem a line).
 
     A record or a window that fails does not stop the run: a failed record is left out of the
@@ -148,7 +148,7 @@ def _run(
             if report.trace_distances_m is not None and report.trace_snrs_db is not None
         }
         line: list[Choice] = []
-        reach_m = next(iter(reports.values())).reach_m if reports else None
+        reach_m = measured_reach_m(reports)
         if reach_m is not None:
             processing = processing.replace(
                 windowing=processing.windowing.replace(max_distance_m=reach_m)

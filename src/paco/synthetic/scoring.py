@@ -124,10 +124,6 @@ def mode_0_change(
     return float(found.max() / found.min()) if found.size else math.nan
 
 
-# A peak of an image lies within this share of the true mode 0 to be the truth's.
-RIDGE_WITHIN = 0.05
-
-
 def ridge_error(
     image: WindowImage | None, true_velocities_m_per_s: np.ndarray, frequencies_hz: np.ndarray
 ) -> float:
@@ -135,7 +131,7 @@ def ridge_error(
     `frequencies_hz`. At each frequency the truth holds, the image is read there alone (its row at
     the nearest of its frequencies, nothing tracked from one frequency to the next): its slowest
     interior peak along velocity above its noise floor, a person's mode 0 there. The error is 1
-    minus the share of those frequencies where that peak lies within RIDGE_WITHIN of the truth: a
+    minus the share of those frequencies where that peak lies within 5 % of the truth (WITHIN_5): a
     frequency outside the image's band, or with no peak above the floor, counts against it. It
     shares nothing with the workflow's reading (paco.workflow.reading). 1 for no image; NaN where
     the truth holds no finite frequency."""
@@ -170,7 +166,7 @@ def ridge_error(
     hit = (
         inside
         & np.isfinite(read_m_per_s)
-        & (np.abs(read_m_per_s / true_there_m_per_s - 1) <= RIDGE_WITHIN)
+        & (np.abs(read_m_per_s / true_there_m_per_s - 1) <= WITHIN_5)
     )
     return float(1.0 - hit.mean())
 

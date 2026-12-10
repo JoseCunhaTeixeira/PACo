@@ -21,9 +21,9 @@ from sigpipe.applications.line.folder import (
     window_folder,
 )
 from sigpipe.applications.line.manifest import RecordOutcome
-from sigpipe.applications.line.processing import LineProcessing
+from sigpipe.applications.line.processing import LineProcessing, ProcessingMode
 from sigpipe.applications.line.runner import GEOMETRIES, process_windows
-from sigpipe.objects.acquisition.profile import ProcessingMode, Profile
+from sigpipe.objects.acquisition.profile import Profile
 from sigpipe.objects.acquisition.window import Exclusions, Window, Windowing
 from sigpipe.objects.dispersion.dispersion import WaveType
 from sigpipe.objects.measures.limits import SignalLimits

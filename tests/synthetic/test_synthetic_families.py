@@ -98,6 +98,17 @@ def test_a_drawn_half_space_has_sigpipes_forward_models_thickness() -> None:
     assert all(g.thicknesses_m[-1] == 1_000.0 for f in Family for g in draws(f, 20))
 
 
+@pytest.mark.parametrize("family", list(Family))
+def test_a_drawn_half_space_lies_in_the_range_its_family_keeps_along_a_line(
+    family: Family,
+) -> None:
+    low_m_per_s, high_m_per_s = families._HALF_SPACE_SHEAR_VELOCITY_M_PER_S[family]  # pyright: ignore[reportPrivateUsage]
+
+    half_spaces_m_per_s = [g.shear_velocities_m_per_s[-1] for g in draws(family, 50)]
+
+    assert inside(half_spaces_m_per_s, low_m_per_s, high_m_per_s)
+
+
 def test_gradient_rises_layer_by_layer_to_its_half_space() -> None:
     grounds = draws(Family.GRADIENT)
     assert {g.layer_count - 1 for g in grounds} == {4, 5, 6, 7}
@@ -716,10 +727,10 @@ REFERENCES = Path(__file__).parent.parent / "references" / "specs.json"
 
 
 def test_the_references_grounds_are_drawn_again() -> None:
-    # Five lines of the old generator (tests/references), each named by its family, change and
-    # seed: each receiver's column, dry, drawn again from the line's seed, to the rounding of a
-    # product; a varying line's densities its layers' own as drawn (the old generator scaled them
-    # with the velocities).
+    # Five lines the modal generator drew before SPECFEM2D's lines replaced it (tests/references),
+    # each named by its family, change and seed: each receiver's column, dry, drawn again from the
+    # line's seed, to the rounding of a product; a varying line's densities its layers' own as
+    # drawn (the modal generator scaled them with the velocities).
     for name, entry in json.loads(REFERENCES.read_text()).items():
         spec, receiver_positions_m = entry["spec"], entry["receiver_positions_m"]
         line = draw_line_ground(

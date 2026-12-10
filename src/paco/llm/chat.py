@@ -11,10 +11,9 @@ from pydantic import SecretStr
 
 from paco.llm.claude import AnthropicChat
 from paco.llm.model import PROBE, Dialect, OpenAIChat
-from paco.llm.protocol import RECONNECT_S
+from paco.llm.protocol import RECONNECT_S, ChatModel
 from paco.llm.settings import ModelSettings, Provider
 
-type Chat = OpenAIChat | AnthropicChat
 # The address of a provider's API when the settings give none: OpenAI's and Anthropic's are their
 # SDK's own.
 ADDRESSES: dict[Provider, str] = {
@@ -53,7 +52,7 @@ def connect(
     base_url: str | None = None,
     *,
     reconnect_s: float = RECONNECT_S,
-) -> Chat:
+) -> ChatModel:
     """The client of `model` at `provider`'s API (at `base_url` when given), with `api_key`; a
     server refusing the connection asked again for `reconnect_s`."""
     key = api_key.get_secret_value()
@@ -69,7 +68,7 @@ def connect(
     )
 
 
-async def tried(chat: Chat) -> str:
+async def tried(chat: ChatModel) -> str:
     """The model's reply to a short question, without thinking: its provider, its name and the
     key given reach it. The client's error otherwise (a key refused, a model not there), which a
     settings page shows."""
@@ -77,7 +76,7 @@ async def tried(chat: Chat) -> str:
     return reply.content
 
 
-def chat_model(settings: ModelSettings, *, reconnect_s: float = RECONNECT_S) -> Chat:
+def chat_model(settings: ModelSettings, *, reconnect_s: float = RECONNECT_S) -> ChatModel:
     """A client of the model `settings` name (PACO_LLM_*); a server refusing the connection asked
     again for `reconnect_s`."""
     return connect(

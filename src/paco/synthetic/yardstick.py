@@ -31,7 +31,6 @@ step chooses (step 5 chooses the band and the grid)."""
 
 import math
 from collections.abc import Sequence
-from functools import lru_cache
 from pathlib import Path
 
 import numpy as np
@@ -39,7 +38,7 @@ from sigpipe.algorithms.acquisition.windowing import build_windows
 from sigpipe.algorithms.measures.signal import line_reach
 from sigpipe.algorithms.measures.traces import trace_snrs
 from sigpipe.applications.line.modeling import receiver_spacing_m
-from sigpipe.objects.acquisition.profile import ProcessingMode
+from sigpipe.applications.line.processing import ProcessingMode
 from sigpipe.objects.acquisition.window import Window, Windowing
 from sigpipe.objects.measures.limits import SignalLimits
 from sigpipe.objects.model import Float32Array, Float64Array, Model
@@ -135,8 +134,9 @@ class _Line(Model):
         return self.made.description.record.sampling_frequency_hz
 
 
-@lru_cache(maxsize=2)
 def _prepared(folder: Path) -> _Line:
+    """The line made in `folder`, read back with what its images share (a second at most: each
+    function reads the line it scores, none kept)."""
     made = read_line(folder)
     description = made.description
     band_hz = source_band_hz(description)
@@ -179,7 +179,8 @@ def _prepared(folder: Path) -> _Line:
     # The workflow's imaging, the preset's (paco.presets) dispersion step: its band, held to the
     # records' Nyquist frequency, and its velocities.
     grid = preset(ProcessingMode.ACTIVE).windows.first(DispersionPhaseShift)
-    assert grid is not None  # every preset images its windows
+    if grid is None:
+        raise ValueError("The active preset images no window")
     workflow_band_hz = (
         grid.min_frequency_hz,
         min(grid.max_frequency_hz, description.record.sampling_frequency_hz / 2),
@@ -272,23 +273,33 @@ def _ranges(window_span_m: float, reach_m: float | None) -> list[tuple[float | N
 def _best_range(
     line: _Line, window: Window, window_receiver_count: int, stacking: Stacking
 ) -> ShotChoice:
+    """The shot range of `window` whose image with `stacking` errs least, of those `_ranges` gives
+    (the first of them on a tie)."""
     window_span_m = (window_receiver_count - 1) * receiver_spacing_m(
         line.made.description.receivers
     )
-    best: ShotChoice | None = None
-    for low_m, high_m in _ranges(window_span_m, line.reach_m):
-        ranged = with_shot_range(window, line.made.profile, low_m, high_m)
-        error = _error(line, ranged, _image(line, ranged, stacking))
-        if best is None or error < best.error:
-            best = ShotChoice(
-                xmid_m=window.xmid_m,
-                min_distance_m=low_m,
-                max_distance_m=high_m,
-                stacking=stacking,
-                error=error,
-            )
-    assert best is not None
-    return best
+    return min(
+        (
+            _range_choice(line, window, low_m, high_m, stacking)
+            for low_m, high_m in _ranges(window_span_m, line.reach_m)
+        ),
+        key=lambda choice: choice.error,
+    )
+
+
+def _range_choice(
+    line: _Line, window: Window, low_m: float | None, high_m: float | None, stacking: Stacking
+) -> ShotChoice:
+    """`window` with its shots between `low_m` and `high_m` from it (None: no bound), imaged with
+    `stacking`, and its error."""
+    ranged = with_shot_range(window, line.made.profile, low_m, high_m)
+    return ShotChoice(
+        xmid_m=window.xmid_m,
+        min_distance_m=low_m,
+        max_distance_m=high_m,
+        stacking=stacking,
+        error=_error(line, ranged, _image(line, ranged, stacking)),
+    )
 
 
 def yardstick(folder: Path, sample: int = 1) -> LineYardstick:
@@ -399,8 +410,7 @@ def code_score(folder: Path, stick: LineYardstick, held_out: Path) -> CodeScore:
     if held_out == folder:
         other = line
     else:
-        del line
-        _prepared.cache_clear()
+        del line  # one line's records at a time
         other = _prepared(held_out)
     heldout_lengths = (
         _mean_error(other, window_receiver_count, stick.xmids_m),
@@ -417,8 +427,6 @@ def code_score(folder: Path, stick: LineYardstick, held_out: Path) -> CodeScore:
                 _error(other, best_there, _image(other, best_there)),
             )
         )
-    if held_out != folder:
-        _prepared.cache_clear()  # the other draw too: the next line read alone
     return CodeScore(
         window_receiver_count=window_receiver_count,
         length_ratio=ratio,

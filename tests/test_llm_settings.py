@@ -53,7 +53,6 @@ def test_an_empty_setting_is_one_not_set(monkeypatch: pytest.MonkeyPatch) -> Non
         ("BASE_URL", ""),
         ("CONTEXT", ""),
         ("API_KEY", ""),
-        ("VISION", ""),
     ):
         monkeypatch.setenv(f"PACO_LLM_{name}", value)
 

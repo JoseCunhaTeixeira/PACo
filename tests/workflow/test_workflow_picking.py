@@ -7,8 +7,9 @@ import numpy as np
 import pytest
 from sigpipe.applications.line.folder import IMAGE_FILE, load_image, window_folder
 from sigpipe.applications.line.picking import load_curves
+from sigpipe.applications.line.processing import ProcessingMode
 from sigpipe.applications.line.runner import preprocess_records
-from sigpipe.objects.acquisition.profile import ProcessingMode, Profile
+from sigpipe.objects.acquisition.profile import Profile
 from sigpipe.objects.acquisition.window import Window
 from workflow_lines import WORKERS, Lines, run_folder
 
