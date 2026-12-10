@@ -4,6 +4,7 @@ each window's mode 0, in a run folder PAC's pages open, the workflow's choices i
 import math
 import shutil
 import threading
+from collections.abc import Callable, Sequence
 from pathlib import Path
 
 import pytest
@@ -31,7 +32,8 @@ from workflow_lines import RECEIVER_COUNT, WORKERS, Lines
 
 from paco.presets import preset
 from paco.workflow import run as running
-from paco.workflow.record import read_workflow_record
+from paco.workflow.picking import pick_mode_0
+from paco.workflow.record import Choice, read_workflow_record
 from paco.workflow.run import run_line
 
 
@@ -73,6 +75,62 @@ def test_a_line_runs_end_to_end(lines: Lines, tmp_path: Path) -> None:
     assert sections.sections["rayleigh_0"].model_dump_json() == expected.model_dump_json()
 
 
+def test_a_runs_manifest_grows_as_its_windows_finish_ended_none_until_it_ends(
+    lines: Lines, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    runs_folder = _runs_folder(tmp_path)
+    read: list[tuple[RunManifest, bool]] = []  # its manifest as read, whether it was being computed
+
+    def read_in(run_folder: Path) -> None:
+        read.append((_manifest(run_folder), being_computed(run_folder)))
+
+    def read_as_they_finish(
+        processing: LineProcessing,
+        profile: Profile,
+        windows: list[Window],
+        records: tuple[RecordOutcome, ...],
+        run_folder: Path,
+        workers: int,
+        *,
+        on_window_finished: Callable[[WindowOutcome], None] | None = None,
+        exclusions: Exclusions | None = None,
+        stop: threading.Event | None = None,
+    ) -> tuple[WindowOutcome, ...]:
+        # The run's windows, its manifest read as they start, then as each finishes (the next
+        # one running).
+        return process_windows(
+            processing,
+            profile,
+            windows,
+            records,
+            run_folder,
+            workers,
+            on_progress=lambda _done, _total: read_in(run_folder),
+            on_window_finished=on_window_finished,
+            exclusions=exclusions,
+            stop=stop,
+        )
+
+    def read_as_picked(
+        run_folder: Path, windows: Sequence[Window]
+    ) -> dict[str, tuple[Choice, ...]]:
+        read_in(run_folder)  # its windows done, its picks and line not yet
+        return pick_mode_0(run_folder, windows)
+
+    monkeypatch.setattr(running, "process_windows", read_as_they_finish)
+    monkeypatch.setattr(running, "pick_mode_0", read_as_picked)
+    run = run_line(preset(ProcessingMode.ACTIVE), lines["active"][2], runs_folder, workers=WORKERS)
+    manifest = _manifest(runs_folder / run.run_id)
+    window_count = len(manifest.windows)
+    assert [len(one.windows) for one, _ in read] == [*range(window_count + 1), window_count]
+    (first,) = read[1][0].windows  # read as the first finished, the next computing
+    assert first.status == "succeeded" and first.folder in run.windows
+    names = [record.name for record in manifest.records]
+    assert all([record.name for record in one.records] == names for one, _ in read)
+    assert all(one.ended is None and one.finished_at is None and computed for one, computed in read)
+    assert manifest.ended == "completed" and manifest.finished_at is not None
+
+
 def test_a_failing_record_is_recorded_and_left_out(lines: Lines, tmp_path: Path) -> None:
     profile_folder = tmp_path / "records" / "line"
     shutil.copytree(lines["active"][2], profile_folder)
@@ -103,6 +161,7 @@ def test_a_run_failing_after_its_first_window_keeps_it_and_says_it_failed(
         run_folder: Path,
         workers: int,
         *,
+        on_window_finished: Callable[[WindowOutcome], None] | None = None,
         exclusions: Exclusions | None = None,
         stop: threading.Event | None = None,
     ) -> tuple[WindowOutcome, ...]:
@@ -115,6 +174,7 @@ def test_a_run_failing_after_its_first_window_keeps_it_and_says_it_failed(
             records,
             run_folder,
             workers,
+            on_window_finished=on_window_finished,
             exclusions=exclusions,
             stop=stop,
         )
