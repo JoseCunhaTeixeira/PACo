@@ -28,7 +28,7 @@ repos:
         pass_filenames: false
         types: [python]
 
-      # The fast tests (C2), on every core.
+      # The fast tests, on every core.
       - id: fast-tests
         name: fast tests
         entry: uv run pytest -q -p no:cacheprovider
