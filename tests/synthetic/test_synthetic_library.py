@@ -296,8 +296,11 @@ def test_each_smoke_line_is_described_as_its_spec_says() -> None:
         assert description.source == ShotSource(wavelet=spec.wavelet)
         assert (description.quality_factor, description.noise) == (spec.quality_factor, spec.noise)
         assert description.seed == spec.seed
-        # One geometry for every line: the one that runs a ground changing along the line.
-        assert description.specfem2d == Specfem2D(geometry="plane_strain", source_type="vertical")
+        # One geometry for every line, the one that runs a ground changing along the line, meshed
+        # in rows: the library's boundaries each run across its grounds.
+        assert description.specfem2d == Specfem2D(
+            geometry="plane_strain", source_type="vertical", meshing="rows"
+        )
         ground = description.ground
         assert isinstance(ground, ChangingGround) and ground.ground.change is spec.change
         span_m = receiver_positions_m(description.receivers)[-1]
