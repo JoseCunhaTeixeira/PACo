@@ -171,10 +171,10 @@ def smoke() -> tuple[LineSpec, ...]:
 
 def describe(spec: LineSpec) -> LineDescription:
     """The description of the line `spec` says: its ground drawn along it from the first draws of
-    its seed (paco.synthetic.families.draw_line_ground), mode 0 guaranteed at the lattice of its
-    receivers and the middle of each pair of neighbours, where the truth holds its curves (half the
-    spacing, cut into the fewest equal steps of a metre or less, so that the lattice stands on its
-    points whatever the floats' rounding), the rest as the spec has it. Taking seconds, it is made
+    its seed (paco.synthetic.families.draw_line_ground) for its wavelet's waves, mode 0 guaranteed
+    at the lattice of its receivers and the middle of each pair of neighbours, where the truth
+    holds its curves (half the spacing, cut into the fewest equal steps of a metre or less, so that
+    the lattice stands on its points whatever the floats' rounding), the rest as the spec has it. Taking seconds, it is made
     where it is needed, not by `library`."""
     unit_m = spec.spacing_m / 2
     ground = draw_line_ground(
@@ -183,6 +183,7 @@ def describe(spec: LineSpec) -> LineDescription:
         line_span_m(spec),
         np.random.default_rng(spec.seed),
         lattice_step_m=unit_m / math.ceil(unit_m),
+        highest_frequency_hz=spec.wavelet.highest_frequency_hz,
     )
     return LineDescription(
         ground=ChangingGround(ground=ground),

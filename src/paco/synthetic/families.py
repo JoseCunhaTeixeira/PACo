@@ -10,6 +10,7 @@ from itertools import pairwise
 
 import numpy as np
 from sigpipe.algorithms.forward.dispersion.seismic import mode_velocities
+from sigpipe.algorithms.grounds.regions import VERTEX_TOLERANCE_M
 from sigpipe.objects.coordinate import Coordinate
 from sigpipe.objects.grounds.ground import (
     FactorCurve,
@@ -52,6 +53,14 @@ _TREND = 4.0
 _WAVELENGTH_M = (10.0, 80.0)
 _TERMS = 3
 _SHARED_FRACTION = (0.3, 0.7)
+# No feature of a line drawn for its waves is smaller than this fraction of the shortest S
+# wavelength at it (the slowest Vs there over the waves' highest frequency): a layer's thickness, a
+# fold of a boundary (its radius of curvature), a step at a change between two boundaries' ends.
+# The waves do not see a feature so small, and a mesh following it needs elements far smaller than
+# they do. The features are read this far apart (m): 200 times along the variation's shortest
+# wavelength.
+_SMALLEST_FEATURE_FRACTION = 1 / 8
+_FEATURE_STEP_M = _WAVELENGTH_M[0] / 200
 
 
 class Family(StrEnum):
@@ -327,6 +336,7 @@ def draw_line_ground(
     rng: np.random.Generator,
     *,
     lattice_step_m: float = 1.0,
+    highest_frequency_hz: float | None = None,
 ) -> LineGround:
     """The ground along a line `length_m` (m) long (at least MIN_LINE_LENGTH_M): a `family` ground
     at its start, changing as `change` says. The whole is drawn again until, in the ground at every
@@ -335,7 +345,11 @@ def draw_line_ground(
     ground varied there, the half-space's lies in its family's range, and the fundamental mode
     exists at every frequency of GRID_FREQUENCIES_HZ. A line whose truth is read on a finer lattice
     (the library's: its receivers and their middles) is drawn with that step: mode 0 is guaranteed
-    on GRID_FREQUENCIES_HZ at the lattice's points, not between them.
+    on GRID_FREQUENCIES_HZ at the lattice's points, not between them. Drawn for waves whose highest
+    frequency is `highest_frequency_hz` (Hz; None: not known, no bound), it is drawn again until no
+    feature of it is smaller than an eighth of their shortest S wavelength at it: a layer's
+    thickness, a fold of a boundary, a step at a change, a fault's right ground ending its
+    boundaries on the left's where the step would be smaller.
 
     - NONE: it does not (`right` is `left`, change_start_m = change_end_m = 0, no variation).
     - VARYING: a ground varying along the whole line (change_start_m = 0, change_end_m = its
@@ -354,13 +368,114 @@ def draw_line_ground(
         raise ValueError(f"A line must be at least {MIN_LINE_LENGTH_M:g} m long, got {length_m}")
     if not (math.isfinite(lattice_step_m) and lattice_step_m > 0):
         raise ValueError(f"lattice_step_m must be finite and > 0, got {lattice_step_m}")
+    if highest_frequency_hz is not None and not (
+        math.isfinite(highest_frequency_hz) and highest_frequency_hz > 0
+    ):
+        raise ValueError(f"highest_frequency_hz must be finite and > 0, got {highest_frequency_hz}")
     positions_m = [*np.arange(0.0, length_m, lattice_step_m).tolist(), length_m]
     while True:
-        line = _draw_line(family, change, length_m, rng)
-        if all(_keeps_its_family(line, family, position_m) for position_m in positions_m) and all(
-            _has_mode_0(line.column(position_m)) for position_m in positions_m
+        line = _draw_line(family, change, length_m, rng, highest_frequency_hz)
+        if (
+            (
+                highest_frequency_hz is None
+                or _no_feature_too_small(line, length_m, highest_frequency_hz)
+            )
+            and all(_keeps_its_family(line, family, position_m) for position_m in positions_m)
+            and all(_has_mode_0(line.column(position_m)) for position_m in positions_m)
         ):
             return line
+
+
+def _no_feature_too_small(line: LineGround, length_m: float, highest_frequency_hz: float) -> bool:
+    """Whether no feature of `line` over 0 to `length_m` (m) is smaller than
+    _SMALLEST_FEATURE_FRACTION of the shortest S wavelength at it, the waves' highest frequency
+    `highest_frequency_hz` (Hz): each layer's thickness, each boundary's folds between the changes
+    (its radius of curvature, against the slower of the layers it parts), and each step at a
+    change between two boundaries' ends (two ends within VERTEX_TOLERANCE_M are one)."""
+    smallest_s = _SMALLEST_FEATURE_FRACTION / highest_frequency_hz  # times a Vs: the feature (m)
+    cuts_m = sorted({x_m for x_m in (line.change_start_m, line.change_end_m) if 0 < x_m < length_m})
+    edges_m = [0.0, *cuts_m, length_m]
+    for start_m, end_m in pairwise(edges_m):
+        count = max(5, math.ceil((end_m - start_m) / _FEATURE_STEP_M) + 1)
+        positions_m = np.linspace(start_m, end_m, count)
+        thicknesses_m, shear_velocities_m_per_s = _varied(
+            line, line.base((start_m + end_m) / 2), positions_m
+        )
+        if (thicknesses_m < smallest_s * shear_velocities_m_per_s[:-1]).any():
+            return False
+        depths_m = np.cumsum(thicknesses_m, axis=0)
+        slopes = np.gradient(depths_m, positions_m, axis=1, edge_order=2)
+        bends_per_m = (
+            np.abs(np.gradient(slopes, positions_m, axis=1, edge_order=2)) / (1 + slopes**2) ** 1.5
+        )
+        slower_m_per_s = np.minimum(shear_velocities_m_per_s[:-1], shear_velocities_m_per_s[1:])
+        if (bends_per_m * smallest_s * slower_m_per_s > 1).any():
+            return False
+    for index, cut_m in enumerate(cuts_m):
+        sides = [
+            _varied(line, line.base((x_m + cut_m) / 2), np.array([cut_m]))
+            for x_m in (edges_m[index], edges_m[index + 2])
+        ]
+        ends_m = np.sort(np.concatenate([np.cumsum(thicknesses_m) for thicknesses_m, _ in sides]))
+        for upper_m, lower_m in pairwise(ends_m.tolist()):
+            if (
+                VERTEX_TOLERANCE_M
+                < lower_m - upper_m
+                < smallest_s * _slowest_m_per_s(sides, (upper_m + lower_m) / 2)
+            ):
+                return False
+    return True
+
+
+def _varied(
+    line: LineGround, ground: VelocityModel, positions_m: np.ndarray
+) -> tuple[np.ndarray, np.ndarray]:
+    """The thicknesses (m) of `ground`'s layers above its half-space (layers, positions) and the
+    shear velocities (m/s) of all its layers (layers, positions), varied as `line`'s variation
+    varies them at `positions_m` (m)."""
+    if line.variation is None:
+        thickness_factors = velocity_factors = np.ones((ground.layer_count, positions_m.size))
+    else:
+        thickness_factors, velocity_factors = line.variation.factors_at(positions_m)
+    return (
+        ground.thicknesses_m[:-1, None] * thickness_factors[:-1],
+        ground.shear_velocities_m_per_s[:, None] * velocity_factors,
+    )
+
+
+def _slowest_m_per_s(sides: Sequence[tuple[np.ndarray, np.ndarray]], depth_m: float) -> float:
+    """The slowest shear velocity (m/s) at `depth_m` (m) of the columns `sides` (each one's
+    thicknesses and shear velocities, `_varied` at one position)."""
+    return min(
+        float(velocities[np.searchsorted(np.cumsum(thicknesses[:, 0]), depth_m), 0])
+        for thicknesses, velocities in sides
+    )
+
+
+def _fault_ends_merged(line: LineGround, highest_frequency_hz: float) -> LineGround:
+    """`line`, a fault, its right ground's boundaries ending at the fault on the left's where the
+    step between them would be smaller than the smallest feature there (`_no_feature_too_small`):
+    the right ground's thicknesses moved by less than it. Two of its boundaries ending on one leave
+    the line as it was, refused by the check."""
+    smallest_s = _SMALLEST_FEATURE_FRACTION / highest_frequency_hz
+    at_m = np.array([line.change_start_m])
+    sides = [_varied(line, ground, at_m) for ground in (line.left, line.right)]
+    left_ends_m, right_ends_m = (np.cumsum(thicknesses_m) for thicknesses_m, _ in sides)
+    merged_m = right_ends_m.copy()
+    for index, end_m in enumerate(right_ends_m.tolist()):
+        nearest_m = float(left_ends_m[np.abs(left_ends_m - end_m).argmin()])
+        if abs(end_m - nearest_m) < smallest_s * _slowest_m_per_s(sides, (end_m + nearest_m) / 2):
+            merged_m[index] = nearest_m
+    thicknesses_m = np.diff(merged_m, prepend=0.0)
+    if (thicknesses_m <= VERTEX_TOLERANCE_M).any():
+        return line
+    # The right ground's own thicknesses: the variation's factors at the fault taken back out.
+    factors = sides[1][0][:, 0] / line.right.thicknesses_m[:-1]
+    return line.replace(
+        right=line.right.replace(
+            thicknesses_m=np.append(thicknesses_m / factors, line.right.thicknesses_m[-1])
+        )
+    )
 
 
 def _keeps_its_family(line: LineGround, family: Family, position_m: float) -> bool:
@@ -380,7 +495,11 @@ def _keeps_its_family(line: LineGround, family: Family, position_m: float) -> bo
 
 
 def _draw_line(
-    family: Family, change: LateralChange, length_m: float, rng: np.random.Generator
+    family: Family,
+    change: LateralChange,
+    length_m: float,
+    rng: np.random.Generator,
+    highest_frequency_hz: float | None,
 ) -> LineGround:
     """The ground along a line `length_m` (m) long, as `draw_line_ground` draws it before it checks
     it."""
@@ -425,7 +544,10 @@ def _draw_line(
     variation = draw_variation(
         left.layer_count, (0.0, length_m), rng, trend=change is LateralChange.VARYING
     )
-    return line.replace(variation=_half_space_within(variation, max(room, 0.0)))
+    line = line.replace(variation=_half_space_within(variation, max(room, 0.0)))
+    if change is LateralChange.FAULT and highest_frequency_hz is not None:
+        return _fault_ends_merged(line, highest_frequency_hz)
+    return line
 
 
 def _half_space_within(variation: Variation, room: float) -> Variation:

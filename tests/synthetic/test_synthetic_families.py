@@ -527,6 +527,108 @@ def test_a_line_too_short_to_hold_a_change_is_refused() -> None:
         draw_line_ground(Family.STEPS, LateralChange.FAULT, 6.0, np.random.default_rng(0))
 
 
+def smallest_features(
+    line: LineGround, length_m: float, highest_frequency_hz: float
+) -> tuple[float, float, float]:
+    """The thinnest layer of `line` over 0 to `length_m`, the tightest fold of its boundaries (a
+    radius of curvature) and the shortest step at a change between two boundaries' ends (inf:
+    none), each over the shortest S wavelength at it: the slowest Vs there over
+    `highest_frequency_hz`."""
+    cuts_m = sorted({x for x in (line.change_start_m, line.change_end_m) if 0.0 < x < length_m})
+    thinnest = tightest = shortest = math.inf
+    for start_m, end_m in pairwise([0.0, *cuts_m, length_m]):
+        positions_m = np.linspace(start_m, end_m, int((end_m - start_m) / 0.02) + 1)[1:-1]
+        columns = [line.column(float(x)) for x in positions_m]
+        thicknesses_m = np.array([c.thicknesses_m[:-1] for c in columns]).T
+        wavelengths_m = np.array([c.shear_velocities_m_per_s for c in columns]).T / (
+            highest_frequency_hz
+        )
+        thinnest = min(thinnest, float((thicknesses_m / wavelengths_m[:-1]).min()))
+        depths_m = np.cumsum(thicknesses_m, axis=0)
+        slopes = np.gradient(depths_m, positions_m, axis=1)
+        bends = np.abs(np.gradient(slopes, positions_m, axis=1)) / (1 + slopes**2) ** 1.5
+        slower_m = np.minimum(wavelengths_m[:-1], wavelengths_m[1:])
+        radii = 1 / np.maximum(bends[:, 2:-2], 1e-12)
+        tightest = min(tightest, float((radii / slower_m[:, 2:-2]).min()))
+    for cut_m in cuts_m:
+        sides = [line.column(cut_m - 1e-9), line.column(cut_m + 1e-9)]
+        ends_m = np.sort(np.concatenate([np.cumsum(s.thicknesses_m[:-1]) for s in sides]))
+        for upper_m, lower_m in pairwise(ends_m.tolist()):
+            if lower_m - upper_m > 1e-6:
+                middle_m = (upper_m + lower_m) / 2
+                slowest_m_per_s = min(
+                    float(
+                        s.shear_velocities_m_per_s[
+                            np.searchsorted(np.cumsum(s.thicknesses_m[:-1]), middle_m)
+                        ]
+                    )
+                    for s in sides
+                )
+                step = (lower_m - upper_m) / (slowest_m_per_s / highest_frequency_hz)
+                shortest = min(shortest, step)
+    return thinnest, tightest, shortest
+
+
+@pytest.mark.parametrize(
+    ("family", "change"),
+    [(Family.THIN_LAYERS, LateralChange.FAULT), (Family.DEEP_BEDROCK, LateralChange.FAULT)],
+)
+def test_no_feature_of_a_line_drawn_for_its_waves_is_smaller_than_an_eighth_of_their_shortest(
+    family: Family, change: LateralChange
+) -> None:
+    # A layer, a fold or a step smaller than an eighth of the shortest S wavelength at it is one
+    # the waves do not see, and a mesh following it needs elements far smaller than they do.
+    # Drawn not knowing its waves, such a line has steps that small at its fault.
+    length_m, highest_frequency_hz = 60.0, 80.0
+
+    def draw(seed: int, frequency_hz: float | None) -> LineGround:
+        rng = np.random.default_rng(seed)
+        return draw_line_ground(family, change, length_m, rng, highest_frequency_hz=frequency_hz)
+
+    assert smallest_features(draw(1, None), length_m, highest_frequency_hz)[2] < 1 / 8
+    for seed in range(2):
+        features = smallest_features(draw(seed, highest_frequency_hz), length_m, 80.0)
+        assert min(features) >= 1 / 8 * (1 - 1e-3), (seed, features)
+
+
+def test_a_step_at_a_fault_smaller_than_the_smallest_feature_is_no_step() -> None:
+    # At 100 Hz an eighth of the shortest S wavelength at the right ground's first boundary is
+    # 0.2 m (the slowest Vs there, 160 m/s): the boundary, 1 cm under the left's at the fault,
+    # ends on it; the second, 2 m under the left's deepest, stays where it was drawn.
+    left = layered(
+        thicknesses_m=(2.0, 3.0, 1_000.0),
+        shear_velocities_m_per_s=(170.0, 300.0, 600.0),
+        compressional_velocities_m_per_s=(400.0, 700.0, 1_400.0),
+        densities_kg_per_m3=(1_700.0, 1_800.0, 2_000.0),
+    )
+    right = left.replace(
+        thicknesses_m=np.array([2.01, 5.0, 1_000.0]),
+        shear_velocities_m_per_s=np.array([160.0, 320.0, 600.0]),
+    )
+    line = LineGround(
+        change=LateralChange.FAULT, left=left, right=right, change_start_m=20.0, change_end_m=20.0
+    )
+    merged = families._fault_ends_merged(line, 100.0)  # pyright: ignore[reportPrivateUsage]
+    np.testing.assert_allclose(np.cumsum(merged.right.thicknesses_m[:-1]), [2.0, 7.01])
+    assert merged.left == left
+    # At 10 kHz the smallest feature there is 2 mm: the 1 cm step stays.
+    assert families._fault_ends_merged(line, 10_000.0) == line  # pyright: ignore[reportPrivateUsage]
+
+
+@pytest.mark.parametrize("highest_frequency_hz", [0.0, -1.0, math.nan, math.inf])
+def test_a_line_is_drawn_for_waves_of_a_positive_finite_frequency(
+    highest_frequency_hz: float,
+) -> None:
+    with pytest.raises(ValueError, match="highest_frequency_hz"):
+        draw_line_ground(
+            Family.STEPS,
+            LateralChange.NONE,
+            30.0,
+            np.random.default_rng(0),
+            highest_frequency_hz=highest_frequency_hz,
+        )
+
+
 @pytest.mark.parametrize("change", list(LateralChange))
 def test_line_grounds_are_deterministic(change: LateralChange) -> None:
     a, b = (
