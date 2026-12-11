@@ -4,11 +4,6 @@ data/
 
 logs/
 
-.claude/
-PROGRESS.md
-AGENT_GUIDELINES.md
-docs/notes/
-
 # Byte-compiled / optimized / DLL files
 __pycache__/
 *.py[codz]

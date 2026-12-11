@@ -14,8 +14,8 @@ Q's effect: SPECFEM2D's attenuation is one quality factor Q in every layer, whic
 velocity of the ground the factor (f / Q_REFERENCE_FREQUENCY_HZ)^gamma, gamma = arctan(1 / Q) / pi
 (Kjartansson's constant Q), so that a mode at f travels as its elastic curve does at the shifted
 frequency f_s = f (f / Q_REFERENCE_FREQUENCY_HZ)^-gamma, times that factor: at
-Q_REFERENCE_FREQUENCY_HZ it is the elastic one, faster above it and slower below. This is the
-approximation the user kept (one Q in every layer, to first order in 1/Q): SPECFEM2D's standard
+Q_REFERENCE_FREQUENCY_HZ it is the elastic one, faster above it and slower below. This is an
+approximation (one Q in every layer, to first order in 1/Q): SPECFEM2D's standard
 linear solids make the attenuation over their band, and the curves are not SPECFEM2D's own
 dispersion. A line with no quality factor (elastic) keeps its elastic curves. A mode whose root
 lies at or above the half-space's Vs is no wave trapped near the surface: missing."""

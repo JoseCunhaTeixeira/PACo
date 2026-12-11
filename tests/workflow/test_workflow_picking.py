@@ -38,8 +38,7 @@ def _imaged(
     strict=True,
     reason="2 of 18 windows (11 %) within 5 % on the stored clean line, its median errors 3 to 24 %"
     " (the image of its whole array reads mode 0 within 1 %: the windows' 7 receivers resolve it"
-    " less): step 1's picking is retuned when PACo's scores are remade at the synthetic-data stage,"
-    " never before (the user's order)",
+    " less): step 1's picking is retuned when PACo's scores are remade at the synthetic-data stage",
 )
 def test_mode_0_is_picked_within_5_percent_on_a_clean_line(lines: Lines, tmp_path: Path) -> None:
     truth, profile, folder, windows = _imaged(lines, tmp_path, "active_clean")
