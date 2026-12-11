@@ -5,11 +5,13 @@ the descriptions the library draws, not their records: SPECFEM2D models them at 
 step."""
 
 import hashlib
+import json
 import math
 from collections import Counter
 from enum import Enum
 from functools import cache
 from itertools import product
+from pathlib import Path
 from statistics import median
 
 import numpy as np
@@ -57,6 +59,18 @@ def plain(value: object) -> bool:
     if isinstance(value, Model):
         return all(plain(getattr(value, name)) for name in type(value).model_fields)
     return isinstance(value, Enum) or type(value).__module__ in ("builtins", "pathlib")
+
+
+def floats_out(value: object, floats: list[float]) -> object:
+    """`value` (JSON's) with each of its floats taken out, in order, into `floats`."""
+    if isinstance(value, dict):
+        return {key: floats_out(item, floats) for key, item in value.items()}
+    if isinstance(value, list):
+        return [floats_out(item, floats) for item in value]
+    if isinstance(value, float):
+        floats.append(value)
+        return float
+    return value
 
 
 # The set.
@@ -236,14 +250,14 @@ def test_the_smoke_lines_are_light_and_come_in_the_librarys_order() -> None:
 
 # The smoke set, pinned: later steps' fast tests and the user's sheets are built on its lines, and
 # smoke() picks them by a proxy of their cost (_work) that a change could move. Their indices in the
-# library, and a digest of the grounds `describe` draws for them, which the specs' fingerprint does
-# not pin: the ground is drawn again until mode 0 exists on it along the lattice of the truth.
-# Pinned under numpy PINNED_NUMPY; pinned anew when a drawn ground's Vs spread became not known
-# (None, not 0), the draws the same (with zeros, they hash to the digest before, f406c8a1...), and
-# when a variation stopped holding its strength and each ground said its kind (sigpipe 984db86),
-# the draws the same (with the one and without the other, they hash to 93b321ae...).
+# library, and the grounds `describe` draws for them (tests/references), which the specs'
+# fingerprint does not pin: the ground is drawn again until mode 0 exists on it along the lattice of
+# the truth. Pinned under numpy PINNED_NUMPY, each value within SMOKE_GROUNDS_MARGIN: numpy rounds
+# the last bits of its exponentials, logarithms and powers by the machine's SIMD (an ulp between
+# AVX-512's and AVX2's).
 SMOKE_INDICES = [16, 21, 22, 45, 60, 61, 78, 97, 124, 162, 164, 179]
-SMOKE_DRAWS = "41137f9750d9f5451879a15232aac0c1ba477629787e83d1c2278b50727aeeb8"
+SMOKE_GROUNDS = Path(__file__).parent.parent / "references" / "smoke_grounds.json"
+SMOKE_GROUNDS_MARGIN = 1e-12
 
 
 def test_the_smoke_set_is_the_set_that_was_pinned() -> None:
@@ -259,11 +273,17 @@ def test_what_the_smoke_lines_describe_is_what_was_pinned() -> None:
     for description in smoke_descriptions():
         ground = description.ground
         assert isinstance(ground, ChangingGround)
-        grounds.append(ground.ground.model_dump_json())
-    digest = hashlib.sha256("\n".join(grounds).encode()).hexdigest()
-    assert digest == SMOKE_DRAWS, (
-        f"The smoke lines describe other grounds (they hash to {digest}): a change to the "
-        "families' draws or to the lattice mode 0 is guaranteed on moves them."
+        grounds.append(ground.ground.model_dump(mode="json"))
+    drawn_values, pinned_values = [], []
+    moved = (
+        "The smoke lines describe other grounds: a change to the families' draws or to the lattice "
+        "mode 0 is guaranteed on moves them."
+    )
+    assert floats_out(grounds, drawn_values) == floats_out(
+        json.loads(SMOKE_GROUNDS.read_text()), pinned_values
+    ), moved
+    np.testing.assert_allclose(
+        drawn_values, pinned_values, rtol=SMOKE_GROUNDS_MARGIN, atol=0, err_msg=moved
     )
 
 
