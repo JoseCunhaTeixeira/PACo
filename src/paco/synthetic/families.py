@@ -10,8 +10,8 @@ from itertools import pairwise
 
 import numpy as np
 from sigpipe.algorithms.forward.dispersion.seismic import mode_velocities
-from sigpipe.algorithms.grounds.regions import VERTEX_TOLERANCE_M
 from sigpipe.objects.coordinate import Coordinate
+from sigpipe.objects.grounds.boundaries import VERTEX_TOLERANCE_M
 from sigpipe.objects.grounds.ground import (
     FactorCurve,
     LateralChange,

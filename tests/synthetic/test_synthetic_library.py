@@ -110,8 +110,9 @@ def test_every_line_is_one_of_its_own_made_of_python_values() -> None:
 # sigpipe's line descriptions: 180 active lines, no passive line, modal content or traffic (their
 # draws gone, every value after them drawn anew), its Q drawn as before (log-uniform, 10 to 60);
 # pinned anew when sigpipe's shots gained their depths (depths_m, None: on the surface), the draws
-# the same (without it, the specs hash to the digest before, 7a0b4825...).
-FINGERPRINT = "384d0225f18a37ef173c776f51937edd5815ecb74303de362eab153422f5386f"
+# the same (without it, the specs hash to the digest before, 7a0b4825...), and when they gained
+# their end shots' spacings (end_spacing_count, None: drawn 1 to 10, as before; 384d0225...).
+FINGERPRINT = "89ba68309520197ded4012379f11ec2397cbff64e52ffefa10f7224583647d14"
 PINNED_NUMPY = "2.5.3"
 
 

@@ -23,9 +23,9 @@ def short_line(made_folder: Path, folder: Path, receiver_count: int) -> None:
     `receiver_count` receivers alone, written into the new `folder` as a line made (its truth the
     shorter line's)."""
     made = read_line(made_folder)
-    description = made.description.replace(
-        receivers=made.description.receivers.replace(count=receiver_count)
-    )
+    receivers = made.description.receivers
+    assert receivers is not None  # a made line's: sigpipe makes none without
+    description = made.description.replace(receivers=receivers.replace(count=receiver_count))
     write_line(
         ModeledLine(
             description=description,

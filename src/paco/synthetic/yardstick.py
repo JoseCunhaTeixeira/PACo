@@ -275,9 +275,9 @@ def _best_range(
 ) -> ShotChoice:
     """The shot range of `window` whose image with `stacking` errs least, of those `_ranges` gives
     (the first of them on a tie)."""
-    window_span_m = (window_receiver_count - 1) * receiver_spacing_m(
-        line.made.description.receivers
-    )
+    receivers = line.made.description.receivers
+    assert receivers is not None  # a made line's: sigpipe makes none without
+    window_span_m = (window_receiver_count - 1) * receiver_spacing_m(receivers)
     return min(
         (
             _range_choice(line, window, low_m, high_m, stacking)
