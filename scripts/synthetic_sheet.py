@@ -1,10 +1,13 @@
-"""A sheet for each smoke line of the synthetic library, to look at before anything is built on it.
+"""A sheet for each smoke line of the synthetic library, or for each library line made, to look at
+before anything is built on it.
 
-    uv run --no-sync python scripts/synthetic_sheet.py <folder> [--workers W]
+    uv run --no-sync python scripts/synthetic_sheet.py <folder> [--workers W] [--made FOLDER]
 
 models each line of `smoke()` (SPECFEM2D, minutes a line on W cores; sigpipe caches its runs) in a
 scratch folder under ~/tmp, removed once its sheet is drawn, and writes one PNG per line into
-<folder> (made if it does not exist). A sheet holds:
+<folder> (made if it does not exist); with --made, it models nothing and draws each library line
+made in FOLDER instead (made_lines: its library_NNN/records, as PAC's data/modeling holds them).
+A sheet holds:
 
 - a header: the line's family and kind, its geometry, its shots (how many, at receivers or between
   them), Q, SPECFEM2D's geometry and source, the noise and the defects;
@@ -24,6 +27,7 @@ The true mode 0 must lie on each image's slowest ridge where it holds energy.
 
 import argparse
 import os
+import re
 import shutil
 import tempfile
 import time
@@ -49,6 +53,8 @@ from paco.synthetic.library import (
 )
 from paco.synthetic.lines import MadeLine, make_line, read_line, source_band_hz
 
+# A library line made, as its folder is named (library_NNN; its clean twin library_NNN_clean).
+MADE_LINE = re.compile(r"library_(\d+)")
 FIGURE_SIZE_M = (0.48, 0.29)
 DPI = 110
 FONT_SIZE = 10.0
@@ -86,12 +92,23 @@ def main() -> None:
     )
     parser.add_argument("folder", type=Path, help="where the PNGs are written (made if missing)")
     parser.add_argument("--workers", type=int, default=os.process_cpu_count() or 1)
+    parser.add_argument(
+        "--made", type=Path, help="draw the library lines made in this folder, modeling nothing"
+    )
     args = parser.parse_args()
     folder: Path = args.folder.expanduser()
     folder.mkdir(parents=True, exist_ok=True)
+    everything = library()
+    if args.made is not None:
+        made = made_lines(args.made.expanduser())
+        for number, (index, records) in enumerate(made, start=1):
+            title = f"Line {number} of {len(made)} made with SPECFEM2D (library line {index})"
+            path = folder / f"library_{index:03d}.png"
+            draw_sheet(read_line(records), everything[index], title).savefig(path, dpi=DPI)
+            print(path)
+        return
     scratch = Path.home() / "tmp"
     scratch.mkdir(exist_ok=True)
-    everything = library()
     specs = smoke()
     started_s = time.perf_counter()
     for number, spec in enumerate(specs, start=1):
@@ -100,7 +117,8 @@ def main() -> None:
         try:
             make_line(describe(spec), profiles / "line", args.workers)
             line = read_line(profiles / "line")
-            sheet = draw_sheet(line, spec, everything.index(spec), number, len(specs))
+            title = f"Smoke line {number} of {len(specs)} (library line {everything.index(spec)})"
+            sheet = draw_sheet(line, spec, title)
         finally:
             shutil.rmtree(profiles)
         path = folder / f"{number:02d}_{spec.family.value}_{spec.change.value}.png"
@@ -109,9 +127,19 @@ def main() -> None:
     print(f"{time.perf_counter() - started_s:.1f} s in all")
 
 
-def draw_sheet(line: MadeLine, spec: LineSpec, library_index: int, number: int, of: int) -> Figure:
-    """The sheet of `line`, made as `spec` says, the `number`th of `of` smoke lines and the
-    `library_index`th of the library."""
+def made_lines(folder: Path) -> list[tuple[int, Path]]:
+    """The library lines made in `folder`, by their index in the library: each one's index and its
+    records' folder (library_NNN/records); their clean twins and other folders left out."""
+    made = []
+    for path in folder.iterdir():
+        named = MADE_LINE.fullmatch(path.name)
+        if named is not None and (path / "records").is_dir():
+            made.append((int(named[1]), path / "records"))
+    return sorted(made)
+
+
+def draw_sheet(line: MadeLine, spec: LineSpec, title: str) -> Figure:
+    """The sheet of `line`, made as `spec` says, under `title`."""
     fig = Figure(
         figsize=(FIGURE_SIZE_M[0] * INCHES_PER_M, FIGURE_SIZE_M[1] * INCHES_PER_M), dpi=DPI
     )
@@ -142,7 +170,6 @@ def draw_sheet(line: MadeLine, spec: LineSpec, library_index: int, number: int, 
         draw_window_image(image_ax, peak_ax, line, window, name, (low_hz, high_hz), frequencies_hz)
     for ax in fig.axes:
         ax.tick_params(labelsize=FONT_SIZE - 1)
-    title = f"Smoke line {number} of {of} (library line {library_index})"
     headline, *details = describe_line(line, spec, title, window_receiver_count)
     fig.text(0.01, 0.988, headline, fontsize=FONT_SIZE + 3, weight="bold", va="top")
     fig.text(0.01, 0.958, "\n".join(details), fontsize=FONT_SIZE, va="top", linespacing=1.55)

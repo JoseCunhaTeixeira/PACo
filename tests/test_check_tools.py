@@ -132,3 +132,14 @@ def test_a_sheet_reads_a_lines_trigger_errors_through_float_noise() -> None:
     assert said(0.003, math.nextafter(0.003, 1.0)) == "3 ms (constant)"
     assert said(0.002, 0.009) == "2 to 9 ms (varying)"
     assert said(0.0, 0.0) == "none"
+
+
+def test_the_sheets_of_made_lines_are_drawn_for_each_library_line_alone(tmp_path: Path) -> None:
+    sheet = _script("synthetic_sheet")
+    for name in ("library_021", "library_021_clean", "library_003", "drawn_022", "library_x"):
+        (tmp_path / name / "records").mkdir(parents=True)
+    (tmp_path / "library_007").mkdir()  # no records: not a made line
+    assert sheet.made_lines(tmp_path) == [
+        (3, tmp_path / "library_003" / "records"),
+        (21, tmp_path / "library_021" / "records"),
+    ]
