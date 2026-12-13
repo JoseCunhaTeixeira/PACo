@@ -1,6 +1,6 @@
 """The workflow's scores on synthetic lines: a line made (paco.synthetic.lines.make_line), run by
 the workflow (paco.workflow.run) and each window's mode 0 scored against the line's truth, for the
-mode 0 bar (within 5 % in 95 % of windows)."""
+mode 0 bar (within its error bars in 95 % of windows)."""
 
 import math
 import time
@@ -16,7 +16,7 @@ from sigpipe.objects.model import Model
 
 from paco.presets import preset
 from paco.synthetic.lines import source_band_hz
-from paco.synthetic.scoring import Mode0Score, mode_0_score, windows_within_5
+from paco.synthetic.scoring import Mode0Score, mode_0_score, windows_within_stds
 from paco.synthetic.truth import LineTruth, load_truth
 from paco.workflow.run import run_line
 
@@ -37,16 +37,16 @@ class LineScores(Model):
     duration_s: float
 
     @property
-    def within_5(self) -> float:
-        """The share of its windows whose mode 0's median error is within 5 % (windows_within_5)."""
-        return windows_within_5(self.scores)
+    def within_stds(self) -> float:
+        """The share of its windows whose mode 0 is within its error bars (windows_within_stds)."""
+        return windows_within_stds(self.scores)
 
 
 def score_line(folder: Path, runs_folder: Path, workers: int = 1) -> LineScores:
     """The line made in `folder` (make_line) run by the workflow into `runs_folder` (left there) on
     `workers` cores, each window's mode 0 (its picks) scored against the line's truth under the
     window's receivers at PROBE_COUNT frequencies over the source's band (its wavelet's), the
-    curve read between its points."""
+    curve and its uncertainties read between its points."""
     description, _ = read_line_files(folder)
     truth = load_truth(folder)
     started_s = time.perf_counter()
@@ -82,7 +82,8 @@ def window_score(
 ) -> tuple[Mode0Score, float]:
     """The mode 0 picked in the folder `folder` of `window` against the truth under the window's
     receivers (the line's at `receiver_x_m`), at `probe_frequencies_hz` (the source's band), the
-    curve read between its points; and the share of its frequency span outside the band."""
+    curve and its uncertainties read between its points (none known: NaN, not judged); and the
+    share of its frequency span outside the band."""
     window_x_m = receiver_x_m[np.array(window.receiver_indices)]
     true_velocities_m_per_s = truth.mode_0_under(
         float(window_x_m[0]), float(window_x_m[-1]), probe_frequencies_hz
@@ -90,20 +91,23 @@ def window_score(
     curves = load_curves(folder)
     mode_0 = next((curve for curve in curves if curve.mode == 0), None) if curves else None
     if mode_0 is None:
+        nothing = np.full(probe_frequencies_hz.size, np.nan)
         return mode_0_score(
-            probe_frequencies_hz,
-            np.full(probe_frequencies_hz.size, np.nan),
-            true_velocities_m_per_s,
+            probe_frequencies_hz, nothing, nothing, true_velocities_m_per_s
         ), math.nan
     order = np.argsort(mode_0.frequencies_hz)
     frequencies_hz = mode_0.frequencies_hz[order]
-    velocities_m_per_s = mode_0.velocities_m_per_s[order]
+    stds_m_per_s = (
+        np.full(frequencies_hz.size, np.nan)
+        if mode_0.velocity_stds_m_per_s is None
+        else mode_0.velocity_stds_m_per_s[order]
+    )
+    read_m_per_s, read_stds_m_per_s = (
+        np.interp(probe_frequencies_hz, frequencies_hz, values, left=np.nan, right=np.nan)
+        for values in (mode_0.velocities_m_per_s[order], stds_m_per_s)
+    )
     score = mode_0_score(
-        probe_frequencies_hz,
-        np.interp(
-            probe_frequencies_hz, frequencies_hz, velocities_m_per_s, left=np.nan, right=np.nan
-        ),
-        true_velocities_m_per_s,
+        probe_frequencies_hz, read_m_per_s, read_stds_m_per_s, true_velocities_m_per_s
     )
     span_hz = frequencies_hz[-1] - frequencies_hz[0]
     beyond_hz = max(0.0, probe_frequencies_hz[0] - frequencies_hz[0]) + max(

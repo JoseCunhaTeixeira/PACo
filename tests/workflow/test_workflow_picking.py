@@ -4,7 +4,6 @@ window without mode 0 left without a curve, with its reason."""
 from pathlib import Path
 
 import numpy as np
-import pytest
 from sigpipe.applications.line.folder import IMAGE_FILE, load_image, window_folder
 from sigpipe.applications.line.picking import load_curves
 from sigpipe.applications.line.processing import ProcessingMode
@@ -14,7 +13,7 @@ from sigpipe.objects.acquisition.window import Window
 from workflow_lines import WORKERS, Lines, run_folder
 
 from paco.presets import preset
-from paco.synthetic.scoring import Mode0Score, mode_0_score, windows_within_5
+from paco.synthetic.scoring import Mode0Score, mode_0_score, windows_within_stds
 from paco.synthetic.truth import LineTruth
 from paco.workflow.picking import pick_mode_0
 from paco.workflow.windows import TRIALS_FOLDER, line_length
@@ -34,16 +33,9 @@ def _imaged(
     return truth, profile, trial, list(chosen.windows)
 
 
-# A known failure, kept at its bar: step 1's window length on this line, never tuned to it.
-@pytest.mark.xfail(
-    strict=True,
-    reason=(
-        "Step 1 chooses windows of 11 receivers on this line, where Auto-pick starts at 8 to 14 Hz "
-        "and follows energy faster than mode 0 there: 3 of 14 windows within 5 % (at 7 receivers, "
-        "18 of 18)"
-    ),
-)
-def test_mode_0_is_picked_within_5_percent_on_a_clean_line(lines: Lines, tmp_path: Path) -> None:
+def test_mode_0_is_picked_within_its_error_bars_on_a_clean_line(
+    lines: Lines, tmp_path: Path
+) -> None:
     truth, profile, folder, windows = _imaged(lines, tmp_path, "active_clean")
     choices = pick_mode_0(folder, windows)
     scores: list[Mode0Score] = []
@@ -55,16 +47,17 @@ def test_mode_0_is_picked_within_5_percent_on_a_clean_line(lines: Lines, tmp_pat
         assert mode_0.mode == 0
         order = np.argsort(mode_0.frequencies_hz)
         frequencies_hz = mode_0.frequencies_hz[order]
-        velocities_m_per_s = mode_0.velocities_m_per_s[order]
+        assert mode_0.velocity_stds_m_per_s is not None  # phase velocities: their Lorentzian
         x_m = [profile.receivers[i].x_m for i in window.receiver_indices]
         scores.append(
             mode_0_score(
                 frequencies_hz,
-                velocities_m_per_s,
+                mode_0.velocities_m_per_s[order],
+                mode_0.velocity_stds_m_per_s[order],
                 truth.mode_0_under(min(x_m), max(x_m), frequencies_hz),
             )
         )
-    assert windows_within_5(scores) >= 0.8
+    assert windows_within_stds(scores) >= 0.8
 
 
 def test_a_window_without_a_ridge_has_no_curve_and_a_reason(lines: Lines, tmp_path: Path) -> None:

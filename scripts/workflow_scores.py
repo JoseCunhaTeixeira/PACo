@@ -6,7 +6,7 @@ cover every family and lateral change) and their clean twins: the mode 0 bar's m
 
 writes OUT/lines/<index>.json (the line's and its twin's scores, workflow_scores.LineScores;
 <index> its place in the library) and OUT/summary.json: on the lines and on their twins, the windows' share
-whose mode 0 is within 5 % (the bar: 95 %), the median of their median errors, the median share of
+whose mode 0 is within its error bars (the bar: 95 %), the median of their median errors, the median share of
 the source's band they cover, the windows without mode 0 and the mean share of the picks' span
 outside the band. The lines run one after the other, each modeled (SPECFEM2D: minutes) and run on
 W cores, in scratch folders under OUT, each removed when its line is done.
@@ -23,7 +23,7 @@ from typing import Any
 
 from paco.synthetic.library import describe, library, smoke
 from paco.synthetic.lines import clean_twin, make_line
-from paco.synthetic.scoring import windows_within_5
+from paco.synthetic.scoring import windows_within_stds
 from paco.synthetic.workflow_scores import LineScores, score_line
 
 
@@ -34,7 +34,7 @@ def _measures(lines: list[LineScores]) -> dict[str, float]:
     outside = [share for line in lines for share in line.outside if not math.isnan(share)]
     return {
         "windows": len(scores),
-        "within_5": windows_within_5(scores),
+        "within_stds": windows_within_stds(scores),
         "median_error": statistics.median(errors) if errors else math.nan,
         "covered": statistics.median(score.covered for score in scores),
         "without_mode_0": len(scores) - len(errors),
@@ -79,8 +79,8 @@ def main() -> None:
         }  # fmt: skip
         path.write_text(json.dumps(found))
         print(
-            f"line {index:3d} ({spec.receiver_count} receivers): within 5 % "
-            f"{scored['line'].within_5:.2f}, twin {scored['twin'].within_5:.2f}, "
+            f"line {index:3d} ({spec.receiver_count} receivers): within its bars "
+            f"{scored['line'].within_stds:.2f}, twin {scored['twin'].within_stds:.2f}, "
             f"{scored['line'].duration_s + scored['twin'].duration_s:.0f} s",
             flush=True,
         )

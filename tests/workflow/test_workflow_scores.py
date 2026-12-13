@@ -25,9 +25,9 @@ def test_a_clean_lines_scores_are_finite_shares(
     assert picked
     for score in picked:
         assert score.median_error >= 0
-        assert 0 <= score.within_5 <= 1 and 0 < score.covered <= 1
-    # The stored clean line's 14 windows of 11 receivers: all within 5 % (medians 0.2 to 0.8 %).
-    assert 0.8 <= scores.within_5 <= 1
+        assert 0 <= score.within_stds <= 1 and 0 < score.covered <= 1
+    # The stored clean line's 14 windows of 11 receivers: all within their error bars.
+    assert 0.8 <= scores.within_stds <= 1
     assert all(0 <= fraction <= 1 for fraction in scores.outside if not math.isnan(fraction))
     assert scores.duration_s > 0
 

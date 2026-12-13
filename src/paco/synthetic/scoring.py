@@ -1,7 +1,12 @@
 """The scores every step of the project is judged by on the synthetic library, each against the
-line's truth (paco.synthetic.truth.LineTruth): mode 0 (`mode_0_score`, `windows_within_5`), the
+line's truth (paco.synthetic.truth.LineTruth): mode 0 (`mode_0_score`, `windows_within_stds`), the
 window length (`length_ratio`), the image's band and grid (`band_kept`, `grid_kept`) and the
 inversion's Vs (`shear_velocity_score`).
+
+Mode 0's picks are judged within their error bars (the user, 2026-12-14): each point's Lorentzian
+uncertainty (its curve's velocity_stds_m_per_s, sigpipe's lorentzian_uncertainty), wider at the
+low frequencies a window resolves poorly. An image's ridge, which has no picks' bars, is judged
+within 5 % (`ridge_error`), the same at every length it compares.
 
 What they share:
 - A share or a median of nothing is NaN, not a 0 or a 1: a true mode 0 with no frequency has none
@@ -17,8 +22,8 @@ What they share:
   the band, on a few lines.
 - Two errors within ERROR_MARGIN are one: "within 5 %" is |error| <= 0.05 + ERROR_MARGIN, so that
   an error of exactly 5 % is within 5 % though floats round it up (1.05 * v / v - 1 is
-  0.05000000000000004), and a ratio of errors (error_ratio) is 1 for two errors one to the
-  floats' rounding.
+  0.05000000000000004), "within its bar" |error| / std <= 1 + ERROR_MARGIN, and a ratio of errors
+  (error_ratio) is 1 for two errors one to the floats' rounding.
 """
 
 import math
@@ -37,67 +42,96 @@ from paco.workflow.images import WindowImage
 ERROR_MARGIN = 1e-9
 # The error "within 5 %" allows: 5 %, and the rounding of floats.
 WITHIN_5 = 0.05 + ERROR_MARGIN
+# The error, in a point's uncertainties, "within its bar" allows: one, and the rounding of floats.
+WITHIN_STD = 1 + ERROR_MARGIN
 
 
 class Mode0Score(Model):
-    """A mode 0 curve's scores (NaN: nothing to score): `median_error`, the median of
-    |vs / true - 1| over the points both curves hold, `within_5`, the share of those within 5 %,
-    and `covered`, the share of the truth's finite points at which the curve is finite. The error
-    and its share are blind to the points the curve skips: `covered` counts them against it."""
+    """A mode 0 curve's scores (NaN: nothing to score): over the points both curves hold,
+    `median_error`, the median of |vs / true - 1|, `median_error_in_stds`, the median of
+    |vs - true| / std (std: the point's uncertainty, its error bar), and `within_stds`, the share
+    of the points whose truth lies within their bar; and `covered`, the share of the truth's finite
+    points at which the curve is finite. The errors and the share are blind to the points the curve
+    skips: `covered` counts them against it."""
 
     median_error: float
-    within_5: float
+    median_error_in_stds: float
+    within_stds: float
     covered: float
 
 
 def mode_0_score(
-    frequencies_hz: np.ndarray, velocities_m_per_s: np.ndarray, true_velocities_m_per_s: np.ndarray
+    frequencies_hz: np.ndarray,
+    velocities_m_per_s: np.ndarray,
+    velocity_stds_m_per_s: np.ndarray,
+    true_velocities_m_per_s: np.ndarray,
 ) -> Mode0Score:
-    """The scores of the mode 0 curve `velocities_m_per_s` against the true mode 0
-    `true_velocities_m_per_s`, both at `frequencies_hz`: the median of |velocity / true - 1| and
-    the share of the points within 5 %, over the points where both curves are finite (a NaN or
-    infinite pick is no pick: mode 0 is not picked where the image holds no energy; the truth has
+    """The scores of the mode 0 curve `velocities_m_per_s`, its points' uncertainties
+    `velocity_stds_m_per_s`, against the true mode 0 `true_velocities_m_per_s`, all at
+    `frequencies_hz`: the medians of |velocity / true - 1| and of |velocity - true| / std, and the
+    share of the points whose truth is within their bar (one std), over the points where the curve,
+    its uncertainty and the truth are finite (a NaN or infinite pick is no pick: mode 0 is not
+    picked where the image holds no energy; a pick with no uncertainty is not judged; the truth has
     none where the ground's mode 0 is not found), and `covered`, the share of the truth's finite
     points at which the curve is finite.
 
-    The error says nothing of the points the curve skips: one picked at 3 of 46 frequencies, all
-    right, has a median error of 0, all its points within 5 %, and is covered at 3/46. A step that
-    must not reward skipping reads `covered` beside the error. A NaN in the truth is no point to
-    cover. With no point of both curves, the error and its share are NaN; with no finite truth
+    The errors say nothing of the points the curve skips: one picked at 3 of 46 frequencies, all
+    right, has a median error of 0, all its points within their bars, and is covered at 3/46. A
+    step that must not reward skipping reads `covered` beside the errors. A NaN in the truth is no
+    point to cover. With no point scored, the errors and their share are NaN; with no finite truth
     point, `covered` is NaN too. ValueError on curves that are not one shape."""
-    frequencies_hz, velocities_m_per_s, true_velocities_m_per_s = (
+    frequencies_hz, velocities_m_per_s, velocity_stds_m_per_s, true_velocities_m_per_s = (
         np.asarray(values)
-        for values in (frequencies_hz, velocities_m_per_s, true_velocities_m_per_s)
+        for values in (
+            frequencies_hz,
+            velocities_m_per_s,
+            velocity_stds_m_per_s,
+            true_velocities_m_per_s,
+        )
     )
-    if not frequencies_hz.shape == velocities_m_per_s.shape == true_velocities_m_per_s.shape:
+    if not (
+        frequencies_hz.shape
+        == velocities_m_per_s.shape
+        == velocity_stds_m_per_s.shape
+        == true_velocities_m_per_s.shape
+    ):
         raise ValueError(
-            "frequencies_hz, velocities_m_per_s and true_velocities_m_per_s must be one shape, "
-            f"got shapes {frequencies_hz.shape}, {velocities_m_per_s.shape} and "
-            f"{true_velocities_m_per_s.shape}"
+            "frequencies_hz, velocities_m_per_s, velocity_stds_m_per_s and "
+            "true_velocities_m_per_s must be one shape, got shapes "
+            f"{frequencies_hz.shape}, {velocities_m_per_s.shape}, {velocity_stds_m_per_s.shape} "
+            f"and {true_velocities_m_per_s.shape}"
         )
     known = np.isfinite(true_velocities_m_per_s)
     covered = float(np.mean(np.isfinite(velocities_m_per_s[known]))) if known.any() else math.nan
-    scored = np.isfinite(velocities_m_per_s) & known
+    scored = np.isfinite(velocities_m_per_s) & np.isfinite(velocity_stds_m_per_s) & known
     if not scored.any():
-        return Mode0Score(median_error=math.nan, within_5=math.nan, covered=covered)
-    error = np.abs(velocities_m_per_s[scored] / true_velocities_m_per_s[scored] - 1)
+        return Mode0Score(
+            median_error=math.nan,
+            median_error_in_stds=math.nan,
+            within_stds=math.nan,
+            covered=covered,
+        )
+    off_m_per_s = np.abs(velocities_m_per_s[scored] - true_velocities_m_per_s[scored])
+    error_in_stds = off_m_per_s / velocity_stds_m_per_s[scored]
     return Mode0Score(
-        median_error=float(np.median(error)),
-        within_5=float(np.mean(error <= WITHIN_5)),
+        median_error=float(np.median(off_m_per_s / true_velocities_m_per_s[scored])),
+        median_error_in_stds=float(np.median(error_in_stds)),
+        within_stds=float(np.mean(error_in_stds <= WITHIN_STD)),
         covered=covered,
     )
 
 
-def windows_within_5(scores: Sequence[Mode0Score]) -> float:
-    """The share of a line's windows (their `mode_0_score`s) whose median mode 0 error is within 5
-    %. A window is within 5 % by the points its curve holds, however few: one picked at 3 of 46
-    frequencies, all right, is within 5 %, and its `covered` says how little of the truth it covers,
-    to be read beside this share. A window with no median error (NaN: nothing of its curve to score)
-    is not within 5 %: a window nothing was picked in is a miss, not a window left out. NaN for no
-    window."""
+def windows_within_stds(scores: Sequence[Mode0Score]) -> float:
+    """The share of a line's windows (their `mode_0_score`s) whose mode 0 is within its error
+    bars: its median error at most one std (half its points at least with the truth in their
+    bars). A window is within its bars by the points its curve holds, however few: one picked at 3
+    of 46 frequencies, all right, is within them, and its `covered` says how little of the truth it
+    covers, to be read beside this share. A window with no median error (NaN: nothing of its curve
+    to score) is not within: a window nothing was picked in is a miss, not a window left out. NaN
+    for no window."""
     if not scores:
         return math.nan
-    return sum(score.median_error <= WITHIN_5 for score in scores) / len(scores)
+    return sum(score.median_error_in_stds <= WITHIN_STD for score in scores) / len(scores)
 
 
 def mode_0_change(

@@ -29,7 +29,7 @@ from paco.synthetic.scoring import (
     mode_0_score,
     ridge_error,
     shear_velocity_score,
-    windows_within_5,
+    windows_within_stds,
 )
 from paco.synthetic.truth import LineTruth, line_truth
 from paco.workflow.images import WindowImage
@@ -40,42 +40,69 @@ NAN = math.nan
 
 FREQUENCIES_HZ = np.linspace(5, 50, 46)
 TRUE_M_PER_S = 200 + 1_000 / FREQUENCIES_HZ
+# Each point's error bar (its uncertainty, one std): 5 % of the truth.
+STDS_M_PER_S = 0.05 * TRUE_M_PER_S
 
 
-def test_mode_0_score_on_a_curve_5_percent_off() -> None:
-    s = mode_0_score(FREQUENCIES_HZ, TRUE_M_PER_S * 1.05, TRUE_M_PER_S)
-    # 1.05 * v / v - 1 is 0.05000000000000004 in floats: 5 % is within 5 %.
-    assert s.median_error == pytest.approx(0.05) and s.within_5 == pytest.approx(1.0)
+def mode_0_at(
+    velocities_m_per_s: np.ndarray,
+    true_m_per_s: np.ndarray = TRUE_M_PER_S,
+    stds_m_per_s: np.ndarray = STDS_M_PER_S,
+) -> Mode0Score:
+    """The mode 0 curve `velocities_m_per_s` scored at FREQUENCIES_HZ (mode_0_score)."""
+    return mode_0_score(FREQUENCIES_HZ, velocities_m_per_s, stds_m_per_s, true_m_per_s)
+
+
+def test_mode_0_score_on_a_curve_at_the_edge_of_its_bars() -> None:
+    s = mode_0_at(TRUE_M_PER_S * 1.05)
+    # 5 % off, its bars 5 % of the truth: one std, within (the floats round 0.05 / 0.05 up).
+    assert s.median_error == pytest.approx(0.05) and s.median_error_in_stds == pytest.approx(1.0)
+    assert s.within_stds == 1.0
+
+
+def test_each_point_is_judged_within_its_own_bar() -> None:
+    # 10 % off everywhere: within the bars of 20 % under 15 Hz, out of the bars of 2 % above.
+    stds_m_per_s = np.where(FREQUENCIES_HZ < 15, 0.2, 0.02) * TRUE_M_PER_S
+    s = mode_0_at(TRUE_M_PER_S * 1.1, stds_m_per_s=stds_m_per_s)
+    assert s.median_error == pytest.approx(0.1)
+    assert s.within_stds == pytest.approx(10 / 46)  # 5 to 14 Hz
+    assert s.median_error_in_stds == pytest.approx(5.0)  # 0.1 / 0.02, the points above
 
 
 def test_mode_0_score_counts_far_off_points_in_the_share_but_not_the_median() -> None:
     off = np.full(FREQUENCIES_HZ.size, 1.01)
     off[:6] = 1.5  # 6 of 46 points far off
-    s = mode_0_score(FREQUENCIES_HZ, TRUE_M_PER_S * off, TRUE_M_PER_S)
-    assert s.median_error == pytest.approx(0.01)
-    assert s.within_5 == pytest.approx(40 / 46)
-    just_over = mode_0_score(FREQUENCIES_HZ, TRUE_M_PER_S * 1.0501, TRUE_M_PER_S)
-    assert just_over.within_5 == 0.0  # just over is out
+    s = mode_0_at(TRUE_M_PER_S * off)
+    assert s.median_error == pytest.approx(0.01) and s.median_error_in_stds == pytest.approx(0.2)
+    assert s.within_stds == pytest.approx(40 / 46)
+    just_over = mode_0_at(TRUE_M_PER_S * 1.0501)
+    assert just_over.within_stds == 0.0  # just over its bar is out
 
 
 def test_mode_0_score_is_the_error_of_the_curve_over_the_truth_whichever_way_it_is_off() -> None:
-    too_slow = mode_0_score(FREQUENCIES_HZ, TRUE_M_PER_S * 0.9, TRUE_M_PER_S)
-    too_fast = mode_0_score(FREQUENCIES_HZ, TRUE_M_PER_S / 0.9, TRUE_M_PER_S)
+    too_slow = mode_0_at(TRUE_M_PER_S * 0.9)
+    too_fast = mode_0_at(TRUE_M_PER_S / 0.9)
     assert too_slow.median_error == pytest.approx(0.1)
+    assert too_slow.median_error_in_stds == pytest.approx(2.0)
     assert too_fast.median_error == pytest.approx(1 / 0.9 - 1)
-    exact = Mode0Score(median_error=0.0, within_5=1.0, covered=1.0)
-    assert mode_0_score(FREQUENCIES_HZ, TRUE_M_PER_S, TRUE_M_PER_S) == exact
+    exact = Mode0Score(median_error=0.0, median_error_in_stds=0.0, within_stds=1.0, covered=1.0)
+    assert mode_0_at(TRUE_M_PER_S) == exact
 
 
-def test_mode_0_score_leaves_out_the_points_where_either_curve_is_nan() -> None:
+def test_mode_0_score_leaves_out_the_points_where_the_curve_its_bar_or_the_truth_is_nan() -> None:
     velocities_m_per_s, true_m_per_s = TRUE_M_PER_S * 1.02, TRUE_M_PER_S.copy()
     velocities_m_per_s[:10] = NAN  # where nothing was picked
     true_m_per_s[40:] = NAN  # where the truth has no mode 0
-    s = mode_0_score(FREQUENCIES_HZ, velocities_m_per_s, true_m_per_s)  # 30 points, all 2 % off
-    assert s.median_error == pytest.approx(0.02) and s.within_5 == pytest.approx(1.0)
+    s = mode_0_at(velocities_m_per_s, true_m_per_s)  # 30 points, all 2 % off
+    assert s.median_error == pytest.approx(0.02) and s.within_stds == 1.0
     wrong = velocities_m_per_s.copy()
     wrong[10:30] = TRUE_M_PER_S[10:30] * 2
-    assert mode_0_score(FREQUENCIES_HZ, wrong, true_m_per_s).within_5 == pytest.approx(10 / 30)
+    assert mode_0_at(wrong, true_m_per_s).within_stds == pytest.approx(10 / 30)
+    # A pick with no bar is not judged, though it is picked: it covers the truth.
+    no_bars = STDS_M_PER_S.copy()
+    no_bars[10:30] = NAN
+    unjudged = mode_0_at(wrong, true_m_per_s, no_bars)
+    assert unjudged.within_stds == 1.0 and unjudged.covered == pytest.approx(30 / 40)
 
 
 def test_a_curve_picked_at_3_of_46_points_is_covered_at_3_of_46() -> None:
@@ -84,15 +111,15 @@ def test_a_curve_picked_at_3_of_46_points_is_covered_at_3_of_46() -> None:
     picked = [5, 20, 40]
     velocities_m_per_s = np.full(FREQUENCIES_HZ.size, NAN)
     velocities_m_per_s[picked] = TRUE_M_PER_S[picked]
-    s = mode_0_score(FREQUENCIES_HZ, velocities_m_per_s, TRUE_M_PER_S)
-    assert s.median_error == 0.0 and s.within_5 == 1.0
+    s = mode_0_at(velocities_m_per_s)
+    assert s.median_error == 0.0 and s.within_stds == 1.0
     assert s.covered == pytest.approx(3 / 46)
 
 
 def test_a_full_curve_is_covered_at_1_whatever_its_error() -> None:
-    assert mode_0_score(FREQUENCIES_HZ, TRUE_M_PER_S, TRUE_M_PER_S).covered == 1.0
+    assert mode_0_at(TRUE_M_PER_S).covered == 1.0
     # Covering is not being right.
-    assert mode_0_score(FREQUENCIES_HZ, TRUE_M_PER_S * 1.5, TRUE_M_PER_S).covered == 1.0
+    assert mode_0_at(TRUE_M_PER_S * 1.5).covered == 1.0
 
 
 def test_an_infinite_pick_is_no_pick_neither_covered_nor_scored() -> None:
@@ -100,9 +127,9 @@ def test_an_infinite_pick_is_no_pick_neither_covered_nor_scored() -> None:
     for no_pick in (math.inf, -math.inf, NAN):
         velocities_m_per_s = TRUE_M_PER_S * 1.02
         velocities_m_per_s[3] = no_pick
-        s = mode_0_score(FREQUENCIES_HZ, velocities_m_per_s, TRUE_M_PER_S)
+        s = mode_0_at(velocities_m_per_s)
         assert s.covered == pytest.approx(45 / 46)
-        assert s.within_5 == 1.0 and s.median_error == pytest.approx(0.02)
+        assert s.within_stds == 1.0 and s.median_error == pytest.approx(0.02)
 
 
 def test_a_nan_in_the_truth_is_not_counted_against_the_curve() -> None:
@@ -110,69 +137,87 @@ def test_a_nan_in_the_truth_is_not_counted_against_the_curve() -> None:
     true_m_per_s[40:] = NAN  # no mode 0 on the last 6 of 46 points
     stopping = TRUE_M_PER_S.copy()
     stopping[40:] = NAN  # the curve stops where the truth does
-    assert mode_0_score(FREQUENCIES_HZ, stopping, true_m_per_s).covered == 1.0
+    assert mode_0_at(stopping, true_m_per_s).covered == 1.0
     # Picked where there is no truth: no more.
-    assert mode_0_score(FREQUENCIES_HZ, TRUE_M_PER_S, true_m_per_s).covered == 1.0
+    assert mode_0_at(TRUE_M_PER_S, true_m_per_s).covered == 1.0
     skipping = stopping.copy()
     skipping[:10] = NAN  # skips 10 of the 40 points the truth has
-    assert mode_0_score(FREQUENCIES_HZ, skipping, true_m_per_s).covered == pytest.approx(30 / 40)
+    assert mode_0_at(skipping, true_m_per_s).covered == pytest.approx(30 / 40)
 
 
 def test_mode_0_score_with_no_point_left_has_no_error() -> None:
     # A curve that picked nothing: no error to give, and none of the truth covered.
-    picked_nothing = mode_0_score(FREQUENCIES_HZ, np.full(FREQUENCIES_HZ.size, NAN), TRUE_M_PER_S)
-    assert math.isnan(picked_nothing.median_error) and math.isnan(picked_nothing.within_5)
+    picked_nothing = mode_0_at(np.full(FREQUENCIES_HZ.size, NAN))
+    for error in (
+        picked_nothing.median_error,
+        picked_nothing.median_error_in_stds,
+        picked_nothing.within_stds,
+    ):
+        assert math.isnan(error)
     assert picked_nothing.covered == 0.0
     # No finite truth: nothing to score, and nothing to cover.
+    nothing = FREQUENCIES_HZ[:0]
     for s in (
-        mode_0_score(FREQUENCIES_HZ, TRUE_M_PER_S, np.full(FREQUENCIES_HZ.size, NAN)),
-        mode_0_score(FREQUENCIES_HZ[:0], FREQUENCIES_HZ[:0], FREQUENCIES_HZ[:0]),
+        mode_0_at(TRUE_M_PER_S, np.full(FREQUENCIES_HZ.size, NAN)),
+        mode_0_score(nothing, nothing, nothing, nothing),
     ):
-        assert math.isnan(s.median_error) and math.isnan(s.within_5) and math.isnan(s.covered)
+        assert math.isnan(s.median_error) and math.isnan(s.within_stds) and math.isnan(s.covered)
 
 
 def test_mode_0_score_is_refused_curves_that_are_not_at_the_same_frequencies() -> None:
-    for frequencies_hz, velocities_m_per_s, true_m_per_s in (
-        (FREQUENCIES_HZ, TRUE_M_PER_S[:-1], TRUE_M_PER_S),
-        (FREQUENCIES_HZ, TRUE_M_PER_S, TRUE_M_PER_S[:-1]),
-        (FREQUENCIES_HZ[:-1], TRUE_M_PER_S, TRUE_M_PER_S),
+    for frequencies_hz, velocities_m_per_s, stds_m_per_s, true_m_per_s in (
+        (FREQUENCIES_HZ, TRUE_M_PER_S[:-1], STDS_M_PER_S, TRUE_M_PER_S),
+        (FREQUENCIES_HZ, TRUE_M_PER_S, STDS_M_PER_S[:-1], TRUE_M_PER_S),
+        (FREQUENCIES_HZ, TRUE_M_PER_S, STDS_M_PER_S, TRUE_M_PER_S[:-1]),
+        (FREQUENCIES_HZ[:-1], TRUE_M_PER_S, STDS_M_PER_S, TRUE_M_PER_S),
     ):
         with pytest.raises(ValueError, match="must be one shape"):
-            mode_0_score(frequencies_hz, velocities_m_per_s, true_m_per_s)
+            mode_0_score(frequencies_hz, velocities_m_per_s, stds_m_per_s, true_m_per_s)
 
 
-def test_the_share_of_windows_within_5_percent_counts_their_median_errors() -> None:
+def test_the_share_of_windows_within_their_bars_counts_their_median_errors() -> None:
     scores = [
-        mode_0_score(FREQUENCIES_HZ, TRUE_M_PER_S * 1.01, TRUE_M_PER_S),
-        # 5 % off, as the points are.
-        mode_0_score(FREQUENCIES_HZ, TRUE_M_PER_S * 1.05, TRUE_M_PER_S),
-        mode_0_score(FREQUENCIES_HZ, TRUE_M_PER_S * 1.2, TRUE_M_PER_S),
-        mode_0_score(FREQUENCIES_HZ, TRUE_M_PER_S * 0.7, TRUE_M_PER_S),
+        mode_0_at(TRUE_M_PER_S * 1.01),
+        # At the edge of its bars, as the points are.
+        mode_0_at(TRUE_M_PER_S * 1.05),
+        mode_0_at(TRUE_M_PER_S * 1.2),
+        mode_0_at(TRUE_M_PER_S * 0.7),
     ]
-    assert windows_within_5(scores) == pytest.approx(0.5)
+    assert windows_within_stds(scores) == pytest.approx(0.5)
 
 
-def test_a_window_with_no_median_error_is_not_within_5_percent() -> None:
+def test_a_window_is_within_its_bars_where_its_median_point_is() -> None:
+    # 10 % off everywhere, the first points' bars 20 %, the others' 2 %: with 25 of 46 points
+    # within their bars the window is within, with 21 it is not.
+    def bars_wide_at(count: int) -> np.ndarray:
+        return np.where(np.arange(FREQUENCIES_HZ.size) < count, 0.2, 0.02) * TRUE_M_PER_S
+
+    mostly = mode_0_at(TRUE_M_PER_S * 1.1, stds_m_per_s=bars_wide_at(25))
+    mostly_not = mode_0_at(TRUE_M_PER_S * 1.1, stds_m_per_s=bars_wide_at(21))
+    assert windows_within_stds([mostly]) == 1.0 and windows_within_stds([mostly_not]) == 0.0
+
+
+def test_a_window_with_no_median_error_is_not_within_its_bars() -> None:
     # A window nothing was picked in is a miss, not a window left out.
-    empty = mode_0_score(FREQUENCIES_HZ, np.full(FREQUENCIES_HZ.size, NAN), TRUE_M_PER_S)
-    full = mode_0_score(FREQUENCIES_HZ, TRUE_M_PER_S, TRUE_M_PER_S)
-    assert windows_within_5([full, empty]) == pytest.approx(0.5)
-    assert windows_within_5([empty]) == 0.0
+    empty = mode_0_at(np.full(FREQUENCIES_HZ.size, NAN))
+    full = mode_0_at(TRUE_M_PER_S)
+    assert windows_within_stds([full, empty]) == pytest.approx(0.5)
+    assert windows_within_stds([empty]) == 0.0
 
 
-def test_a_window_is_within_5_percent_by_the_points_its_curve_holds_whatever_it_covers() -> None:
-    # Within 5 % says nothing of the stretches skipped: a step that must not reward skipping
-    # reads each window's `covered` beside the share.
+def test_a_window_is_within_its_bars_by_the_points_its_curve_holds_whatever_it_covers() -> None:
+    # Within its bars says nothing of the stretches skipped: a step that must not reward
+    # skipping reads each window's `covered` beside the share.
     picked = [5, 20, 40]
     velocities_m_per_s = np.full(FREQUENCIES_HZ.size, NAN)
     velocities_m_per_s[picked] = TRUE_M_PER_S[picked]
-    sparse = mode_0_score(FREQUENCIES_HZ, velocities_m_per_s, TRUE_M_PER_S)
-    assert windows_within_5([sparse]) == 1.0
+    sparse = mode_0_at(velocities_m_per_s)
+    assert windows_within_stds([sparse]) == 1.0
     assert sparse.covered == pytest.approx(3 / 46)
 
 
 def test_the_share_of_no_windows_is_nan() -> None:
-    assert math.isnan(windows_within_5([]))
+    assert math.isnan(windows_within_stds([]))
 
 
 # --- the window length
