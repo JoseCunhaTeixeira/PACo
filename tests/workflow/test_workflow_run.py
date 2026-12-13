@@ -13,7 +13,10 @@ from sigpipe.algorithms.dispersion.sections import pseudo_section
 from sigpipe.applications.line.folder import (
     ERROR_LOG_FILE,
     IMAGE_FILE,
+    RECORDS_FOLDER,
+    UNMUTED_FILE,
     being_computed,
+    record_folder,
     window_folders,
     xmid_of,
 )
@@ -25,7 +28,7 @@ from sigpipe.applications.line.runner import RunFailed, process_windows
 from sigpipe.objects.acquisition.profile import Profile
 from sigpipe.objects.acquisition.window import Exclusions, Window
 from sigpipe.pipelines.steps.dispersion import DispersionPhaseShift
-from sigpipe.pipelines.steps.records import SliceSegments
+from sigpipe.pipelines.steps.records import Mute, Shift, SliceSegments
 from sigpipe.running.tasks import Stopped
 from stored_lines import short_line
 from workflow_lines import RECEIVER_COUNT, WORKERS, Lines
@@ -35,6 +38,7 @@ from paco.workflow import run as running
 from paco.workflow.picking import pick_mode_0
 from paco.workflow.record import Choice, read_workflow_record
 from paco.workflow.run import run_line
+from paco.workflow.shots import SHOTS_FOLDER
 
 
 def _runs_folder(tmp_path: Path) -> Path:
@@ -55,6 +59,19 @@ def test_a_line_runs_end_to_end(lines: Lines, tmp_path: Path) -> None:
     chosen = next(choice for choice in run.line if choice.setting == "windowing.receiver_count")
     assert manifest.processing.windowing.receiver_count == int(chosen.value)
     assert all((folder / record.folder).is_dir() for record in manifest.records)
+    # Each shot its own trigger and mute, with their reasons; its scratch pass gone.
+    record_steps = manifest.processing.record_steps
+    assert set(record_steps) == set(run.records) == {record.name for record in manifest.records}
+    for name, steps in record_steps.items():
+        assert isinstance(steps.steps[0], Shift) and steps.steps[0].trigger_time_s is not None
+        assert run.records[name][0].setting == "shift.trigger_time_s"
+        mute = steps.first(Mute)
+        settings = {choice.setting for choice in run.records[name]}
+        assert (mute is None) == ("muting" in settings)
+        assert (
+            mute is None or (record_folder(folder / RECORDS_FOLDER, name) / UNMUTED_FILE).exists()
+        )
+    assert not (folder / SHOTS_FOLDER).exists()
     imaged = [window for window in manifest.windows if window.status == "succeeded"]
     assert imaged and all((folder / window.folder / IMAGE_FILE).exists() for window in imaged)
     assert any(load_curves(folder / window.folder) for window in imaged)
@@ -225,6 +242,23 @@ def test_a_run_stopped_before_its_windows_leaves_nothing(
     with pytest.raises(Stopped):
         run_line(preset(ProcessingMode.ACTIVE), lines["active"][2], runs_folder, workers=WORKERS)
     assert list(runs_folder.iterdir()) == []
+
+
+@pytest.mark.parametrize("own", ["shift", "record_steps"])
+def test_a_processing_shifting_or_muting_a_record_is_refused(
+    own: str, lines: Lines, tmp_path: Path
+) -> None:
+    runs_folder = _runs_folder(tmp_path)
+    processing = preset(ProcessingMode.ACTIVE)
+    shifted = processing.records.replace(steps=(Shift(), *processing.records.steps))
+    given = (
+        processing.replace(records=shifted)
+        if own == "shift"
+        else processing.replace(record_steps={"1.mseed": shifted})
+    )
+    with pytest.raises(ValueError, match=r"trigger and mute \(shift, muting\) are the workflow's"):
+        run_line(given, lines["active"][2], runs_folder, workers=WORKERS)
+    assert not runs_folder.exists()
 
 
 def test_a_line_too_short_for_a_window_is_refused_before_its_run(

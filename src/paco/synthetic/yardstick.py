@@ -30,7 +30,7 @@ line's windows with room: the harness's grid, the same for every image it scores
 step chooses (step 5 chooses the band and the grid)."""
 
 import math
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 from pathlib import Path
 
 import numpy as np
@@ -42,10 +42,13 @@ from sigpipe.applications.line.processing import ProcessingMode
 from sigpipe.objects.acquisition.window import Window, Windowing
 from sigpipe.objects.measures.limits import SignalLimits
 from sigpipe.objects.model import Float32Array, Float64Array, Model
+from sigpipe.pipelines.pipeline import Pipeline
 from sigpipe.pipelines.steps.dispersion import DispersionPhaseShift
+from sigpipe.pipelines.steps.files import Plot, Save
 
 from paco.presets import preset
 from paco.synthetic import scoring
+from paco.synthetic.library import sheet_window_receiver_count
 from paco.synthetic.lines import MadeLine, read_line, source_band_hz
 from paco.workflow.images import ACTIVE_STACKINGS, Stacking, WindowImage, window_image
 from paco.workflow.reading import RidgeReading, choose_line_length, read_ridge
@@ -367,6 +370,25 @@ def _mean_error(line: _Line, window_receiver_count: int, xmids_m: Sequence[float
     every shot to its reach."""
     windows = _windows_at(line, window_receiver_count, xmids_m)
     return float(np.mean([_error(line, window, _image(line, window)) for window in windows]))
+
+
+def records_error(folder: Path, steps_of: Callable[[str], Pipeline]) -> float:
+    """Mode 0's mean error on the images of the line made in `folder`, each record run through
+    its steps, `steps_of(<its file's name>)` (nothing saved nor drawn): at the sheet's window
+    length (sheet_window_receiver_count), at each of its xmids, every shot out to the line's
+    reach."""
+    line = _prepared(folder)
+    records: dict[str, Float32Array] = {}
+    for name, stream in line.made.records.items():
+        steps = steps_of(name)
+        computing = tuple(step for step in steps.steps if not isinstance(step, Save | Plot))
+        (made,) = steps.replace(steps=computing).run([stream])
+        records[name] = np.asarray(made.amplitudes, np.float32)
+    scored = line.replace(records=records)
+    count = sheet_window_receiver_count(line.receiver_x_m.size)
+    built = build_windows(line.made.profile, Windowing(receiver_count=count))
+    windows = _windows_at(line, count, [window.xmid_m for window in built])
+    return float(np.mean([_error(scored, window, _image(scored, window)) for window in windows]))
 
 
 def code_score(folder: Path, stick: LineYardstick, held_out: Path) -> CodeScore:

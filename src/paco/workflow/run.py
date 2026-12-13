@@ -1,6 +1,6 @@
-"""A line's run end to end, as the workflow makes it (the skeleton: step 1's windows, PAC's
-defaults elsewhere): its records preprocessed, the line's window length, each window's shot range,
-the images and each window's mode 0, in a run folder PAC's pages open (sigpipe's run.json, records/,
+"""A line's run end to end, as the workflow makes it (the skeleton: step 1's windows and step 2's
+shots, PAC's defaults elsewhere): each shot's trigger and mute, its records preprocessed, the
+line's window length, each window's shot range, the images and each window's mode 0, in a run folder PAC's pages open (sigpipe's run.json, records/,
 xmid_<x>/ and their picks, the line saved with its figures), the workflow's choices and failures
 in workflow.json."""
 
@@ -20,7 +20,7 @@ from sigpipe.applications.line.manifest import (
     WindowOutcome,
 )
 from sigpipe.applications.line.measuring import measured_reach_m, record_reports
-from sigpipe.applications.line.processing import LineProcessing, check_line
+from sigpipe.applications.line.processing import LineProcessing, check_line, muted
 from sigpipe.applications.line.products import save_line, save_line_figures
 from sigpipe.applications.line.runner import (
     RunFailed,
@@ -30,7 +30,7 @@ from sigpipe.applications.line.runner import (
     write_manifest,
 )
 from sigpipe.io.profile_folder import read_profile
-from sigpipe.objects.acquisition.profile import Profile
+from sigpipe.objects.acquisition.profile import Profile, ProfileKind
 from sigpipe.objects.acquisition.window import Exclusions
 from sigpipe.objects.measures.limits import SignalLimits
 from sigpipe.pipelines.steps.dispersion import DispersionPhaseShift
@@ -40,6 +40,7 @@ from sigpipe.running.tasks import Stopped, check
 from paco.presets import preset
 from paco.workflow.picking import pick_mode_0
 from paco.workflow.record import Choice, Failure, WorkflowRun, write_workflow_record
+from paco.workflow.shots import with_shots
 from paco.workflow.windows import at_length, line_length, own_ranges, slicing_choices
 
 # Whose versions run.json records beside sigpipe's.
@@ -68,8 +69,8 @@ def run_line(
     """The profile in `profile_folder` run end to end by `processing`, on `workers` processes, in a
     new run folder of `runs_folder` (its profile's runs); its record, written there as
     workflow.json. `processing` is PACo's preset for its mode (paco.presets) with the user's
-    settings: none of those the workflow chooses (CHOSEN) may differ from the preset's, else
-    ValueError. It is checked against the profile before anything runs (check_line: ValueError,
+    settings: none of those the workflow chooses (CHOSEN) may differ from the preset's, nor may
+    it shift or mute a record (each shot's, the workflow's), else ValueError. It is checked against the profile before anything runs (check_line: ValueError,
     every problem a line).
 
     A record or a window that fails does not stop the run: a failed record is left out of the
@@ -134,6 +135,11 @@ def _run(
 
     try:
         manifest()
+        shots: dict[str, tuple[Choice, ...]] = {}
+        if profile.kind == ProfileKind.ACTIVE:
+            processing, shots = with_shots(
+                processing, profile, profile_folder, run_folder, workers, stop
+            )
         records = preprocess_records(
             processing, profile, profile_folder, run_folder, workers, stop=stop
         )
@@ -194,6 +200,7 @@ def _run(
             run_id=run_id,
             line=tuple(line),
             windows={folder: (*ranges.get(folder, ()), *made) for folder, made in picks.items()},
+            records=shots,
             failures=_failures(records, outcomes),
         )
         write_workflow_record(run, run_folder)
@@ -210,7 +217,12 @@ def _run(
 
 def _refuse_chosen(processing: LineProcessing) -> None:
     """ValueError naming a setting the workflow chooses (CHOSEN) that `processing` sets other than
-    its mode's preset does."""
+    its mode's preset does, or for a record's shift or mute (each shot's, the workflow's)."""
+    if processing.record_steps or muted(processing.records):
+        raise ValueError(
+            "Each shot's trigger and mute (shift, muting) are the workflow's choice: leave them out, "
+            f"as the {processing.mode} preset does."
+        )
     ours = _chosen(preset(processing.mode))
     for setting, value in _chosen(processing).items():
         preset_value = ours[setting]
