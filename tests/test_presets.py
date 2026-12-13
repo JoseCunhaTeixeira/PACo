@@ -99,8 +99,8 @@ def test_an_uneven_passive_window_is_refused_by_the_fk_selection_saying_what_to_
     outcome = _window_outcome(preset(ProcessingMode.PASSIVE), profile_folder, tmp_path, 0, excluded)
 
     assert outcome.status == "failed" and outcome.error is not None
-    assert "the f-k selection needs evenly spaced receivers" in outcome.error
-    assert "include the trace again, or select the segments otherwise" in outcome.error
+    assert "The FK selection needs evenly spaced receivers" in outcome.error
+    assert "Include the trace again, or select the segments another way" in outcome.error
 
 
 @pytest.mark.parametrize("mode", [ProcessingMode.PASSIVE_ACTIVE, ProcessingMode.PASSIVE])

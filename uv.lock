@@ -1316,7 +1316,7 @@ wheels = [
 [[package]]
 name = "sigpipe"
 version = "1.0.0"
-source = { git = "https://github.com/JoseCunhaTeixeira/sigpipe#8fcf3985a9b86cda2833052bb2d48bb8ce17edf2" }
+source = { git = "https://github.com/JoseCunhaTeixeira/sigpipe#acf77498bc705c6a447dee5bb7e054099db0e86b" }
 dependencies = [
     { name = "h5py" },
     { name = "matplotlib" },
