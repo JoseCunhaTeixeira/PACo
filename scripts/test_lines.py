@@ -1,13 +1,14 @@
 """The workflow's stored test lines (tests/lines): one small active line and its clean twin, each
 a profile folder sigpipe reads (read_profile) with its description and what it drew (line.yaml,
 drawn.json): sigpipe's files alone, no truth (the tests make it from the description: `made_lines`,
-tests/conftest.py). SPECFEM2D takes minutes to model a line, so the tests read them stored and
-model nothing; this makes them again, only where the description or the physics changes:
+tests/conftest.py) and no meshes (no test reads them). SPECFEM2D takes minutes to model a line,
+so the tests read them stored and model nothing; this makes them again, only where the
+description or the physics changes:
 
     uv run --no-sync python scripts/test_lines.py [--workers W]
 
-The line's ground is one column, run axisymmetric: one SPECFEM2D run for every shot. The clean
-twin reads the same run. A folder that exists is left as it is (remove it to make its line
+The line's ground is one column: one SPECFEM2D run (under C-PML) for every shot. The clean twin
+reads the same run. A folder that exists is left as it is (remove it to make its line
 again)."""
 
 import argparse
@@ -53,7 +54,7 @@ ACTIVE = LineDescription(
     record=Recording(duration_s=1.5, sampling_frequency_hz=500.0, quantity="displacement"),
     source=ShotSource(wavelet=BandWavelet(min_frequency_hz=5.0, max_frequency_hz=50.0)),
     noise=LineNoise(snr_db=20.0),
-    specfem2d=Specfem2D(geometry="axisymmetric", source_type="vertical"),
+    specfem2d=Specfem2D(geometry="plane_strain", source_type="vertical"),
     seed=1,
 )
 # Each stored line by the name of its folder.
@@ -71,7 +72,7 @@ def main() -> None:
             continue
         started_s = time.perf_counter()
         model = model_line(description, args.workers, lambda done, total: print(f"{done}/{total}"))
-        write_line(model, folder)
+        write_line(model.replace(meshes=()), folder)
         print(f"{name}: made in {time.perf_counter() - started_s:.0f} s", flush=True)
 
 

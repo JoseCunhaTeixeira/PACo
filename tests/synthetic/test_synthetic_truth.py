@@ -276,8 +276,10 @@ def ridge_errors(
     folder: Path, record: str, receivers: slice, band_hz: tuple[float, float]
 ) -> np.ndarray:
     """The error |picked / true - 1| at each frequency of `band_hz` of the phase-shift image of
-    `record` over the stored line's `receivers`: the velocity of its highest energy against the
-    truth's mode 0 under those receivers."""
+    `record` over the stored line's `receivers`: the velocity of its highest energy, from 100 m/s,
+    against the truth's mode 0 under those receivers. Its ground's slowest wave, its top layer's
+    Rayleigh wave, travels at about 165 m/s; slower, the image holds mode 0's spatial alias alone
+    (52 to 59 m/s from 35 Hz up, the receivers 2 m apart), as high as mode 0 itself."""
     made = read_line(folder)
     x_m = made.receiver_positions_m[receivers]
     shot_m = next(shot.position_m for shot in made.drew.shots if shot.record == record)
@@ -287,9 +289,9 @@ def ridge_errors(
         np.abs(x_m - shot_m),
         min_frequency_hz=band_hz[0],
         max_frequency_hz=band_hz[1],
-        min_velocity_m_per_s=50.0,
+        min_velocity_m_per_s=100.0,
         max_velocity_m_per_s=1_000.0,
-        velocity_count=1_901,
+        velocity_count=1_801,
     )
     picked_m_per_s = velocities_m_per_s[energies.argmax(axis=1)]
     true_m_per_s = made.truth.mode_0_under(float(x_m[0]), float(x_m[-1]), frequencies_hz)
@@ -300,7 +302,7 @@ def ridge_errors(
 def test_a_records_image_follows_the_true_mode_0(name: str, made_lines: dict[str, Path]) -> None:
     # The records and the truth are one model: a shot's phase-shift image over the whole array has
     # its ridge on the mode 0 the truth gives for the array, from 10 to 40 Hz. Measured on the five
-    # shots of both lines: the median error 0.16 to 0.65 %; the bar, 1 %.
+    # shots of both lines: the median error 0.18 to 0.46 %; the bar, 1 %.
     folder = made_lines[name]
     for record in read_line(folder).records:
         errors = ridge_errors(folder, record, slice(None), (10.0, 40.0))
@@ -312,7 +314,6 @@ def test_the_far_half_of_an_end_shots_array_follows_the_true_mode_0_too(
     name: str, made_lines: dict[str, Path]
 ) -> None:
     # Receivers 12 to 23 of the shot 44 to 66 m off the line's start, from 25 to 45 Hz: the median
-    # error 0.22 and 0.19 % on the two lines, 100 and 97 % of the frequencies within 5 % (the clean
-    # line holds one mispick, far off); the bars, 1 % and 95 %.
+    # error 0.37 and 0.36 % on the two lines, every frequency within 5 %; the bars, 1 % and 95 %.
     errors = ridge_errors(made_lines[name], "1.mseed", slice(12, 24), (25.0, 45.0))
     assert np.median(errors) < 0.01 and np.mean(errors <= 0.05) >= 0.95

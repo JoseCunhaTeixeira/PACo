@@ -1,6 +1,7 @@
 ground:
   kind: column
   column:
+    kind: column
     thicknesses_m:
     - 4.0
     - 1000.0
@@ -23,11 +24,14 @@ receivers:
   positions_m: null
   count: 24
   spacing_m: 2.0
+  depths_m: null
 shots:
   every: 6
   between: false
+  end_spacing_count: null
   positions_m: null
   times_s: null
+  depths_m: null
 record:
   duration_s: 1.5
   sampling_frequency_hz: 500.0
@@ -49,12 +53,13 @@ noise:
   clean: false
   draw: 0
 specfem2d:
-  geometry: axisymmetric
+  geometry: plane_strain
   source_type: vertical
   absorbing_boundary: c-pml
   bulk_quality_factor: null
   standard_linear_solid_count: 3
   points_per_wavelength: 5.0
+  meshing: free
   time_step_s: null
   pml_element_count: 4
   max_pml_stretching: 5.0
