@@ -25,7 +25,16 @@ from paco.llm.protocol import Ending, Reply, ToolCall
 from paco.prompts import prompt
 
 # The workflow's tools, PACo's server's.
-TOOLS = {"profiles", "settings", "run_workflow", "run_status", "stop_run", "runs", "invert_petro"}
+TOOLS = {
+    "profiles",
+    "settings",
+    "run_workflow",
+    "run_status",
+    "stop_run",
+    "runs",
+    "invert_petro",
+    "guide",
+}
 
 # A tool's result as the conversation carries it (as_data): its tool, and the result.
 DATA = re.compile(r'<data from="([^"]*)">\n(.*)\n</data>', re.DOTALL)

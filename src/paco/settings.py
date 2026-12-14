@@ -26,6 +26,9 @@ class Settings(BaseSettings):
     modeling_dir: Path = Path("/data/modeling")
     processing_dir: Path = Path("/data/processing")
     silex_models_dir: Path = Path("/data/silex_models")
+    # PAC's user guide, a `## ` section a page of PAC (paco.guide), which the chat reads; PAC sets
+    # it to its own. None: no guide (PACo's own image).
+    guide_file: Path | None = None
     # The worker processes a run takes, its windows computed in parallel.
     workers: int = Field(default=1, ge=1)
 

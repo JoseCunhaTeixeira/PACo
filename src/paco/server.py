@@ -26,6 +26,7 @@ from sigpipe.running.tasks import Stopped
 
 from paco import folders, logs, prompts, stopping
 from paco.folders import RunSummary, SoilsSummary
+from paco.guide import section
 from paco.jobs import JOBS, Job, Running, wait
 from paco.settings import Settings, get_settings
 from paco.workflow.run import run_line
@@ -204,6 +205,21 @@ def invert_petro(
         lambda: folders.invert_soils(run_folder, model, configured.workers, job.stop, job.tell),
     )
     return _waited(job, ctx)
+
+
+@server.tool(annotations=READS)
+@_tool_errors
+def guide(
+    page: Annotated[
+        str,
+        Field(
+            description="A page as PAC's menu names it (one two apps share with its app's: "
+            "Processing's Visualization), AI agent, or Your data."
+        ),
+    ],
+) -> str:
+    """A page of PAC's user guide: what it is for, its steps and controls, where its results go."""
+    return section(get_settings().guide_file, page)
 
 
 def _waited(job: Job, ctx: Context) -> Outcome:

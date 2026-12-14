@@ -345,6 +345,28 @@ def test_a_window_in_metres_off_the_spacing_is_refused_naming_the_nearest(pac: P
     assert not (pac / "processing").exists()
 
 
+def test_the_guide_gives_a_page_of_pac_s_guide(pac: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    guide = pac / "guide.md"
+    guide.write_text("# PAC's guide\n\n## Your data\n\nRecords in data/records.\n", "utf-8")
+    monkeypatch.setenv("PACO_GUIDE_FILE", str(guide))
+    get_settings.cache_clear()
+
+    assert _answer(_call("guide", {"page": "your data"})) == "Records in data/records."
+    refused = _refusal(_call("guide", {"page": "Drawing"}))
+    assert refused == "No page 'Drawing' in PAC's guide. Its pages: Your data."
+
+
+@pytest.mark.usefixtures("pac")
+def test_no_guide_is_said_by_the_guide_tool(monkeypatch: pytest.MonkeyPatch) -> None:
+    # PACo's own image names none: only PAC gives its guide.
+    monkeypatch.delenv("PACO_GUIDE_FILE", raising=False)
+    get_settings.cache_clear()
+
+    assert _refusal(_call("guide", {"page": "Your data"})) == (
+        "The host gave PACo no guide to PAC's pages."
+    )
+
+
 @pytest.mark.usefixtures("pac")
 def test_a_profile_runs_end_to_end_into_its_summary(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(inversion, "SAMPLING", SHORT_SAMPLING)
