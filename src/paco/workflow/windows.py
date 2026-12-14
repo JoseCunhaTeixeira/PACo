@@ -28,6 +28,8 @@ from sigpipe.objects.acquisition.window import Exclusions, Window, Windowing
 from sigpipe.objects.dispersion.dispersion import WaveType
 from sigpipe.objects.measures.limits import SignalLimits
 from sigpipe.objects.model import Model
+from sigpipe.pipelines.pipeline import Pipeline
+from sigpipe.pipelines.step import Step
 from sigpipe.pipelines.steps.records import SliceSegments
 
 from paco.workflow.images import from_dispersion_image
@@ -152,10 +154,14 @@ def at_length(
     slicing = sized_slicing(
         window_receiver_count, profile, SignalLimits().min_group_velocity_m_per_s
     )
-    steps = tuple(
-        slicing if isinstance(step, SliceSegments) else step for step in sized.windows.steps
+    return sized.replace(windows=with_step(sized.windows, slicing))
+
+
+def with_step(pipeline: Pipeline, step: Step) -> Pipeline:
+    """`pipeline` with `step` in place of its step of the same kind."""
+    return pipeline.replace(
+        steps=tuple(step if type(one) is type(step) else one for one in pipeline.steps)
     )
-    return sized.replace(windows=sized.windows.replace(steps=steps))
 
 
 def slicing_choices(processing: LineProcessing) -> tuple[Choice, ...]:
@@ -343,8 +349,11 @@ def _geometry(window: Window, profile: Profile) -> tuple[float | None, float]:
 
 
 # The segments a passive window's line is sliced into: the slowest wave crosses the window this
-# many times in one segment.
-SEGMENT_CROSSINGS = 10.0
+# many times in one segment. On ge_passive_p1's tuning recordings (1001 to 1008), at 7 to 13
+# receivers, each window's f-k selection its own (paco.workflow.passive), 5 crossings read clean at
+# more xmids than 10 (0.38 against 0.22 on average; its check recordings 0.37 against 0.30), 10
+# only at 7 receivers (0.37 against 0.32; 0.46 against 0.42) (step 4's probes).
+SEGMENT_CROSSINGS = 5.0
 
 
 def sized_slicing(

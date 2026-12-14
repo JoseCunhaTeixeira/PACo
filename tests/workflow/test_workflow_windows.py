@@ -306,18 +306,18 @@ def test_a_passive_active_range_whose_shots_are_left_out_keeps_the_windows_shots
 
 
 def test_the_length_trial_slices_each_length_as_its_window_asks() -> None:
-    # 15 receivers 1.5 m apart, 21 m: at 80 m/s ten crossings make 2.62 s; 61 receivers would ask
-    # 11.25 s, held to the shortest record's 10 s.
+    # 15 receivers 1.5 m apart, 21 m: at 80 m/s five crossings make 1.31 s; 61 receivers would ask
+    # 5.62 s, held to the shortest record's 5 s.
     profile = SimpleNamespace(
         receivers=[SimpleNamespace(x_m=1.5 * k) for k in range(96)],
-        records=[SimpleNamespace(duration_s=10.0)],
+        records=[SimpleNamespace(duration_s=5.0)],
     )
 
     def sized(window_receiver_count: int) -> SliceSegments:
         return sized_slicing(window_receiver_count, profile, 80.0)  # pyright: ignore[reportArgumentType]
 
-    assert sized(15) == SliceSegments(segment_duration_s=2.62, segment_step_s=2.62)
-    assert sized(61) == SliceSegments(segment_duration_s=10.0, segment_step_s=10.0)
+    assert sized(15) == SliceSegments(segment_duration_s=1.31, segment_step_s=1.31)
+    assert sized(61) == SliceSegments(segment_duration_s=5.0, segment_step_s=5.0)
 
 
 def test_a_passive_lines_segments_are_sized_to_each_length(test_records_dir: Path) -> None:

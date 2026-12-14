@@ -7,7 +7,7 @@ import numpy as np
 import pytest
 from sigpipe.algorithms.acquisition.windowing import build_windows
 from sigpipe.algorithms.dispersion.imaging.phase_shift import phase_shift
-from sigpipe.applications.line.processing import read_record, window_records
+from sigpipe.applications.line.processing import ProcessingMode, read_record, window_records
 from sigpipe.io.profile_folder import read_profile
 from sigpipe.objects.acquisition.acquisition import LinearAcquisition
 from sigpipe.objects.acquisition.profile import Profile
@@ -23,6 +23,7 @@ from sigpipe.pipelines.steps.records import (
 )
 from stored_lines import ACTIVE
 
+from paco.presets import preset
 from paco.workflow.images import from_dispersion_image, window_image
 from paco.workflow.windows import at_xmid, with_shot_range
 
@@ -114,10 +115,13 @@ def test_a_passive_active_window_is_imaged_from_its_shots_correlations(
         passive_active=True,
     )  # fmt: skip
 
-    # PAC's pipeline: each shot's gather correlated with the receiver nearest its shot, the
-    # correlations stacked (PAC's step, or linearly), then the phase shift from the first.
+    # PAC's pipeline: each shot's gather tapered as the preset tapers it and correlated with the
+    # receiver nearest its shot, the correlations stacked (PAC's step, or linearly), then the
+    # phase shift from the first.
     stack = StackPhaseWeighted(coherence_power=2) if stacking == "phase_weighted" else StackLinear()
-    correlating = Pipeline(steps=(ApodizeHanning(taper_fraction=0.1), CorrelateActiveShot(), stack))
+    taper = preset(ProcessingMode.PASSIVE_ACTIVE).windows.first(ApodizeHanning)
+    assert taper is not None
+    correlating = Pipeline(steps=(taper, CorrelateActiveShot(), stack))
     (stacked,) = correlating.run(window_records(window, streams))
     window_x_m = x_m[np.array(window.receiver_indices)]
     _, _, expected = phase_shift(

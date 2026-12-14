@@ -1,12 +1,13 @@
 """Step 2's scores: each shot's trigger and mute as the workflow chooses them (its scratch pass,
 paco.workflow.shots.with_shots) on lines PAC's Modeling page made, against their truth: each
-trigger's error, and mode 0's error on the images (paco.synthetic.yardstick.records_error)
-without step 2 (the preset's records), with it, and with its mutes on the true triggers.
+trigger's error, and mode 0's error on the images (paco.synthetic.yardstick.records_error, active
+or passive-active: its shots imaged through their correlations) without step 2 (the preset's
+records), with it, and with its mutes on the true triggers.
 
-    uv run --no-sync python scripts/step2_scores.py OUT LINE... [--workers W]
+    uv run --no-sync python scripts/step2_scores.py OUT LINE... [--mode M] [--workers W]
 
-LINE a line's records folder (data/modeling/<line>/records); writes OUT/<line>.json and prints a
-row a line, W lines at a time (8 by default).
+LINE a line's records folder (data/modeling/<line>/records); M active (the default) or
+passive-active; writes OUT/<line>.json and prints a row a line, W lines at a time (8 by default).
 """
 
 import argparse
@@ -37,11 +38,13 @@ def _on_trigger(steps: Pipeline, trigger_s: float) -> Pipeline:
     )
 
 
-def score(folder: Path, out: Path) -> dict[str, Any]:
-    """The line of records folder `folder` scored, its row written to `out`/<line>.json."""
+def score(folder: Path, out: Path, mode: ProcessingMode) -> dict[str, Any]:
+    """The line of records folder `folder` scored in `mode`, its row written to
+    `out`/<line>.json."""
     name = folder.parent.name
     made = read_line(folder)
-    processing = preset(ProcessingMode.ACTIVE)
+    processing = preset(mode)
+    passive_active = mode == ProcessingMode.PASSIVE_ACTIVE
     scratch = out / "scratch" / name
     shutil.rmtree(scratch, ignore_errors=True)
     scratch.mkdir(parents=True)
@@ -54,10 +57,14 @@ def score(folder: Path, out: Path) -> dict[str, Any]:
     }
     row = {
         "line": name,
-        "none": records_error(folder, lambda _record: processing.records),
-        "step2": records_error(folder, chosen.steps_of),
+        "none": records_error(
+            folder, lambda _record: processing.records, passive_active=passive_active
+        ),
+        "step2": records_error(folder, chosen.steps_of, passive_active=passive_active),
         "step2_true_trigger": records_error(
-            folder, lambda record: _on_trigger(chosen.steps_of(record), true_s[record])
+            folder,
+            lambda record: _on_trigger(chosen.steps_of(record), true_s[record]),
+            passive_active=passive_active,
         ),
         "triggers": {record: [true_s[record], found_s[record]] for record in true_s},
         "choices": {
@@ -73,13 +80,15 @@ def main() -> None:
     parser = argparse.ArgumentParser(description=(__doc__ or "").splitlines()[0])
     parser.add_argument("out", type=Path)
     parser.add_argument("lines", type=Path, nargs="+")
+    parser.add_argument("--mode", type=ProcessingMode, default=ProcessingMode.ACTIVE)
     parser.add_argument("--workers", type=int, default=8)
     args = parser.parse_args()
     args.out.mkdir(parents=True, exist_ok=True)
     limit_ms = SignalLimits().max_trigger_error_s * 1_000
     with ProcessPoolExecutor(max_workers=args.workers) as pool:
         futures = [
-            pool.submit(score, folder.resolve(), args.out.resolve()) for folder in args.lines
+            pool.submit(score, folder.resolve(), args.out.resolve(), args.mode)
+            for folder in args.lines
         ]
         for future in futures:
             row = future.result()

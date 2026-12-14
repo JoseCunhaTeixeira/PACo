@@ -8,8 +8,9 @@ to, and the MASW workflow it is built to run, on
   Mistral, or your own server) and PACo's MCP server. PAC's chat page runs it.
 - **The server** (`paco-server`): an [MCP](https://modelcontextprotocol.io) server, the frame the
   workflow's tools go in. It has none yet.
-- **The workflow** (`paco.workflow`): one window length for a line, each window's shot range, and
-  each window's mode 0 read from its image. Its run is a sigpipe run folder, with two things of its
+- **The workflow** (`paco.workflow`): a line's window length and velocity grid, each shot's
+  trigger and mute, each window's shot range, band and (passive) segment selection, and each
+  window's mode 0 read from its image. Its run is a sigpipe run folder, with two things of its
   own: `workflow.json` (each choice and its reason) and `trials/<receiver count>/xmid_<x>/` (the
   images of each window length it tried). It is built step by step and scored on synthetic lines
   with known answers (`paco.synthetic`: the library, the scores and the yardstick; `scripts/`

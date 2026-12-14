@@ -12,6 +12,7 @@ import pytest
 from sigpipe.applications.line.folder import XMID_MARGIN_M
 from sigpipe.applications.line.modeling import read_line_files
 from sigpipe.applications.line.processing import LineProcessing, ProcessingMode
+from sigpipe.objects.acquisition.window import Window
 from sigpipe.pipelines.steps.dispersion import DispersionPhaseShift
 from stored_lines import short_line
 
@@ -19,6 +20,7 @@ from paco.presets import preset
 from paco.synthetic import scoring
 from paco.synthetic import yardstick as yardstick_module
 from paco.synthetic.yardstick import CodeScore, LineYardstick, code_score, summary, yardstick
+from paco.workflow.images import WindowImage
 
 
 def measured(folder: Path) -> LineYardstick:
@@ -161,3 +163,32 @@ def test_an_error_equal_to_the_bests_to_float_rounding_is_within_it() -> None:
     )
 
     assert summary([score], within=1.0) == {"lines_within": 1.0, "xmids_within": 1.0}
+
+
+def test_the_records_error_scores_passive_active_windows_on_their_correlations(
+    made_lines: dict[str, Path], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # Each window imaged through its shots' correlations, the shots one to two window lengths
+    # from its middle where it has some there, as the workflow keeps them (passive_active_range).
+    imaged: list[tuple[float | None, float | None, bool]] = []
+    image = yardstick_module.window_image
+
+    def recorded(*arguments: object, **keywords: object) -> WindowImage | None:
+        window = arguments[2]
+        assert isinstance(window, Window) and isinstance(keywords["passive_active"], bool)
+        imaged.append((window.min_distance_m, window.max_distance_m, keywords["passive_active"]))
+        return image(*arguments, **keywords)  # pyright: ignore[reportArgumentType]
+
+    monkeypatch.setattr(yardstick_module, "window_image", recorded)
+    steps = preset(ProcessingMode.PASSIVE_ACTIVE).records
+
+    error = yardstick_module.records_error(
+        made_lines["active"], lambda _: steps, passive_active=True
+    )
+
+    assert 0.0 <= error <= 1.0
+    assert imaged
+    assert all(passive_active for _, _, passive_active in imaged)
+    ranged = [(low_m, high_m) for low_m, high_m, _ in imaged if low_m is not None]
+    assert ranged
+    assert all(high_m == pytest.approx(2 * low_m) for low_m, high_m in ranged)

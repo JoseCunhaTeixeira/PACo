@@ -1,8 +1,9 @@
-"""A line's run end to end, as the workflow makes it (the skeleton: step 1's windows and step 2's
-shots, PAC's defaults elsewhere): each shot's trigger and mute, its records preprocessed, the
-line's window length, each window's shot range, the images and each window's mode 0, in a run folder PAC's pages open (sigpipe's run.json, records/,
-xmid_<x>/ and their picks, the line saved with its figures), the workflow's choices and failures
-in workflow.json."""
+"""A line's run end to end, as the workflow makes it (step 1's windows, step 2's shots, step 4's
+passive segments and selection, step 5's grid and bands, PAC's defaults elsewhere): each shot's
+trigger and mute, its records preprocessed, the line's velocity grid and window length, each
+window's shot range, selection and band, the images and each window's mode 0, in a run folder
+PAC's pages open (sigpipe's run.json, records/, xmid_<x>/ and their picks, the line saved with its
+figures), the workflow's choices and failures in workflow.json."""
 
 import math
 import shutil
@@ -11,7 +12,13 @@ from collections.abc import Sequence
 from datetime import UTC, datetime
 from pathlib import Path
 
-from sigpipe.applications.line.folder import computing, new_run_folder, write_error_log
+from sigpipe.applications.line.folder import (
+    computing,
+    load_selection,
+    new_run_folder,
+    window_folder,
+    write_error_log,
+)
 from sigpipe.applications.line.manifest import (
     InputFile,
     RecordOutcome,
@@ -20,7 +27,12 @@ from sigpipe.applications.line.manifest import (
     WindowOutcome,
 )
 from sigpipe.applications.line.measuring import measured_reach_m, record_reports
-from sigpipe.applications.line.processing import LineProcessing, check_line, muted
+from sigpipe.applications.line.processing import (
+    LineProcessing,
+    ProcessingMode,
+    check_line,
+    muted,
+)
 from sigpipe.applications.line.products import save_line, save_line_figures
 from sigpipe.applications.line.runner import (
     RunFailed,
@@ -31,17 +43,26 @@ from sigpipe.applications.line.runner import (
 )
 from sigpipe.io.profile_folder import read_profile
 from sigpipe.objects.acquisition.profile import Profile, ProfileKind
-from sigpipe.objects.acquisition.window import Exclusions
+from sigpipe.objects.acquisition.window import Exclusions, Window
 from sigpipe.objects.measures.limits import SignalLimits
+from sigpipe.pipelines.pipeline import Pipeline
 from sigpipe.pipelines.steps.dispersion import DispersionPhaseShift
-from sigpipe.pipelines.steps.records import SliceSegments
+from sigpipe.pipelines.steps.records import SelectionFK, SliceSegments
 from sigpipe.running.tasks import Stopped, check
 
 from paco.presets import preset
+from paco.workflow.bands import banded, line_grid, window_band
+from paco.workflow.passive import window_selection
 from paco.workflow.picking import pick_mode_0
 from paco.workflow.record import Choice, Failure, WorkflowRun, write_workflow_record
 from paco.workflow.shots import with_shots
-from paco.workflow.windows import at_length, line_length, own_ranges, slicing_choices
+from paco.workflow.windows import (
+    TRIALS_FOLDER,
+    at_length,
+    own_ranges,
+    slicing_choices,
+    with_step,
+)
 
 # Whose versions run.json records beside sigpipe's.
 PACKAGES = ("PACo",)
@@ -51,7 +72,14 @@ PACKAGES = ("PACo",)
 CHOSEN = {
     "windowing": ("receiver_count", "min_distance_m", "max_distance_m"),
     "SliceSegments": ("segment_duration_s", "segment_step_s"),
-    "DispersionPhaseShift": ("wave_type",),
+    "SelectionFK": ("threshold",),
+    "DispersionPhaseShift": (
+        "wave_type",
+        "min_frequency_hz",
+        "max_frequency_hz",
+        "max_velocity_m_per_s",
+        "velocity_count",
+    ),
 }
 # Two values of a float setting of CHOSEN (a distance, a duration) this close, a fraction of the
 # larger, are one: far over the floats' rounding (1e-16), far under any change a user means.
@@ -70,8 +98,9 @@ def run_line(
     new run folder of `runs_folder` (its profile's runs); its record, written there as
     workflow.json. `processing` is PACo's preset for its mode (paco.presets) with the user's
     settings: none of those the workflow chooses (CHOSEN) may differ from the preset's, nor may
-    it shift or mute a record (each shot's, the workflow's), else ValueError. It is checked against the profile before anything runs (check_line: ValueError,
-    every problem a line).
+    it shift or mute a record (each shot's, the workflow's) or give a window its own steps (each
+    window's), else ValueError. It is checked against the profile before anything runs
+    (check_line: ValueError, every problem a line).
 
     A record or a window that fails does not stop the run: a failed record is left out of the
     windows (the run's exclusions), every failure in the record. A line no window length fits,
@@ -164,9 +193,10 @@ def _run(
                 f"{SignalLimits().reach_snr_db:g} dB"
             )
             line.append(Choice(setting="windowing.max_distance_m", value=f"{reach_m:g}", why=why))
-        chosen, readings = line_length(
-            profile, processing, records, run_folder, workers, exclusions=exclusions, stop=stop
+        processing, grid, chosen, readings = line_grid(
+            processing, profile, records, run_folder, workers, exclusions, stop
         )
+        line += [] if grid is None else [grid]
         processing = at_length(processing, profile, chosen.window_receiver_count)
         line += [chosen.choice, *slicing_choices(processing)]
         windows, ranges = own_ranges(
@@ -178,6 +208,9 @@ def _run(
             processing.windowing,
             exclusions,
         )
+        trial = run_folder / TRIALS_FOLDER / f"{chosen.window_receiver_count}"
+        window_steps, own = own_steps(processing, windows, run_folder, trial)
+        processing = processing.replace(window_steps=window_steps)
         try:
             outcomes = process_windows(
                 processing,
@@ -199,7 +232,10 @@ def _run(
             mode=processing.mode,
             run_id=run_id,
             line=tuple(line),
-            windows={folder: (*ranges.get(folder, ()), *made) for folder, made in picks.items()},
+            windows={
+                folder: (*ranges.get(folder, ()), *own.get(folder, ()), *made)
+                for folder, made in picks.items()
+            },
             records=shots,
             failures=_failures(records, outcomes),
         )
@@ -215,13 +251,46 @@ def _run(
     return run
 
 
+def own_steps(
+    processing: LineProcessing, windows: Sequence[Window], run_folder: Path, imaged: Path
+) -> tuple[dict[str, Pipeline], dict[str, tuple[Choice, ...]]]:
+    """Each window's own steps where they are not the line's (`processing`'s windows): a passive
+    window's f-k selection (window_selection) and each window's band (window_band), a passive or
+    passive-active window's from its image at the line's length, in `imaged`; and each window's
+    choices, by folder (xmid_<x>)."""
+    imaging = processing.windows.first(DispersionPhaseShift)
+    selection = processing.windows.first(SelectionFK)
+    steps: dict[str, Pipeline] = {}
+    choices: dict[str, tuple[Choice, ...]] = {}
+    for window in windows:
+        folder = window_folder(window.xmid_m)
+        own, made = processing.windows, ()
+        if processing.mode == ProcessingMode.PASSIVE and selection is not None:
+            own_selection, chosen = window_selection(selection, load_selection(imaged / folder))
+            own, made = with_step(own, own_selection), (*made, *chosen)
+        if imaging is not None:
+            band_hz = window_band(window, processing.mode, run_folder, imaged)
+            own_imaging, chosen = banded(imaging, band_hz, processing.mode)
+            own, made = with_step(own, own_imaging), (*made, *chosen)
+        choices[folder] = made
+        if own != processing.windows:
+            steps[folder] = own
+    return steps, choices
+
+
 def _refuse_chosen(processing: LineProcessing) -> None:
     """ValueError naming a setting the workflow chooses (CHOSEN) that `processing` sets other than
-    its mode's preset does, or for a record's shift or mute (each shot's, the workflow's)."""
+    its mode's preset does, or for a record's shift or mute (each shot's, the workflow's), or for a
+    window's own steps (each window's, the workflow's)."""
     if processing.record_steps or muted(processing.records):
         raise ValueError(
             "Each shot's trigger and mute (shift, muting) are the workflow's choice: leave them out, "
             f"as the {processing.mode} preset does."
+        )
+    if processing.window_steps:
+        raise ValueError(
+            "Each window's own steps (window_steps) are the workflow's choice: leave them out, as "
+            f"the {processing.mode} preset does."
         )
     ours = _chosen(preset(processing.mode))
     for setting, value in _chosen(processing).items():
@@ -244,6 +313,7 @@ def _chosen(processing: LineProcessing) -> dict[str, object]:
     holders = {
         "windowing": processing.windowing,
         "SliceSegments": processing.windows.first(SliceSegments),
+        "SelectionFK": processing.windows.first(SelectionFK),
         "DispersionPhaseShift": processing.windows.first(DispersionPhaseShift),
     }
     return {

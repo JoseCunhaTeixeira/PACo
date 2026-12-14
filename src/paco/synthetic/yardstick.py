@@ -12,11 +12,12 @@ is favoured by the number of its windows, every `sample`-th of them:
   length (NEARER, FARTHER), with PAC's stacking and with the other (images.ACTIVE_STACKINGS): each
   xmid's best range for each stacking.
 
-Code's choices (code_score) are made as the workflow makes them, on images on the grid of PACo's
-preset (its band to the records' Nyquist, its velocities; paco.workflow.images, the window's
-geometry read): the length choose_line_length takes from their readings, then at each xmid the
-range the workflow sets (paco.workflow.windows: window_range, the line's reach where the window's
-own traces carry the wave throughout). They are scored against the best length
+Code's choices (code_score) are made as step 1 makes them, on images on the grid of PACo's preset
+(its band to the records' Nyquist, its velocities; paco.workflow.images, the window's geometry
+read; the line's grid and each window's band step 5 chooses are scored on the workflow's own runs,
+paco.synthetic.workflow_scores): the length choose_line_length takes from their readings, then at
+each xmid the range the workflow sets (paco.workflow.windows: window_range, the line's reach where
+the window's own traces carry the wave throughout). They are scored against the best length
 (scoring.length_ratio) and each xmid's best range at that length, PAC's stacking; and, so that the
 best is not flattered by its own noise (the least of many tries is partly the luckiest), both are
 scored again on the same line drawn with other noise (its description's noise.draw), the choices
@@ -56,6 +57,7 @@ from paco.workflow.windows import (
     WINDOW_RECEIVER_COUNTS,
     at_xmid,
     ladder,
+    passive_active_range,
     window_range,
     with_shot_range,
 )
@@ -225,7 +227,9 @@ def _windows_at(line: _Line, window_receiver_count: int, xmids_m: Sequence[float
     return windows
 
 
-def _image(line: _Line, window: Window, stacking: Stacking | None = None) -> WindowImage | None:
+def _image(
+    line: _Line, window: Window, stacking: Stacking | None = None, *, passive_active: bool = False
+) -> WindowImage | None:
     return window_image(
         line.records,
         line.receiver_x_m,
@@ -234,6 +238,7 @@ def _image(line: _Line, window: Window, stacking: Stacking | None = None) -> Win
         line.band_hz,
         line.velocity_grid,
         stacking,
+        passive_active=passive_active,
     )
 
 
@@ -372,11 +377,14 @@ def _mean_error(line: _Line, window_receiver_count: int, xmids_m: Sequence[float
     return float(np.mean([_error(line, window, _image(line, window)) for window in windows]))
 
 
-def records_error(folder: Path, steps_of: Callable[[str], Pipeline]) -> float:
+def records_error(
+    folder: Path, steps_of: Callable[[str], Pipeline], *, passive_active: bool = False
+) -> float:
     """Mode 0's mean error on the images of the line made in `folder`, each record run through
     its steps, `steps_of(<its file's name>)` (nothing saved nor drawn): at the sheet's window
     length (sheet_window_receiver_count), at each of its xmids, every shot out to the line's
-    reach."""
+    reach; `passive_active`, its shots imaged through their correlations, those the workflow
+    keeps (passive_active_range)."""
     line = _prepared(folder)
     records: dict[str, Float32Array] = {}
     for name, stream in line.made.records.items():
@@ -388,7 +396,16 @@ def records_error(folder: Path, steps_of: Callable[[str], Pipeline]) -> float:
     count = sheet_window_receiver_count(line.receiver_x_m.size)
     built = build_windows(line.made.profile, Windowing(receiver_count=count))
     windows = _windows_at(line, count, [window.xmid_m for window in built])
-    return float(np.mean([_error(scored, window, _image(scored, window)) for window in windows]))
+    if passive_active:
+        windows = [passive_active_range(window, line.made.profile) for window in windows]
+    return float(
+        np.mean(
+            [
+                _error(scored, window, _image(scored, window, passive_active=passive_active))
+                for window in windows
+            ]
+        )
+    )
 
 
 def code_score(folder: Path, stick: LineYardstick, held_out: Path) -> CodeScore:

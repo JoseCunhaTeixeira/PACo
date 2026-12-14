@@ -15,6 +15,7 @@ from typing import Literal
 import numpy as np
 from sigpipe.algorithms.dispersion.imaging.phase_shift import phase_shift
 from sigpipe.algorithms.records.processing.stacking.phase_weighted import phase_weighted_stack
+from sigpipe.applications.line.processing import ProcessingMode
 from sigpipe.objects.acquisition.window import Window
 from sigpipe.objects.dispersion.dispersion import DispersionImage
 from sigpipe.objects.model import Array, Float32Array, Model
@@ -25,6 +26,8 @@ from sigpipe.pipelines.steps.records import (
     StackLinear,
     StackPhaseWeighted,
 )
+
+from paco.presets import preset
 
 type Stacking = Literal["linear", "root", "phase_weighted"]
 # The stackings each kind of window takes, PAC's first.
@@ -112,10 +115,11 @@ def _correlated_image(
     velocity_grid: tuple[float, float, int],
     method: Stacking,
 ) -> WindowImage | None:
-    """A passive-active window's image as PAC's pipeline makes it: its shots' gathers tapered,
-    each correlated with the receiver nearest its shot (seen from the window's first receiver),
-    the correlations stacked by `method` (phase-weighted as PAC's preset, coherence power 2, or
-    linearly), then phase-shifted from the first receiver. None where no shot is off the window."""
+    """A passive-active window's image as PAC's pipeline makes it: its shots' gathers tapered as
+    PACo's preset tapers them, each correlated with the receiver nearest its shot (seen from the
+    window's first receiver), the correlations stacked by `method` (phase-weighted as PAC's
+    preset, coherence power 2, or linearly), then phase-shifted from the first receiver. None
+    where no shot is off the window."""
     receivers = np.array(window.receiver_indices)
     first = records[window.records[0]]
     times_s = np.arange(first.shape[1]) / sampling_frequency_hz
@@ -128,8 +132,9 @@ def _correlated_image(
         )
         for name, acq in zip(window.records, window.acquisitions, strict=True)
     ]
-    taper = ApodizeHanning(taper_fraction=0.1)
-    correlated = CorrelateActiveShot().run([taper(stream) for stream in streams])
+    taper = preset(ProcessingMode.PASSIVE_ACTIVE).windows.first(ApodizeHanning)
+    tapered = streams if taper is None else [taper(stream) for stream in streams]
+    correlated = CorrelateActiveShot().run(tapered)
     if not correlated:
         return None
     stack = StackPhaseWeighted(coherence_power=2) if method == "phase_weighted" else StackLinear()

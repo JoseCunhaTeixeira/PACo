@@ -14,21 +14,28 @@ from sigpipe.applications.line.folder import (
     ERROR_LOG_FILE,
     IMAGE_FILE,
     RECORDS_FOLDER,
+    STREAM_FILE,
     UNMUTED_FILE,
+    WINDOW_FILE,
     being_computed,
     record_folder,
+    window_folder,
     window_folders,
     xmid_of,
 )
 from sigpipe.applications.line.manifest import RecordOutcome, RunManifest, WindowOutcome
+from sigpipe.applications.line.measuring import records_band
 from sigpipe.applications.line.picking import PseudoSections, load_curves
 from sigpipe.applications.line.processing import LineProcessing, ProcessingMode
 from sigpipe.applications.line.products import load_product
 from sigpipe.applications.line.runner import RunFailed, process_windows
 from sigpipe.objects.acquisition.profile import Profile
 from sigpipe.objects.acquisition.window import Exclusions, Window
+from sigpipe.objects.measures.report import SignalReport, report_path
+from sigpipe.objects.records.selection import Selection
 from sigpipe.pipelines.steps.dispersion import DispersionPhaseShift
-from sigpipe.pipelines.steps.records import Mute, Shift, SliceSegments
+from sigpipe.pipelines.steps.files import Save
+from sigpipe.pipelines.steps.records import Mute, SelectionFK, Shift, SliceSegments
 from sigpipe.running.tasks import Stopped
 from stored_lines import short_line
 from workflow_lines import RECEIVER_COUNT, WORKERS, Lines
@@ -37,7 +44,7 @@ from paco.presets import preset
 from paco.workflow import run as running
 from paco.workflow.picking import pick_mode_0
 from paco.workflow.record import Choice, read_workflow_record
-from paco.workflow.run import run_line
+from paco.workflow.run import own_steps, run_line
 from paco.workflow.shots import SHOTS_FOLDER
 
 
@@ -58,6 +65,11 @@ def test_a_line_runs_end_to_end(lines: Lines, tmp_path: Path) -> None:
     manifest = _manifest(folder)
     chosen = next(choice for choice in run.line if choice.setting == "windowing.receiver_count")
     assert manifest.processing.windowing.receiver_count == int(chosen.value)
+    # The line's grid, its top as chosen.
+    grid = next(choice for choice in run.line if choice.setting == "band.max_velocity_m_per_s")
+    line_imaging = manifest.processing.windows.first(DispersionPhaseShift)
+    assert line_imaging is not None
+    assert line_imaging.max_velocity_m_per_s == pytest.approx(float(grid.value))
     assert all((folder / record.folder).is_dir() for record in manifest.records)
     # Each shot its own trigger and mute, with their reasons; its scratch pass gone.
     record_steps = manifest.processing.record_steps
@@ -78,7 +90,19 @@ def test_a_line_runs_end_to_end(lines: Lines, tmp_path: Path) -> None:
     assert set(run.windows) == {window.folder for window in manifest.windows}
     for window in manifest.windows:
         settings = [choice.setting for choice in run.windows[window.folder]]
-        assert settings == ["windowing.min_distance_m", "windowing.max_distance_m", "rayleigh_0"]
+        assert settings == [
+            "windowing.min_distance_m",
+            "windowing.max_distance_m",
+            "band.min_frequency_hz",
+            "band.max_frequency_hz",
+            "rayleigh_0",
+        ]
+        # Imaged over the band every record it stacks keeps usable.
+        imaging = manifest.processing.steps_of_window(window.folder).first(DispersionPhaseShift)
+        stacked = Window.load(folder / window.folder / WINDOW_FILE)
+        band_hz = records_band(stacked, folder / RECORDS_FOLDER)
+        assert imaging is not None and band_hz is not None
+        assert (imaging.min_frequency_hz, imaging.max_frequency_hz) == pytest.approx(band_hz)
     failed = {window.folder for window in manifest.windows if window.status == "failed"}
     assert {failure.where for failure in run.failures} == failed
     # The line saved as the run left it: mode 0's pseudo-section over the windows' picks.
@@ -238,10 +262,21 @@ def test_a_run_stopped_before_its_windows_leaves_nothing(
     def stopped(*_: object, **__: object) -> None:
         raise Stopped((WindowOutcome(xmid_m=4.0, folder="xmid_4.00", status="succeeded"),))
 
-    monkeypatch.setattr(running, "line_length", stopped)
+    monkeypatch.setattr(running, "line_grid", stopped)
     with pytest.raises(Stopped):
         run_line(preset(ProcessingMode.ACTIVE), lines["active"][2], runs_folder, workers=WORKERS)
     assert list(runs_folder.iterdir()) == []
+
+
+def test_a_processing_giving_a_window_its_own_steps_is_refused(
+    lines: Lines, tmp_path: Path
+) -> None:
+    runs_folder = _runs_folder(tmp_path)
+    processing = preset(ProcessingMode.ACTIVE)
+    own = processing.replace(window_steps={"xmid_10.00": processing.windows})
+    with pytest.raises(ValueError, match=r"Each window's own steps \(window_steps\)"):
+        run_line(own, lines["active"][2], runs_folder, workers=WORKERS)
+    assert not runs_folder.exists()
 
 
 @pytest.mark.parametrize("own", ["shift", "record_steps"])
@@ -341,3 +376,34 @@ def test_the_settings_the_workflow_leaves_are_the_processings(lines: Lines, tmp_
     assert manifest.processing.windowing.receiver_step == 2
     window_receiver_count = manifest.processing.windowing.receiver_count
     assert manifest.position_count == len(range(0, RECEIVER_COUNT - window_receiver_count + 1, 2))
+
+
+def test_a_passive_window_takes_its_own_selection_and_band_from_its_trial(tmp_path: Path) -> None:
+    # Two windows of the trial at the line's length: the first's segments (their f-k ratios) and
+    # its stack (its usable band) saved there; the second's nothing: the preset's, no own steps.
+    processing = preset(ProcessingMode.PASSIVE)
+    measured, unmeasured = (
+        Window(xmid_m=xmid_m, receiver_indices=(0, 1, 2), records=(), acquisitions=())
+        for xmid_m in (2.5, 5.5)
+    )
+    trial = tmp_path / "trial"
+    folder = trial / window_folder(measured.xmid_m)
+    folder.mkdir(parents=True)
+    ratios = (0.4,) * 25 + (0.1,) * 40
+    kept = tuple(ratio > 0.2 for ratio in ratios)
+    Save().run([Selection(threshold=0.2, flip_negatives=True, ratios=ratios, kept=kept)], folder)
+    (folder / STREAM_FILE).write_bytes(b"")
+    SignalReport(measures=(), usable_band_hz=(6.0, 30.0)).save(report_path(folder / STREAM_FILE))
+
+    steps, choices = own_steps(processing, [measured, unmeasured], tmp_path, trial)
+
+    own = steps[window_folder(measured.xmid_m)]
+    assert set(steps) == {window_folder(measured.xmid_m)}
+    selection, imaging = own.first(SelectionFK), own.first(DispersionPhaseShift)
+    assert selection is not None and imaging is not None
+    assert selection.threshold == pytest.approx(0.35)
+    assert (imaging.min_frequency_hz, imaging.max_frequency_hz) == pytest.approx((6.0, 30.0))
+    settings = [choice.setting for choice in choices[window_folder(measured.xmid_m)]]
+    assert settings == ["selection.threshold", "band.min_frequency_hz", "band.max_frequency_hz"]
+    left = choices[window_folder(unmeasured.xmid_m)]
+    assert left[0].why == "its segments' f-k ratios are not known: the preset's"
