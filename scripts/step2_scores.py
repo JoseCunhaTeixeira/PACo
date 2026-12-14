@@ -52,7 +52,7 @@ def score(folder: Path, out: Path, mode: ProcessingMode) -> dict[str, Any]:
     shutil.rmtree(scratch, ignore_errors=True)
     true_s = {shot.record: shot.time_s for shot in made.drew.shots}
     found_s = {
-        record: float(next(c.value for c in choices[record] if c.setting == "shift.trigger_time_s"))
+        record: float(next(c.value for c in choices[record] if c.setting == "Shift.trigger_time_s"))
         for record in true_s
     }
     row = {

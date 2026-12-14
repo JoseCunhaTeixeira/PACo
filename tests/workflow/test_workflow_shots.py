@@ -88,9 +88,9 @@ def test_a_shot_is_muted_after_its_wave_tapered_over_a_period_of_its_bands_low_e
     assert lowest is not None and lowest.taper_sample_count == 250
     settings = [choice.setting for choice in choices]
     assert settings[-3:] == [
-        "muting.min_velocity_m_per_s",
-        "muting.pulse_duration_s",
-        "muting.taper_sample_count",
+        "Mute.min_velocity_m_per_s",
+        "Mute.pulse_duration_s",
+        "Mute.taper_sample_count",
     ]
 
 
@@ -99,7 +99,7 @@ def test_a_shot_without_a_usable_band_or_energy_over_its_noise_is_not_muted() ->
     band = SignalReport(measures=(), usable_band_hz=(5.0, 60.0))
     silent, why_silent = mute(_shot(noise=0.0).replace(amplitudes=np.zeros((24, 1_000))), band)
 
-    assert no_band is None and [(c.setting, c.value) for c in why_no_band] == [("muting", "none")]
+    assert no_band is None and [(c.setting, c.value) for c in why_no_band] == [("Mute", "none")]
     assert why_no_band[0].why == "the record has no usable band"
     assert silent is None
     assert why_silent[0].why == "keeping 99.9% of its energy above noise leaves nothing to mute"

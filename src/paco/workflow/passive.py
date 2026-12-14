@@ -28,7 +28,7 @@ def window_selection(
     if scores is None:
         why = "the preset's: its segments' f-k ratios not known"
         return selection, (
-            Choice(setting="selection.threshold", value=f"{selection.threshold:g}", why=why),
+            Choice(setting="SelectionFK.threshold", value=f"{selection.threshold:g}", why=why),
         )
     sizes = [abs(ratio) for ratio in scores.ratios]
 
@@ -46,5 +46,5 @@ def window_selection(
         f"{len(sizes)} segments ({kept(threshold)} kept)"
     )
     return selection.replace(threshold=threshold), (
-        Choice(setting="selection.threshold", value=f"{threshold:g}", why=why),
+        Choice(setting="SelectionFK.threshold", value=f"{threshold:g}", why=why),
     )

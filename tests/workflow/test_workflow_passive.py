@@ -32,7 +32,7 @@ def test_a_window_takes_the_strictest_threshold_keeping_enough_segments() -> Non
     own, (choice,) = window_selection(_selection(), _scores(ratios))
 
     assert own == _selection().replace(threshold=0.3)
-    assert (choice.setting, choice.value) == ("selection.threshold", "0.3")
+    assert (choice.setting, choice.value) == ("SelectionFK.threshold", "0.3")
     assert (
         choice.why
         == "the strictest of 0.2 to 0.35 keeping at least 20 of its 60 segments (20 kept)"

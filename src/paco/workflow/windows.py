@@ -43,12 +43,10 @@ from paco.workflow.reading import (
     nearest_shot,
     read_ridge,
 )
-from paco.workflow.record import Choice, TriedLength, gives
+from paco.workflow.record import TRIALS_FOLDER, Choice, TriedLength, gives
 
 # The window lengths a line tries (receivers): those up to half its receivers (ladder, below).
 WINDOW_RECEIVER_COUNTS = (5, 7, 9, 11, 13, 15, 17, 21, 25, 33, 41, 47)
-# Inside the run's folder: each length's images, <receiver count>/xmid_<x>/.
-TRIALS_FOLDER = "trials"
 # The waves the workflow's lines are of, its picks': PAC's, Rayleigh waves, as PACo's presets
 # (paco.presets) image them.
 WAVE_TYPE: WaveType = "rayleigh"
@@ -210,9 +208,13 @@ def slicing_choices(processing: LineProcessing, given: Collection[str] = ()) -> 
     )
     return (
         Choice(
-            setting="slicing.segment_duration_s", value=f"{slicing.segment_duration_s:g}", why=why
+            setting="SliceSegments.segment_duration_s",
+            value=f"{slicing.segment_duration_s:g}",
+            why=why,
         ),
-        Choice(setting="slicing.segment_step_s", value=f"{slicing.segment_step_s:g}", why=why),
+        Choice(
+            setting="SliceSegments.segment_step_s", value=f"{slicing.segment_step_s:g}", why=why
+        ),
     )
 
 

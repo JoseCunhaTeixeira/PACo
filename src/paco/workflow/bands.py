@@ -30,9 +30,11 @@ from sigpipe.running.tasks import ProgressCallback
 
 from paco.presets import preset
 from paco.workflow.reading import RidgeReading
-from paco.workflow.record import Choice
-from paco.workflow.windows import TRIALS_FOLDER, LineLength, line_length, with_step
+from paco.workflow.record import TRIALS_FOLDER, Choice
+from paco.workflow.windows import LineLength, line_length, with_step
 
+# The settings of a window's band, its lowest and highest frequencies: one given, kept.
+BAND_SETTINGS = ("DispersionPhaseShift.min_frequency_hz", "DispersionPhaseShift.max_frequency_hz")
 # The settings of the line's velocity grid: one given, the grid is the user's, kept.
 GRID_SETTINGS = (
     "DispersionPhaseShift.min_velocity_m_per_s",
@@ -98,14 +100,10 @@ def banded(
     else:
         why = f"the usable band common to {measured}, within the preset's"
         low_hz, high_hz = within_hz
-    low_given = "DispersionPhaseShift.min_frequency_hz" in given
-    high_given = "DispersionPhaseShift.max_frequency_hz" in given
+    low_given, high_given = (setting in given for setting in BAND_SETTINGS)
     low_hz = line_hz[0] if low_given else low_hz
     high_hz = line_hz[1] if high_given else high_hz
-    ends = (
-        ("band.min_frequency_hz", low_hz, low_given),
-        ("band.max_frequency_hz", high_hz, high_given),
-    )
+    ends = zip(BAND_SETTINGS, (low_hz, high_hz), (low_given, high_given), strict=True)
     return imaging.replace(min_frequency_hz=low_hz, max_frequency_hz=high_hz), tuple(
         Choice(setting=setting, value=f"{end_hz:.3g}", why=why)
         for setting, end_hz, end_given in ends
@@ -200,4 +198,4 @@ def _widened(imaging: DispersionPhaseShift) -> DispersionPhaseShift:
 
 
 def _top_choice(value: str, why: str) -> Choice:
-    return Choice(setting="band.max_velocity_m_per_s", value=value, why=why)
+    return Choice(setting="DispersionPhaseShift.max_velocity_m_per_s", value=value, why=why)

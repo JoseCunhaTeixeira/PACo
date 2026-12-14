@@ -374,8 +374,8 @@ def test_a_passive_lines_segments_are_sized_to_each_length(test_records_dir: Pat
     assert at.windowing == processing.windowing.replace(receiver_count=9)
     assert at.windows.first(SliceSegments) == sized
     assert [(choice.setting, choice.value) for choice in slicing_choices(at)] == [
-        ("slicing.segment_duration_s", f"{sized.segment_duration_s:g}"),
-        ("slicing.segment_step_s", f"{sized.segment_step_s:g}"),
+        ("SliceSegments.segment_duration_s", f"{sized.segment_duration_s:g}"),
+        ("SliceSegments.segment_step_s", f"{sized.segment_step_s:g}"),
     ]
 
 

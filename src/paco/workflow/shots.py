@@ -103,7 +103,7 @@ def shot_steps(
                 record.trigger_time_s, errors_s.get(record.name), line_error_s, limits
             )
             own_shift: tuple[Shift, ...] = (Shift(trigger_time_s=trigger_s),)
-            made = (Choice(setting="shift.trigger_time_s", value=f"{trigger_s:g}", why=why),)
+            made = (Choice(setting="Shift.trigger_time_s", value=f"{trigger_s:g}", why=why),)
         else:  # the user's trigger, every shot's
             trigger_s, own_shift, made = trigger_shift(records_steps, record), (), ()
         own_mute = None
@@ -166,13 +166,13 @@ def mute(stream: Stream, report: SignalReport) -> tuple[Mute | None, tuple[Choic
     edge; none without a band, nor where that mute would keep the whole record."""
     usable_hz = report.usable_band_hz
     if usable_hz is None:
-        return None, (Choice(setting="muting", value="none", why="the record has no usable band"),)
+        return None, (Choice(setting="Mute", value="none", why="the record has no usable band"),)
     band_hz = (max(usable_hz[0], usable_hz[1] / 2**MUTE_BAND_OCTAVES), usable_hz[1])
     cone = energy_cone(stream, band_hz, KEPT_FRACTION)
     front, back = cone.max_velocity_m_per_s, cone.min_velocity_m_per_s
     if front is None and back is None:
         why = f"keeping {KEPT_FRACTION:.1%} of its energy above noise leaves nothing to mute"
-        return None, (Choice(setting="muting", value="none", why=why),)
+        return None, (Choice(setting="Mute", value="none", why=why),)
     low_hz = max(band_hz[0], stream.sampling_frequency_hz / stream.sample_count)
     muting = Mute(
         max_velocity_m_per_s=front,
@@ -183,15 +183,13 @@ def mute(stream: Stream, report: SignalReport) -> tuple[Mute | None, tuple[Choic
     choices: list[Choice] = []
     if front is not None:
         why = f"the latest front muting at most {1 - KEPT_FRACTION:.1%} of its energy above noise"
-        choices.append(Choice(setting="muting.max_velocity_m_per_s", value=f"{front:.4g}", why=why))
+        choices.append(Choice(setting="Mute.max_velocity_m_per_s", value=f"{front:.4g}", why=why))
     if back is not None:
         why = f"the least time kept while holding {KEPT_FRACTION:.1%} of its energy above noise"
         choices += [
-            Choice(setting="muting.min_velocity_m_per_s", value=f"{back:.4g}", why=why),
-            Choice(
-                setting="muting.pulse_duration_s", value=f"{cone.pulse_duration_s:.4g}", why=why
-            ),
+            Choice(setting="Mute.min_velocity_m_per_s", value=f"{back:.4g}", why=why),
+            Choice(setting="Mute.pulse_duration_s", value=f"{cone.pulse_duration_s:.4g}", why=why),
         ]
     why = f"one period of the usable band's low end, {low_hz:.3g} Hz"
     taper = f"{muting.taper_sample_count}"
-    return muting, (*choices, Choice(setting="muting.taper_sample_count", value=taper, why=why))
+    return muting, (*choices, Choice(setting="Mute.taper_sample_count", value=taper, why=why))

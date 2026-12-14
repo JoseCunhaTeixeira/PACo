@@ -55,10 +55,16 @@ from paco.workflow.bands import banded, line_grid, window_band
 from paco.workflow.inversion import PRIOR, SAMPLING, invert_windows
 from paco.workflow.passive import window_selection
 from paco.workflow.picking import pick_mode_0
-from paco.workflow.record import Choice, Failure, WorkflowRun, gives, write_workflow_record
+from paco.workflow.record import (
+    TRIALS_FOLDER,
+    Choice,
+    Failure,
+    WorkflowRun,
+    gives,
+    write_workflow_record,
+)
 from paco.workflow.shots import with_shots
 from paco.workflow.windows import (
-    TRIALS_FOLDER,
     WAVE_TYPE,
     at_length,
     own_ranges,

@@ -10,11 +10,15 @@ from sigpipe.applications.line.processing import ProcessingMode
 from sigpipe.objects.model import Model, write_atomic
 
 WORKFLOW_FILE = "workflow.json"
+# Inside the run's folder: the images of each window length tried, <receiver count>/xmid_<x>/.
+TRIALS_FOLDER = "trials"
 
 
 class Choice(Model):
-    """A setting the workflow chose (`setting`, as PAC's pages name it: windowing.receiver_count),
-    its `value` as written, and `why`."""
+    """A setting the workflow chose (`setting`, as the chat's settings name it, <holder>.<field>:
+    windowing.receiver_count, Mute.max_velocity_m_per_s; a holder alone where it chose none of its
+    fields, as Mute: none; a mode where it picked it, as rayleigh_0), its `value` as written, and
+    `why`."""
 
     setting: str
     value: str
@@ -32,7 +36,7 @@ class Failure(Model):
 class TriedLength(Model):
     """A window length the workflow tried, of `window_receiver_count` receivers: its `windows`
     compared, one at each xmid every length holds (their folders in the run's
-    trials/<window_receiver_count>/), and whether each one read `clean` there beside the other
+    TRIALS_FOLDER/<window_receiver_count>/), and whether each one read `clean` there beside the other
     lengths (paco.workflow.reading.line_verdicts), in that order."""
 
     window_receiver_count: int

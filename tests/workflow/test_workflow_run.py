@@ -50,10 +50,10 @@ from paco.presets import preset
 from paco.workflow import run as running
 from paco.workflow.inversion import PRIOR, RETRY_FACTOR
 from paco.workflow.picking import pick_mode_0
-from paco.workflow.record import Choice, read_workflow_record
+from paco.workflow.record import TRIALS_FOLDER, Choice, read_workflow_record
 from paco.workflow.run import own_steps, run_line
 from paco.workflow.shots import SHOTS_FOLDER
-from paco.workflow.windows import TRIALS_FOLDER, WINDOW_RECEIVER_COUNTS, ladder, with_step
+from paco.workflow.windows import WINDOW_RECEIVER_COUNTS, ladder, with_step
 
 # The choices of a window inverted: its bounds from its curve and its sampling.
 INVERSION_SETTINGS = (
@@ -145,7 +145,11 @@ def test_a_line_runs_end_to_end(lines: Lines, tmp_path: Path) -> None:
         f"clean at {sum(kept.clean)} of {len(kept.clean)} windows compared, the most"
     )
     # The line's grid, its top as chosen.
-    grid = next(choice for choice in run.line if choice.setting == "band.max_velocity_m_per_s")
+    grid = next(
+        choice
+        for choice in run.line
+        if choice.setting == "DispersionPhaseShift.max_velocity_m_per_s"
+    )
     line_imaging = manifest.processing.windows.first(DispersionPhaseShift)
     assert line_imaging is not None
     assert line_imaging.max_velocity_m_per_s == pytest.approx(float(grid.value))
@@ -155,10 +159,10 @@ def test_a_line_runs_end_to_end(lines: Lines, tmp_path: Path) -> None:
     assert set(record_steps) == set(run.records) == {record.name for record in manifest.records}
     for name, steps in record_steps.items():
         assert isinstance(steps.steps[0], Shift) and steps.steps[0].trigger_time_s is not None
-        assert run.records[name][0].setting == "shift.trigger_time_s"
+        assert run.records[name][0].setting == "Shift.trigger_time_s"
         mute = steps.first(Mute)
         settings = {choice.setting for choice in run.records[name]}
-        assert (mute is None) == ("muting" in settings)
+        assert (mute is None) == ("Mute" in settings)
         assert (
             mute is None or (record_folder(folder / RECORDS_FOLDER, name) / UNMUTED_FILE).exists()
         )
@@ -175,8 +179,8 @@ def test_a_line_runs_end_to_end(lines: Lines, tmp_path: Path) -> None:
         assert settings == [
             "windowing.min_distance_m",
             "windowing.max_distance_m",
-            "band.min_frequency_hz",
-            "band.max_frequency_hz",
+            "DispersionPhaseShift.min_frequency_hz",
+            "DispersionPhaseShift.max_frequency_hz",
             "rayleigh_0",
             *(INVERSION_SETTINGS if has_mode_0 else ()),
         ]
@@ -604,7 +608,10 @@ def test_a_given_band_end_is_every_windows_the_other_its_own(lines: Lines, tmp_p
             (4.0, band_hz[1])
         )
         settings = [choice.setting for choice in run.windows[window.folder]]
-        assert "band.max_frequency_hz" in settings and "band.min_frequency_hz" not in settings
+        assert (
+            "DispersionPhaseShift.max_frequency_hz" in settings
+            and "DispersionPhaseShift.min_frequency_hz" not in settings
+        )
 
 
 def test_a_given_trigger_is_every_records_each_muted_on_its_own(
@@ -629,8 +636,8 @@ def test_a_given_trigger_is_every_records_each_muted_on_its_own(
         steps = manifest.processing.steps_of(record.name)
         settings = [choice.setting for choice in run.records[record.name]]
         assert [step for step in steps.steps if isinstance(step, Shift)] == [trigger]
-        assert "shift.trigger_time_s" not in settings
-        assert (steps.first(Mute) is None) == ("muting" in settings)
+        assert "Shift.trigger_time_s" not in settings
+        assert (steps.first(Mute) is None) == ("Mute" in settings)
 
 
 def test_a_given_mute_is_every_records_each_on_its_own_trigger(
@@ -652,7 +659,7 @@ def test_a_given_mute_is_every_records_each_on_its_own_trigger(
         steps = manifest.processing.steps_of(record.name)
         assert isinstance(steps.steps[0], Shift)
         assert [step for step in steps.steps if isinstance(step, Mute)] == [muting]
-        assert [choice.setting for choice in run.records[record.name]] == ["shift.trigger_time_s"]
+        assert [choice.setting for choice in run.records[record.name]] == ["Shift.trigger_time_s"]
 
 
 def test_a_given_trigger_and_mute_leave_no_record_its_own_steps(
@@ -848,7 +855,11 @@ def test_a_passive_window_takes_its_own_selection_and_band_from_its_trial(tmp_pa
     assert selection.threshold == pytest.approx(0.35)
     assert (imaging.min_frequency_hz, imaging.max_frequency_hz) == pytest.approx((6.0, 30.0))
     settings = [choice.setting for choice in choices[window_folder(measured.xmid_m)]]
-    assert settings == ["selection.threshold", "band.min_frequency_hz", "band.max_frequency_hz"]
+    assert settings == [
+        "SelectionFK.threshold",
+        "DispersionPhaseShift.min_frequency_hz",
+        "DispersionPhaseShift.max_frequency_hz",
+    ]
     left = choices[window_folder(unmeasured.xmid_m)]
     assert left[0].why == "the preset's: its segments' f-k ratios not known"
 
@@ -872,6 +883,6 @@ def test_a_given_threshold_is_every_passive_windows(tmp_path: Path) -> None:
     own = steps[window_folder(measured[0].xmid_m)]
     assert own.first(SelectionFK) == selection.replace(threshold=0.25)
     assert [choice.setting for choice in choices[window_folder(measured[0].xmid_m)]] == [
-        "band.min_frequency_hz",
-        "band.max_frequency_hz",
+        "DispersionPhaseShift.min_frequency_hz",
+        "DispersionPhaseShift.max_frequency_hz",
     ]

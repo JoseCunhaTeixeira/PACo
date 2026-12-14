@@ -55,8 +55,8 @@ def test_an_image_takes_the_band_its_window_keeps_else_the_presets() -> None:
 
     assert own == imaging.replace(min_frequency_hz=5.25, max_frequency_hz=41.5)
     assert [(choice.setting, choice.value) for choice in choices] == [
-        ("band.min_frequency_hz", "5.25"),
-        ("band.max_frequency_hz", "41.5"),
+        ("DispersionPhaseShift.min_frequency_hz", "5.25"),
+        ("DispersionPhaseShift.max_frequency_hz", "41.5"),
     ]
     assert choices[0].why == "the usable band common to its shots, within the preset's"
     assert kept == imaging
@@ -82,7 +82,7 @@ def test_a_given_band_end_is_the_images_the_other_its_windows() -> None:
 
     assert (own.min_frequency_hz, own.max_frequency_hz) == pytest.approx((5.25, 30.0))
     assert [(choice.setting, choice.value) for choice in choices] == [
-        ("band.min_frequency_hz", "5.25")
+        ("DispersionPhaseShift.min_frequency_hz", "5.25")
     ]
 
 
@@ -124,7 +124,7 @@ def test_a_line_whose_mode_0_stays_under_the_presets_top_keeps_its_grid(
     tried = ladder(WINDOW_RECEIVER_COUNTS, RECEIVER_COUNT)
     assert gridded == processing
     assert choice is not None
-    assert (choice.setting, choice.value) == ("band.max_velocity_m_per_s", "1000")
+    assert (choice.setting, choice.value) == ("DispersionPhaseShift.max_velocity_m_per_s", "1000")
     assert choice.why == "the preset's: mode 0 stays under 95% of it at every window tried"
     assert chosen.window_receiver_count in tried
     assert set(readings) == {window.xmid_m for window in chosen.windows}

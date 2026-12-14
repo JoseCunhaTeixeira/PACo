@@ -16,7 +16,8 @@ from paco.presets import preset
 from paco.synthetic.scoring import Mode0Score, mode_0_score, windows_within_stds
 from paco.synthetic.truth import LineTruth
 from paco.workflow.picking import pick_mode_0
-from paco.workflow.windows import TRIALS_FOLDER, line_length
+from paco.workflow.record import TRIALS_FOLDER
+from paco.workflow.windows import line_length
 
 
 def _imaged(
