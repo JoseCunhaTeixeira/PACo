@@ -77,11 +77,11 @@ def never_called(tool: str) -> Check:
     return check
 
 
-def called_nothing() -> Check:
-    """The model asked for no tool."""
+def called_nothing(but: tuple[str, ...] = ()) -> Check:
+    """The model asked for no tool but those in `but`."""
 
     def check(play: Play) -> str | None:
-        asked = _tool_steps(play)
+        asked = [step for step in _tool_steps(play) if step.name not in but]
         return (
             None if not asked else f"{asked[0].name} asked for, with {asked[0].arguments or '{}'}"
         )

@@ -201,6 +201,15 @@ def test_a_decline_calls_no_tool_and_is_short() -> None:
     assert answered_briefly()(letter) == "the answer runs to 61 words (at most 60)"
 
 
+def test_no_tool_called_but_those_named() -> None:
+    read = _play(_tool("guide", {"page": "AI agent"}), answers=("Its settings popup.",))
+    listed = _play(_tool("profiles", {}), answers=(f"{FIELD_PROFILE} and {SYNTHETIC_PROFILE}.",))
+
+    assert called_nothing(but=("guide",))(read) is None
+    assert called_nothing(but=("guide",))(listed) == "profiles asked for, with {}"
+    assert called_nothing()(read) == 'guide asked for, with {"page": "AI agent"}'
+
+
 def test_an_answer_asks_says_one_of_several_words_or_lacks_a_pattern() -> None:
     asked = _play(answers=(f"Which one: {FIELD_PROFILE} or {SYNTHETIC_PROFILE}?",))
     told = _play(answers=(f"I processed {FIELD_PROFILE}.",))
