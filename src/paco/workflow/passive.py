@@ -26,7 +26,7 @@ def window_selection(
     (as its image at the line's length measured them), else the least strict; as it is where they
     are not known."""
     if scores is None:
-        why = "its segments' f-k ratios are not known: the preset's"
+        why = "the preset's: its segments' f-k ratios not known"
         return selection, (
             Choice(setting="selection.threshold", value=f"{selection.threshold:g}", why=why),
         )
@@ -42,8 +42,8 @@ def window_selection(
         f"the strictest of {low:g} to {high:g} keeping at least {MIN_SEGMENTS} of its "
         f"{len(sizes)} segments ({kept(threshold)} kept)"
         if enough
-        else f"none of {low:g} to {high:g} keeps {MIN_SEGMENTS} of its {len(sizes)} segments: the "
-        f"least strict ({kept(threshold)} kept)"
+        else f"the least strict: none of {low:g} to {high:g} keeps {MIN_SEGMENTS} of its "
+        f"{len(sizes)} segments ({kept(threshold)} kept)"
     )
     return selection.replace(threshold=threshold), (
         Choice(setting="selection.threshold", value=f"{threshold:g}", why=why),

@@ -16,6 +16,7 @@ from mcp.shared.dispatcher import ProgressFnT
 from mcp.shared.exceptions import MCPError
 from mcp.types import REQUEST_TIMEOUT, CallToolResult
 from openai.types.chat import ChatCompletionFunctionToolParam, ChatCompletionMessageParam
+from scripted_model import ScriptedModel, asks_for, says
 
 from paco import server
 from paco.agent.loop import ROLE, STOPPED, Agent, Limits, as_data
@@ -51,48 +52,6 @@ def meta(ctx: Context) -> str:
     return json.dumps(ctx.request_context.meta or {}, sort_keys=True)
 
 
-class ScriptedModel:
-    """Stands in for the model: gives its replies in order, and keeps what it was sent."""
-
-    def __init__(self, *replies: Reply, context: int | None = None) -> None:
-        self._replies = list(replies)
-        self.name: str | None = None  # a model behind a server names itself
-        self.context = context  # the model's context, as its API says it
-        self.seen: list[list[ChatCompletionMessageParam]] = []
-        self.tools: list[ChatCompletionFunctionToolParam] = []
-
-    async def __call__(
-        self,
-        messages: list[ChatCompletionMessageParam],
-        tools: list[ChatCompletionFunctionToolParam],
-        *,
-        thinking: bool | None = None,  # noqa: ARG002
-    ) -> Reply:
-        self.seen.append(list(messages))
-        self.tools = tools
-        return self._replies.pop(0)
-
-
-def _calls(*calls: tuple[str, dict[str, Any] | str], tokens: int | None = None) -> Reply:
-    """A reply asking for tool calls, with their arguments as a dict, or as raw text."""
-    return Reply(
-        content="",
-        tool_calls=tuple(
-            ToolCall(
-                id=f"call_{index}",
-                name=name,
-                arguments=arguments if isinstance(arguments, str) else json.dumps(arguments),
-            )
-            for index, (name, arguments) in enumerate(calls)
-        ),
-        completion_tokens=tokens,
-    )
-
-
-def _says(text: str, tokens: int | None = None) -> Reply:
-    return Reply(content=text, tool_calls=(), completion_tokens=tokens)
-
-
 def _converse(
     model: ScriptedModel, *questions: str, limits: Limits | None = None, on: MCPServer = tools
 ) -> tuple[list[str], Agent, list[str]]:
@@ -116,7 +75,7 @@ def _results(agent: Agent) -> list[str]:
 
 
 def test_a_message_gets_the_model_s_answer_on_pacos_server() -> None:
-    model = ScriptedModel(_says("Hello. Processing is in PAC's Active page."))
+    model = ScriptedModel(says("Hello. Processing is in PAC's Active page."))
 
     (answer,), agent, events = _converse(model, "hello", on=server.server)
 
@@ -131,7 +90,7 @@ def test_a_message_gets_the_model_s_answer_on_pacos_server() -> None:
 
 
 def test_the_agent_calls_tools_until_the_model_answers() -> None:
-    model = ScriptedModel(_calls(("add", {"a": 2, "b": 3})), _says("2 and 3 make 5."))
+    model = ScriptedModel(asks_for(("add", {"a": 2, "b": 3})), says("2 and 3 make 5."))
 
     (answer,), agent, events = _converse(model, "What are 2 and 3?")
 
@@ -153,8 +112,8 @@ def test_the_agent_calls_tools_until_the_model_answers() -> None:
 
 def test_mistakes_go_back_to_the_model() -> None:
     model = ScriptedModel(
-        _calls(("add", "{a: 2"), ("add", "[1]"), ("invent", {}), ("refuse", {"reason": "No."})),
-        _says("Sorry."),
+        asks_for(("add", "{a: 2"), ("add", "[1]"), ("invent", {}), ("refuse", {"reason": "No."})),
+        says("Sorry."),
     )
 
     _, agent, events = _converse(model, "Add.")
@@ -170,7 +129,7 @@ def test_mistakes_go_back_to_the_model() -> None:
 
 
 def test_an_argument_the_tool_does_not_declare_is_left_out_and_said() -> None:
-    model = ScriptedModel(_calls(("add", {"a": 2, "b": 3, "workers": 10})), _says("5."))
+    model = ScriptedModel(asks_for(("add", {"a": 2, "b": 3, "workers": 10})), says("5."))
 
     _, agent, _ = _converse(model, "Add 2 and 3 on 10 workers.")
 
@@ -180,7 +139,7 @@ def test_an_argument_the_tool_does_not_declare_is_left_out_and_said() -> None:
 
 def test_an_answer_has_a_tool_call_budget() -> None:
     model = ScriptedModel(
-        _calls(("add", {"a": 1, "b": 1}), ("add", {"a": 2, "b": 2})), _says("Done.")
+        asks_for(("add", {"a": 1, "b": 1}), ("add", {"a": 2, "b": 2})), says("Done.")
     )
 
     _, agent, _ = _converse(model, "Add twice.", limits=Limits(tool_call_count=1))
@@ -192,8 +151,8 @@ def test_an_answer_has_a_tool_call_budget() -> None:
 
 
 def test_a_call_that_just_failed_is_not_made_again() -> None:
-    failing = _calls(("refuse", {"reason": "No."}))
-    model = ScriptedModel(failing, failing, _says("It fails."))
+    failing = asks_for(("refuse", {"reason": "No."}))
+    model = ScriptedModel(failing, failing, says("It fails."))
 
     _, agent, _ = _converse(model, "Try.")
 
@@ -203,7 +162,7 @@ def test_a_call_that_just_failed_is_not_made_again() -> None:
 
 
 def test_a_call_made_already_is_refused_and_a_third_ends_the_answer() -> None:
-    again = _calls(("add", {"a": 1, "b": 2}))
+    again = asks_for(("add", {"a": 1, "b": 2}))
     model = ScriptedModel(again, again, again, again)
 
     (answer,), agent, events = _converse(model, "Add.")
@@ -219,8 +178,8 @@ def test_a_call_made_already_is_refused_and_a_third_ends_the_answer() -> None:
 
 
 def test_an_answer_ended_by_a_repeat_leaves_no_call_unanswered() -> None:
-    again = _calls(("add", {"a": 1, "b": 2}))
-    both = _calls(("add", {"a": 2, "b": 2}), ("add", {"a": 1, "b": 2}))
+    again = asks_for(("add", {"a": 1, "b": 2}))
+    both = asks_for(("add", {"a": 2, "b": 2}), ("add", {"a": 1, "b": 2}))
     model = ScriptedModel(again, again, again, both)
 
     _converse_answers, agent, _ = _converse(model, "Add.")
@@ -236,7 +195,7 @@ def test_an_answer_ended_by_a_repeat_leaves_no_call_unanswered() -> None:
 
 def test_every_call_carries_the_conversation_and_its_turn() -> None:
     model = ScriptedModel(
-        _calls(("meta", {})), _says("Seen."), _calls(("meta", {})), _says("Seen again.")
+        asks_for(("meta", {})), says("Seen."), asks_for(("meta", {})), says("Seen again.")
     )
     model.name = "Qwen/Qwen3-14B-FP8"  # a model that names itself is named
 
@@ -250,7 +209,7 @@ def test_every_call_carries_the_conversation_and_its_turn() -> None:
 
 
 def test_an_answer_stops_at_its_caps() -> None:
-    model = ScriptedModel(_calls(("add", {"a": 1, "b": 1}), tokens=30), _says("Never read."))
+    model = ScriptedModel(asks_for(("add", {"a": 1, "b": 1}), tokens=30), says("Never read."))
 
     (answer,), _, events = _converse(model, "Add.", limits=Limits(tokens=20))
 
@@ -287,7 +246,7 @@ def test_a_reply_cut_or_refused_ends_the_answer_with_the_loops_line(
 
 def test_a_long_conversation_is_said() -> None:
     model = ScriptedModel(
-        Reply(content="Yes.", tool_calls=(), prompt_tokens=900), _says("Still yes.")
+        Reply(content="Yes.", tool_calls=(), prompt_tokens=900), says("Still yes.")
     )
 
     _, _, events = _converse(model, "Long?", limits=Limits(context=1_000))
@@ -295,9 +254,9 @@ def test_a_long_conversation_is_said() -> None:
     assert events == ["   (the conversation fills 90% of the model's context)"]
 
 
-def test_a_long_conversation_is_said_against_the_context_the_models_api_says() -> None:
+def test_a_long_conversation_is_said_against_the_context_the_models_apisays() -> None:
     model = ScriptedModel(
-        Reply(content="Yes.", tool_calls=(), prompt_tokens=900), _says("Still yes."), context=1_000
+        Reply(content="Yes.", tool_calls=(), prompt_tokens=900), says("Still yes."), context=1_000
     )
 
     # The settings' context (assumed: they set none) gives way to the API's.
@@ -328,7 +287,7 @@ class Endless:
 
 
 def test_a_tool_call_has_a_timeout() -> None:
-    model = ScriptedModel(_calls(("add", {"a": 1, "b": 1})), _says("The tool took too long."))
+    model = ScriptedModel(asks_for(("add", {"a": 1, "b": 1})), says("The tool took too long."))
     events: list[str] = []
     agent = Agent(
         cast(Client, Endless(timeout=True)),
@@ -347,7 +306,7 @@ def test_a_tool_call_has_a_timeout() -> None:
 
 
 def test_an_answer_stopped_midway_leaves_a_conversation_the_model_can_read() -> None:
-    model = ScriptedModel(_calls(("add", {"a": 1, "b": 1})))
+    model = ScriptedModel(asks_for(("add", {"a": 1, "b": 1})))
     agent = Agent(cast(Client, Endless(timeout=False)), model, [], None, lambda _: None)
 
     async def ask() -> None:
@@ -390,7 +349,7 @@ def test_an_answer_that_fails_leaves_the_question_and_why() -> None:
 
 
 def test_the_transcript_holds_the_conversation_and_its_steps() -> None:
-    model = ScriptedModel(_calls(("add", {"a": 2, "b": 3})), _says("5."))
+    model = ScriptedModel(asks_for(("add", {"a": 2, "b": 3})), says("5."))
 
     _, agent, _ = _converse(model, "Add.")
 

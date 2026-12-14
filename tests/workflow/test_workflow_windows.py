@@ -69,7 +69,11 @@ def test_the_line_takes_the_length_read_clean_most(lines: Lines, tmp_path: Path)
     assert chosen.window_receiver_count in tried
     assert chosen.choice.setting == "windowing.receiver_count"
     assert chosen.choice.value == str(chosen.window_receiver_count)
-    assert "read clean" in chosen.choice.why
+    assert [one.window_receiver_count for one in chosen.tried] == list(tried)
+    (kept,) = (
+        one for one in chosen.tried if one.window_receiver_count == chosen.window_receiver_count
+    )
+    assert chosen.choice.why.startswith(f"clean at {sum(kept.clean)} of {len(kept.clean)}")
     assert set(run.readings) == {window.xmid_m for window in chosen.windows}
     assert all((run.folder / "trials" / f"{count}").is_dir() for count in tried)
 
@@ -156,7 +160,7 @@ def test_passive_active_windows_take_shots_one_to_two_lengths_away(test_records_
     for window in ranged:
         why = choices[window_folder(window.xmid_m)][0].why
         if window.min_distance_m is None:  # no shot one to two lengths away: the line's bounds
-            assert "leaves it no shot" in why
+            assert "holds no usable shot" in why
             continue
         x_m = [profile.receivers[i].x_m for i in window.receiver_indices]
         span_m = max(x_m) - min(x_m)
@@ -183,7 +187,7 @@ def test_a_given_bound_is_every_windows_the_other_its_own(test_records_dir: Path
     for window in ranged:
         made = choices[window_folder(window.xmid_m)]
         assert [choice.setting for choice in made] == ["windowing.max_distance_m"]
-        if "leaves it no shot" in made[0].why:  # the line's bounds, as the window was built
+        if "holds no usable shot" in made[0].why:  # the line's bounds, as the window was built
             continue
         x_m = [profile.receivers[i].x_m for i in window.receiver_indices]
         span_m = max(x_m) - min(x_m)
@@ -237,7 +241,7 @@ def test_a_range_leaving_no_shot_keeps_the_window_and_records_the_lines_bounds(
     made = choices[window_folder(window.xmid_m)]
     # The line's bounds, as its shots were taken: not "none", which says no bound.
     assert [choice.value for choice in made] == ["2", "30"]
-    assert all("leaves it no shot" in choice.why for choice in made)
+    assert all("holds no usable shot" in choice.why for choice in made)
 
 
 # A ridge whose longest wavelength is 60 m (300 m/s at 5 Hz): a nearest shot 30 m from the middle.

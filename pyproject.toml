@@ -22,6 +22,7 @@ dependencies = [
 
 [project.scripts]
 paco-server = "paco.server:main"
+paco-evaluate = "paco.evaluation.__main__:main"
 
 [dependency-groups]
 dev = [

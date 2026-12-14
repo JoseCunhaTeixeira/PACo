@@ -21,18 +21,18 @@ VELOCITY_M_PER_S = 200.0  # the wave's
     ("file_s", "error_s", "line_error_s", "expected_s", "why"),
     [
         # Its file's trigger, unless its breaks put the shot beyond the limit from it.
-        (0.02, 0.003, 0.003, 0.02, "its file's: its first breaks put the shot +3 ms from it"),
+        (0.02, 0.003, 0.003, 0.02, "its file's: its first breaks put the shot +3 ms off, within"),
         (0.02, 0.015, 0.015, 0.035, "moved from its file's: its first breaks put the shot +15"),
         (0.02, -0.025, -0.025, 0.0, "moved from its file's"),  # never before the record's start
         # Not measured: as its line's shots, their median.
-        (0.02, None, 0.015, 0.035, "moved from its file's: its line's first breaks put its shots"),
-        (0.02, None, 0.005, 0.02, "its file's: its line's first breaks put its shots (their"),
-        (0.02, None, None, 0.02, "its file's: its line's first breaks not measured"),
+        (0.02, None, 0.015, 0.035, "moved from its file's: the line's first breaks (median) put"),
+        (0.02, None, 0.005, 0.02, "its file's: the line's first breaks (median) put the shot +5"),
+        (0.02, None, None, 0.02, "its file's: no first breaks measured on the line"),
         # Its file giving none: where its breaks put the shot, or its line's.
-        (None, 0.003, 0.003, 0.003, "where its first breaks put the shot: its file gives none"),
+        (None, 0.003, 0.003, 0.003, "where its first breaks put the shot, its file giving none"),
         (None, -0.015, -0.015, 0.0, "where its first breaks put the shot"),
-        (None, None, 0.015, 0.015, "where its line's first breaks put its shots, their median"),
-        (None, None, None, 0.0, "0 s: its file gives none, its line's first breaks not measured"),
+        (None, None, 0.015, 0.015, "where the line's first breaks put its shots (median): none"),
+        (None, None, None, 0.0, "0 s: none in its file, no first breaks measured on the line"),
     ],
 )
 def test_a_trigger_is_its_files_unless_its_breaks_put_the_shot_beyond_the_limit(
@@ -102,4 +102,4 @@ def test_a_shot_without_a_usable_band_or_energy_over_its_noise_is_not_muted() ->
     assert no_band is None and [(c.setting, c.value) for c in why_no_band] == [("muting", "none")]
     assert why_no_band[0].why == "the record has no usable band"
     assert silent is None
-    assert why_silent[0].why == "a mute keeping 99.9% of its energy over noise would keep it whole"
+    assert why_silent[0].why == "keeping 99.9% of its energy above noise leaves nothing to mute"

@@ -44,8 +44,14 @@ PRIOR = FreeLayers()
 SAMPLING = Sampling()
 # A window whose chains did not converge is inverted once more with this many times the iterations.
 RETRY_FACTOR = 2
-# The bounds of a window's layers, each found from its curve where the prior leaves it None.
-BOUNDS = ("min_shear_velocity_m_per_s", "max_shear_velocity_m_per_s", "min_depth_m", "max_depth_m")
+# The bounds of a window's layers, each found from its curve where the prior leaves it None, and
+# how (sigpipe's resolve_free_layers).
+BOUNDS = {
+    "min_shear_velocity_m_per_s": f"{SLOWEST_PICK_FRACTION:g} times its slowest mode 0 pick",
+    "max_shear_velocity_m_per_s": f"{FASTEST_PICK_FACTOR:g} times its fastest mode 0 pick",
+    "min_depth_m": f"its shortest wavelength divided by {SHORTEST_WAVELENGTH_DIVISOR}",
+    "max_depth_m": f"its longest wavelength divided by {LONGEST_WAVELENGTH_DIVISOR}",
+}
 
 
 def invert_windows(
@@ -149,20 +155,15 @@ def _choices(
     folder: Path, prior: FreeLayers, retried: bool, iterations_chosen: bool
 ) -> tuple[Choice, ...]:
     """A window's inversion choices: the bounds its curve gave (those `prior`, the one it was
-    inverted with, leaves None), as its chains ran them, and its iterations where the workflow
-    chose them (`iterations_chosen`)."""
+    inverted with, leaves None), as its chains ran them, each with how (BOUNDS), and its
+    iterations where the workflow chose them (`iterations_chosen`)."""
     result = load_result(folder)
     assert result is not None  # inverted: invert_line succeeded
     ran = result.prior
     assert isinstance(ran, FreeLayers)  # the workflow's layering
-    bounds = (
-        f"from its mode 0: Vs from {SLOWEST_PICK_FRACTION:g} times its slowest pick to "
-        f"{FASTEST_PICK_FACTOR:g} times its fastest, interfaces from its shortest wavelength over "
-        f"{SHORTEST_WAVELENGTH_DIVISOR} to its longest over {LONGEST_WAVELENGTH_DIVISOR}"
-    )
     found = tuple(
-        Choice(setting=f"prior.{name}", value=f"{getattr(ran, name):g}", why=bounds)
-        for name in BOUNDS
+        Choice(setting=f"prior.{name}", value=f"{getattr(ran, name):g}", why=why)
+        for name, why in BOUNDS.items()
         if getattr(prior, name) is None
     )
     if not iterations_chosen:
@@ -174,8 +175,8 @@ def _choices(
         None: "its chains not measured",
     }[_converged(folder)]
     why = (
-        f"sigpipe's iterations did not converge: {RETRY_FACTOR} times as many; {verdict}"
+        f"{RETRY_FACTOR} times the default, which did not converge: {verdict}"
         if retried
-        else f"sigpipe's sampling; {verdict}"
+        else f"the default: {verdict}"
     )
     return (*found, Choice(setting="sampling.iteration_count", value=f"{iterations:_}", why=why))

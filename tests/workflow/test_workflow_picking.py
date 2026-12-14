@@ -67,8 +67,8 @@ def test_a_window_without_a_ridge_has_no_curve_and_a_reason(lines: Lines, tmp_pa
     image.replace(energies=np.zeros_like(image.energies)).save(flat / IMAGE_FILE)
     (missing / IMAGE_FILE).unlink()
     choices = pick_mode_0(folder, windows)
-    for where, reason in ((flat, "holds no ridge"), (missing, "no image")):
+    for where, reason in ((flat, "no ridge in its image"), (missing, "no image")):
         (made,) = choices[where.name]
-        assert made.value == "none" and reason in made.why
+        assert (made.value, made.why) == ("none", reason)
         assert load_curves(where) == ()
     assert sum(made.value != "none" for (made,) in choices.values()) == len(windows) - 2

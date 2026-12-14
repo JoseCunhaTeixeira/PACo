@@ -16,7 +16,6 @@ from paco.llm.model import OpenAIChat
 OLD = [
     "paco.qc",
     "paco.autonomous",
-    "paco.evaluation",
     "paco.inversion",
     "paco.adaptive",
     "paco.choices",

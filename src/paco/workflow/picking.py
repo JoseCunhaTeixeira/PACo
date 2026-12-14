@@ -39,22 +39,22 @@ def pick_mode_0(run_folder: Path, windows: Sequence[Window]) -> dict[str, tuple[
 def _choice(labels: WindowLabels | None, curves: Sequence[DispersionCurve]) -> Choice:
     """A window's mode 0 choice: its band and the labels' margin, or why it has none."""
     if labels is None:
-        why = "no image: no curve"
+        why = "no image"
     elif not labels.segments:
-        why = "its image holds no ridge: no curve"
+        why = "no ridge in its image"
     elif 0 not in labels.labels:
-        why = f"none of its ridges reads as {FUNDAMENTAL} beside its neighbours': no curve"
+        why = "none of its ridges reads as mode 0 beside its neighbours"
     elif not curves:
-        why = f"its {FUNDAMENTAL} holds too few points for a curve: no curve"
+        why = "too few mode 0 points for a curve"
     else:
         (mode_0,) = curves
         margin = labels_said(labels, wave_type=WAVE_TYPE).modes[FUNDAMENTAL].margin
         low_hz, high_hz = mode_0.frequency_band_hz
         band = f"{low_hz:.3g} to {high_hz:.3g} Hz"
-        why = f"read as {FUNDAMENTAL} with the line's windows (PAC's Auto-pick), " + (
-            f"by a margin of {margin:g} over the next labelling"
+        why = "Auto-pick along the line, " + (
+            f"margin {margin:g} over the next best labeling"
             if margin is not None
-            else "no other labelling kept"
+            else "no other labeling kept"
         )
         return Choice(setting=FUNDAMENTAL, value=band, why=why)
     return Choice(setting=FUNDAMENTAL, value="none", why=why)

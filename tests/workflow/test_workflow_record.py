@@ -1,5 +1,5 @@
-"""A workflow run's record: the settings the user gave, its choices and their reasons, and its
-failures, in workflow.json."""
+"""A workflow run's record: the settings the user gave, its choices and their reasons, the window
+lengths it tried, and its failures, in workflow.json."""
 
 from pathlib import Path
 
@@ -9,6 +9,7 @@ from paco.workflow.record import (
     WORKFLOW_FILE,
     Choice,
     Failure,
+    TriedLength,
     WorkflowRun,
     read_workflow_record,
     write_workflow_record,
@@ -23,7 +24,12 @@ RUN = WorkflowRun(
         Choice(
             setting="windowing.receiver_count",
             value="13",
-            why="the images read clean at 40 of 44 xmids",
+            why="clean at 40 of 44 windows compared, the most",
+        ),
+    ),
+    tried_lengths=(
+        TriedLength(
+            window_receiver_count=13, windows=("xmid_12.50", "xmid_14.50"), clean=(True, False)
         ),
     ),
     windows={

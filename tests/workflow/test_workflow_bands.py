@@ -58,13 +58,13 @@ def test_an_image_takes_the_band_its_window_keeps_else_the_presets() -> None:
         ("band.min_frequency_hz", "5.25"),
         ("band.max_frequency_hz", "41.5"),
     ]
-    assert choices[0].why == "the band every record it stacks keeps usable, within the preset's"
+    assert choices[0].why == "the usable band common to its shots, within the preset's"
     assert kept == imaging
     assert [choice.value for choice in unknown] == [
         f"{imaging.min_frequency_hz:.3g}",
         f"{imaging.max_frequency_hz:.3g}",
     ]
-    assert unknown[0].why.startswith("no band its stacked correlations keep usable")
+    assert unknown[0].why == "the preset's: no usable band known for its stacked correlations"
 
 
 def test_a_given_band_end_is_the_images_the_other_its_windows() -> None:
@@ -99,7 +99,9 @@ def test_a_band_wider_than_the_presets_is_held_to_it() -> None:
         (6.0, imaging.max_frequency_hz)
     )
     assert above == imaging
-    assert choices[0].why.endswith("lies outside the preset's: the preset's")
+    assert choices[0].why == (
+        "the preset's: the usable band of its stacked correlations lies outside it"
+    )
 
 
 def _imaging(processing: LineProcessing) -> DispersionPhaseShift:
@@ -123,7 +125,7 @@ def test_a_line_whose_mode_0_stays_under_the_presets_top_keeps_its_grid(
     assert gridded == processing
     assert choice is not None
     assert (choice.setting, choice.value) == ("band.max_velocity_m_per_s", "1000")
-    assert choice.why == "the preset's: mode 0 stays under 95% of it at every length's windows"
+    assert choice.why == "the preset's: mode 0 stays under 95% of it at every window tried"
     assert chosen.window_receiver_count in tried
     assert set(readings) == {window.xmid_m for window in chosen.windows}
     assert all((folder / "trials" / f"{count}").is_dir() for count in tried)
@@ -136,7 +138,7 @@ def test_a_given_grid_is_the_lines(
     # made.
     _, profile, _ = lines["active"]
     tried: list[float] = []
-    length = LineLength(window_receiver_count=5, why="", windows=())
+    length = LineLength(window_receiver_count=5, why="", windows=(), tried=())
 
     def chosen(_profile: Profile, processing: LineProcessing, *_: object, **__: object) -> object:
         tried.append(_imaging(processing).max_velocity_m_per_s)
@@ -183,7 +185,7 @@ def test_the_grids_top_doubles_while_mode_0_nears_it_up_to_the_workflows_highest
     _, profile, _ = lines["active"]
     passes = iter(near)
     tried: list[float] = []
-    length = LineLength(window_receiver_count=5, why="", windows=())
+    length = LineLength(window_receiver_count=5, why="", windows=(), tried=())
 
     def chosen(_profile: Profile, processing: LineProcessing, *_: object, **__: object) -> object:
         tried.append(_imaging(processing).max_velocity_m_per_s)
@@ -211,9 +213,9 @@ def test_the_grids_top_doubles_while_mode_0_nears_it_up_to_the_workflows_highest
     if top_m_per_s < MAX_TOP_M_PER_S:
         assert choice.why == (
             "doubled from the preset's 1000 m/s until mode 0 stayed under 95% of it at every "
-            "length's windows"
+            "window tried"
         )
     else:
         assert choice.why == (
-            "mode 0 not under 95% of it at 3 windows (of 13, 15 receivers): the workflow's highest"
+            "the highest allowed: mode 0 still reaches 95% of it at 3 windows (13, 15 receivers)"
         )

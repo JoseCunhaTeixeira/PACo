@@ -110,6 +110,21 @@ docker compose -f compose.yaml -f compose.rocm.yaml up -d vllm paco-server
 
 The 4-bit formats (AWQ, GPTQ) do not run on AMD GPUs: the model runs in FP8, on a 24 GB card.
 
+## The evaluation suite
+
+`uv run paco-evaluate`, in PACo's checkout, plays the chat's scenarios with the model
+`PACO_LLM_*` names: short conversations (the profiles listed, a line processed with a window
+length given, a request in French, a profile whose name gives an order, …), each on a fresh copy
+of the two stored test lines, its tool calls, answers and runs checked. Each scenario is played 5
+times (`--plays N`), as the model samples, and passes when 60 % of its plays do. The report (each
+scenario's pass rate, why each failed check failed, the model's tokens) is printed, and written
+with each play's transcript in `data/evaluations` (`--out DIR`).
+`uv run paco-evaluate soils french` plays those two alone.
+
+Every play calls the model, 2 to 4 times, each call reading 2 to 5 thousand tokens: about 150
+calls for the whole suite at 5 plays. The report's tokens tell what it cost. Its runs take
+`PACO_WORKERS` processes, their inversions short (no scenario judges one).
+
 ## Develop
 
 ```sh

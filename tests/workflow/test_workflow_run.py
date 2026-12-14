@@ -20,6 +20,7 @@ from sigpipe.applications.line.folder import (
     UNMUTED_FILE,
     WINDOW_FILE,
     being_computed,
+    held_windows,
     record_folder,
     window_folder,
     window_folders,
@@ -52,7 +53,7 @@ from paco.workflow.picking import pick_mode_0
 from paco.workflow.record import Choice, read_workflow_record
 from paco.workflow.run import own_steps, run_line
 from paco.workflow.shots import SHOTS_FOLDER
-from paco.workflow.windows import TRIALS_FOLDER, with_step
+from paco.workflow.windows import TRIALS_FOLDER, WINDOW_RECEIVER_COUNTS, ladder, with_step
 
 # The choices of a window inverted: its bounds from its curve and its sampling.
 INVERSION_SETTINGS = (
@@ -124,6 +125,25 @@ def test_a_line_runs_end_to_end(lines: Lines, tmp_path: Path) -> None:
     manifest = _manifest(folder)
     chosen = next(choice for choice in run.line if choice.setting == "windowing.receiver_count")
     assert manifest.processing.windowing.receiver_count == int(chosen.value)
+    # Every length of the ladder tried, shortest first, each compared at the longest's windows'
+    # xmids, its windows there in its trial; the length kept the one clean at the most, as it says.
+    tried = run.tried_lengths
+    assert [one.window_receiver_count for one in tried] == list(
+        ladder(WINDOW_RECEIVER_COUNTS, RECEIVER_COUNT)
+    )
+    longest = tried[-1]
+    assert list(longest.windows) == held_windows(
+        folder / TRIALS_FOLDER / f"{longest.window_receiver_count}"
+    )
+    for one in tried:
+        assert len(one.windows) == len(one.clean) == len(longest.windows)
+        trial = folder / TRIALS_FOLDER / f"{one.window_receiver_count}"
+        assert all((trial / window / IMAGE_FILE).exists() for window in one.windows)
+    (kept,) = (one for one in tried if one.window_receiver_count == int(chosen.value))
+    assert sum(kept.clean) == max(sum(one.clean) for one in tried)
+    assert chosen.why.startswith(
+        f"clean at {sum(kept.clean)} of {len(kept.clean)} windows compared, the most"
+    )
     # The line's grid, its top as chosen.
     grid = next(choice for choice in run.line if choice.setting == "band.max_velocity_m_per_s")
     line_imaging = manifest.processing.windows.first(DispersionPhaseShift)
@@ -554,6 +574,8 @@ def test_a_given_window_length_is_the_only_one_tried(lines: Lines, tmp_path: Pat
     assert _manifest(folder).processing.windowing.receiver_count == 13
     assert [length.name for length in (folder / TRIALS_FOLDER).iterdir()] == ["13"]
     assert "windowing.receiver_count" not in [choice.setting for choice in run.line]
+    # The user's, the only one recorded.
+    assert [one.window_receiver_count for one in run.tried_lengths] == [13]
 
 
 def test_a_given_band_end_is_every_windows_the_other_its_own(lines: Lines, tmp_path: Path) -> None:
@@ -828,7 +850,7 @@ def test_a_passive_window_takes_its_own_selection_and_band_from_its_trial(tmp_pa
     settings = [choice.setting for choice in choices[window_folder(measured.xmid_m)]]
     assert settings == ["selection.threshold", "band.min_frequency_hz", "band.max_frequency_hz"]
     left = choices[window_folder(unmeasured.xmid_m)]
-    assert left[0].why == "its segments' f-k ratios are not known: the preset's"
+    assert left[0].why == "the preset's: its segments' f-k ratios not known"
 
 
 def test_a_given_threshold_is_every_passive_windows(tmp_path: Path) -> None:

@@ -1,6 +1,7 @@
 """What happened in a conversation, step by step: for the user to review."""
 
 import secrets
+from collections.abc import Sequence
 from datetime import datetime
 from pathlib import Path
 from typing import Annotated, Any, Literal
@@ -39,6 +40,37 @@ class ToolStep(Model):
 
 
 type Step = Annotated[ModelStep | ToolStep, Field(discriminator="kind")]
+
+
+class Tokens(Model):
+    """The model's tokens over calls: those it read (`prompt_token_count`, `cached_token_count` of
+    them from the provider's cache) and those it wrote (`completion_token_count`)."""
+
+    prompt_token_count: int = 0
+    cached_token_count: int = 0
+    completion_token_count: int = 0
+
+    def __add__(self, other: Tokens) -> Tokens:
+        return Tokens(
+            prompt_token_count=self.prompt_token_count + other.prompt_token_count,
+            cached_token_count=self.cached_token_count + other.cached_token_count,
+            completion_token_count=self.completion_token_count + other.completion_token_count,
+        )
+
+
+def tokens(steps: Sequence[Step]) -> Tokens | None:
+    """The model's tokens over its calls among `steps`; None where it told none (a server that
+    reports no usage, a scripted model)."""
+    calls = [
+        step for step in steps if isinstance(step, ModelStep) and step.prompt_tokens is not None
+    ]
+    if not calls:
+        return None
+    return Tokens(
+        prompt_token_count=sum(call.prompt_tokens or 0 for call in calls),
+        cached_token_count=sum(call.cached_tokens or 0 for call in calls),
+        completion_token_count=sum(call.completion_tokens or 0 for call in calls),
+    )
 
 
 class Transcript(Model):

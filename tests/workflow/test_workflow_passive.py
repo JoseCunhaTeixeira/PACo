@@ -45,7 +45,9 @@ def test_a_window_too_few_of_whose_segments_run_one_way_takes_the_least_strict()
     own, (choice,) = window_selection(_selection(), _scores(ratios))
 
     assert own.threshold == SELECTION_THRESHOLDS[0]
-    assert choice.why.startswith(f"none of 0.2 to 0.35 keeps {MIN_SEGMENTS} of its 49 segments")
+    assert choice.why == (
+        f"the least strict: none of 0.2 to 0.35 keeps {MIN_SEGMENTS} of its 49 segments (19 kept)"
+    )
 
 
 def test_a_window_whose_ratios_are_not_known_keeps_the_presets() -> None:

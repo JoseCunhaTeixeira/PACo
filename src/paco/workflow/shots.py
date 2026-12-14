@@ -142,18 +142,18 @@ def trigger(
     limit_ms = limits.max_trigger_error_s * 1_000
     if file_s is None:
         if error_s is not None:
-            return max(0.0, error_s), "where its first breaks put the shot: its file gives none"
+            return max(0.0, error_s), "where its first breaks put the shot, its file giving none"
         if line_error_s is not None:
-            why = "where its line's first breaks put its shots, their median: its file gives none"
-            return max(0.0, line_error_s), f"{why}, its own not measured"
-        return 0.0, "0 s: its file gives none, its line's first breaks not measured"
+            why = "where the line's first breaks put its shots (median)"
+            return max(0.0, line_error_s), f"{why}: none in its file, its own not measured"
+        return 0.0, "0 s: none in its file, no first breaks measured on the line"
     if error_s is None and line_error_s is not None:
-        error_s, whose = line_error_s, "its line's first breaks put its shots (their median)"
+        error_s, whose = line_error_s, "the line's first breaks (median)"
     else:
-        whose = "its first breaks put the shot"
+        whose = "its first breaks"
     if error_s is None:
-        return file_s, "its file's: its line's first breaks not measured"
-    found = f"{whose} {error_s * 1_000:+.0f} ms from it"
+        return file_s, "its file's: no first breaks measured on the line"
+    found = f"{whose} put the shot {error_s * 1_000:+.0f} ms off"
     if abs(error_s) <= limits.max_trigger_error_s:
         return file_s, f"its file's: {found}, within {limit_ms:g} ms"
     return max(0.0, file_s + error_s), f"moved from its file's: {found}, beyond {limit_ms:g} ms"
@@ -171,7 +171,7 @@ def mute(stream: Stream, report: SignalReport) -> tuple[Mute | None, tuple[Choic
     cone = energy_cone(stream, band_hz, KEPT_FRACTION)
     front, back = cone.max_velocity_m_per_s, cone.min_velocity_m_per_s
     if front is None and back is None:
-        why = f"a mute keeping {KEPT_FRACTION:.1%} of its energy over noise would keep it whole"
+        why = f"keeping {KEPT_FRACTION:.1%} of its energy above noise leaves nothing to mute"
         return None, (Choice(setting="muting", value="none", why=why),)
     low_hz = max(band_hz[0], stream.sampling_frequency_hz / stream.sample_count)
     muting = Mute(
@@ -182,16 +182,16 @@ def mute(stream: Stream, report: SignalReport) -> tuple[Mute | None, tuple[Choic
     )
     choices: list[Choice] = []
     if front is not None:
-        why = f"the latest front with {1 - KEPT_FRACTION:.1%} of the energy over noise before it at most"
+        why = f"the latest front muting at most {1 - KEPT_FRACTION:.1%} of its energy above noise"
         choices.append(Choice(setting="muting.max_velocity_m_per_s", value=f"{front:.4g}", why=why))
     if back is not None:
-        why = f"the least time kept holding {KEPT_FRACTION:.1%} of the energy over noise"
+        why = f"the least time kept while holding {KEPT_FRACTION:.1%} of its energy above noise"
         choices += [
             Choice(setting="muting.min_velocity_m_per_s", value=f"{back:.4g}", why=why),
             Choice(
                 setting="muting.pulse_duration_s", value=f"{cone.pulse_duration_s:.4g}", why=why
             ),
         ]
-    why = f"one period of the usable band's low edge ({low_hz:.3g} Hz)"
+    why = f"one period of the usable band's low end, {low_hz:.3g} Hz"
     taper = f"{muting.taper_sample_count}"
     return muting, (*choices, Choice(setting="muting.taper_sample_count", value=taper, why=why))

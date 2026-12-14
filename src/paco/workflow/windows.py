@@ -43,7 +43,7 @@ from paco.workflow.reading import (
     nearest_shot,
     read_ridge,
 )
-from paco.workflow.record import Choice, gives
+from paco.workflow.record import Choice, TriedLength, gives
 
 # The window lengths a line tries (receivers): those up to half its receivers (ladder, below).
 WINDOW_RECEIVER_COUNTS = (5, 7, 9, 11, 13, 15, 17, 21, 25, 33, 41, 47)
@@ -60,12 +60,14 @@ type Bound = tuple[float | None, str]
 
 
 class LineLength(Model):
-    """The line's window length in receivers, `window_receiver_count`, `why`, and its `windows` at
-    that length."""
+    """The line's window length in receivers, `window_receiver_count`, `why`, its `windows` at
+    that length, and the lengths `tried`, shortest first, each with its windows compared and
+    their verdicts."""
 
     window_receiver_count: int
     why: str
     windows: tuple[Window, ...]
+    tried: tuple[TriedLength, ...]
 
     @property
     def choice(self) -> Choice:
@@ -91,7 +93,8 @@ def line_length(
     imaged from the run's preprocessed `records` into <run_folder>/TRIALS_FOLDER/<receiver count>/
     and read; at the xmids every length holds (the longest's, each length's nearest window there),
     the length read clean at the most is kept, the most consistent on a tie, then the shorter
-    (choose_line_length); the run's `exclusions` left out of every window. A length the user gave
+    (choose_line_length), each length's windows compared there and their verdicts in its `tried`
+    (line_verdicts); the run's `exclusions` left out of every window. A length the user gave
     (`given`, their settings' names: windowing.receiver_count), `processing`'s, is the only one
     tried, past the ladder's half of the line too (check_line found it fits the line); their
     segments are kept (at_length). `on_tried` is told the lengths tried, of those to try, as each
@@ -132,27 +135,36 @@ def line_length(
         on_tried(len(fitting), len(fitting))
     if not tried:
         raise RunError("No window length gives a window with a shot: check windowing's distances.")
+    # At each xmid every length holds (the longest's), each length's nearest window: its xmid and
+    # its reading.
     xmids_m = [window.xmid_m for window in tried[max(tried)][0]]
-    compared = {
+    nearest = {
         window_receiver_count: [_nearest(readings, xmid_m) for xmid_m in xmids_m]
         for window_receiver_count, (_, readings) in tried.items()
     }
-    kept = choose_line_length(compared)
-    clean = {
-        window_receiver_count: sum(found)
-        for window_receiver_count, found in line_verdicts(compared).items()
+    compared = {
+        window_receiver_count: [reading for _, reading in found]
+        for window_receiver_count, found in nearest.items()
     }
+    kept = choose_line_length(compared)
+    verdicts = line_verdicts(compared)
+    clean = {window_receiver_count: sum(found) for window_receiver_count, found in verdicts.items()}
     tied = sum(count == clean[kept] for count in clean.values()) > 1
-    counts = ", ".join(
-        f"{clean[window_receiver_count]} at {window_receiver_count}"
-        for window_receiver_count in sorted(clean)
-    )
     why = (
-        f"its images read clean at {clean[kept]} of the {len(xmids_m)} xmids every length holds "
-        f"({counts}){', the most consistent of those tied' if tied else ''}"
+        f"clean at {clean[kept]} of {len(xmids_m)} windows compared, the most"
+        f"{', the steadiest along the line of those tied' if tied else ''}"
+    )
+    lengths = tuple(
+        TriedLength(
+            window_receiver_count=window_receiver_count,
+            windows=tuple(window_folder(xmid_m) for xmid_m, _ in nearest[window_receiver_count]),
+            clean=tuple(verdicts[window_receiver_count]),
+        )
+        for window_receiver_count in sorted(nearest)
     )
     windows, readings = tried[kept]
-    return LineLength(window_receiver_count=kept, why=why, windows=tuple(windows)), readings
+    chosen = LineLength(window_receiver_count=kept, why=why, windows=tuple(windows), tried=lengths)
+    return chosen, readings
 
 
 def at_length(
@@ -193,8 +205,8 @@ def slicing_choices(processing: LineProcessing, given: Collection[str] = ()) -> 
     ):
         return ()
     why = (
-        f"the slowest wave (min_group_velocity) crossing the window {SEGMENT_CROSSINGS:g} times, "
-        "end to end"
+        f"the slowest wave ({SignalLimits().min_group_velocity_m_per_s:g} m/s) crossing the "
+        f"window {SEGMENT_CROSSINGS:g} times, segments end to end"
     )
     return (
         Choice(
@@ -286,7 +298,7 @@ def own_ranges(
         if not made.records or (
             exclusions is not None and apply_exclusions(made, exclusions, GEOMETRIES[mode]) is None
         ):
-            why = f"the line's: its own range, {_text(near[0])} to {_text(far[0])} m, leaves it no shot"
+            why = f"the line's: its own range, {_text(near[0])} to {_text(far[0])} m, holds no usable shot"
             made = window
             near, far = (windowing.min_distance_m, why), (windowing.max_distance_m, why)
         ranged.append(made)
@@ -313,9 +325,9 @@ def _imaged(
     farthest from its own traces' SNR (farthest_shot), else `line_far_m`."""
     nearest_m = nearest_shot(reading) if reading is not None else None
     near = (
-        (nearest_m, "half the longest wavelength its image's ridge resolves, past its near field")
+        (nearest_m, "half the longest wavelength in its image, beyond the near field")
         if nearest_m is not None
-        else (None, "its image holds no ridge: no nearest shot")
+        else (None, "no ridge in its image")
     )
     reach_snr_db = SignalLimits().reach_snr_db
     indices = np.array(window.receiver_indices)
@@ -324,7 +336,7 @@ def _imaged(
     ]
     farthest_m = farthest_shot(own, reach_snr_db, bin_m) if own else None
     far = (
-        (farthest_m, f"past it, its own traces' SNR falls under {reach_snr_db:g} dB")
+        (farthest_m, f"where its own traces' SNR falls under {reach_snr_db:g} dB")
         if farthest_m is not None
         else (line_far_m, f"the line's: its own traces' SNR never falls under {reach_snr_db:g} dB")
     )
@@ -334,7 +346,7 @@ def _imaged(
 def _correlated(window: Window, profile: Profile) -> tuple[Bound, Bound]:
     """A passive-active window's bounds: one and two window lengths from its middle."""
     span_m = _geometry(window, profile)[1]
-    why = "its shots one to two window lengths from its middle, the best range on step 1's library"
+    why = "one to two window lengths from its middle, the best range on synthetic lines"
     return (span_m, why), (2 * span_m, why)
 
 
@@ -358,9 +370,9 @@ def at_xmid[T](by_xmid: Mapping[float, T], xmid_m: float) -> T | None:
     )
 
 
-def _nearest(readings: dict[float, RidgeReading], xmid_m: float) -> RidgeReading:
-    """The reading of the window whose xmid is nearest `xmid_m`."""
-    return min(readings.items(), key=lambda item: abs(item[0] - xmid_m))[1]
+def _nearest(readings: dict[float, RidgeReading], xmid_m: float) -> tuple[float, RidgeReading]:
+    """The xmid and the reading of the window whose xmid is nearest `xmid_m`."""
+    return min(readings.items(), key=lambda item: abs(item[0] - xmid_m))
 
 
 def _traces(window: Window, passive: bool) -> int:

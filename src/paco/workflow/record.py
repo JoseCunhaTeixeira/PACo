@@ -1,6 +1,6 @@
 """A workflow run's record, <run folder>/WORKFLOW_FILE: the settings the user gave, each choice
-the workflow made, the line's, a window's or a record's, with its reason, and what failed.
-sigpipe's run.json holds the run as any run; this says why it is so."""
+the workflow made, the line's, a window's or a record's, with its reason, the window lengths it
+tried, and what failed. sigpipe's run.json holds the run as any run; this says why it is so."""
 
 from collections.abc import Collection
 from pathlib import Path
@@ -29,17 +29,30 @@ class Failure(Model):
     error: str
 
 
+class TriedLength(Model):
+    """A window length the workflow tried, of `window_receiver_count` receivers: its `windows`
+    compared, one at each xmid every length holds (their folders in the run's
+    trials/<window_receiver_count>/), and whether each one read `clean` there beside the other
+    lengths (paco.workflow.reading.line_verdicts), in that order."""
+
+    window_receiver_count: int
+    windows: tuple[str, ...]
+    clean: tuple[bool, ...]
+
+
 class WorkflowRun(Model):
     """The workflow's run `run_id` of `profile`, in `mode`: the settings the user gave, kept for
     the whole line (`given`: each by its name, <holder>.<field> as windowing.receiver_count, its
-    value as text), its choices for the whole `line`, for each window (by folder, xmid_<x>) and
-    each record (by file name), and its `failures`."""
+    value as text), its choices for the whole `line`, the window lengths it tried
+    (`tried_lengths`, shortest first; the user's alone where they gave it), its choices for each
+    window (by folder, xmid_<x>) and each record (by file name), and its `failures`."""
 
     profile: str
     mode: ProcessingMode
     run_id: str
     given: dict[str, str] = Field(default_factory=dict)
     line: tuple[Choice, ...] = ()
+    tried_lengths: tuple[TriedLength, ...] = ()
     windows: dict[str, tuple[Choice, ...]] = Field(default_factory=dict)
     records: dict[str, tuple[Choice, ...]] = Field(default_factory=dict)
     failures: tuple[Failure, ...] = ()

@@ -83,8 +83,8 @@ def test_a_window_whose_chains_did_not_converge_is_inverted_again_and_a_failure_
     ]
     # Its first inversion kept, said not converged; the one that failed has no choices.
     assert set(choices) == {"xmid_5.00", "xmid_7.00"}
-    assert choices["xmid_7.00"][-1].why == "sigpipe's sampling; its chains did not converge"
-    assert choices["xmid_5.00"][-1].why == "sigpipe's sampling; its chains converged"
+    assert choices["xmid_7.00"][-1].why == "the default: its chains did not converge"
+    assert choices["xmid_5.00"][-1].why == "the default: its chains converged"
     assert failures == (
         Failure(where="xmid_7.00", error="inverted again: RuntimeError: lost"),
         Failure(where="xmid_9.00", error="ValueError: no curve"),

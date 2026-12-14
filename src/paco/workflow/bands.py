@@ -85,22 +85,18 @@ def banded(
     band is not known or they share none. An end the user gave (`given`, their settings' names:
     DispersionPhaseShift.min_frequency_hz, max_frequency_hz) stays `imaging`'s, no choice made
     for it."""
-    kept = (
-        "every record it stacks keeps usable"
-        if mode == ProcessingMode.ACTIVE
-        else "its stacked correlations keep usable, measured from their virtual source"
-    )
+    measured = "its shots" if mode == ProcessingMode.ACTIVE else "its stacked correlations"
     line_hz = (imaging.min_frequency_hz, imaging.max_frequency_hz)
     within_hz = None if band_hz is None else common_band([band_hz, line_hz])
     if within_hz is None:
         why = (
-            f"no band {kept} is known: the preset's"
+            f"the preset's: no usable band known for {measured}"
             if band_hz is None
-            else f"the band {kept} lies outside the preset's: the preset's"
+            else f"the preset's: the usable band of {measured} lies outside it"
         )
         low_hz, high_hz = line_hz
     else:
-        why = f"the band {kept}, within the preset's"
+        why = f"the usable band common to {measured}, within the preset's"
         low_hz, high_hz = within_hz
     low_given = "DispersionPhaseShift.min_frequency_hz" in given
     high_given = "DispersionPhaseShift.max_frequency_hz" in given
@@ -158,22 +154,22 @@ def line_grid(
             break
         imaging = _widened(imaging)
         processing = processing.replace(windows=with_step(processing.windows, imaging))
-    under = f"under {NEAR_TOP_FRACTION:.0%} of it"
+    near_fraction = f"{NEAR_TOP_FRACTION:.0%} of it"
     preset_imaging = preset(processing.mode).windows.first(DispersionPhaseShift)
     preset_top_m_per_s = None if preset_imaging is None else preset_imaging.max_velocity_m_per_s
     if near:
         lengths = ", ".join(f"{count}" for count in sorted(near))
         why = (
-            f"mode 0 not {under} at {sum(near.values())} windows (of {lengths} receivers): the "
-            "workflow's highest"
+            f"the highest allowed: mode 0 still reaches {near_fraction} at "
+            f"{sum(near.values())} windows ({lengths} receivers)"
         )
     elif preset_top_m_per_s is not None and top_m_per_s > preset_top_m_per_s:
         why = (
-            f"doubled from the preset's {preset_top_m_per_s:g} m/s until mode 0 stayed {under} "
-            "at every length's windows"
+            f"doubled from the preset's {preset_top_m_per_s:g} m/s until mode 0 stayed under "
+            f"{near_fraction} at every window tried"
         )
     else:
-        why = f"the preset's: mode 0 stays {under} at every length's windows"
+        why = f"the preset's: mode 0 stays under {near_fraction} at every window tried"
     return processing, _top_choice(f"{top_m_per_s:g}", why), chosen, readings
 
 

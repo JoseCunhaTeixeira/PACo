@@ -4,9 +4,9 @@ PAC's defaults elsewhere): each shot's trigger and mute, its records preprocesse
 velocity grid and window length, each window's shot range, selection and band, the images, each
 window's mode 0 and its inversion, in a run folder PAC's pages open (sigpipe's run.json,
 records/, xmid_<x>/ with their picks and inversions, the line saved with its figures), the
-workflow's choices and failures in workflow.json (written as the run starts, the settings the
-user gave in it, and again at its end). A setting the user gives is kept for the whole line, at
-every shot and window; the workflow chooses the others."""
+workflow's choices, the window lengths it tried and its failures in workflow.json (written as the
+run starts, the settings the user gave in it, and again at its end). A setting the user gives is
+kept for the whole line, at every shot and window; the workflow chooses the others."""
 
 import math
 import shutil
@@ -253,7 +253,7 @@ def _run(
                 windowing=processing.windowing.replace(max_distance_m=reach_m)
             )
             why = (
-                "the line's reach: past it from the shots, the traces' median SNR falls under "
+                "the line's reach, where the traces' median SNR falls under "
                 f"{SignalLimits().reach_snr_db:g} dB"
             )
             line.append(Choice(setting="windowing.max_distance_m", value=f"{reach_m:g}", why=why))
@@ -327,6 +327,7 @@ def _run(
             run_id=run_id,
             given=dict(given),
             line=tuple(line),
+            tried_lengths=chosen.tried,
             windows={
                 folder: (
                     *ranges.get(folder, ()),
