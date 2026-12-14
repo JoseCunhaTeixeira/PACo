@@ -1,22 +1,38 @@
 """The workflow's scores on synthetic lines: a line made (paco.synthetic.lines.make_line), run by
-the workflow (paco.workflow.run) and each window's mode 0 scored against the line's truth, for the
-mode 0 bars: within its error bars in 95 % of windows, no point on another mode in 95 %."""
+the workflow (paco.workflow.run) and each window's mode 0 and inversion scored against the line's
+truth: for the mode 0 bars, within its error bars in 95 % of windows, no point on another mode in
+95 %; for the inversion, its Vs against the true column at the window's middle down to the depth
+informed (scoring.inversion_score: within the kept models' band, each depth's error and the
+time-averaged Vs's)."""
 
 import math
 import time
 from pathlib import Path
 
 import numpy as np
+from sigpipe.algorithms.grounds.sections.velocity import DEFAULT_MODEL
+from sigpipe.algorithms.measures.model import informed_depth_or_bottom
 from sigpipe.applications.line.folder import WINDOW_FILE, xmid_of
+from sigpipe.applications.line.inversion import load_model_report, load_result
 from sigpipe.applications.line.modeling import read_line_files, receiver_positions_m
 from sigpipe.applications.line.picking import load_curves
 from sigpipe.applications.line.processing import ProcessingMode
 from sigpipe.objects.acquisition.window import Window
+from sigpipe.objects.grounds.velocity_model import VelocityModel
 from sigpipe.objects.model import Model
 
 from paco.presets import preset
 from paco.synthetic.lines import source_band_hz
-from paco.synthetic.scoring import Mode0Score, mode_0_score, on_another_mode, windows_within_stds
+from paco.synthetic.scoring import (
+    NOT_INVERTED,
+    InversionScore,
+    Mode0Score,
+    inversion_score,
+    mode_0_score,
+    on_another_mode,
+    windows_within_bands,
+    windows_within_stds,
+)
 from paco.synthetic.truth import MODES, LineTruth, load_truth
 from paco.workflow.run import run_line
 
@@ -29,13 +45,15 @@ class LineScores(Model):
     `xmids_m`, their mode 0's `scores` (mode_0_score over the line's source band: a window without
     mode 0 scores NaN, covering none of it), the share of each mode 0's frequency span `outside`
     that band (where the records hold no energy: NaN, no mode 0), whether each holds a point
-    `on_another_mode` (scoring.on_another_mode), and the run's `duration_s`."""
+    `on_another_mode` (scoring.on_another_mode), each one's `inversions` (inversion_errors: NaN in
+    each where it was not inverted), and the run's `duration_s`."""
 
     window_receiver_count: int
     xmids_m: tuple[float, ...]
     scores: tuple[Mode0Score, ...]
     outside: tuple[float, ...]
     on_another_mode: tuple[bool, ...]
+    inversions: tuple[InversionScore, ...]
     duration_s: float
 
     @property
@@ -51,12 +69,25 @@ class LineScores(Model):
             return math.nan
         return 1 - sum(self.on_another_mode) / len(self.on_another_mode)
 
+    @property
+    def within_bands(self) -> float:
+        """The share of its windows holding mode 0 whose inversion is within the kept models'
+        bands (windows_within_bands: one whose inversion failed a miss)."""
+        return windows_within_bands(
+            [
+                inverted
+                for inverted, mode_0 in zip(self.inversions, self.scores, strict=True)
+                if not math.isnan(mode_0.median_error)
+            ]
+        )
+
 
 def score_line(folder: Path, runs_folder: Path, workers: int = 1) -> LineScores:
     """The line made in `folder` (make_line) run by the workflow into `runs_folder` (left there) on
     `workers` cores, each window's mode 0 (its picks) scored against the line's truth under the
     window's receivers at PROBE_COUNT frequencies over the source's band (its wavelet's), the
-    curve and its uncertainties read between its points."""
+    curve and its uncertainties read between its points, and its inversion against the true
+    column at its middle (inversion_errors)."""
     description, _ = read_line_files(folder)
     truth = load_truth(folder)
     started_s = time.perf_counter()
@@ -74,13 +105,35 @@ def score_line(folder: Path, runs_folder: Path, workers: int = 1) -> LineScores:
         window_score(truth, folder, window, receiver_x_m, probe_frequencies_hz)
         for folder, window in zip(folders, windows, strict=True)
     ]
+    inversions = tuple(
+        inversion_errors(folder, truth.column_at(window.xmid_m))
+        for folder, window in zip(folders, windows, strict=True)
+    )
     return LineScores(
         window_receiver_count=window_receiver_count,
         xmids_m=tuple(window.xmid_m for window in windows),
         scores=tuple(score for score, _, _ in scored),
         outside=tuple(fraction for _, fraction, _ in scored),
         on_another_mode=tuple(other for _, _, other in scored),
+        inversions=inversions,
         duration_s=duration_s,
+    )
+
+
+def inversion_errors(folder: Path, true_column: VelocityModel) -> InversionScore:
+    """The inversion of the window in `folder` against `true_column` (scoring.inversion_score):
+    its model PAC shows first (sigpipe's DEFAULT_MODEL, the kept models' median Vs at each depth)
+    and its kept models' band, down to its depth informed (its report's, the models' bottom where
+    the whole column is informed); NOT_INVERTED where it was not inverted, or its inversion not
+    measured (no depth informed known)."""
+    result, report = load_result(folder), load_model_report(folder)
+    if result is None or report is None:
+        return NOT_INVERTED
+    return inversion_score(
+        result.models[DEFAULT_MODEL],
+        result.shear_velocity_spread,
+        true_column,
+        informed_depth_or_bottom(report.inversion),
     )
 
 

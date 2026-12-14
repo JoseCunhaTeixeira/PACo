@@ -1,7 +1,16 @@
 """The scores every step of the project is judged by on the synthetic library, each against the
 line's truth (paco.synthetic.truth.LineTruth): mode 0 (`mode_0_score`, `windows_within_stds`, a
 point on another mode `on_another_mode`), the window length (`length_ratio`), the image's band and
-grid (`band_kept`, `grid_kept`) and the inversion's Vs (`shear_velocity_score`).
+grid (`band_kept`, `grid_kept`) and the inversion's Vs (`shear_velocity_score`, each depth's;
+`average_velocity_error`, the time-averaged Vs down to a depth, as Vs30; within the kept models'
+band, `shear_velocity_error_in_bands`; the three a window's `inversion_score`, judged by
+`windows_within_bands`).
+
+The inversion is judged as mode 0's picks are, within its own uncertainty: each depth's Vs within
+the band of the kept models' (their 10th to 90th percentiles, sigpipe's shear_velocity_spread), or
+within 5 % (MIN_HALF_BAND_FRACTION, the ridges' 5 %) where the band is narrower, a window within
+its bands when its median depth is. The bands near the surface are 1 to 3 % wide, narrower than
+what the inversion's physics leaves out (Q's dispersion, the ground's own Vp/Vs) errs by.
 
 Mode 0's picks are judged within their error bars (the user, 2026-12-14): each point's Lorentzian
 uncertainty (its curve's velocity_stds_m_per_s, sigpipe's lorentzian_uncertainty), wider at the
@@ -31,6 +40,7 @@ from collections.abc import Mapping, Sequence
 
 import numpy as np
 from sigpipe.objects.grounds.velocity_model import VelocityModel
+from sigpipe.objects.inversion.inversion import ShearVelocitySpread
 from sigpipe.objects.model import Model
 
 from paco.synthetic.truth import LineTruth
@@ -42,6 +52,9 @@ from paco.workflow.images import WindowImage
 ERROR_MARGIN = 1e-9
 # The error "within 5 %" allows: 5 %, and the rounding of floats.
 WITHIN_5 = 0.05 + ERROR_MARGIN
+# The least half-width of a depth's band in an inversion's Vs, a fraction of the true Vs: the 5 %
+# a ridge is judged within.
+MIN_HALF_BAND_FRACTION = 0.05
 # The error, in a point's uncertainties, "within its bar" allows: one, and the rounding of floats.
 WITHIN_STD = 1 + ERROR_MARGIN
 
@@ -281,14 +294,116 @@ def shear_velocity_score(
         )
     if not (np.isfinite(depths_m) & (depths_m >= 0)).all():
         raise ValueError(f"The depths must be finite and >= 0, got {depths_m}")
-    interfaces_m = np.cumsum(true_ground.thicknesses_m[:-1])  # the half-space's is ignored
-    layers = np.searchsorted(interfaces_m, depths_m, side="right")
-    true_shear_velocities_m_per_s = true_ground.shear_velocities_m_per_s[layers]
+    true_shear_velocities_m_per_s = _shear_velocities_at(true_ground, depths_m)
     scored = (depths_m <= informed_m) & ~np.isnan(shear_velocities_m_per_s)
     if not scored.any():
         return math.nan
     errors = shear_velocities_m_per_s[scored] / true_shear_velocities_m_per_s[scored] - 1
     return float(np.median(np.abs(errors)))
+
+
+def shear_velocity_error_in_bands(
+    spread: ShearVelocitySpread, true_ground: VelocityModel, informed_m: float
+) -> float:
+    """The median, over the depths of `spread` (the kept models' Vs at each: their 10th, 50th and
+    90th percentiles) down to the depth informed `informed_m` (itself included), of each depth's
+    |P50 - true| / half its band, (P90 - P10) / 2 and MIN_HALF_BAND_FRACTION of the truth at
+    least: its error in half its band, as a pick's in its bar. The truth read as
+    shear_velocity_score reads it; NaN with no depth to score."""
+    depths_m = np.asarray(spread.depths_m)
+    scored = depths_m <= informed_m
+    if not scored.any():
+        return math.nan
+    true_m_per_s = _shear_velocities_at(true_ground, depths_m[scored])
+    low_m_per_s, median_m_per_s, high_m_per_s = (
+        np.asarray(values)[scored]
+        for values in (
+            spread.low_shear_velocities_m_per_s,
+            spread.median_shear_velocities_m_per_s,
+            spread.high_shear_velocities_m_per_s,
+        )
+    )
+    half_bands_m_per_s = np.maximum(
+        (high_m_per_s - low_m_per_s) / 2, MIN_HALF_BAND_FRACTION * true_m_per_s
+    )
+    return float(np.median(np.abs(median_m_per_s - true_m_per_s) / half_bands_m_per_s))
+
+
+class InversionScore(Model):
+    """A window's inversion against the true column, down to its depth informed (NaN in each:
+    nothing to score): `median_error`, the median of each depth's |Vs / true - 1|
+    (shear_velocity_score); `median_error_in_bands`, the median of each depth's error in half the
+    kept models' band (shear_velocity_error_in_bands); `average_error`, the time-averaged Vs's
+    (average_velocity_error)."""
+
+    median_error: float
+    median_error_in_bands: float
+    average_error: float
+
+
+# A window not inverted (no mode 0, its inversion failed or not measured): nothing to score.
+NOT_INVERTED = InversionScore(
+    median_error=math.nan, median_error_in_bands=math.nan, average_error=math.nan
+)
+
+
+def inversion_score(
+    model: VelocityModel,
+    spread: ShearVelocitySpread,
+    true_ground: VelocityModel,
+    informed_m: float,
+) -> InversionScore:
+    """An inversion's `model` and its kept models' Vs `spread` against `true_ground`, down to the
+    depth informed `informed_m`: each depth's error and its error in bands at the spread's depths
+    (evenly spaced: each metre weighs alike), the time-averaged Vs's down to `informed_m`."""
+    depths_m = np.asarray(spread.depths_m)
+    return InversionScore(
+        median_error=shear_velocity_score(
+            depths_m, _shear_velocities_at(model, depths_m), true_ground, informed_m
+        ),
+        median_error_in_bands=shear_velocity_error_in_bands(spread, true_ground, informed_m),
+        average_error=average_velocity_error(model, true_ground, informed_m),
+    )
+
+
+def windows_within_bands(scores: Sequence[InversionScore]) -> float:
+    """The share of windows (their inversion_score) whose inverted Vs is within the kept models'
+    band: its median depth within half its band, as windows_within_stds for mode 0. A window with
+    none (NaN: not inverted, or nothing to score) is not within. NaN for no window."""
+    if not scores:
+        return math.nan
+    return sum(score.median_error_in_bands <= WITHIN_STD for score in scores) / len(scores)
+
+
+def _shear_velocities_at(column: VelocityModel, depths_m: np.ndarray) -> np.ndarray:
+    """`column`'s Vs at `depths_m`: its layer's, the half-space's under the last interface, the
+    layer below at an interface's own depth."""
+    interfaces_m = np.cumsum(column.thicknesses_m[:-1])  # the half-space's is ignored
+    return column.shear_velocities_m_per_s[np.searchsorted(interfaces_m, depths_m, side="right")]
+
+
+def average_velocity_error(
+    model: VelocityModel, true_ground: VelocityModel, depth_m: float
+) -> float:
+    """|VsZ / true VsZ - 1|, VsZ a column's time-averaged Vs down to `depth_m` (m): the depth over
+    the vertical travel time of S waves from the surface down to it (Vs30 at 30 m), `model`'s
+    against `true_ground`'s, each the half-space's below its last interface. What surface waves
+    resolve best: an interface a little off moves it little, where each depth's Vs
+    (shear_velocity_score) counts the whole layer between the two places wrong. NaN for a depth
+    of 0; ValueError for a depth below 0 or not finite."""
+    if not (math.isfinite(depth_m) and depth_m >= 0):
+        raise ValueError(f"depth_m must be finite and >= 0, got {depth_m}")
+    if not depth_m > 0:  # no time to average over
+        return math.nan
+    return abs(_vertical_time_s(true_ground, depth_m) / _vertical_time_s(model, depth_m) - 1)
+
+
+def _vertical_time_s(column: VelocityModel, depth_m: float) -> float:
+    """The time S waves take straight down `column` from its surface to `depth_m`."""
+    tops_m = np.concatenate(([0.0], np.cumsum(column.thicknesses_m[:-1])))
+    bottoms_m = np.append(tops_m[1:], np.inf)
+    crossed_m = np.clip(np.minimum(bottoms_m, depth_m) - tops_m, 0.0, None)
+    return float(np.sum(crossed_m / column.shear_velocities_m_per_s))
 
 
 def band_kept(image_band_hz: tuple[float, float], true_frequencies_hz: np.ndarray) -> float:

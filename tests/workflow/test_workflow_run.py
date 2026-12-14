@@ -10,6 +10,7 @@ from pathlib import Path
 import pytest
 from obspy import read
 from sigpipe.algorithms.dispersion.sections import pseudo_section
+from sigpipe.algorithms.inversion.dispersion.seismic.free_layers import resolve_free_layers
 from sigpipe.applications.line.folder import (
     ERROR_LOG_FILE,
     IMAGE_FILE,
@@ -23,6 +24,7 @@ from sigpipe.applications.line.folder import (
     window_folders,
     xmid_of,
 )
+from sigpipe.applications.line.inversion import RESULT_FILE, InversionSection, load_result
 from sigpipe.applications.line.manifest import RecordOutcome, RunManifest, WindowOutcome
 from sigpipe.applications.line.measuring import records_band
 from sigpipe.applications.line.picking import PseudoSections, load_curves
@@ -31,6 +33,7 @@ from sigpipe.applications.line.products import load_product
 from sigpipe.applications.line.runner import RunFailed, process_windows
 from sigpipe.objects.acquisition.profile import Profile
 from sigpipe.objects.acquisition.window import Exclusions, Window
+from sigpipe.objects.inversion.inversion import FreeLayers
 from sigpipe.objects.measures.report import SignalReport, report_path
 from sigpipe.objects.records.selection import Selection
 from sigpipe.pipelines.steps.dispersion import DispersionPhaseShift
@@ -38,14 +41,31 @@ from sigpipe.pipelines.steps.files import Save
 from sigpipe.pipelines.steps.records import Mute, SelectionFK, Shift, SliceSegments
 from sigpipe.running.tasks import Stopped
 from stored_lines import short_line
-from workflow_lines import RECEIVER_COUNT, WORKERS, Lines
+from workflow_lines import RECEIVER_COUNT, SHORT_SAMPLING, WORKERS, Lines
 
 from paco.presets import preset
 from paco.workflow import run as running
+from paco.workflow.inversion import PRIOR, RETRY_FACTOR
 from paco.workflow.picking import pick_mode_0
 from paco.workflow.record import Choice, read_workflow_record
 from paco.workflow.run import own_steps, run_line
 from paco.workflow.shots import SHOTS_FOLDER
+
+# The choices of a window inverted: its bounds from its curve and its sampling.
+INVERSION_SETTINGS = (
+    "prior.min_shear_velocity_m_per_s",
+    "prior.max_shear_velocity_m_per_s",
+    "prior.min_depth_m",
+    "prior.max_depth_m",
+    "sampling.iteration_count",
+)
+
+
+def resolved_prior(window: Path) -> FreeLayers:
+    """The workflow's prior with the bounds the window's mode 0 gives (sigpipe's
+    resolve_free_layers)."""
+    (curve,) = (one for one in load_curves(window) if one.mode == 0)
+    return resolve_free_layers(PRIOR, curve.frequencies_hz, curve.velocities_m_per_s)
 
 
 def _runs_folder(tmp_path: Path) -> Path:
@@ -88,15 +108,28 @@ def test_a_line_runs_end_to_end(lines: Lines, tmp_path: Path) -> None:
     assert imaged and all((folder / window.folder / IMAGE_FILE).exists() for window in imaged)
     assert any(load_curves(folder / window.folder) for window in imaged)
     assert set(run.windows) == {window.folder for window in manifest.windows}
+    inverted = []
     for window in manifest.windows:
         settings = [choice.setting for choice in run.windows[window.folder]]
+        has_mode_0 = any(curve.mode == 0 for curve in load_curves(folder / window.folder))
+        # A window holding mode 0 inverted, its bounds and its sampling said.
         assert settings == [
             "windowing.min_distance_m",
             "windowing.max_distance_m",
             "band.min_frequency_hz",
             "band.max_frequency_hz",
             "rayleigh_0",
+            *(INVERSION_SETTINGS if has_mode_0 else ()),
         ]
+        assert (folder / window.folder / RESULT_FILE).exists() == has_mode_0
+        if has_mode_0:
+            inverted.append(window.folder)
+            result = load_result(folder / window.folder)
+            assert result is not None and result.prior == resolved_prior(folder / window.folder)
+            # The short chains never converge: inverted again with twice their iterations.
+            assert result.sampling == SHORT_SAMPLING.replace(
+                iteration_count=RETRY_FACTOR * SHORT_SAMPLING.iteration_count
+            )
         # Imaged over the band every record it stacks keeps usable.
         imaging = manifest.processing.steps_of_window(window.folder).first(DispersionPhaseShift)
         stacked = Window.load(folder / window.folder / WINDOW_FILE)
@@ -114,8 +147,11 @@ def test_a_line_runs_end_to_end(lines: Lines, tmp_path: Path) -> None:
     assert sections is not None and sum(one is not None for one in mode_0) >= 2
     expected = pseudo_section([xmid_of(unit) for unit in units], mode_0)
     assert sections.sections["rayleigh_0"].model_dump_json() == expected.model_dump_json()
+    # ...and the inversions' section, over the windows inverted.
+    assert len(inverted) >= 2 and load_product(folder, InversionSection) is not None
 
 
+@pytest.mark.usefixtures("uninverted")
 def test_a_runs_manifest_grows_as_its_windows_finish_ended_none_until_it_ends(
     lines: Lines, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -172,6 +208,7 @@ def test_a_runs_manifest_grows_as_its_windows_finish_ended_none_until_it_ends(
     assert manifest.ended == "completed" and manifest.finished_at is not None
 
 
+@pytest.mark.usefixtures("uninverted")
 def test_a_failing_record_is_recorded_and_left_out(lines: Lines, tmp_path: Path) -> None:
     profile_folder = tmp_path / "records" / "line"
     shutil.copytree(lines["active"][2], profile_folder)
@@ -363,6 +400,7 @@ def test_a_setting_the_workflow_chooses_given_as_the_presets_to_float_noise_is_l
     assert not runs_folder.exists()
 
 
+@pytest.mark.usefixtures("uninverted")
 def test_the_settings_the_workflow_leaves_are_the_processings(lines: Lines, tmp_path: Path) -> None:
     runs_folder = _runs_folder(tmp_path)
     processing = preset(ProcessingMode.ACTIVE)

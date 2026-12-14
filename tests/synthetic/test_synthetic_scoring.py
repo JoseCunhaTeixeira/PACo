@@ -18,18 +18,24 @@ from sigpipe.applications.line.modeling import (
 from sigpipe.objects.coordinate import Coordinate
 from sigpipe.objects.grounds.ground import LateralChange
 from sigpipe.objects.grounds.velocity_model import VelocityModel
+from sigpipe.objects.inversion.inversion import ShearVelocitySpread
 
 from paco.synthetic.families import Family, draw_ground, draw_line_ground
 from paco.synthetic.scoring import (
+    NOT_INVERTED,
     Mode0Score,
+    average_velocity_error,
     band_kept,
     grid_kept,
+    inversion_score,
     length_ratio,
     mode_0_change,
     mode_0_score,
     on_another_mode,
     ridge_error,
+    shear_velocity_error_in_bands,
     shear_velocity_score,
+    windows_within_bands,
     windows_within_stds,
 )
 from paco.synthetic.truth import LineTruth, line_truth
@@ -405,6 +411,94 @@ def test_shear_velocity_score_is_refused_depths_and_a_model_that_do_not_fit_toge
     for bad in (np.array([-0.1, 1.0]), np.array([NAN, 1.0]), np.array([math.inf, 1.0])):
         with pytest.raises(ValueError, match="depths must be finite and >= 0"):
             shear_velocity_score(bad, np.array([200.0, 200.0]), GROUND, 5.0)
+
+
+def spread_around(
+    depths_m: np.ndarray, median_m_per_s: np.ndarray, half_band_m_per_s: np.ndarray
+) -> ShearVelocitySpread:
+    """The kept models' Vs at `depths_m`: their median, their band half_band_m_per_s either side."""
+    return ShearVelocitySpread(
+        depths_m=depths_m,
+        low_shear_velocities_m_per_s=median_m_per_s - half_band_m_per_s,
+        median_shear_velocities_m_per_s=median_m_per_s,
+        high_shear_velocities_m_per_s=median_m_per_s + half_band_m_per_s,
+    )
+
+
+def test_an_inversion_s_error_in_bands_is_each_depth_s_error_in_half_its_band() -> None:
+    true_m_per_s = true_shear_velocities_m_per_s(DEPTHS_M)
+    on_truth = spread_around(DEPTHS_M, true_m_per_s, 0.1 * true_m_per_s)
+    assert shear_velocity_error_in_bands(on_truth, GROUND, 8.0) == 0.0
+    # 10 % off, its band 20 % of the truth either side: half its half-band.
+    off = spread_around(DEPTHS_M, 1.1 * true_m_per_s, 0.2 * true_m_per_s)
+    assert shear_velocity_error_in_bands(off, GROUND, 8.0) == pytest.approx(0.5)
+
+
+def test_an_inversion_s_error_in_bands_is_judged_down_to_the_depth_informed() -> None:
+    true_m_per_s = true_shear_velocities_m_per_s(DEPTHS_M)
+    # Twice the truth under 5 m, in a band of 10 %: right above.
+    median_m_per_s = np.where(DEPTHS_M < 5.0, true_m_per_s, 2 * true_m_per_s)
+    spread = spread_around(DEPTHS_M, median_m_per_s, 0.1 * true_m_per_s)
+    assert shear_velocity_error_in_bands(spread, GROUND, 4.9) == 0.0
+    assert shear_velocity_error_in_bands(spread, GROUND, 9.9) == pytest.approx(5.0)
+    assert math.isnan(shear_velocity_error_in_bands(spread, GROUND, -1.0))
+
+
+def test_a_band_narrower_than_5_percent_of_the_truth_is_judged_as_5_percent() -> None:
+    true_m_per_s = true_shear_velocities_m_per_s(DEPTHS_M)
+    # 4 % off in a band of 1 % (none at all): 4 / 5 of the 5 % allowed.
+    for half_band_m_per_s in (0.01 * true_m_per_s, np.zeros(DEPTHS_M.size)):
+        spread = spread_around(DEPTHS_M, 1.04 * true_m_per_s, half_band_m_per_s)
+        assert shear_velocity_error_in_bands(spread, GROUND, 8.0) == pytest.approx(0.8)
+    # 10 % off: twice the 5 %.
+    off = spread_around(DEPTHS_M, 1.1 * true_m_per_s, 0.01 * true_m_per_s)
+    assert shear_velocity_error_in_bands(off, GROUND, 8.0) == pytest.approx(2.0)
+
+
+def test_windows_within_bands_is_the_share_within_one_half_band_a_window_not_inverted_out() -> None:
+    scores = [NOT_INVERTED.replace(median_error_in_bands=error) for error in (0.5, 1.0, 1.5)] + [
+        NOT_INVERTED
+    ]
+    assert windows_within_bands(scores) == 0.5
+    assert math.isnan(windows_within_bands([]))
+
+
+def test_an_inversion_score_reads_the_model_and_its_band_at_the_band_s_depths() -> None:
+    depths_m = np.arange(0.05, 10.0, 0.1)
+    true_m_per_s = true_shear_velocities_m_per_s(depths_m)
+    spread = spread_around(depths_m, 1.1 * true_m_per_s, 0.2 * true_m_per_s)
+    faster = GROUND.replace(shear_velocities_m_per_s=GROUND.shear_velocities_m_per_s * 1.1)
+    score = inversion_score(faster, spread, GROUND, 8.0)
+    assert score.median_error == pytest.approx(0.1)
+    assert score.median_error_in_bands == pytest.approx(0.5)
+    assert score.average_error == pytest.approx(0.1)
+
+
+def test_average_velocity_error_compares_the_time_averaged_vs_down_to_the_depth() -> None:
+    faster = GROUND.replace(shear_velocities_m_per_s=GROUND.shear_velocities_m_per_s * 1.1)
+    assert average_velocity_error(faster, GROUND, 5.0) == pytest.approx(0.1)
+    assert average_velocity_error(GROUND, GROUND, 5.0) == pytest.approx(0)
+    # The first interface at 2.5 m, not 2 m: 5 m in 2.5 / 200 + 2.5 / 300 s, not in 0.02 s.
+    deeper = GROUND.replace(thicknesses_m=np.array([2.5, 2.5, 1_000.0]))
+    assert average_velocity_error(deeper, GROUND, 5.0) == pytest.approx(0.04)
+    # Above the interface, the same layer.
+    assert average_velocity_error(deeper, GROUND, 2.0) == pytest.approx(0)
+
+
+def test_average_velocity_error_reads_the_half_space_under_the_last_interface() -> None:
+    stiffer = GROUND.replace(shear_velocities_m_per_s=np.array([200.0, 300.0, 1_000.0]))
+    for depth_m in (20.0, 2_000.0):  # under the half-space's own thickness, 1_000 m, too
+        true_s, model_s = 0.02 + (depth_m - 5) / 500, 0.02 + (depth_m - 5) / 1_000
+        assert average_velocity_error(stiffer, GROUND, depth_m) == pytest.approx(
+            true_s / model_s - 1
+        )
+
+
+def test_average_velocity_error_down_to_no_depth_is_nan_and_refuses_what_is_no_depth() -> None:
+    assert math.isnan(average_velocity_error(GROUND, GROUND, 0.0))
+    for bad in (-0.1, NAN, math.inf):
+        with pytest.raises(ValueError, match="depth_m must be finite and >= 0"):
+            average_velocity_error(GROUND, GROUND, bad)
 
 
 def test_the_truth_s_own_ground_sampled_every_tenth_of_a_metre_scores_zero() -> None:

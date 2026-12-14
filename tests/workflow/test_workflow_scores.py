@@ -31,6 +31,14 @@ def test_a_clean_lines_scores_are_finite_shares(
     assert all(0 <= fraction <= 1 for fraction in scores.outside if not math.isnan(fraction))
     # Its mode 0 off the higher modes at every window.
     assert len(scores.on_another_mode) == len(scores.xmids_m) and scores.off_other_modes == 1.0
+    # Each window picked inverted, its Vs scored down to its depth informed (the tests' short
+    # chains: far from the truth, but errors).
+    assert len(scores.inversions) == len(scores.xmids_m)
+    for inverted, mode_0 in zip(scores.inversions, scores.scores, strict=True):
+        errors = (inverted.median_error, inverted.median_error_in_bands, inverted.average_error)
+        assert all(math.isnan(error) == math.isnan(mode_0.median_error) for error in errors)
+        assert all(error >= 0 for error in errors if not math.isnan(error))
+    assert 0 <= scores.within_bands <= 1
     assert scores.duration_s > 0
 
 

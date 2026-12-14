@@ -1,9 +1,10 @@
 """A line's run end to end, as the workflow makes it (step 1's windows, step 2's shots, step 4's
-passive segments and selection, step 5's grid and bands, PAC's defaults elsewhere): each shot's
-trigger and mute, its records preprocessed, the line's velocity grid and window length, each
-window's shot range, selection and band, the images and each window's mode 0, in a run folder
-PAC's pages open (sigpipe's run.json, records/, xmid_<x>/ and their picks, the line saved with its
-figures), the workflow's choices and failures in workflow.json."""
+passive segments and selection, step 5's grid and bands, step 6's mode 0, step 7's inversion,
+PAC's defaults elsewhere): each shot's trigger and mute, its records preprocessed, the line's
+velocity grid and window length, each window's shot range, selection and band, the images, each
+window's mode 0 and its inversion, in a run folder PAC's pages open (sigpipe's run.json,
+records/, xmid_<x>/ with their picks and inversions, the line saved with its figures), the
+workflow's choices and failures in workflow.json."""
 
 import math
 import shutil
@@ -27,6 +28,7 @@ from sigpipe.applications.line.manifest import (
     WindowOutcome,
 )
 from sigpipe.applications.line.measuring import measured_reach_m, record_reports
+from sigpipe.applications.line.picking import load_curves
 from sigpipe.applications.line.processing import (
     LineProcessing,
     ProcessingMode,
@@ -52,6 +54,7 @@ from sigpipe.running.tasks import Stopped, check
 
 from paco.presets import preset
 from paco.workflow.bands import banded, line_grid, window_band
+from paco.workflow.inversion import invert_windows
 from paco.workflow.passive import window_selection
 from paco.workflow.picking import pick_mode_0
 from paco.workflow.record import Choice, Failure, WorkflowRun, write_workflow_record
@@ -106,11 +109,11 @@ def run_line(
     windows (the run's exclusions), every failure in the record. A line no window length fits,
     or whose windows hold no shot, raises RunError. The run is being computed while it runs
     (sigpipe's computing: read-only to PAC's pages), its run.json growing with it, its end None
-    until its picks, its line and its record are saved. It ends as sigpipe's line runner ends one:
-    a run that fails keeps the windows that had finished, its run.json saying it failed and why
-    (the traceback in its ERROR_LOG_FILE), and its error is raised; a run stopped (`stop` set)
-    keeps them too, its run.json saying it was stopped, and raises Stopped, unless none had
-    succeeded: it is then removed."""
+    until its picks, its inversions, its line and its record are saved. It ends as sigpipe's line
+    runner ends one: a run that fails keeps the windows that had finished, its run.json saying it
+    failed and why (the traceback in its ERROR_LOG_FILE), and its error is raised; a run stopped
+    (`stop` set) keeps them too, its run.json saying it was stopped, and raises Stopped, unless
+    none had succeeded: it is then removed."""
     _refuse_chosen(processing)
     profile = read_profile(profile_folder)
     check_line(processing, profile)
@@ -226,6 +229,10 @@ def _run(
         except RunFailed as loop_failed:
             raise loop_failed.error from None
         picks = pick_mode_0(run_folder, windows)
+        picked = [
+            unit for unit in picks if any(c.mode == 0 for c in load_curves(run_folder / unit))
+        ]
+        inversions, inversion_failures = invert_windows(run_folder, picked, workers, stop)
         save_line_figures(run_folder, save_line(run_folder))
         run = WorkflowRun(
             profile=profile.name,
@@ -233,11 +240,16 @@ def _run(
             run_id=run_id,
             line=tuple(line),
             windows={
-                folder: (*ranges.get(folder, ()), *own.get(folder, ()), *made)
+                folder: (
+                    *ranges.get(folder, ()),
+                    *own.get(folder, ()),
+                    *made,
+                    *inversions.get(folder, ()),
+                )
                 for folder, made in picks.items()
             },
             records=shots,
-            failures=_failures(records, outcomes),
+            failures=(*_failures(records, outcomes), *inversion_failures),
         )
         write_workflow_record(run, run_folder)
         manifest("completed")
