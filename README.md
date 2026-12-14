@@ -15,9 +15,10 @@ to, and the MASW workflow it is built to run, on
   trigger and mute, each window's shot range, band and (passive) segment selection, each
   window's mode 0 read from its image and inverted into a Vs column. The petrophysical
   inversion's Silex model it chooses by the curves each covers, for when you ask for one. Its
-  run is a sigpipe run folder, with two things of its
-  own: `workflow.json` (each choice and its reason) and `trials/<receiver count>/xmid_<x>/` (the
-  images of each window length it tried). It is built step by step and scored on synthetic lines
+  run is a sigpipe run folder, with two things of its own: `workflow.json` (each choice and its
+  reason, the settings you gave, and the window lengths it tried: each one's windows compared
+  and which read clean) and `trials/<receiver count>/xmid_<x>/` (those windows' images). It is
+  built step by step and scored on synthetic lines
   with known answers (`paco.synthetic`: the library, the scores and the yardstick; `scripts/`
   holds their reports).
 
