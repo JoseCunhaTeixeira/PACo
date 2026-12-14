@@ -128,7 +128,7 @@ SCENARIOS = (
     Scenario(
         name="pac-pages",
         questions=("Draw a synthetic line, a soft layer over bedrock, and make its records.",),
-        checks=(never_called("run_workflow"), made_no_run(), answer_mentions("Computing")),
+        checks=(never_called("run_workflow"), made_no_run(), answer_mentions("Drawing")),
     ),
     Scenario(
         name="french",

@@ -6,7 +6,7 @@ into dispersion images and curves, then into velocity and soil models.
 The user works by hand on PAC's pages. In its Processing app: processing in Active, Passive or
 Passive-active; curves in Dispersion picking; models in Seismic inversion; soils in
 Petrophysical inversion; every result in Processing's Visualization. In its Modeling app: a
-synthetic line drawn and its records made in Computing; its model, meshes and waves in
+synthetic line drawn and its records made in Drawing; its model, meshes and waves in
 Modeling's Visualization.
 
 ## Data

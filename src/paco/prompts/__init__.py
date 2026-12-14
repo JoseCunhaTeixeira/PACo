@@ -20,7 +20,7 @@ PAC_PAGES: dict[str, tuple[str, ...]] = {
         "Petrophysical inversion",
         "Visualization",
     ),
-    "Modeling": ("Computing", "Visualization"),
+    "Modeling": ("Drawing", "Visualization"),
 }
 
 
