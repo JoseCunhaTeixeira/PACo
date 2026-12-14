@@ -3,6 +3,7 @@ a test's own folder: the stored active line a field profile and a drawing's reco
 for the workflow's run where the test is about the tool (its job, its wait, its stop), the
 workflow itself end to end once."""
 
+import hashlib
 import shutil
 import threading
 from collections.abc import Callable, Iterator, Mapping
@@ -365,6 +366,48 @@ def test_no_guide_is_said_by_the_guide_tool(monkeypatch: pytest.MonkeyPatch) -> 
     assert _refusal(_call("guide", {"page": "Your data"})) == (
         "The host gave PACo no guide to PAC's pages."
     )
+
+
+# A run's id, as sigpipe names them.
+RUN_ID = "20261214-090000-dddd"
+# The tools that only read, each with a call that reads something.
+READING_CALLS: dict[str, dict[str, Any]] = {
+    "profiles": {},
+    "settings": {"mode": "active"},
+    "runs": {"profile": PROFILE},
+    "run_status": {"run_id": RUN_ID},
+    "guide": {"page": "Your data"},
+}
+
+
+def _tree(folder: Path) -> dict[str, tuple[int, str] | None]:
+    """Each file and folder in `folder`, by its path in it: a file's modification time (ns) and
+    its bytes' hash, a folder None."""
+    return {
+        path.relative_to(folder).as_posix(): (
+            (path.stat().st_mtime_ns, hashlib.sha256(path.read_bytes()).hexdigest())
+            if path.is_file()
+            else None
+        )
+        for path in folder.rglob("*")
+    }
+
+
+def test_the_reading_tools_change_nothing(pac: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    # Every tool the server says only reads is called: a new one joins READING_CALLS.
+    tools = anyio.run(server.server.list_tools)
+    reading = {tool.name for tool in tools if tool.annotations and tool.annotations.read_only_hint}
+    assert reading == set(READING_CALLS)
+    _run_folder(pac, RUN_ID)
+    guide = pac / "guide.md"
+    guide.write_text("# PAC's guide\n\n## Your data\n\nRecords in data/records.\n", "utf-8")
+    monkeypatch.setenv("PACO_GUIDE_FILE", str(guide))
+    get_settings.cache_clear()
+    before = _tree(pac)
+
+    for name, arguments in READING_CALLS.items():
+        assert not _call(name, arguments).is_error, name
+    assert _tree(pac) == before
 
 
 @pytest.mark.usefixtures("pac")

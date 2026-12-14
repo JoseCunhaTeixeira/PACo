@@ -1,0 +1,240 @@
+[
+  {
+    "name": "guide",
+    "description": "A page of PAC's user guide: what it is for, its steps and controls, where its results go.",
+    "inputSchema": {
+      "properties": {
+        "page": {
+          "description": "A page as PAC's menu names it (one two apps share with its app's: Processing's Visualization), AI agent, or Your data.",
+          "title": "Page",
+          "type": "string"
+        }
+      },
+      "required": [
+        "page"
+      ],
+      "title": "guideArguments",
+      "type": "object"
+    },
+    "annotations": {
+      "readOnlyHint": true,
+      "openWorldHint": false
+    }
+  },
+  {
+    "name": "invert_petro",
+    "description": "A run's soils: each window's mode 0 inverted into a soil column by a Silex model, replacing\nthose the run had. Waits as run_workflow.",
+    "inputSchema": {
+      "properties": {
+        "run_id": {
+          "description": "A run's id, as run_workflow or runs gives it.",
+          "title": "Run Id",
+          "type": "string"
+        },
+        "silex_model": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Only a Silex model the user named; left out, the one covering the most windows.",
+          "title": "Silex Model"
+        }
+      },
+      "required": [
+        "run_id"
+      ],
+      "title": "invert_petroArguments",
+      "type": "object"
+    },
+    "annotations": {
+      "readOnlyHint": false,
+      "destructiveHint": true,
+      "openWorldHint": false
+    }
+  },
+  {
+    "name": "profiles",
+    "description": "The profiles, field then synthetic: each one's kind, the modes it runs in, its receivers\nand records.",
+    "inputSchema": {
+      "properties": {},
+      "title": "profilesArguments",
+      "type": "object"
+    },
+    "annotations": {
+      "readOnlyHint": true,
+      "openWorldHint": false
+    }
+  },
+  {
+    "name": "run_status",
+    "description": "Where a run stands: its job waited for as run_workflow waits, else its summary.",
+    "inputSchema": {
+      "properties": {
+        "run_id": {
+          "description": "A run's id, as run_workflow or runs gives it.",
+          "title": "Run Id",
+          "type": "string"
+        }
+      },
+      "required": [
+        "run_id"
+      ],
+      "title": "run_statusArguments",
+      "type": "object"
+    },
+    "annotations": {
+      "readOnlyHint": true,
+      "openWorldHint": false
+    }
+  },
+  {
+    "name": "run_workflow",
+    "description": "Run the workflow on a profile end to end, in a new run. Waits for it: its summary once it\nends, else where it stands (follow it with run_status).",
+    "inputSchema": {
+      "$defs": {
+        "ProcessingMode": {
+          "description": "How a profile is processed: an active profile as shots (active) or by interferometry on\nits shots (passive-active: each shot's gather cross-correlated with the receiver nearest the\nshot, the correlations stacked); a passive profile as ambient noise.",
+          "enum": [
+            "active",
+            "passive",
+            "passive-active"
+          ],
+          "title": "ProcessingMode",
+          "type": "string"
+        }
+      },
+      "properties": {
+        "profile": {
+          "description": "A profile's name, as profiles lists it.",
+          "title": "Profile",
+          "type": "string"
+        },
+        "mode": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ProcessingMode"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "One of the profile's modes; left out, its only one."
+        },
+        "settings": {
+          "anyOf": [
+            {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Only the settings the user gave, by name, e.g. {\"windowing.receiver_count\": <receivers>, \"DispersionPhaseShift.max_frequency_hz\": <Hz>}; a window in metres as \"windowing.length_m\": <m>; see settings. Left out: the workflow chooses them.",
+          "title": "Settings"
+        },
+        "invert": {
+          "default": true,
+          "description": "False only if the user wants no inversion: picks alone.",
+          "title": "Invert",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "profile"
+      ],
+      "title": "run_workflowArguments",
+      "type": "object"
+    },
+    "annotations": {
+      "readOnlyHint": false,
+      "destructiveHint": false,
+      "openWorldHint": false
+    }
+  },
+  {
+    "name": "runs",
+    "description": "A profile's runs, the newest first: who made each, when it started, how it stands and its\nwindows.",
+    "inputSchema": {
+      "properties": {
+        "profile": {
+          "description": "A profile's name, as profiles lists it.",
+          "title": "Profile",
+          "type": "string"
+        }
+      },
+      "required": [
+        "profile"
+      ],
+      "title": "runsArguments",
+      "type": "object"
+    },
+    "annotations": {
+      "readOnlyHint": true,
+      "openWorldHint": false
+    }
+  },
+  {
+    "name": "settings",
+    "description": "The settings run_workflow takes in a mode, by name: each one's JSON Schema, its preset\nvalue and where the workflow chooses it unless given (line, window or shot). Only when the\nuser gives settings.",
+    "inputSchema": {
+      "$defs": {
+        "ProcessingMode": {
+          "description": "How a profile is processed: an active profile as shots (active) or by interferometry on\nits shots (passive-active: each shot's gather cross-correlated with the receiver nearest the\nshot, the correlations stacked); a passive profile as ambient noise.",
+          "enum": [
+            "active",
+            "passive",
+            "passive-active"
+          ],
+          "title": "ProcessingMode",
+          "type": "string"
+        }
+      },
+      "properties": {
+        "mode": {
+          "$ref": "#/$defs/ProcessingMode",
+          "description": "The mode run_workflow runs in."
+        }
+      },
+      "required": [
+        "mode"
+      ],
+      "title": "settingsArguments",
+      "type": "object"
+    },
+    "annotations": {
+      "readOnlyHint": true,
+      "openWorldHint": false
+    }
+  },
+  {
+    "name": "stop_run",
+    "description": "Stop a run's job at once, what finished kept: its summary.",
+    "inputSchema": {
+      "properties": {
+        "run_id": {
+          "description": "A run's id, as run_workflow or runs gives it.",
+          "title": "Run Id",
+          "type": "string"
+        }
+      },
+      "required": [
+        "run_id"
+      ],
+      "title": "stop_runArguments",
+      "type": "object"
+    },
+    "annotations": {
+      "readOnlyHint": false,
+      "destructiveHint": true,
+      "openWorldHint": false
+    }
+  }
+]
