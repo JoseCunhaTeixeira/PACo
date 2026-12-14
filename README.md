@@ -128,7 +128,7 @@ with each play's transcript in `data/evaluations` (`--out DIR`).
 `uv run paco-evaluate soils french` plays those two alone. The how-to scenarios read PAC's guide:
 `PACO_GUIDE_FILE=<PAC's checkout>/src/pac/guide.md`, without which they are refused.
 
-Every play calls the model, 2 to 4 times, each call reading 2 to 5 thousand tokens: about 400
+Every play calls the model 1 to 5 times, each call reading 2 to 5 thousand tokens: about 300
 calls for the whole suite at 5 plays. The report's tokens tell what it cost. Its runs take
 `PACO_WORKERS` processes, their inversions short (no scenario judges one).
 
