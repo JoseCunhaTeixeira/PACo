@@ -7,7 +7,7 @@ from paco import prompts, server
 from paco.agent.loop import ROLE
 
 # The prompts' version: update it with the prompt, once its change is reviewed.
-VERSION = "prompts-f3952c41"
+VERSION = "prompts-7278fbe4"
 
 
 def test_the_prompts_version_is_the_one_reviewed() -> None:
@@ -31,6 +31,11 @@ def test_the_role_sends_the_user_to_pacs_pages_by_their_names() -> None:
             # A name two apps' pages carry, said with its app's.
             shared = sum(page in others for others in prompts.PAC_PAGES.values()) > 1
             assert (f"{app}'s {page}" if shared else page) in ROLE, (app, page)
+
+
+def test_the_role_reads_a_page_in_pacs_guide_before_explaining_it() -> None:
+    # How a page works comes from PAC's guide, which follows PAC, not from what the model recalls.
+    assert "`guide`" in ROLE
 
 
 def test_the_instructions_name_every_tool_of_the_server() -> None:
