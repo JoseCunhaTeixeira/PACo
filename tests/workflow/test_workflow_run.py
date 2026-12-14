@@ -861,7 +861,7 @@ def test_a_passive_window_takes_its_own_selection_and_band_from_its_trial(tmp_pa
         "DispersionPhaseShift.max_frequency_hz",
     ]
     left = choices[window_folder(unmeasured.xmid_m)]
-    assert left[0].why == "the preset's: its segments' f-k ratios not known"
+    assert left[0].why == "the preset's, as its segments' f-k ratios are not known"
 
 
 def test_a_given_threshold_is_every_passive_windows(tmp_path: Path) -> None:

@@ -92,9 +92,9 @@ def banded(
     within_hz = None if band_hz is None else common_band([band_hz, line_hz])
     if within_hz is None:
         why = (
-            f"the preset's: no usable band known for {measured}"
+            f"the preset's, as no usable band is known for {measured}"
             if band_hz is None
-            else f"the preset's: the usable band of {measured} lies outside it"
+            else f"the preset's, as the usable band of {measured} lies outside it"
         )
         low_hz, high_hz = line_hz
     else:
@@ -167,7 +167,7 @@ def line_grid(
             f"{near_fraction} at every window tried"
         )
     else:
-        why = f"the preset's: mode 0 stays under {near_fraction} at every window tried"
+        why = f"the preset's, as mode 0 stays under {near_fraction} at every window tried"
     return processing, _top_choice(f"{top_m_per_s:g}", why), chosen, readings
 
 

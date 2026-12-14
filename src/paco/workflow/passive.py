@@ -26,7 +26,7 @@ def window_selection(
     (as its image at the line's length measured them), else the least strict; as it is where they
     are not known."""
     if scores is None:
-        why = "the preset's: its segments' f-k ratios not known"
+        why = "the preset's, as its segments' f-k ratios are not known"
         return selection, (
             Choice(setting="SelectionFK.threshold", value=f"{selection.threshold:g}", why=why),
         )

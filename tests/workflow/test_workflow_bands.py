@@ -64,7 +64,7 @@ def test_an_image_takes_the_band_its_window_keeps_else_the_presets() -> None:
         f"{imaging.min_frequency_hz:.3g}",
         f"{imaging.max_frequency_hz:.3g}",
     ]
-    assert unknown[0].why == "the preset's: no usable band known for its stacked correlations"
+    assert unknown[0].why == "the preset's, as no usable band is known for its stacked correlations"
 
 
 def test_a_given_band_end_is_the_images_the_other_its_windows() -> None:
@@ -100,7 +100,7 @@ def test_a_band_wider_than_the_presets_is_held_to_it() -> None:
     )
     assert above == imaging
     assert choices[0].why == (
-        "the preset's: the usable band of its stacked correlations lies outside it"
+        "the preset's, as the usable band of its stacked correlations lies outside it"
     )
 
 
@@ -125,7 +125,7 @@ def test_a_line_whose_mode_0_stays_under_the_presets_top_keeps_its_grid(
     assert gridded == processing
     assert choice is not None
     assert (choice.setting, choice.value) == ("DispersionPhaseShift.max_velocity_m_per_s", "1000")
-    assert choice.why == "the preset's: mode 0 stays under 95% of it at every window tried"
+    assert choice.why == "the preset's, as mode 0 stays under 95% of it at every window tried"
     assert chosen.window_receiver_count in tried
     assert set(readings) == {window.xmid_m for window in chosen.windows}
     assert all((folder / "trials" / f"{count}").is_dir() for count in tried)

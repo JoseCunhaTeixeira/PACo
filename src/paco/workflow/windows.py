@@ -300,7 +300,7 @@ def own_ranges(
         if not made.records or (
             exclusions is not None and apply_exclusions(made, exclusions, GEOMETRIES[mode]) is None
         ):
-            why = f"the line's: its own range, {_text(near[0])} to {_text(far[0])} m, holds no usable shot"
+            why = f"the line's, as its own range, {_text(near[0])} to {_text(far[0])} m, holds no usable shot"
             made = window
             near, far = (windowing.min_distance_m, why), (windowing.max_distance_m, why)
         ranged.append(made)
