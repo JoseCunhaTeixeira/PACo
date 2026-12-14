@@ -10,7 +10,7 @@ from sigpipe.pipelines.steps.records import FilterIIR, Mute, Shift
 
 from paco.presets import preset
 from paco.workflow.run import CHOSEN
-from paco.workflow.settings import CHOSEN_AT, FIXED, settings_schema, with_settings
+from paco.workflow.settings import CHOSEN_AT, FIXED, in_receivers, settings_schema, with_settings
 
 
 def test_settings_apply_to_the_preset_for_the_whole_line() -> None:
@@ -119,3 +119,34 @@ def test_the_schema_says_where_the_workflow_chooses_each_setting_it_chooses() ->
     assert count["preset"] == 1_000 and count["chosen"] == "line"
     # A setting the workflow leaves as the preset has it: no `chosen`.
     assert "chosen" not in schemas[ProcessingMode.ACTIVE]["windowing.receiver_step"]
+
+
+def test_a_window_in_metres_is_the_receivers_it_spans_on_the_profile() -> None:
+    given = {"windowing.length_m": 16, "Mute.max_velocity_m_per_s": 1_500}
+
+    assert in_receivers(given, 2.0) == {
+        "windowing.receiver_count": 9,
+        "Mute.max_velocity_m_per_s": 1_500,
+    }
+    # As the other settings, a number written as text.
+    assert in_receivers({"windowing.length_m": "16"}, 2.0) == {"windowing.receiver_count": 9}
+    assert in_receivers({"Mute.max_velocity_m_per_s": 1_500}, 2.0) == {
+        "Mute.max_velocity_m_per_s": 1_500
+    }
+
+
+def test_a_window_in_both_or_not_in_a_number_is_refused() -> None:
+    with pytest.raises(ValueError, match="not both"):
+        in_receivers({"windowing.length_m": 16, "windowing.receiver_count": 9}, 2.0)
+    # A bool too, which pydantic would read as 1.
+    for value in ("16 m", True, None, -16):
+        with pytest.raises(ValueError, match=r"windowing\.length_m"):
+            in_receivers({"windowing.length_m": value}, 2.0)
+    with pytest.raises(ValueError, match=r"windowing\.length_m: .*24 m \(13 receivers\)"):
+        in_receivers({"windowing.length_m": 25}, 2.0)
+
+
+def test_the_settings_offer_the_window_in_metres() -> None:
+    entry = settings_schema(ProcessingMode.ACTIVE)["windowing.length_m"]
+
+    assert (entry["type"], entry["preset"], entry["chosen"]) == ("number", None, "line")

@@ -124,6 +124,7 @@ class StandIn:
         self.go = threading.Event()
         self.kept = kept
         self.given: dict[str, str] | None = None
+        self.receiver_count: int | None = None
         self.workers: int | None = None
         self.profile: str | None = None
 
@@ -142,6 +143,7 @@ class StandIn:
         **_: object,
     ) -> WorkflowRun:
         self.workers, self.given, self.profile = workers, dict(given), profile.name
+        self.receiver_count = processing.windowing.receiver_count
         run_id, run_folder = new_run_folder(runs_folder)
         started_at = datetime.now(UTC)
         window = WindowOutcome(xmid_m=10.0, folder=FOLDERS[0], status="succeeded")
@@ -308,6 +310,38 @@ def test_settings_the_workflow_refuses_are_said_before_it_runs(pac: Path) -> Non
         _call("run_workflow", {"profile": PROFILE, "mode": "active", "settings": muting})
     )
     assert "Shift and Mute keep everything: give Mute a time or a velocity" in refused
+    assert not (pac / "processing").exists()
+
+
+@pytest.mark.usefixtures("pac")
+def test_a_window_in_metres_runs_with_the_receivers_it_spans(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    # PROFILE: the stored line, 24 receivers 2 m apart.
+    stand_in = StandIn()
+    monkeypatch.setattr(server, "run_line", stand_in)
+    monkeypatch.setattr(jobs, "WAIT_S", 0.2)
+    in_metres = {"profile": PROFILE, "mode": "active", "settings": {"windowing.length_m": 16}}
+    going = _answer(_call("run_workflow", in_metres))
+    stand_in.go.set()
+    summary = _answer(_call("run_status", {"run_id": going["run_id"]}))
+
+    assert stand_in.receiver_count == 9
+    # The run's record: the receivers, as the user gave them.
+    assert stand_in.given == {"windowing.receiver_count": "9"}
+    assert summary["given"] == {"windowing.receiver_count": "9"}
+
+
+def test_a_window_in_metres_off_the_spacing_is_refused_naming_the_nearest(pac: Path) -> None:
+    def refusal(length_m: float) -> str:
+        settings = {"windowing.length_m": length_m}
+        return _refusal(
+            _call("run_workflow", {"profile": PROFILE, "mode": "active", "settings": settings})
+        )
+
+    assert "24 m (13 receivers) or 26 m (14 receivers)" in refusal(25)
+    # 2 m: 2 receivers, refused as a count of 2 is.
+    assert "receiver_count" in refusal(2)
     assert not (pac / "processing").exists()
 
 

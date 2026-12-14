@@ -8,9 +8,10 @@ value and, where the workflow chooses it unless it is given, where."""
 
 import json
 from collections.abc import Mapping
-from typing import Literal, get_args
+from typing import Annotated, Literal, get_args
 
-from pydantic import ValidationError
+from pydantic import Field, TypeAdapter, ValidationError
+from sigpipe.algorithms.acquisition.window_length import window_receiver_count
 from sigpipe.applications.line.processing import LineProcessing, ProcessingMode
 from sigpipe.objects.explaining import did_you_mean, explain_errors, keys
 from sigpipe.objects.inversion.inversion import FreeLayers, Sampling
@@ -53,6 +54,21 @@ CHOSEN_AT: dict[str, Chosen] = {
     "prior.min_depth_m": "window",
     "prior.max_depth_m": "window",
     "sampling.iteration_count": "window",
+}
+# A window's receivers, and its length in metres, which a user may give instead (in_receivers).
+RECEIVER_COUNT_SETTING = "windowing.receiver_count"
+LENGTH_SETTING = "windowing.length_m"
+# A window's length as a user may give it, m.
+_LENGTH = TypeAdapter(Annotated[float, Field(gt=0, allow_inf_nan=False)])
+# What settings_schema says of the length, beside the receivers: no preset, the receivers' being
+# the profile's spacing apart.
+_LENGTH_ENTRY: dict[str, object] = {
+    "type": "number",
+    "exclusiveMinimum": 0,
+    "description": "instead of windowing.receiver_count: a window's length from its first "
+    "receiver to its last, m, run with the receivers it spans",
+    "preset": None,
+    "chosen": CHOSEN_AT[RECEIVER_COUNT_SETTING],
 }
 # sigpipe's steps, by kind.
 STEP_KINDS = frozenset(kind.__name__ for kind in get_args(SigpipeStep))
@@ -142,7 +158,37 @@ def settings_schema(mode: ProcessingMode) -> dict[str, dict[str, object]]:
             if name in CHOSEN_AT:
                 entry["chosen"] = CHOSEN_AT[name]
             schema[name] = entry
+            if name == RECEIVER_COUNT_SETTING:
+                schema[LENGTH_SETTING] = _LENGTH_ENTRY
     return schema
+
+
+def in_receivers(settings: Mapping[str, object], receiver_spacing_m: float) -> dict[str, object]:
+    """The user's `settings` with a window's length in metres (LENGTH_SETTING) given as the
+    receivers it spans `receiver_spacing_m` apart (RECEIVER_COUNT_SETTING), in its place: sigpipe's
+    window_receiver_count. ValueError, naming LENGTH_SETTING: both given, a length not a positive
+    finite number (a bool, which pydantic reads as 1, neither), one off the receivers' spacing."""
+    if LENGTH_SETTING not in settings:
+        return dict(settings)
+    if RECEIVER_COUNT_SETTING in settings:
+        raise ValueError(
+            f"{LENGTH_SETTING} and {RECEIVER_COUNT_SETTING} give the same window: one, not both."
+        )
+    value = settings[LENGTH_SETTING]
+    if isinstance(value, bool):
+        raise ValueError(f"{LENGTH_SETTING}: a length in metres, not {value}.")
+    try:
+        receiver_count = window_receiver_count(_LENGTH.validate_python(value), receiver_spacing_m)
+    except ValidationError as error:  # a ValueError too: first
+        raise ValueError(f"{LENGTH_SETTING}: {error.errors()[0]['msg']}. Got {value!r}.") from None
+    except ValueError as error:
+        raise ValueError(f"{LENGTH_SETTING}: {error}") from None
+    return {
+        RECEIVER_COUNT_SETTING if name == LENGTH_SETTING else name: (
+            receiver_count if name == LENGTH_SETTING else one
+        )
+        for name, one in settings.items()
+    }
 
 
 def _holders(mode: ProcessingMode) -> dict[str, Model | type[Step]]:

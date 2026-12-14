@@ -29,7 +29,7 @@ from paco.folders import RunSummary, SoilsSummary
 from paco.jobs import JOBS, Job, Running, wait
 from paco.settings import Settings, get_settings
 from paco.workflow.run import run_line
-from paco.workflow.settings import settings_schema, with_settings
+from paco.workflow.settings import in_receivers, settings_schema, with_settings
 
 # The jobs draw the line's figures in this process, from their threads: never a GUI backend.
 matplotlib.use("Agg")
@@ -99,7 +99,8 @@ def run_workflow(
         Field(
             description="Only the settings the user gave, by name, e.g. "
             '{"windowing.receiver_count": <receivers>, "DispersionPhaseShift.max_frequency_hz": '
-            "<Hz>}; see settings. Left out: the workflow chooses them."
+            '<Hz>}; a window in metres as "windowing.length_m": <m>; see settings. Left out: the '
+            "workflow chooses them."
         ),
     ] = None,
     invert: Annotated[
@@ -119,7 +120,7 @@ def run_workflow(
                 raise ValueError(
                     f"Profile '{profile}' runs in several modes ({', '.join(modes)}): say which."
                 )
-    chosen = with_settings(mode, settings or {})
+    chosen = with_settings(mode, in_receivers(settings or {}, line_profile.receiver_spacing_m))
     runs_folder = configured.processing_dir / profile
     job = Job(f"the workflow's run of profile {profile}")
 
