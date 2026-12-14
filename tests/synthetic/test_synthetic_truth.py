@@ -95,16 +95,16 @@ def test_mode_0_under_a_span_is_the_mean_of_1_over_c_along_it() -> None:
         )
         expected = 1.0 / (np.trapezoid(along, points_m, axis=1) / (end_m - start_m))
         np.testing.assert_allclose(
-            truth.mode_0_under(start_m, end_m, GRID_FREQUENCIES_HZ), expected, rtol=1e-12
+            truth.mode_under(0, start_m, end_m, GRID_FREQUENCIES_HZ), expected, rtol=1e-12
         )
 
 
 def test_mode_0_under_a_span_across_a_fault_is_the_integral_of_1_over_c_along_it() -> None:
     truth = fault_truth()
     frequencies_hz = np.arange(5.0, 60.0, 2.5)
-    on_the_left = truth.mode_0_under(0.0, 10.0, frequencies_hz)
-    on_the_right = truth.mode_0_under(30.0, 46.0, frequencies_hz)
-    across = truth.mode_0_under(0.0, 46.0, frequencies_hz)
+    on_the_left = truth.mode_under(0, 0.0, 10.0, frequencies_hz)
+    on_the_right = truth.mode_under(0, 30.0, 46.0, frequencies_hz)
+    across = truth.mode_under(0, 0.0, 46.0, frequencies_hz)
     assert np.all(on_the_left < across) and np.all(across < on_the_right)  # the span holds both
     # The ground is the left's at the lattice's point before the fault (19 m), the right's at the
     # one on it (20 m), and 1/c is linear between them: half and half.
@@ -118,13 +118,14 @@ def test_mode_0_under_a_span_is_the_same_either_way_round_and_at_a_point_its_gro
     truth = fault_truth()
     frequencies_hz = np.arange(3.0, 90.0, 0.5)
     np.testing.assert_array_equal(
-        truth.mode_0_under(5.0, 30.0, frequencies_hz), truth.mode_0_under(30.0, 5.0, frequencies_hz)
+        truth.mode_under(0, 5.0, 30.0, frequencies_hz),
+        truth.mode_under(0, 30.0, 5.0, frequencies_hz),
     )
     section = truth.curves_of(0)
     assert section is not None
     curve = section.curves[int(np.searchsorted(truth.columns.positions_m, 7.0))]
     np.testing.assert_allclose(
-        truth.mode_0_under(7.0, 7.0, GRID_FREQUENCIES_HZ), curve.velocities_m_per_s, rtol=1e-12
+        truth.mode_under(0, 7.0, 7.0, GRID_FREQUENCIES_HZ), curve.velocities_m_per_s, rtol=1e-12
     )
 
 
@@ -132,31 +133,44 @@ def test_mode_0_under_a_span_of_float_noise_is_its_point() -> None:
     # On the fault's ramp (1/c linear from 19 to 20 m), a span a float step long, as another sum
     # makes a point: the point's mode 0 (exact: both read at the point).
     truth = fault_truth()
-    point = truth.mode_0_under(19.5, 19.5, GRID_FREQUENCIES_HZ)
+    point = truth.mode_under(0, 19.5, 19.5, GRID_FREQUENCIES_HZ)
 
     np.testing.assert_array_equal(
-        truth.mode_0_under(19.5, math.nextafter(19.5, math.inf), GRID_FREQUENCIES_HZ), point
+        truth.mode_under(0, 19.5, math.nextafter(19.5, math.inf), GRID_FREQUENCIES_HZ), point
     )
 
 
 def test_mode_0_under_is_read_between_the_grids_frequencies_and_is_nan_off_it() -> None:
     truth = fault_truth()
-    on_grid = truth.mode_0_under(0.0, 46.0, np.array([12.0, 12.5, 40.0, 40.5]))
-    between = truth.mode_0_under(0.0, 46.0, np.array([12.25, 40.25]))
+    on_grid = truth.mode_under(0, 0.0, 46.0, np.array([12.0, 12.5, 40.0, 40.5]))
+    between = truth.mode_under(0, 0.0, 46.0, np.array([12.25, 40.25]))
     # 1/c is linear in the frequency between two points of the grid.
     np.testing.assert_allclose(
         1.0 / between,
         [(1 / on_grid[0] + 1 / on_grid[1]) / 2, (1 / on_grid[2] + 1 / on_grid[3]) / 2],
     )
-    off = truth.mode_0_under(0.0, 46.0, np.array([0.5, GRID_FREQUENCIES_HZ[-1] + 1.0]))
+    off = truth.mode_under(0, 0.0, 46.0, np.array([0.5, GRID_FREQUENCIES_HZ[-1] + 1.0]))
     assert np.isnan(off).all()
 
 
 def test_mode_0_under_needs_one_dimensional_frequencies() -> None:
     truth = fault_truth()
-    assert np.isfinite(truth.mode_0_under(0.0, 46.0, GRID_FREQUENCIES_HZ)).all()  # known on GRID
+    assert np.isfinite(truth.mode_under(0, 0.0, 46.0, GRID_FREQUENCIES_HZ)).all()  # known on GRID
     with pytest.raises(ValueError, match="one-dimensional"):
-        truth.mode_0_under(0.0, 46.0, np.ones((2, 2)))
+        truth.mode_under(0, 0.0, 46.0, np.ones((2, 2)))
+
+
+def test_a_higher_mode_under_a_point_is_its_curve_there_and_nan_below_its_cutoff() -> None:
+    truth = fault_truth()
+    section = truth.curves_of(1)
+    assert section is not None
+    curve = section.curves[int(np.searchsorted(truth.columns.positions_m, 7.0))]
+    np.testing.assert_allclose(
+        truth.mode_under(1, 7.0, 7.0, curve.frequencies_hz), curve.velocities_m_per_s, rtol=1e-12
+    )
+    below = np.array([curve.frequencies_hz[0] - 0.5])  # on the grid, under mode 1's first point
+    assert curve.frequencies_hz[0] - 0.5 >= GRID_FREQUENCIES_HZ[0]
+    assert np.isnan(truth.mode_under(1, 7.0, 7.0, below)).all()
 
 
 # The curves.
@@ -169,7 +183,7 @@ def test_a_ground_unchanged_along_the_line_has_one_curve_under_every_lattice_pos
     first = section.curves[0].velocities_m_per_s
     assert all(np.array_equal(curve.velocities_m_per_s, first) for curve in section.curves)
     np.testing.assert_allclose(
-        truth.mode_0_under(0.0, 11.0, GRID_FREQUENCIES_HZ), first, rtol=1e-12
+        truth.mode_under(0, 0.0, 11.0, GRID_FREQUENCIES_HZ), first, rtol=1e-12
     )
 
 
@@ -197,8 +211,8 @@ def test_attenuation_speeds_mode_0_up_above_the_reference_frequency_and_slows_it
     elastic_truth = line_truth(described(one_ground(), quality_factor=None))
     attenuated_truth = line_truth(described(one_ground(), quality_factor=30.0))
     frequencies_hz = np.array([2.0, Q_REFERENCE_FREQUENCY_HZ, 30.0, 100.0])
-    ratios = attenuated_truth.mode_0_under(0.0, 46.0, frequencies_hz) / elastic_truth.mode_0_under(
-        0.0, 46.0, frequencies_hz
+    ratios = attenuated_truth.mode_under(0, 0.0, 46.0, frequencies_hz) / elastic_truth.mode_under(
+        0, 0.0, 46.0, frequencies_hz
     )
     gamma = math.atan(1 / 30.0) / math.pi
     assert ratios[1] == pytest.approx(1.0, abs=1e-12)
@@ -294,7 +308,7 @@ def ridge_errors(
         velocity_count=1_801,
     )
     picked_m_per_s = velocities_m_per_s[energies.argmax(axis=1)]
-    true_m_per_s = made.truth.mode_0_under(float(x_m[0]), float(x_m[-1]), frequencies_hz)
+    true_m_per_s = made.truth.mode_under(0, float(x_m[0]), float(x_m[-1]), frequencies_hz)
     return np.abs(picked_m_per_s / true_m_per_s - 1)
 
 

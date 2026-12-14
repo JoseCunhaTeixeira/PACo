@@ -153,10 +153,7 @@ def _near_top(trials: Path, limit_m_per_s: float) -> dict[int, int]:
             length / name for name in held_windows(length) if (length / name / IMAGE_FILE).exists()
         ]
         count = sum(
-            any(
-                curve.mode == 0 and float(curve.velocities_m_per_s.max()) >= limit_m_per_s
-                for curve in curves
-            )
+            any(float(curve.velocities_m_per_s.max()) >= limit_m_per_s for curve in curves)
             for _, curves in (automatic_picks(imaged) if imaged else {}).values()
         )
         if count:

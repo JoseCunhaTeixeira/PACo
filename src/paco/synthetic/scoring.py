@@ -1,7 +1,7 @@
 """The scores every step of the project is judged by on the synthetic library, each against the
-line's truth (paco.synthetic.truth.LineTruth): mode 0 (`mode_0_score`, `windows_within_stds`), the
-window length (`length_ratio`), the image's band and grid (`band_kept`, `grid_kept`) and the
-inversion's Vs (`shear_velocity_score`).
+line's truth (paco.synthetic.truth.LineTruth): mode 0 (`mode_0_score`, `windows_within_stds`, a
+point on another mode `on_another_mode`), the window length (`length_ratio`), the image's band and
+grid (`band_kept`, `grid_kept`) and the inversion's Vs (`shear_velocity_score`).
 
 Mode 0's picks are judged within their error bars (the user, 2026-12-14): each point's Lorentzian
 uncertainty (its curve's velocity_stds_m_per_s, sigpipe's lorentzian_uncertainty), wider at the
@@ -16,7 +16,7 @@ What they share:
   and searched for elsewhere) are left out of the mode 0 error, which then says nothing of the
   points a curve skips: `Mode0Score.covered`, the share of the truth's finite points the curve
   holds, counts them against it.
-- The truth's mode 0 is computed at the frequencies asked (`LineTruth.mode_0_under`), read between
+- The truth's mode 0 is computed at the frequencies asked (`LineTruth.mode_under`), read between
   the half hertz of GRID_FREQUENCIES_HZ it holds: where mode 0 changes faster than that (two
   modes nearly meeting, on a stiff crust), a ridge leaves the truth between them, over a little of
   the band, on a few lines.
@@ -121,6 +121,27 @@ def mode_0_score(
     )
 
 
+def on_another_mode(
+    velocities_m_per_s: np.ndarray,
+    velocity_stds_m_per_s: np.ndarray,
+    own_m_per_s: np.ndarray,
+    others_m_per_s: Sequence[np.ndarray],
+) -> bool:
+    """Whether a curve's points (`velocities_m_per_s`, their bars `velocity_stds_m_per_s`) hold
+    one on another mode: another true mode within its bar (`others_m_per_s`, each at the curve's
+    frequencies, NaN where that mode is not) and its own (`own_m_per_s`) not; where two modes
+    nearly meet, a point near both is right. A point without a bar or its own mode's truth is not
+    judged."""
+    judged = np.isfinite(velocity_stds_m_per_s) & np.isfinite(own_m_per_s)
+    own = np.abs(velocities_m_per_s - own_m_per_s) <= WITHIN_STD * velocity_stds_m_per_s
+    other = np.zeros(velocities_m_per_s.shape, dtype=bool)
+    for truth_m_per_s in others_m_per_s:
+        other |= np.isfinite(truth_m_per_s) & (
+            np.abs(velocities_m_per_s - truth_m_per_s) <= WITHIN_STD * velocity_stds_m_per_s
+        )
+    return bool((judged & other & ~own).any())
+
+
 def windows_within_stds(scores: Sequence[Mode0Score]) -> float:
     """The share of a line's windows (their `mode_0_score`s) whose mode 0 is within its error
     bars: its median error at most one std (half its points at least with the truth in their
@@ -148,8 +169,8 @@ def mode_0_change(
     frequencies_hz = np.array([frequency_hz])
     under = np.array(
         [
-            truth.mode_0_under(
-                float(x_m[i]), float(x_m[i + window_receiver_count - 1]), frequencies_hz
+            truth.mode_under(
+                0, float(x_m[i]), float(x_m[i + window_receiver_count - 1]), frequencies_hz
             )[0]
             for i in range(x_m.size - window_receiver_count + 1)
         ]

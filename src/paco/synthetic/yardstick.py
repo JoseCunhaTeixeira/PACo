@@ -169,8 +169,11 @@ def _prepared(folder: Path) -> _Line:
     probe_frequencies_hz = np.linspace(band_hz[0], band_hz[1], 6)
     under_m_per_s = np.concatenate(
         [
-            made.truth.mode_0_under(
-                float(receiver_x_m[i]), float(receiver_x_m[i + shortest - 1]), probe_frequencies_hz
+            made.truth.mode_under(
+                0,
+                float(receiver_x_m[i]),
+                float(receiver_x_m[i + shortest - 1]),
+                probe_frequencies_hz,
             )
             for i in range(receiver_x_m.size - shortest + 1)
         ]
@@ -258,8 +261,8 @@ def _error(line: _Line, window: Window, image: WindowImage | None) -> float:
     if image is None:
         return 1.0
     window_x_m = line.receiver_x_m[np.array(window.receiver_indices)]
-    true_velocities_m_per_s = line.made.truth.mode_0_under(
-        float(window_x_m[0]), float(window_x_m[-1]), image.frequencies_hz
+    true_velocities_m_per_s = line.made.truth.mode_under(
+        0, float(window_x_m[0]), float(window_x_m[-1]), image.frequencies_hz
     )
     error = scoring.ridge_error(image, true_velocities_m_per_s, image.frequencies_hz)
     return 1.0 if math.isnan(error) else error

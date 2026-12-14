@@ -29,17 +29,22 @@ def test_a_clean_lines_scores_are_finite_shares(
     # The stored clean line's 14 windows of 11 receivers: all within their error bars.
     assert 0.8 <= scores.within_stds <= 1
     assert all(0 <= fraction <= 1 for fraction in scores.outside if not math.isnan(fraction))
+    # Its mode 0 off the higher modes at every window.
+    assert len(scores.on_another_mode) == len(scores.xmids_m) and scores.off_other_modes == 1.0
     assert scores.duration_s > 0
 
 
 class SpansAsked:
-    """A line's truth that keeps each span it is read under; its mode 0 300 m/s everywhere."""
+    """A line's truth that keeps each mode and span it is read under; every mode 300 m/s
+    everywhere."""
 
     def __init__(self) -> None:
-        self.spans_m: list[tuple[float, float]] = []
+        self.asked: list[tuple[int, float, float]] = []
 
-    def mode_0_under(self, low_m: float, high_m: float, frequencies_hz: np.ndarray) -> np.ndarray:
-        self.spans_m.append((low_m, high_m))
+    def mode_under(
+        self, mode: int, low_m: float, high_m: float, frequencies_hz: np.ndarray
+    ) -> np.ndarray:
+        self.asked.append((mode, low_m, high_m))
         return np.full(np.asarray(frequencies_hz).size, 300.0)
 
 
@@ -63,6 +68,7 @@ def test_a_windows_truth_is_read_under_its_own_receivers(tmp_path: Path) -> None
     window_score(truth, folder, window, receiver_x_m, np.linspace(10.0, 40.0, 5))  # pyright: ignore[reportArgumentType]
 
     assert folder.name == "xmid_10.12"
-    ((low_m, high_m),) = truth.spans_m
+    ((mode, low_m, high_m),) = truth.asked  # no curve: mode 0 alone read
+    assert mode == 0
     assert low_m == pytest.approx(9.0, abs=POSITION_MARGIN_M)
     assert high_m == pytest.approx(11.25, abs=POSITION_MARGIN_M)

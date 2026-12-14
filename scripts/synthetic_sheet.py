@@ -281,7 +281,7 @@ def draw_mode_0_section(
     middles_m = (x_m[: x_m.size - last] + x_m[last:]) / 2
     mode_0_m_per_s = np.array(
         [
-            line.truth.mode_0_under(float(x_m[i]), float(x_m[i + last]), frequencies_hz)
+            line.truth.mode_under(0, float(x_m[i]), float(x_m[i + last]), frequencies_hz)
             for i in range(x_m.size - last)
         ]
     )
@@ -318,7 +318,7 @@ def draw_shot_gather(ax: Axes, line: MadeLine, shot: DrawnShot, frequencies_hz: 
     x_m = line.receiver_positions_m
     stream = line.records[shot.record]
     slowest_m_per_s = float(
-        np.nanmin(line.truth.mode_0_under(float(x_m[0]), float(x_m[-1]), frequencies_hz))
+        np.nanmin(line.truth.mode_under(0, float(x_m[0]), float(x_m[-1]), frequencies_hz))
     )
     farthest_m = float(np.abs(x_m - shot.position_m).max())
     end_s = min(
@@ -367,7 +367,7 @@ def draw_window_image(
     sampling_frequency_hz = line.description.record.sampling_frequency_hz
     receivers = np.array(window.receiver_indices)
     x_m = line.receiver_positions_m[receivers]
-    mode_0_m_per_s = line.truth.mode_0_under(float(x_m[0]), float(x_m[-1]), frequencies_hz)
+    mode_0_m_per_s = line.truth.mode_under(0, float(x_m[0]), float(x_m[-1]), frequencies_hz)
     images: list[np.ndarray] = []
     image_frequencies_hz = image_velocities_m_per_s = np.empty(0)
     traces = 0

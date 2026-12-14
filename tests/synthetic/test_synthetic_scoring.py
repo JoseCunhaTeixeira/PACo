@@ -27,6 +27,7 @@ from paco.synthetic.scoring import (
     length_ratio,
     mode_0_change,
     mode_0_score,
+    on_another_mode,
     ridge_error,
     shear_velocity_score,
     windows_within_stds,
@@ -218,6 +219,36 @@ def test_a_window_is_within_its_bars_by_the_points_its_curve_holds_whatever_it_c
 
 def test_the_share_of_no_windows_is_nan() -> None:
     assert math.isnan(windows_within_stds([]))
+
+
+# A higher mode 1.4 times mode 0, held from 15 Hz (its cutoff).
+MODE_1_M_PER_S = np.where(FREQUENCIES_HZ >= 15, 1.4 * TRUE_M_PER_S, NAN)
+
+
+def test_a_point_on_another_mode_is_one_within_its_bar_of_it_and_not_of_its_own() -> None:
+    on_mode_0 = TRUE_M_PER_S.copy()
+    stray = on_mode_0.copy()
+    stray[30] = MODE_1_M_PER_S[30]  # one point on mode 1
+    assert not on_another_mode(on_mode_0, STDS_M_PER_S, TRUE_M_PER_S, [MODE_1_M_PER_S])
+    assert on_another_mode(stray, STDS_M_PER_S, TRUE_M_PER_S, [MODE_1_M_PER_S])
+
+
+def test_a_point_near_two_modes_meeting_is_on_its_own() -> None:
+    # Where mode 1 lies within mode 0's bar, a point on both is mode 0's.
+    meeting = TRUE_M_PER_S * np.where(FREQUENCIES_HZ >= 15, 1.04, NAN)
+    assert not on_another_mode(TRUE_M_PER_S * 1.02, STDS_M_PER_S, TRUE_M_PER_S, [meeting])
+
+
+def test_points_without_a_bar_another_mode_or_their_own_truth_are_not_judged() -> None:
+    on_mode_1 = np.where(np.isfinite(MODE_1_M_PER_S), MODE_1_M_PER_S, TRUE_M_PER_S)
+    no_bars = np.full(FREQUENCIES_HZ.size, NAN)
+    no_truth = np.full(FREQUENCIES_HZ.size, NAN)
+    assert on_another_mode(on_mode_1, STDS_M_PER_S, TRUE_M_PER_S, [MODE_1_M_PER_S])
+    assert not on_another_mode(on_mode_1, no_bars, TRUE_M_PER_S, [MODE_1_M_PER_S])
+    assert not on_another_mode(on_mode_1, STDS_M_PER_S, no_truth, [MODE_1_M_PER_S])
+    # Under 15 Hz mode 1 is not: a point far off mode 0 there is off, not on another mode.
+    low = np.where(FREQUENCIES_HZ < 15, 1.4 * TRUE_M_PER_S, TRUE_M_PER_S)
+    assert not on_another_mode(low, STDS_M_PER_S, TRUE_M_PER_S, [MODE_1_M_PER_S])
 
 
 # --- the window length
@@ -418,7 +449,7 @@ def test_mode_0_change_is_the_spread_of_the_true_mode_0_under_the_windows() -> N
         truth = truth_as(lateral_change)
         frequencies_hz = np.array([15.0])
         under = [
-            truth.mode_0_under(x_m[i], x_m[i + 4], frequencies_hz)[0] for i in range(x_m.size - 4)
+            truth.mode_under(0, x_m[i], x_m[i + 4], frequencies_hz)[0] for i in range(x_m.size - 4)
         ]
         change = mode_0_change(truth, x_m, 5)
         assert change == pytest.approx(max(under) / min(under), rel=1e-12)

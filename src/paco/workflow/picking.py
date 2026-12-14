@@ -1,6 +1,6 @@
-"""Each window's mode 0, as sigpipe's automatic picks make it (PAC's Auto-pick too; step 6 sets
-its own rule): the line's windows labelled together, mode 0 where the images hold it, read beside
-the neighbouring images."""
+"""Each window's mode 0, as sigpipe's automatic picks make it (PAC's Auto-pick too): the line's
+windows labelled together, mode 0 where the images hold it, read beside the neighbouring
+images."""
 
 from collections.abc import Sequence
 from pathlib import Path
@@ -30,10 +30,9 @@ def pick_mode_0(run_folder: Path, windows: Sequence[Window]) -> dict[str, tuple[
     choices: dict[str, tuple[Choice, ...]] = {}
     for folder in folders:
         labels, curves = picks.get(folder.name, (None, []))
-        mode_0 = [curve for curve in curves if curve.mode == 0]
-        if mode_0:
-            save_modes(folder, mode_0, ())
-        choices[folder.name] = (_choice(labels, mode_0),)
+        if curves:
+            save_modes(folder, curves, ())
+        choices[folder.name] = (_choice(labels, curves),)
     return choices
 
 

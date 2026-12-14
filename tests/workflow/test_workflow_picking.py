@@ -54,7 +54,7 @@ def test_mode_0_is_picked_within_its_error_bars_on_a_clean_line(
                 frequencies_hz,
                 mode_0.velocities_m_per_s[order],
                 mode_0.velocity_stds_m_per_s[order],
-                truth.mode_0_under(min(x_m), max(x_m), frequencies_hz),
+                truth.mode_under(0, min(x_m), max(x_m), frequencies_hz),
             )
         )
     assert windows_within_stds(scores) >= 0.8

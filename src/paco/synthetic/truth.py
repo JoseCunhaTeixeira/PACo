@@ -68,13 +68,16 @@ class LineTruth(Model):
         under no position."""
         return self.curves.get(mode_name("rayleigh", mode))
 
-    def mode_0_under(self, start_m: float, end_m: float, frequencies_hz: np.ndarray) -> np.ndarray:
-        """The phase velocity (m/s) of mode 0 under the span from `start_m` to `end_m` (m along
-        the line, either way round) at `frequencies_hz` (Hz, one dimension): that of the span's
-        slowness, the mean of 1/c along it, 1/c the lattice's curves' at each point of the
-        lattice and linear between them (and between GRID_FREQUENCIES_HZ), the ground's end's
-        beyond the lattice; a span POINT_MARGIN_M long or less, at its point. NaN where mode 0 is
-        missing at a point the span reads, and at frequencies outside GRID_FREQUENCIES_HZ."""
+    def mode_under(
+        self, mode: int, start_m: float, end_m: float, frequencies_hz: np.ndarray
+    ) -> np.ndarray:
+        """The phase velocity (m/s) of Rayleigh mode `mode` (one of MODES) under the span from
+        `start_m` to `end_m` (m along the line, either way round) at `frequencies_hz` (Hz, one
+        dimension): that of the span's slowness, the mean of 1/c along it, 1/c the lattice's
+        curves' at each point of the lattice and linear between them (and between
+        GRID_FREQUENCIES_HZ), the ground's end's beyond the lattice; a span POINT_MARGIN_M long or
+        less, at its point. NaN where the mode is missing at a point the span reads, and at
+        frequencies outside GRID_FREQUENCIES_HZ."""
         frequencies_hz = np.asarray(frequencies_hz, dtype=float)
         if frequencies_hz.ndim != 1:
             raise ValueError(
@@ -86,7 +89,7 @@ class LineTruth(Model):
         points_m = np.concatenate(([low_m], inside_m, [high_m]))
         # The slowness at each point of the span (points, GRID) by linear interpolation along the
         # line, then at the frequencies asked by linear interpolation along the grid.
-        along = _interpolated(points_m, positions_m, self._mode_0_slownesses_s_per_m)
+        along = _interpolated(points_m, positions_m, self._slownesses_s_per_m[mode])
         slownesses_s_per_m = np.array(
             [
                 np.interp(frequencies_hz, GRID_FREQUENCIES_HZ, row, left=np.nan, right=np.nan)
@@ -102,19 +105,23 @@ class LineTruth(Model):
         return 1.0 / mean
 
     @cached_property
-    def _mode_0_slownesses_s_per_m(self) -> np.ndarray:
-        """The slowness (s/m) of mode 0 at each lattice position (rows) and each frequency of
-        GRID_FREQUENCIES_HZ (columns), NaN where its curve does not hold it."""
-        slownesses_s_per_m = np.full(
-            (self.columns.positions_m.size, GRID_FREQUENCIES_HZ.size), np.nan
-        )
-        section = self.curves_of(0)
-        if section is not None:
-            rows = np.searchsorted(self.columns.positions_m, section.positions_m)
-            for row, curve in zip(rows, section.curves, strict=True):
-                held = np.searchsorted(GRID_FREQUENCIES_HZ, curve.frequencies_hz)
-                slownesses_s_per_m[row, held] = 1.0 / curve.velocities_m_per_s
-        return slownesses_s_per_m
+    def _slownesses_s_per_m(self) -> dict[int, np.ndarray]:
+        """The slowness (s/m) of each Rayleigh mode of MODES, by number, at each lattice position
+        (rows) and each frequency of GRID_FREQUENCIES_HZ (columns), NaN where its curve does not
+        hold it."""
+        slownesses: dict[int, np.ndarray] = {}
+        for mode in MODES:
+            slownesses_s_per_m = np.full(
+                (self.columns.positions_m.size, GRID_FREQUENCIES_HZ.size), np.nan
+            )
+            section = self.curves_of(mode)
+            if section is not None:
+                rows = np.searchsorted(self.columns.positions_m, section.positions_m)
+                for row, curve in zip(rows, section.curves, strict=True):
+                    held = np.searchsorted(GRID_FREQUENCIES_HZ, curve.frequencies_hz)
+                    slownesses_s_per_m[row, held] = 1.0 / curve.velocities_m_per_s
+            slownesses[mode] = slownesses_s_per_m
+        return slownesses
 
 
 def line_truth(description: LineDescription) -> LineTruth:
