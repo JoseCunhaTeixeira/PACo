@@ -18,7 +18,6 @@ OLD = [
     "paco.autonomous",
     "paco.evaluation",
     "paco.inversion",
-    "paco.jobs",
     "paco.adaptive",
     "paco.choices",
     "paco.examples",
@@ -52,7 +51,6 @@ def test_the_model_clients_only_reply(client: type) -> None:
     assert not hasattr(protocol, "Filled")
 
 
-def test_the_chat_s_server_has_no_tools_and_no_resources() -> None:
-    assert asyncio.run(server.server.list_tools()) == []
+def test_the_chat_s_server_has_no_resources() -> None:
     assert asyncio.run(server.server.list_resources()) == []
     assert asyncio.run(server.server.list_resource_templates()) == []

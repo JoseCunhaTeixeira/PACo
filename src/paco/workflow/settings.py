@@ -1,0 +1,211 @@
+"""The settings a user gives the workflow in the chat, for the whole line: a flat mapping
+"<holder>.<field>": value, the holder the line's windowing (windowing), a step of the mode's preset
+by its kind (DispersionPhaseShift) or one PAC's pages add to the records where the preset has none
+(Shift, Mute, FilterIIR), the inversion's prior (prior: FreeLayers) or its sampling (sampling).
+with_settings applies them to the mode's preset, each kept at every shot and window (run_line),
+the workflow choosing the rest along the line; settings_schema says what each takes, its preset
+value and, where the workflow chooses it unless it is given, where."""
+
+import json
+from collections.abc import Mapping
+from typing import Literal, get_args
+
+from pydantic import ValidationError
+from sigpipe.applications.line.processing import LineProcessing, ProcessingMode
+from sigpipe.objects.explaining import did_you_mean, explain_errors, keys
+from sigpipe.objects.inversion.inversion import FreeLayers, Sampling
+from sigpipe.objects.model import Model
+from sigpipe.pipelines.pipeline import Pipeline, SigpipeStep
+from sigpipe.pipelines.step import Step
+from sigpipe.pipelines.steps.files import Plot, Save
+from sigpipe.pipelines.steps.records import FilterIIR, Mute, Shift
+
+from paco.presets import preset
+from paco.workflow import inversion
+
+# Where the workflow chooses a setting the user does not give: once for the line, at each window
+# or at each shot.
+type Chosen = Literal["line", "window", "shot"]
+
+# The steps writing a unit's files, which the run reads and PAC shows: none of their settings is
+# the user's.
+FILE_STEPS = (Save, Plot)
+# The settings the workflow fixes, left out of the schema: the waves it picks (run_line refuses
+# another).
+FIXED = frozenset({"DispersionPhaseShift.wave_type"})
+# Where the workflow chooses each setting it chooses unless given (run.py's CHOSEN, each shot's
+# trigger and mute, each window's inversion), by name.
+CHOSEN_AT: dict[str, Chosen] = {
+    "windowing.receiver_count": "line",
+    "windowing.min_distance_m": "window",
+    "windowing.max_distance_m": "window",
+    "Shift.trigger_time_s": "shot",
+    **{f"Mute.{field}": "shot" for field in keys(Mute)},
+    "SliceSegments.segment_duration_s": "line",
+    "SliceSegments.segment_step_s": "line",
+    "SelectionFK.threshold": "window",
+    "DispersionPhaseShift.min_frequency_hz": "window",
+    "DispersionPhaseShift.max_frequency_hz": "window",
+    "DispersionPhaseShift.max_velocity_m_per_s": "line",
+    "DispersionPhaseShift.velocity_count": "line",
+    "prior.min_shear_velocity_m_per_s": "window",
+    "prior.max_shear_velocity_m_per_s": "window",
+    "prior.min_depth_m": "window",
+    "prior.max_depth_m": "window",
+    "sampling.iteration_count": "window",
+}
+# sigpipe's steps, by kind.
+STEP_KINDS = frozenset(kind.__name__ for kind in get_args(SigpipeStep))
+
+
+class WorkflowSettings(Model):
+    """A workflow run's start: the mode's preset with the user's settings (`processing`), the
+    inversion's prior and sampling with theirs, and their settings as they gave them (`given`:
+    <holder>.<field>, its value as text), each kept for the whole line."""
+
+    processing: LineProcessing
+    prior: FreeLayers
+    sampling: Sampling
+    given: dict[str, str]
+
+
+def with_settings(mode: ProcessingMode, settings: Mapping[str, object]) -> WorkflowSettings:
+    """The `mode`'s preset (paco.presets) and the workflow's prior and sampling (its inversion's
+    PRIOR and SAMPLING), with the user's `settings` ("<holder>.<field>": value) for the whole
+    line, each value checked by sigpipe's model of its holder; a step PAC's pages add inserted
+    where they insert it (_inserted). ValueError, a line a problem: an unknown holder or field, a
+    step of another kind than the preset's (its steps are fixed), a value sigpipe refuses, a new
+    step missing a required field."""
+    processing, prior, sampling = preset(mode), inversion.PRIOR, inversion.SAMPLING
+    holders = _holders(mode)
+    problems: list[str] = []
+    fields: dict[str, dict[str, object]] = {}
+    for name, value in settings.items():
+        holder, _, field = name.partition(".")
+        if holder in holders:
+            fields.setdefault(holder, {})[field] = value
+        else:
+            problems.append(_unknown(name, mode, holders))
+    # In the holders' order: the steps PAC's pages add inserted in theirs, whatever the user's.
+    for holder, current in holders.items():
+        if holder not in fields:
+            continue
+        given = fields[holder]
+        try:
+            if isinstance(current, type):
+                added = _inserted(processing.records, current.model_validate(given))
+                processing = processing.replace(records=added)
+            elif holder == "windowing":
+                processing = processing.replace(windowing=_set(processing.windowing, given))
+            elif holder == "prior":
+                prior = _set(prior, given)
+            elif holder == "sampling":
+                sampling = _set(sampling, given)
+            else:
+                processing = processing.replace(
+                    records=_set_steps(processing.records, holder, given),
+                    windows=_set_steps(processing.windows, holder, given),
+                )
+        except ValidationError as error:
+            problems += explain_errors(error, _kind(current), holder)
+    if problems:
+        raise ValueError(
+            f"The settings do not fit the '{mode}' workflow:\n"
+            + "\n".join(f"- {problem}" for problem in problems)
+        )
+    return WorkflowSettings(
+        processing=processing,
+        prior=prior,
+        sampling=sampling,
+        given={name: _text(value) for name, value in settings.items()},
+    )
+
+
+def settings_schema(mode: ProcessingMode) -> dict[str, dict[str, object]]:
+    """Each setting a user may give the workflow in `mode`, by name (<holder>.<field>): its JSON
+    Schema as sigpipe's model of its holder has it (its type, its bounds, its unit in its
+    description), its value in the mode's preset (`preset`; a step PAC's pages add, its value
+    once added) and, where the workflow chooses it unless it is given, where (`chosen`: line,
+    window or shot)."""
+    schema: dict[str, dict[str, object]] = {}
+    for holder, current in _holders(mode).items():
+        kind = _kind(current)
+        properties = kind.model_json_schema()["properties"]
+        values = {} if isinstance(current, type) else current.model_dump(mode="json")
+        for field in keys(kind):
+            name = f"{holder}.{field}"
+            if name in FIXED:
+                continue
+            entry = {key: one for key, one in properties[field].items() if key != "title"}
+            default = entry.pop("default", None)
+            entry["preset"] = values.get(field, default)
+            if name in CHOSEN_AT:
+                entry["chosen"] = CHOSEN_AT[name]
+            schema[name] = entry
+    return schema
+
+
+def _holders(mode: ProcessingMode) -> dict[str, Model | type[Step]]:
+    """What holds the settings a user may give in `mode`, by holder: the line's windowing, the
+    first step of each kind of the preset's records and windows (its file steps aside), each step
+    PAC's pages add that it lacks (a kind, to build), the workflow's prior and its sampling."""
+    processing = preset(mode)
+    holders: dict[str, Model | type[Step]] = {"windowing": processing.windowing}
+    for step in (*processing.records.steps, *processing.windows.steps):
+        if not isinstance(step, FILE_STEPS):
+            holders.setdefault(type(step).__name__, step)
+    # PAC's pages offer a trigger's shift and a muting where the records are shots, a filter in
+    # every mode.
+    added = (FilterIIR,) if mode == ProcessingMode.PASSIVE else (Shift, Mute, FilterIIR)
+    for kind in added:
+        holders.setdefault(kind.__name__, kind)
+    return holders | {"prior": inversion.PRIOR, "sampling": inversion.SAMPLING}
+
+
+def _kind(holder: Model | type[Step]) -> type[Model]:
+    """The kind of `holder` (_holders): its class, or itself where it is one."""
+    return holder if isinstance(holder, type) else type(holder)
+
+
+def _unknown(name: str, mode: ProcessingMode, holders: Mapping[str, Model | type[Step]]) -> str:
+    """Why setting `name` is refused, its holder none of `holders`: a step of sigpipe's the
+    `mode` workflow does not run (its steps are fixed), or no holder at all."""
+    holder = name.partition(".")[0]
+    held = ", ".join(one for one, current in holders.items() if keys(_kind(current)))
+    if holder in STEP_KINDS:
+        return (
+            f"{name}: the {mode} workflow has no {holder} step; its settings are those of {held}."
+        )
+    suggested = did_you_mean(name, list(settings_schema(mode)))
+    return f"{name}: unknown setting. A setting is <holder>.<field>, of {held}.{suggested}"
+
+
+def _set[M: Model](model: M, given: Mapping[str, object]) -> M:
+    """`model` with the fields `given`, checked by its kind (ValidationError, an unknown field
+    among its problems)."""
+    values = {name: getattr(model, name) for name in type(model).model_fields}
+    return type(model).model_validate(values | dict(given))
+
+
+def _set_steps(steps: Pipeline, kind: str, given: Mapping[str, object]) -> Pipeline:
+    """`steps` with the fields `given` set in each of its steps of `kind` (a kind's name)."""
+    return steps.replace(
+        steps=tuple(
+            _set(step, given) if type(step).__name__ == kind else step for step in steps.steps
+        )
+    )
+
+
+def _inserted(records: Pipeline, step: Step) -> Pipeline:
+    """`records` with `step`, which PAC's pages add, where they add it (its processingOf): a
+    Shift first, another step just before the first Save, last without one."""
+    steps = records.steps
+    saves = [index for index, one in enumerate(steps) if isinstance(one, Save)]
+    at = 0 if isinstance(step, Shift) else (saves[0] if saves else len(steps))
+    return records.replace(steps=(*steps[:at], step, *steps[at:]))
+
+
+def _text(value: object) -> str:
+    """A setting's value as text, as given: a string as it is, any other value as JSON writes
+    it."""
+    return value if isinstance(value, str) else json.dumps(value)

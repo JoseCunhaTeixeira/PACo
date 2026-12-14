@@ -17,6 +17,7 @@ from sigpipe.applications.line.inversion import load_model_report, load_result
 from sigpipe.applications.line.modeling import read_line_files, receiver_positions_m
 from sigpipe.applications.line.picking import load_curves
 from sigpipe.applications.line.processing import ProcessingMode
+from sigpipe.io.profile_folder import read_profile
 from sigpipe.objects.acquisition.window import Window
 from sigpipe.objects.grounds.velocity_model import VelocityModel
 from sigpipe.objects.model import Model
@@ -91,7 +92,8 @@ def score_line(folder: Path, runs_folder: Path, workers: int = 1) -> LineScores:
     description, _ = read_line_files(folder)
     truth = load_truth(folder)
     started_s = time.perf_counter()
-    run = run_line(preset(ProcessingMode.ACTIVE), folder, runs_folder, workers=workers)
+    profile = read_profile(folder)
+    run = run_line(preset(ProcessingMode.ACTIVE), profile, folder, runs_folder, workers=workers)
     duration_s = time.perf_counter() - started_s
     window_receiver_count = int(
         next(choice.value for choice in run.line if choice.setting == "windowing.receiver_count")

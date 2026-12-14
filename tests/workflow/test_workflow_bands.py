@@ -17,7 +17,7 @@ from workflow_lines import RECEIVER_COUNT, WORKERS, Lines, run_folder
 from paco.presets import preset
 from paco.workflow import bands
 from paco.workflow.bands import MAX_TOP_M_PER_S, banded, line_grid, window_band
-from paco.workflow.windows import WINDOW_RECEIVER_COUNTS, LineLength, ladder
+from paco.workflow.windows import WINDOW_RECEIVER_COUNTS, LineLength, ladder, with_step
 
 
 def _stacked(folder: Path, name: str, band_hz: tuple[float, float] | None) -> None:
@@ -67,6 +67,25 @@ def test_an_image_takes_the_band_its_window_keeps_else_the_presets() -> None:
     assert unknown[0].why.startswith("no band its stacked correlations keep usable")
 
 
+def test_a_given_band_end_is_the_images_the_other_its_windows() -> None:
+    # The user's top, 30 Hz: kept over the window's 41.5 Hz, its bottom its own.
+    imaging = preset(ProcessingMode.ACTIVE).windows.first(DispersionPhaseShift)
+    assert imaging is not None
+    to_30_hz = imaging.replace(max_frequency_hz=30.0)
+
+    own, choices = banded(
+        to_30_hz,
+        (5.25, 41.5),
+        ProcessingMode.ACTIVE,
+        given={"DispersionPhaseShift.max_frequency_hz": "30"},
+    )
+
+    assert (own.min_frequency_hz, own.max_frequency_hz) == pytest.approx((5.25, 30.0))
+    assert [(choice.setting, choice.value) for choice in choices] == [
+        ("band.min_frequency_hz", "5.25")
+    ]
+
+
 def test_a_band_wider_than_the_presets_is_held_to_it() -> None:
     # Sampled at 500 Hz, a window's stacks usable to 250 Hz: the preset's 100 Hz top kept; a band
     # the preset's does not hold at all leaves it as it is.
@@ -108,6 +127,41 @@ def test_a_line_whose_mode_0_stays_under_the_presets_top_keeps_its_grid(
     assert chosen.window_receiver_count in tried
     assert set(readings) == {window.xmid_m for window in chosen.windows}
     assert all((folder / "trials" / f"{count}").is_dir() for count in tried)
+
+
+def test_a_given_grid_is_the_lines(
+    lines: Lines, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # The user's top, 1500 m/s: the lengths imaged at it alone, though mode 0 nears it, no choice
+    # made.
+    _, profile, _ = lines["active"]
+    tried: list[float] = []
+    length = LineLength(window_receiver_count=5, why="", windows=())
+
+    def chosen(_profile: Profile, processing: LineProcessing, *_: object, **__: object) -> object:
+        tried.append(_imaging(processing).max_velocity_m_per_s)
+        return length, {}
+
+    def nearing(*_: object) -> dict[int, int]:
+        return {13: 3}
+
+    monkeypatch.setattr(bands, "line_length", chosen)
+    monkeypatch.setattr(bands, "_near_top", nearing)
+    processing = preset(ProcessingMode.ACTIVE)
+    top = _imaging(processing).replace(max_velocity_m_per_s=1_500.0, velocity_count=1_500)
+    theirs = processing.replace(windows=with_step(processing.windows, top))
+
+    gridded, choice, kept, _ = line_grid(
+        theirs,
+        profile,
+        (),
+        tmp_path,
+        WORKERS,
+        given={"DispersionPhaseShift.max_velocity_m_per_s": "1500"},
+    )
+
+    assert tried == [1_500.0] and kept == length
+    assert gridded == theirs and choice is None
 
 
 @pytest.mark.parametrize(

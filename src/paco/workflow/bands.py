@@ -4,9 +4,10 @@ window's, the band every record it stacks keeps (records_band); a passive or pas
 window's, the band its stacked correlations keep, measured from their virtual source on its image
 at the line's length. The line's grid: its top doubled from the preset's while the mode 0 of a
 window of any length the line tries lies near it, every length imaged again: the line's length
-chosen on images made with it."""
+chosen on images made with it. A band's end or a grid the user gave is every window's."""
 
 import threading
+from collections.abc import Collection
 from pathlib import Path
 
 from sigpipe.algorithms.records.spectra import common_band
@@ -25,12 +26,19 @@ from sigpipe.objects.acquisition.profile import Profile
 from sigpipe.objects.acquisition.window import Exclusions, Window
 from sigpipe.objects.measures.report import SignalReport, report_path, reported
 from sigpipe.pipelines.steps.dispersion import DispersionPhaseShift
+from sigpipe.running.tasks import ProgressCallback
 
 from paco.presets import preset
 from paco.workflow.reading import RidgeReading
 from paco.workflow.record import Choice
 from paco.workflow.windows import TRIALS_FOLDER, LineLength, line_length, with_step
 
+# The settings of the line's velocity grid: one given, the grid is the user's, kept.
+GRID_SETTINGS = (
+    "DispersionPhaseShift.min_velocity_m_per_s",
+    "DispersionPhaseShift.max_velocity_m_per_s",
+    "DispersionPhaseShift.velocity_count",
+)
 # The line's grid: its top doubled from the preset's while a window's mode 0 lies within
 # NEAR_TOP_FRACTION of it, up to MAX_TOP_M_PER_S. On the library's tuning lines the preset's
 # 1000 m/s held mode 0 under it on 026 and 124 (their picks at 995 and 991 m/s), freed at
@@ -67,32 +75,45 @@ def window_band(
 
 
 def banded(
-    imaging: DispersionPhaseShift, band_hz: tuple[float, float] | None, mode: ProcessingMode
+    imaging: DispersionPhaseShift,
+    band_hz: tuple[float, float] | None,
+    mode: ProcessingMode,
+    given: Collection[str] = (),
 ) -> tuple[DispersionPhaseShift, tuple[Choice, ...]]:
     """`imaging` over `band_hz`, the band a window keeps usable (window_band), within its own (the
-    preset's: the workflow narrows it, never widens it), and the choices made; as it is where the
-    band is not known or they share none."""
+    line's: the workflow narrows it, never widens it), and the choices made; as it is where the
+    band is not known or they share none. An end the user gave (`given`, their settings' names:
+    DispersionPhaseShift.min_frequency_hz, max_frequency_hz) stays `imaging`'s, no choice made
+    for it."""
     kept = (
         "every record it stacks keeps usable"
         if mode == ProcessingMode.ACTIVE
         else "its stacked correlations keep usable, measured from their virtual source"
     )
-    preset_hz = (imaging.min_frequency_hz, imaging.max_frequency_hz)
-    within_hz = None if band_hz is None else common_band([band_hz, preset_hz])
+    line_hz = (imaging.min_frequency_hz, imaging.max_frequency_hz)
+    within_hz = None if band_hz is None else common_band([band_hz, line_hz])
     if within_hz is None:
         why = (
             f"no band {kept} is known: the preset's"
             if band_hz is None
             else f"the band {kept} lies outside the preset's: the preset's"
         )
-        low_hz, high_hz = preset_hz
+        low_hz, high_hz = line_hz
     else:
         why = f"the band {kept}, within the preset's"
         low_hz, high_hz = within_hz
-        imaging = imaging.replace(min_frequency_hz=low_hz, max_frequency_hz=high_hz)
-    return imaging, (
-        Choice(setting="band.min_frequency_hz", value=f"{low_hz:.3g}", why=why),
-        Choice(setting="band.max_frequency_hz", value=f"{high_hz:.3g}", why=why),
+    low_given = "DispersionPhaseShift.min_frequency_hz" in given
+    high_given = "DispersionPhaseShift.max_frequency_hz" in given
+    low_hz = line_hz[0] if low_given else low_hz
+    high_hz = line_hz[1] if high_given else high_hz
+    ends = (
+        ("band.min_frequency_hz", low_hz, low_given),
+        ("band.max_frequency_hz", high_hz, high_given),
+    )
+    return imaging.replace(min_frequency_hz=low_hz, max_frequency_hz=high_hz), tuple(
+        Choice(setting=setting, value=f"{end_hz:.3g}", why=why)
+        for setting, end_hz, end_given in ends
+        if not end_given
     )
 
 
@@ -104,19 +125,32 @@ def line_grid(
     workers: int,
     exclusions: Exclusions | None = None,
     stop: threading.Event | None = None,
+    given: Collection[str] = (),
+    on_tried: ProgressCallback | None = None,
 ) -> tuple[LineProcessing, Choice | None, LineLength, dict[float, RidgeReading]]:
     """`processing` with the line's velocity grid, the choice made (None without an image), and
     the line's window length chosen on images made with it (line_length, from the run's
     preprocessed `records`: its choice and the chosen length's readings): the grid's top doubled
     from the preset's (its step kept), every length imaged again, while the mode 0 sigpipe's
     automatic picks find at a window of a length tried lies within NEAR_TOP_FRACTION of it, up to
-    MAX_TOP_M_PER_S. RunError where line_length raises it."""
+    MAX_TOP_M_PER_S. A grid the user gave (`given`, their settings' names: one of GRID_SETTINGS)
+    is kept, no choice made; their length and segments too (line_length). `on_tried` is told the
+    lengths tried as line_length tells them, from none again each time they are imaged again.
+    RunError where line_length raises it."""
     imaging = processing.windows.first(DispersionPhaseShift)
     while True:
         chosen, readings = line_length(
-            profile, processing, records, run_folder, workers, exclusions=exclusions, stop=stop
+            profile,
+            processing,
+            records,
+            run_folder,
+            workers,
+            exclusions=exclusions,
+            stop=stop,
+            given=given,
+            on_tried=on_tried,
         )
-        if imaging is None:
+        if imaging is None or any(setting in given for setting in GRID_SETTINGS):
             return processing, None, chosen, readings
         top_m_per_s = imaging.max_velocity_m_per_s
         near = _near_top(run_folder / TRIALS_FOLDER, NEAR_TOP_FRACTION * top_m_per_s)

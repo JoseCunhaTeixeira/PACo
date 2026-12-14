@@ -2,6 +2,7 @@
 ``.env`` file."""
 
 from functools import lru_cache
+from pathlib import Path
 
 from pydantic import Field
 from pydantic_settings import BaseSettings, SettingsConfigDict
@@ -15,6 +16,18 @@ class Settings(BaseSettings):
         extra="ignore",
         frozen=True,
     )
+
+    # PAC's folders, laid out as PAC lays them (PAC sets them to its own): the field profiles, a
+    # folder each, which PACo only reads; the Modeling app's drawings, each holding the records
+    # made from it in its records folder (a synthetic profile); the runs (<profile>/<run_id>);
+    # the Silex models a site imported, a folder each, beside those sigpipe bundles. /data in
+    # PACo's image.
+    records_dir: Path = Path("/data/records")
+    modeling_dir: Path = Path("/data/modeling")
+    processing_dir: Path = Path("/data/processing")
+    silex_models_dir: Path = Path("/data/silex_models")
+    # The worker processes a run takes, its windows computed in parallel.
+    workers: int = Field(default=1, ge=1)
 
     # Where the MCP server listens (paco-server). 127.0.0.1 keeps it on this machine; in a
     # container it listens on 0.0.0.0, and the container's port is published on 127.0.0.1 only.

@@ -6,8 +6,11 @@ to, and the MASW workflow it is built to run, on
 
 - **The chat** (`paco.agent`, `paco.llm`): the host between a model (Claude, OpenAI's, Gemini,
   Mistral, or your own server) and PACo's MCP server. PAC's chat page runs it.
-- **The server** (`paco-server`): an [MCP](https://modelcontextprotocol.io) server, the frame the
-  workflow's tools go in. It has none yet.
+- **The server** (`paco-server`): an [MCP](https://modelcontextprotocol.io) server, the
+  workflow's tools: `profiles` and `runs` list what PAC holds, `settings` the settings a run
+  takes, `run_workflow` runs a profile end to end (the settings you give kept for the whole
+  line), `run_status` and `stop_run` follow and stop it, `invert_petro` inverts a run's soils
+  when you ask. One job at a time, in the server's background.
 - **The workflow** (`paco.workflow`): a line's window length and velocity grid, each shot's
   trigger and mute, each window's shot range, band and (passive) segment selection, each
   window's mode 0 read from its image and inverted into a Vs column. The petrophysical
@@ -76,6 +79,12 @@ drops, PACo tries again for up to 30 s.
 only (`PACO_HOST`, `PACO_PORT`; `PACO_ALLOWED_HOSTS`, the host names it accepts when it listens
 beyond this machine). PAC's chat runs its own, in its process.
 
+It works in PAC's folders, which PAC sets: `PACO_RECORDS_DIR` (the field profiles),
+`PACO_MODELING_DIR` (the Modeling app's drawings, their records the synthetic profiles),
+`PACO_PROCESSING_DIR` (the runs) and `PACO_SILEX_MODELS_DIR` (the Silex models a site imported);
+`/data/records`, `/data/modeling`, `/data/processing` and `/data/silex_models` by default.
+`PACO_WORKERS` (1 by default) is the processes a run takes.
+
 ## Docker
 
 On a GPU machine with Docker and NVIDIA's container toolkit, `compose.yaml` runs vLLM and
@@ -88,7 +97,9 @@ docker compose up -d vllm paco-server   # the first start downloads the model
 Set `PACO_LLM_MODEL` to your model in `.env`, and `VLLM_PARSERS` to its family's parsers:
 `--tool-call-parser=<parser>`, with `--reasoning-parser=<parser>` for a model that thinks (vLLM's
 docs list them). `PACO_LLM_CONTEXT` (16384 by default) sets vLLM's context, and `HF_TOKEN` can go
-there too. The ports (8002 for the server, 8001 for vLLM) are open to this machine only.
+there too. The ports (8002 for the server, 8001 for vLLM) are open to this machine only. The
+server works in PAC's data folder, `PAC_DATA_DIR` (`../PAC/data` by default: PAC's checkout beside
+this one), with `PACO_WORKERS` processes.
 
 On an AMD GPU (ROCm: Radeon RX 9000 or 7900 series, Instinct), add `compose.rocm.yaml`. It uses
 vLLM's ROCm image and the models already in `~/.cache/huggingface`:

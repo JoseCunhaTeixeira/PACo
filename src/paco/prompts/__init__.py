@@ -1,13 +1,13 @@
-"""The prompts the model reads, in files: the agent's role. Their version, logged with every turn,
-is a hash of their text; `tests/test_prompts.py` pins it, so that every change to a prompt is a
-reviewed one."""
+"""The prompts the model reads, in files: the agent's role, and the server's instructions (what
+its tools make together). Their version, logged with every turn, is a hash of their text;
+`tests/test_prompts.py` pins it, so that every change to a prompt is a reviewed one."""
 
 from functools import cache
 from hashlib import sha256
 from importlib.resources import files
 
 # Every prompt, by file name (without .md).
-NAMES = ("role",)
+NAMES = ("role", "instructions")
 # The pages of PAC the role sends the user to, by app, as PAC's menu names them: PAC's tests check
 # they are its menu's, every page but its home and the agent's own.
 PAC_PAGES: dict[str, tuple[str, ...]] = {

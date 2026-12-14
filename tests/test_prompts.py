@@ -1,11 +1,13 @@
 """The prompts the model reads, from their files: a change to one is a reviewed change, with a
 new version the turns log."""
 
-from paco import prompts
+import anyio
+
+from paco import prompts, server
 from paco.agent.loop import ROLE
 
 # The prompts' version: update it with the prompt, once its change is reviewed.
-VERSION = "prompts-d03f7866"
+VERSION = "prompts-655f52ff"
 
 
 def test_the_prompts_version_is_the_one_reviewed() -> None:
@@ -14,8 +16,11 @@ def test_the_prompts_version_is_the_one_reviewed() -> None:
 
 def test_every_prompt_comes_from_its_file() -> None:
     assert prompts.prompt("role") == ROLE
-    # A paragraph or a list item on one line, as the model reads it.
-    assert all(len(line) > 60 or not line or line.startswith("#") for line in ROLE.splitlines())
+    assert prompts.prompt("instructions") == server.server.instructions
+    for name in prompts.NAMES:
+        # A paragraph or a list item on one line, as the model reads it.
+        lines = prompts.prompt(name).splitlines()
+        assert all(len(line) > 60 or not line or line.startswith("#") for line in lines), name
 
 
 def test_the_role_sends_the_user_to_pacs_pages_by_their_names() -> None:
@@ -26,3 +31,11 @@ def test_the_role_sends_the_user_to_pacs_pages_by_their_names() -> None:
             # A name two apps' pages carry, said with its app's.
             shared = sum(page in others for others in prompts.PAC_PAGES.values()) > 1
             assert (f"{app}'s {page}" if shared else page) in ROLE, (app, page)
+
+
+def test_the_instructions_name_every_tool_of_the_server() -> None:
+    tools = [tool.name for tool in anyio.run(server.server.list_tools)]
+
+    assert tools
+    for tool in tools:
+        assert tool in prompts.prompt("instructions"), tool

@@ -21,6 +21,10 @@ from paco import server
 from paco.agent.loop import ROLE, STOPPED, Agent, Limits, as_data
 from paco.agent.record import ModelStep, ToolStep
 from paco.llm.protocol import Ending, Reply, ToolCall
+from paco.prompts import prompt
+
+# The workflow's tools, PACo's server's.
+TOOLS = {"profiles", "settings", "run_workflow", "run_status", "stop_run", "runs", "invert_petro"}
 
 # A tool's result as the conversation carries it (as_data): its tool, and the result.
 DATA = re.compile(r'<data from="([^"]*)">\n(.*)\n</data>', re.DOTALL)
@@ -111,15 +115,16 @@ def _results(agent: Agent) -> list[str]:
     return [found.group(2) if (found := DATA.fullmatch(one)) else one for one in said]
 
 
-def test_a_message_gets_the_model_s_answer_on_pacos_server_without_tools() -> None:
+def test_a_message_gets_the_model_s_answer_on_pacos_server() -> None:
     model = ScriptedModel(_says("Hello. Processing is in PAC's Active page."))
 
     (answer,), agent, events = _converse(model, "hello", on=server.server)
 
     assert answer == "Hello. Processing is in PAC's Active page."
-    assert model.tools == [] and events == []
+    # Offered the workflow's tools, told how to use them by the server's instructions.
+    assert {tool["function"]["name"] for tool in model.tools} == TOOLS and events == []
     assert model.seen[0] == [
-        {"role": "system", "content": ROLE},
+        {"role": "system", "content": f"{ROLE}\n\n{prompt('instructions')}"},
         {"role": "user", "content": "hello"},
     ]
     assert [type(step) for step in agent.steps] == [ModelStep]

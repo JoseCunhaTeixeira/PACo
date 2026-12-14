@@ -40,6 +40,7 @@ from paco.workflow.windows import (
     sized_slicing,
     slicing_choices,
     window_range,
+    with_step,
 )
 
 
@@ -162,6 +163,45 @@ def test_passive_active_windows_take_shots_one_to_two_lengths_away(test_records_
         assert (window.min_distance_m, window.max_distance_m) == pytest.approx((span_m, 2 * span_m))
         assert "one to two window lengths" in why
     assert any(window.min_distance_m is not None for window in ranged)
+
+
+def test_a_given_bound_is_every_windows_the_other_its_own(test_records_dir: Path) -> None:
+    # The user's nearest shot 10 m from each middle, under one window length (15 m): the farthest
+    # still each window's own, two window lengths away.
+    profile, _ = _window(test_records_dir)
+    windowing = Windowing(receiver_count=11, receiver_step=24, min_distance_m=10.0)
+    windows = build_windows(profile, windowing)
+    ranged, choices = own_ranges(
+        windows,
+        profile,
+        ProcessingMode.PASSIVE_ACTIVE,
+        {},
+        {},
+        windowing,
+        given={"windowing.min_distance_m": "10"},
+    )
+    for window in ranged:
+        made = choices[window_folder(window.xmid_m)]
+        assert [choice.setting for choice in made] == ["windowing.max_distance_m"]
+        if "leaves it no shot" in made[0].why:  # the line's bounds, as the window was built
+            continue
+        x_m = [profile.receivers[i].x_m for i in window.receiver_indices]
+        span_m = max(x_m) - min(x_m)
+        assert (window.min_distance_m, window.max_distance_m) == pytest.approx((10.0, 2 * span_m))
+    assert any(window.min_distance_m is not None for window in ranged)
+
+
+def test_given_bounds_leave_every_window_as_built(test_records_dir: Path) -> None:
+    profile, _ = _window(test_records_dir)
+    windowing = Windowing(
+        receiver_count=11, receiver_step=24, min_distance_m=10.0, max_distance_m=40.0
+    )
+    windows = build_windows(profile, windowing)
+    given = {"windowing.min_distance_m": "10", "windowing.max_distance_m": "40"}
+    ranged, choices = own_ranges(
+        windows, profile, ProcessingMode.PASSIVE_ACTIVE, {}, {}, windowing, given=given
+    )
+    assert ranged == windows and choices == {}
 
 
 def test_passive_windows_keep_their_records(test_records_dir: Path) -> None:
@@ -333,6 +373,21 @@ def test_a_passive_lines_segments_are_sized_to_each_length(test_records_dir: Pat
         ("slicing.segment_duration_s", f"{sized.segment_duration_s:g}"),
         ("slicing.segment_step_s", f"{sized.segment_step_s:g}"),
     ]
+
+
+def test_a_passive_lines_given_segments_are_every_lengths(test_records_dir: Path) -> None:
+    # The user's 2 s segments: kept at every length, no choice made.
+    profile = read_profile(test_records_dir / "test_passive_profile")
+    processing = preset(ProcessingMode.PASSIVE)
+    slicing = SliceSegments(segment_duration_s=2.0, segment_step_s=2.0)
+    given = {"SliceSegments.segment_duration_s": "2", "SliceSegments.segment_step_s": "2"}
+    sliced = processing.replace(windows=with_step(processing.windows, slicing))
+
+    at = at_length(sliced, profile, 9, given)
+
+    assert at.windowing == processing.windowing.replace(receiver_count=9)
+    assert at.windows.first(SliceSegments) == slicing
+    assert slicing_choices(at, given) == ()
 
 
 def test_a_line_of_shots_has_no_segments_to_size(lines: Lines) -> None:

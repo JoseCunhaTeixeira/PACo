@@ -1,7 +1,8 @@
-"""A workflow run's record, <run folder>/WORKFLOW_FILE: each choice the workflow made, the line's,
-a window's or a record's, with its reason, and what failed. sigpipe's run.json holds the run as
-any run; this says why it is so."""
+"""A workflow run's record, <run folder>/WORKFLOW_FILE: the settings the user gave, each choice
+the workflow made, the line's, a window's or a record's, with its reason, and what failed.
+sigpipe's run.json holds the run as any run; this says why it is so."""
 
+from collections.abc import Collection
 from pathlib import Path
 
 from pydantic import Field
@@ -29,16 +30,25 @@ class Failure(Model):
 
 
 class WorkflowRun(Model):
-    """The workflow's run `run_id` of `profile`, in `mode`: its choices for the whole `line`, for
-    each window (by folder, xmid_<x>) and each record (by file name), and its `failures`."""
+    """The workflow's run `run_id` of `profile`, in `mode`: the settings the user gave, kept for
+    the whole line (`given`: each by its name, <holder>.<field> as windowing.receiver_count, its
+    value as text), its choices for the whole `line`, for each window (by folder, xmid_<x>) and
+    each record (by file name), and its `failures`."""
 
     profile: str
     mode: ProcessingMode
     run_id: str
+    given: dict[str, str] = Field(default_factory=dict)
     line: tuple[Choice, ...] = ()
     windows: dict[str, tuple[Choice, ...]] = Field(default_factory=dict)
     records: dict[str, tuple[Choice, ...]] = Field(default_factory=dict)
     failures: tuple[Failure, ...] = ()
+
+
+def gives(given: Collection[str], holder: str) -> bool:
+    """Whether the settings the user gave, `given` (their names, <holder>.<field>), set a field of
+    `holder` (windowing, a step's kind as Mute, prior, sampling)."""
+    return any(setting.partition(".")[0] == holder for setting in given)
 
 
 def write_workflow_record(run: WorkflowRun, folder: Path) -> None:

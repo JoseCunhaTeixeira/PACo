@@ -2,7 +2,8 @@
 the preset leaves it, measured by sigpipe (the run's scratch pass), its trigger where its first
 breaks put the shot (its file's, unless they put it farther from it than sigpipe's limit), its
 mute the least keeping KEPT_FRACTION of its energy over noise as an image weighs it (sigpipe's
-energy_cone), tapered over a period of its usable band's low edge."""
+energy_cone), tapered over a period of its usable band's low edge. A trigger or a mute the user
+gave (a Shift, a Mute in the records' steps, which the presets leave out) is every shot's."""
 
 import shutil
 import threading
@@ -14,7 +15,7 @@ from sigpipe.algorithms.records.processing.shifting import shift
 from sigpipe.applications.line.folder import STREAM_FILE
 from sigpipe.applications.line.manifest import RecordOutcome
 from sigpipe.applications.line.measuring import record_reports
-from sigpipe.applications.line.processing import LineProcessing
+from sigpipe.applications.line.processing import LineProcessing, trigger_shift
 from sigpipe.applications.line.runner import preprocess_records
 from sigpipe.objects.acquisition.profile import Profile
 from sigpipe.objects.measures.limits import SignalLimits
@@ -48,12 +49,15 @@ def with_shots(
     stop: threading.Event | None = None,
 ) -> tuple[LineProcessing, dict[str, tuple[Choice, ...]]]:
     """`processing` with each shot's own steps (shot_steps) and the choices made, by record: from
-    each record of `profile` (its file in `profile_folder`) as the records' steps leave it,
-    preprocessed and measured into <run_folder>/SHOTS_FOLDER on `workers` processes (no figure),
-    removed once chosen. `stop`, once set, stops them (Stopped, preprocess_records')."""
+    each record of `profile` (its file in `profile_folder`) as the records' steps leave it before
+    any trigger or mute, preprocessed and measured into <run_folder>/SHOTS_FOLDER on `workers`
+    processes (no figure), removed once chosen; none where the records' steps shift and mute
+    every record already (the user's trigger and mute: nothing to choose). `stop`, once set,
+    stops them (Stopped, preprocess_records')."""
+    if processing.records.first(Shift) is not None and processing.records.first(Mute) is not None:
+        return processing, {}
     folder = run_folder / SHOTS_FOLDER
-    steps = tuple(step for step in processing.records.steps if not isinstance(step, Plot))
-    scratch = processing.replace(records=processing.records.replace(steps=steps))
+    scratch = processing.replace(records=processing.records.without(Plot, Shift, Mute))
     records = preprocess_records(scratch, profile, profile_folder, folder, workers, stop=stop)
     record_steps, choices = shot_steps(processing.records, profile, records, folder)
     shutil.rmtree(folder)
@@ -66,10 +70,13 @@ def shot_steps(
     records: tuple[RecordOutcome, ...],
     folder: Path,
 ) -> tuple[dict[str, Pipeline], dict[str, tuple[Choice, ...]]]:
-    """Each shot's own steps, by its record's file name, and the workflow's choices for it: the
-    records' steps `records_steps` with its Shift first (its trigger, `trigger`) and its Mute
-    before their first Save (`mute`), from its record as they left it in run folder `folder`
-    (`records`, measured there); none for a record that failed or was not measured."""
+    """Each shot's own steps, by its record's file name, where they are not the records' steps
+    `records_steps`, and the workflow's choices for it: those steps with its Shift first (its
+    trigger, `trigger`) and its Mute before their first Save (`mute`, on its record moved by its
+    trigger), from its record as they left it before any trigger or mute in run folder `folder`
+    (`records`, measured there); none for a record that failed or was not measured. A Shift or a
+    Mute of `records_steps` (the user's) is every shot's: no shot's own trigger, or mute."""
+    shifting, muting = records_steps.first(Shift), records_steps.first(Mute)
     limits = SignalLimits()
     reports = record_reports(folder, records)
     # The shots whose first breaks put them more precisely than the limit: a line through them,
@@ -81,32 +88,42 @@ def shot_steps(
         if (wave := report.direct_wave) is not None and wave.scatter_s <= limits.max_trigger_error_s
     }
     line_error_s = float(np.median(list(errors_s.values()))) if errors_s else None
+    before = next(
+        (i for i, step in enumerate(records_steps.steps) if isinstance(step, Save)),
+        len(records_steps.steps),
+    )
     steps: dict[str, Pipeline] = {}
     choices: dict[str, tuple[Choice, ...]] = {}
     for record in profile.records:
         outcome = next((done for done in records if done.name == record.name), None)
         if outcome is None or record.name not in reports:
             continue
-        trigger_s, trigger_why = trigger(
-            record.trigger_time_s, errors_s.get(record.name), line_error_s, limits
+        if shifting is None:
+            trigger_s, why = trigger(
+                record.trigger_time_s, errors_s.get(record.name), line_error_s, limits
+            )
+            own_shift: tuple[Shift, ...] = (Shift(trigger_time_s=trigger_s),)
+            made = (Choice(setting="shift.trigger_time_s", value=f"{trigger_s:g}", why=why),)
+        else:  # the user's trigger, every shot's
+            trigger_s, own_shift, made = trigger_shift(records_steps, record), (), ()
+        own_mute = None
+        if muting is None:
+            stream = Stream.load(folder / outcome.folder / STREAM_FILE)
+            own_mute, muting_choices = mute(
+                shift(stream, trigger_time_s=trigger_s), reports[record.name]
+            )
+            made = (*made, *muting_choices)
+        own = records_steps.replace(
+            steps=(
+                *own_shift,
+                *records_steps.steps[:before],
+                *(() if own_mute is None else (own_mute,)),
+                *records_steps.steps[before:],
+            )
         )
-        stream = Stream.load(folder / outcome.folder / STREAM_FILE)
-        muting, muting_choices = mute(shift(stream, trigger_time_s=trigger_s), reports[record.name])
-        before = next(
-            (i for i, step in enumerate(records_steps.steps) if isinstance(step, Save)),
-            len(records_steps.steps),
-        )
-        own = (
-            Shift(trigger_time_s=trigger_s),
-            *records_steps.steps[:before],
-            *(() if muting is None else (muting,)),
-            *records_steps.steps[before:],
-        )
-        steps[record.name] = records_steps.replace(steps=own)
-        choices[record.name] = (
-            Choice(setting="shift.trigger_time_s", value=f"{trigger_s:g}", why=trigger_why),
-            *muting_choices,
-        )
+        if own != records_steps:
+            steps[record.name] = own
+        choices[record.name] = made
     return steps, choices
 
 

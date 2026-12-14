@@ -1,9 +1,10 @@
 """A line's windows as the workflow sets them (step 1's design): the line's length, the one of the
 ladder's whose images read clean at the most xmids, each image read without the truth
-(paco.workflow.reading); and each window's own shot range."""
+(paco.workflow.reading); and each window's own shot range. A length, a bound or segments the user
+gave are the line's, at every window."""
 
 import threading
-from collections.abc import Mapping, Sequence
+from collections.abc import Collection, Mapping, Sequence
 from pathlib import Path
 
 import numpy as np
@@ -31,6 +32,7 @@ from sigpipe.objects.model import Model
 from sigpipe.pipelines.pipeline import Pipeline
 from sigpipe.pipelines.step import Step
 from sigpipe.pipelines.steps.records import SliceSegments
+from sigpipe.running.tasks import ProgressCallback
 
 from paco.workflow.images import from_dispersion_image
 from paco.workflow.reading import (
@@ -41,7 +43,7 @@ from paco.workflow.reading import (
     nearest_shot,
     read_ridge,
 )
-from paco.workflow.record import Choice
+from paco.workflow.record import Choice, gives
 
 # The window lengths a line tries (receivers): those up to half its receivers (ladder, below).
 WINDOW_RECEIVER_COUNTS = (5, 7, 9, 11, 13, 15, 17, 21, 25, 33, 41, 47)
@@ -81,23 +83,34 @@ def line_length(
     window_receiver_counts: Sequence[int] = WINDOW_RECEIVER_COUNTS,
     exclusions: Exclusions | None = None,
     stop: threading.Event | None = None,
+    given: Collection[str] = (),
+    on_tried: ProgressCallback | None = None,
 ) -> tuple[LineLength, dict[float, RidgeReading]]:
     """The line's window length among `window_receiver_counts` (ladder: those up to half its
     receivers), and the readings of its windows' images, by xmid. Every length's windows are
     imaged from the run's preprocessed `records` into <run_folder>/TRIALS_FOLDER/<receiver count>/
     and read; at the xmids every length holds (the longest's, each length's nearest window there),
     the length read clean at the most is kept, the most consistent on a tie, then the shorter
-    (choose_line_length); the run's `exclusions` left out of every window. RunError where no
-    length fits the line, or none gives a window with a shot."""
-    fitting = ladder(window_receiver_counts, len(profile.receivers))
+    (choose_line_length); the run's `exclusions` left out of every window. A length the user gave
+    (`given`, their settings' names: windowing.receiver_count), `processing`'s, is the only one
+    tried, past the ladder's half of the line too (check_line found it fits the line); their
+    segments are kept (at_length). `on_tried` is told the lengths tried, of those to try, as each
+    is read. RunError where no length fits the line, or none gives a window with a shot."""
+    fitting = (
+        (processing.windowing.receiver_count,)
+        if "windowing.receiver_count" in given
+        else ladder(window_receiver_counts, len(profile.receivers))
+    )
     if not fitting:
         raise RunError(
             f"No window length fits the line's {len(profile.receivers)} receivers: the shortest "
             f"is {min(window_receiver_counts)}."
         )
     tried: dict[int, tuple[list[Window], dict[float, RidgeReading]]] = {}
-    for window_receiver_count in fitting:
-        at = at_length(processing, profile, window_receiver_count)
+    for done, window_receiver_count in enumerate(fitting):
+        if on_tried is not None:
+            on_tried(done, len(fitting))
+        at = at_length(processing, profile, window_receiver_count, given)
         windows = build_windows(profile, at.windowing)
         if windows:
             folder = run_folder / TRIALS_FOLDER / f"{window_receiver_count}"
@@ -115,6 +128,8 @@ def line_length(
                     stop,
                 ),
             )
+    if on_tried is not None:
+        on_tried(len(fitting), len(fitting))
     if not tried:
         raise RunError("No window length gives a window with a shot: check windowing's distances.")
     xmids_m = [window.xmid_m for window in tried[max(tried)][0]]
@@ -141,15 +156,18 @@ def line_length(
 
 
 def at_length(
-    processing: LineProcessing, profile: Profile, window_receiver_count: int
+    processing: LineProcessing,
+    profile: Profile,
+    window_receiver_count: int,
+    given: Collection[str] = (),
 ) -> LineProcessing:
     """`processing` with windows of `window_receiver_count` receivers; a passive line's segments
     sized to them (sized_slicing: the slowest wave crossing the window SEGMENT_CROSSINGS
-    times)."""
+    times), unless the user gave them (`given`, their settings' names: SliceSegments.<field>)."""
     sized = processing.replace(
         windowing=processing.windowing.replace(receiver_count=window_receiver_count)
     )
-    if processing.mode != ProcessingMode.PASSIVE:
+    if processing.mode != ProcessingMode.PASSIVE or gives(given, "SliceSegments"):
         return sized
     slicing = sized_slicing(
         window_receiver_count, profile, SignalLimits().min_group_velocity_m_per_s
@@ -164,11 +182,15 @@ def with_step(pipeline: Pipeline, step: Step) -> Pipeline:
     )
 
 
-def slicing_choices(processing: LineProcessing) -> tuple[Choice, ...]:
+def slicing_choices(processing: LineProcessing, given: Collection[str] = ()) -> tuple[Choice, ...]:
     """A passive line's segments as at_length sized them, as the line's choices; none on a line
-    of shots."""
+    of shots, nor where the user gave them (`given`, their settings' names)."""
     slicing = processing.windows.first(SliceSegments)
-    if processing.mode != ProcessingMode.PASSIVE or slicing is None:
+    if (
+        processing.mode != ProcessingMode.PASSIVE
+        or slicing is None
+        or gives(given, "SliceSegments")
+    ):
         return ()
     why = (
         f"the slowest wave (min_group_velocity) crossing the window {SEGMENT_CROSSINGS:g} times, "
@@ -232,15 +254,20 @@ def own_ranges(
     snrs: Mapping[str, Snrs],
     windowing: Windowing,
     exclusions: Exclusions | None = None,
+    given: Collection[str] = (),
 ) -> tuple[list[Window], dict[str, tuple[Choice, ...]]]:
     """Each window with its own shot range (step 1), and its choices by folder (xmid_<x>). Active:
     its nearest shot past the near field of the longest wavelength its image's ridge resolves
     (`readings`, by xmid: at_xmid), its farthest where its own traces' SNR falls under
     reach_snr_db (`snrs`), else at the line's farthest. Passive-active: its shots one to two
-    window lengths away. Passive: its records as built, no choice. A range that leaves a window no
-    shot the run's `exclusions` keep leaves it the line's bounds, its `windowing`'s (the windows
-    built with it)."""
-    if mode == ProcessingMode.PASSIVE:
+    window lengths away. Passive: its records as built, no choice. A bound the user gave
+    (`given`, their settings' names: windowing.min_distance_m, windowing.max_distance_m) is the
+    line's at every window, no choice made for it; both given, the windows as built. A range that
+    leaves a window no shot the run's `exclusions` keep leaves it the line's bounds, its
+    `windowing`'s (the windows built with it)."""
+    near_given = "windowing.min_distance_m" in given
+    far_given = "windowing.max_distance_m" in given
+    if mode == ProcessingMode.PASSIVE or (near_given and far_given):
         return list(windows), {}
     bin_m = _line_span(profile) / 15
     ranged: list[Window] = []
@@ -253,6 +280,8 @@ def own_ranges(
                 window, at_xmid(readings, window.xmid_m), snrs, bin_m, windowing.max_distance_m
             )
         )
+        near = (windowing.min_distance_m, "the user's") if near_given else near
+        far = (windowing.max_distance_m, "the user's") if far_given else far
         made = with_shot_range(window, profile, near[0], far[0])
         if not made.records or (
             exclusions is not None and apply_exclusions(made, exclusions, GEOMETRIES[mode]) is None
@@ -261,9 +290,14 @@ def own_ranges(
             made = window
             near, far = (windowing.min_distance_m, why), (windowing.max_distance_m, why)
         ranged.append(made)
-        choices[window_folder(window.xmid_m)] = (
-            Choice(setting="windowing.min_distance_m", value=_text(near[0]), why=near[1]),
-            Choice(setting="windowing.max_distance_m", value=_text(far[0]), why=far[1]),
+        bounds = (
+            ("windowing.min_distance_m", near, near_given),
+            ("windowing.max_distance_m", far, far_given),
+        )
+        choices[window_folder(window.xmid_m)] = tuple(
+            Choice(setting=setting, value=_text(bound_m), why=why)
+            for setting, (bound_m, why), kept in bounds
+            if not kept
         )
     return ranged, choices
 

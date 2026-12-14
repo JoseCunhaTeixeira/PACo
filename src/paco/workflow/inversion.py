@@ -4,7 +4,7 @@ invert_line): the data choosing the layers (FreeLayers), each window's bounds fr
 shortest and longest wavelengths), sigpipe's sampling. A window whose chains did not converge (its
 report says so) is inverted once more with RETRY_FACTOR times the iterations, the cheapest fix (the
 old G5's). Each window's choices say its bounds and its sampling as its chains ran them, and
-why.
+why. A bound or iterations the user gave are every window's.
 
 The petrophysical inversion runs when the user asks for it, not in the workflow's run: its Silex
 model the one covering the most windows' mode 0 (covering_silex_model)."""
@@ -13,7 +13,12 @@ import threading
 from collections.abc import Iterable, Sequence
 from pathlib import Path
 
-from sigpipe.applications.line.inversion import invert_line, load_model_report, load_result
+from sigpipe.applications.line.inversion import (
+    OnWindow,
+    invert_line,
+    load_model_report,
+    load_result,
+)
 from sigpipe.applications.line.manifest import InversionOutcome
 from sigpipe.applications.line.petro import silex_model_coverage
 from sigpipe.objects.inversion.inversion import (
@@ -25,6 +30,7 @@ from sigpipe.objects.inversion.inversion import (
     Sampling,
 )
 from sigpipe.objects.inversion.silex import SilexCard
+from sigpipe.running.tasks import ProgressCallback
 
 from paco.workflow.record import Choice, Failure
 
@@ -38,6 +44,8 @@ PRIOR = FreeLayers()
 SAMPLING = Sampling()
 # A window whose chains did not converge is inverted once more with this many times the iterations.
 RETRY_FACTOR = 2
+# The bounds of a window's layers, each found from its curve where the prior leaves it None.
+BOUNDS = ("min_shear_velocity_m_per_s", "max_shear_velocity_m_per_s", "min_depth_m", "max_depth_m")
 
 
 def invert_windows(
@@ -45,22 +53,38 @@ def invert_windows(
     units: Sequence[str],
     workers: int,
     stop: threading.Event | None = None,
+    prior: FreeLayers = PRIOR,
+    sampling: Sampling = SAMPLING,
+    retry: bool = True,
+    on_progress: ProgressCallback | None = None,
 ) -> tuple[dict[str, tuple[Choice, ...]], tuple[Failure, ...]]:
     """The mode 0 of each window folder of `units` in `run_folder` inverted on `workers`
-    processes (the module says how): each inverted window's choices, by folder, and the windows
-    that failed. Stopped once `stop` is set, as sigpipe's invert_line: the windows finished
-    keep their inversion."""
-    first = _invert(run_folder, units, SAMPLING, workers, stop)
+    processes (the module says how), with `prior` (each bound it leaves None found from the
+    window's curve) and `sampling`: each inverted window's choices, by folder, and the windows
+    that failed. `retry` False (the iterations the user's), none is inverted again, nor are its
+    iterations said as a choice. `on_progress` is told the inversions done, of those to do, as each
+    finishes: each window once, and again where its chains did not converge. Stopped once `stop`
+    is set, as sigpipe's invert_line: the windows finished keep their inversion."""
+
+    def told(before: int) -> OnWindow | None:
+        """`on_progress` told an inversion done, `before` done ahead of this pass."""
+        if (tell := on_progress) is None:
+            return None
+        return lambda done, total, _: tell(before + done, before + total)
+
+    first = _invert(run_folder, units, prior, sampling, workers, stop, told(0))
     unconverged = [
         outcome.unit
         for outcome in first
-        if _succeeded(outcome) and _converged(run_folder / outcome.unit) is False
+        if retry and _succeeded(outcome) and _converged(run_folder / outcome.unit) is False
     ]
-    longer = SAMPLING.replace(iteration_count=RETRY_FACTOR * SAMPLING.iteration_count)
+    longer = sampling.replace(iteration_count=RETRY_FACTOR * sampling.iteration_count)
     retried = (
         {
             outcome.unit: outcome
-            for outcome in _invert(run_folder, unconverged, longer, workers, stop)
+            for outcome in _invert(
+                run_folder, unconverged, prior, longer, workers, stop, told(len(units))
+            )
         }
         if unconverged
         else {}
@@ -75,7 +99,7 @@ def invert_windows(
         if again is not None and not _succeeded(again):  # its first inversion kept
             failures.append(Failure(where=outcome.unit, error=f"inverted again: {_error(again)}"))
         choices[outcome.unit] = _choices(
-            run_folder / outcome.unit, again is not None and _succeeded(again)
+            run_folder / outcome.unit, prior, again is not None and _succeeded(again), retry
         )
     return choices, tuple(failures)
 
@@ -95,11 +119,15 @@ def covering_silex_model(run_folder: Path, cards: Iterable[SilexCard]) -> SilexC
 def _invert(
     run_folder: Path,
     units: Sequence[str],
+    prior: FreeLayers,
     sampling: Sampling,
     workers: int,
     stop: threading.Event | None,
+    on_window: OnWindow | None,
 ) -> tuple[InversionOutcome, ...]:
-    return invert_line(run_folder, units, PRIOR, sampling, MODES, workers, stop=stop)
+    return invert_line(
+        run_folder, units, prior, sampling, MODES, workers, on_window=on_window, stop=stop
+    )
 
 
 def _succeeded(outcome: InversionOutcome) -> bool:
@@ -117,17 +145,28 @@ def _converged(folder: Path) -> bool | None:
     return None if report is None else report.converged
 
 
-def _choices(folder: Path, retried: bool) -> tuple[Choice, ...]:
-    """A window's inversion choices: its bounds, as its chains ran them, and its sampling."""
+def _choices(
+    folder: Path, prior: FreeLayers, retried: bool, iterations_chosen: bool
+) -> tuple[Choice, ...]:
+    """A window's inversion choices: the bounds its curve gave (those `prior`, the one it was
+    inverted with, leaves None), as its chains ran them, and its iterations where the workflow
+    chose them (`iterations_chosen`)."""
     result = load_result(folder)
     assert result is not None  # inverted: invert_line succeeded
-    prior = result.prior
-    assert isinstance(prior, FreeLayers)  # the workflow's layering
+    ran = result.prior
+    assert isinstance(ran, FreeLayers)  # the workflow's layering
     bounds = (
         f"from its mode 0: Vs from {SLOWEST_PICK_FRACTION:g} times its slowest pick to "
         f"{FASTEST_PICK_FACTOR:g} times its fastest, interfaces from its shortest wavelength over "
         f"{SHORTEST_WAVELENGTH_DIVISOR} to its longest over {LONGEST_WAVELENGTH_DIVISOR}"
     )
+    found = tuple(
+        Choice(setting=f"prior.{name}", value=f"{getattr(ran, name):g}", why=bounds)
+        for name in BOUNDS
+        if getattr(prior, name) is None
+    )
+    if not iterations_chosen:
+        return found
     iterations = result.sampling.iteration_count
     verdict = {
         True: "its chains converged",
@@ -139,18 +178,4 @@ def _choices(folder: Path, retried: bool) -> tuple[Choice, ...]:
         if retried
         else f"sigpipe's sampling; {verdict}"
     )
-    return (
-        Choice(
-            setting="prior.min_shear_velocity_m_per_s",
-            value=f"{prior.min_shear_velocity_m_per_s:g}",
-            why=bounds,
-        ),
-        Choice(
-            setting="prior.max_shear_velocity_m_per_s",
-            value=f"{prior.max_shear_velocity_m_per_s:g}",
-            why=bounds,
-        ),
-        Choice(setting="prior.min_depth_m", value=f"{prior.min_depth_m:g}", why=bounds),
-        Choice(setting="prior.max_depth_m", value=f"{prior.max_depth_m:g}", why=bounds),
-        Choice(setting="sampling.iteration_count", value=f"{iterations:_}", why=why),
-    )
+    return (*found, Choice(setting="sampling.iteration_count", value=f"{iterations:_}", why=why))

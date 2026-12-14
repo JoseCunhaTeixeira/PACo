@@ -44,6 +44,15 @@ services:
     environment:
       # Listening on 0.0.0.0 in the container: check the Host header against DNS rebinding.
       PACO_ALLOWED_HOSTS: '["paco-server:*", "127.0.0.1:*", "localhost:*"]'
+      PACO_WORKERS: ${PACO_WORKERS:-1}
+    volumes:
+      # PAC's data folders, where the tools read the profiles and write the runs (PAC_DATA_DIR:
+      # PAC's data folder, by default PAC's checkout's beside this one); PAC's settings, its keys
+      # among them, left out.
+      - ${PAC_DATA_DIR:-../PAC/data}/records:/data/records:ro
+      - ${PAC_DATA_DIR:-../PAC/data}/modeling:/data/modeling:ro
+      - ${PAC_DATA_DIR:-../PAC/data}/processing:/data/processing
+      - ${PAC_DATA_DIR:-../PAC/data}/silex_models:/data/silex_models:ro
     ports:
       - 127.0.0.1:8002:8002  # this machine only: anyone who reaches it can run PACo's tools
 

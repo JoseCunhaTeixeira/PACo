@@ -1,4 +1,5 @@
-"""A workflow run's record: its choices and their reasons, and its failures, in workflow.json."""
+"""A workflow run's record: the settings the user gave, its choices and their reasons, and its
+failures, in workflow.json."""
 
 from pathlib import Path
 
@@ -17,6 +18,7 @@ RUN = WorkflowRun(
     profile="line",
     mode=ProcessingMode.ACTIVE,
     run_id="run_1",
+    given={"DispersionPhaseShift.min_frequency_hz": "4"},
     line=(
         Choice(
             setting="windowing.receiver_count",
