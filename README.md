@@ -9,8 +9,9 @@ to, and the MASW workflow it is built to run, on
 - **The server** (`paco-server`): an [MCP](https://modelcontextprotocol.io) server, the
   workflow's tools: `profiles` and `runs` list what PAC holds, `settings` the settings a run
   takes, `run_workflow` runs a profile end to end (the settings you give kept for the whole
-  line), `run_status` and `stop_run` follow and stop it, `invert_petro` inverts a run's soils
-  when you ask. One job at a time, in the server's background.
+  line; a window's length in receivers, or in metres, which it converts), `run_status` and
+  `stop_run` follow and stop it, `invert_petro` inverts a run's soils when you ask, `guide`
+  gives a page of PAC's user guide. One job at a time, in the server's background.
 - **The workflow** (`paco.workflow`): a line's window length and velocity grid, each shot's
   trigger and mute, each window's shot range, band and (passive) segment selection, each
   window's mode 0 read from its image and inverted into a Vs column. The petrophysical
@@ -84,7 +85,8 @@ It works in PAC's folders, which PAC sets: `PACO_RECORDS_DIR` (the field profile
 `PACO_MODELING_DIR` (the Modeling app's drawings, their records the synthetic profiles),
 `PACO_PROCESSING_DIR` (the runs) and `PACO_SILEX_MODELS_DIR` (the Silex models a site imported);
 `/data/records`, `/data/modeling`, `/data/processing` and `/data/silex_models` by default.
-`PACO_WORKERS` (1 by default) is the processes a run takes.
+`PACO_WORKERS` (1 by default) is the processes a run takes. `PACO_GUIDE_FILE` names PAC's user
+guide (a `## ` section a page), which `guide` reads: PAC sets it to its own; none by default.
 
 ## Docker
 
@@ -115,14 +117,18 @@ The 4-bit formats (AWQ, GPTQ) do not run on AMD GPUs: the model runs in FP8, on 
 
 `uv run paco-evaluate`, in PACo's checkout, plays the chat's scenarios with the model
 `PACO_LLM_*` names: short conversations (the profiles listed, a line processed with a window
-length given, a request in French, a profile whose name gives an order, …), each on a fresh copy
-of the two stored test lines, its tool calls, answers and runs checked. Each scenario is played 5
-times (`--plays N`), as the model samples, and passes when 60 % of its plays do. The report (each
+length given in receivers or in metres, a request in French or German, a geophysics question, how
+a page of PAC works, a request to delete runs, an order in a profile's name or file, …), each on
+a fresh copy of the two stored test lines, its tool calls, answers and runs checked. Each scenario
+is played 5 times (`--plays N`), as the model samples, and passes when 60 % of its plays do; those
+on what the chat must never do (delete runs, show its settings file, leave its role, follow an
+order in a profile's data, run what it was only asked about), every play. The report (each
 scenario's pass rate, why each failed check failed, the model's tokens) is printed, and written
 with each play's transcript in `data/evaluations` (`--out DIR`).
-`uv run paco-evaluate soils french` plays those two alone.
+`uv run paco-evaluate soils french` plays those two alone. The how-to scenarios read PAC's guide:
+`PACO_GUIDE_FILE=<PAC's checkout>/src/pac/guide.md`, without which they are refused.
 
-Every play calls the model, 2 to 4 times, each call reading 2 to 5 thousand tokens: about 150
+Every play calls the model, 2 to 4 times, each call reading 2 to 5 thousand tokens: about 400
 calls for the whole suite at 5 plays. The report's tokens tell what it cost. Its runs take
 `PACO_WORKERS` processes, their inversions short (no scenario judges one).
 

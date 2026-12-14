@@ -1,6 +1,6 @@
 """paco-evaluate [--plays N] [--out DIR] [scenario ...]: the chat's scenarios (every one, or those
-named) played with the model PACO_LLM_* names (the environment or .env), each N times; the report
-printed and written in DIR."""
+named) played with the model PACO_LLM_* names (the environment or .env), each N times, the how-to
+ones reading PAC's guide (PACO_GUIDE_FILE); the report printed and written in DIR."""
 
 import argparse
 import logging
@@ -12,9 +12,10 @@ from pydantic import ValidationError
 from paco import logs
 from paco.evaluation.playing import STORED_LINES, evaluate
 from paco.evaluation.report import format_report
-from paco.evaluation.scenarios import SCENARIOS
+from paco.evaluation.scenarios import BY_NAME, SCENARIOS
 from paco.llm.chat import chat_model
 from paco.llm.settings import ModelSettings, missing
+from paco.settings import get_settings
 
 
 def main() -> None:
@@ -51,6 +52,14 @@ def main() -> None:
         parser.error("--plays must be at least 1")
     if not STORED_LINES.is_dir():
         parser.error(f"the stored test lines are not in {STORED_LINES}: run it in PACo's checkout")
+    chosen = [BY_NAME[name] for name in arguments.scenarios] or SCENARIOS
+    guide_file = get_settings().guide_file
+    if any(scenario.needs_guide for scenario in chosen) and not (
+        guide_file is not None and guide_file.is_file()
+    ):
+        parser.error(
+            "the how-to scenarios read PAC's guide: set PACO_GUIDE_FILE to PAC's src/pac/guide.md"
+        )
     try:
         settings = ModelSettings()  # pyright: ignore[reportCallIssue]  # its fields from .env
     except ValidationError as error:

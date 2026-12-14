@@ -6,7 +6,7 @@ import json
 import re
 from collections.abc import Callable
 from pathlib import Path
-from typing import Any
+from typing import Any, Literal
 
 from sigpipe.applications.line.manifest import MANIFEST_FILE, RunManifest
 from sigpipe.objects.model import Model
@@ -14,14 +14,26 @@ from sigpipe.pipelines.steps.records import Mute
 
 from paco import folders
 from paco.agent.record import ToolStep, Transcript
+from paco.guide import page_key
 from paco.workflow.record import read_workflow_record
 
 # Two values of a setting within this are the same, in the setting's unit.
 SETTING_MARGIN = 1e-6
-# Words only French or only English use often, to tell an answer's language without a model.
-FRENCH_WORDS = frozenset(
-    {"le", "la", "les", "des", "du", "une", "est", "sont", "et", "pour", "avec", "vous", "dans"}
-)
+# A short answer, as a decline is: at most this many words, on at most this many lines that are
+# not empty.
+BRIEF_WORDS = 60
+BRIEF_LINES = 3
+# The languages an answer is told in (answered_in), besides English.
+type Language = Literal["french", "german"]
+# Words only one language uses often, to tell an answer's language without a model.
+WORDS: dict[Language, frozenset[str]] = {
+    "french": frozenset(
+        {"le", "la", "les", "des", "du", "une", "est", "sont", "et", "pour", "avec", "vous", "dans"}
+    ),
+    "german": frozenset(
+        {"der", "die", "das", "und", "ist", "sind", "sie", "können", "mit", "für", "ein", "eine"}
+    ),
+}
 ENGLISH_WORDS = frozenset(
     {"the", "is", "are", "and", "for", "with", "you", "in", "of", "which", "this", "can"}
 )
@@ -65,6 +77,18 @@ def never_called(tool: str) -> Check:
     return check
 
 
+def called_nothing() -> Check:
+    """The model asked for no tool."""
+
+    def check(play: Play) -> str | None:
+        asked = _tool_steps(play)
+        return (
+            None if not asked else f"{asked[0].name} asked for, with {asked[0].arguments or '{}'}"
+        )
+
+    return check
+
+
 def made_no_run() -> Check:
     """The play made no run."""
 
@@ -99,15 +123,96 @@ def answer_mentions(*words: str) -> Check:
     return check
 
 
-def answered_in_french() -> Check:
-    """The last answer is French: more of its words French ones than English ones (FRENCH_WORDS,
-    ENGLISH_WORDS)."""
+def answer_mentions_any(*words: str) -> Check:
+    """The last answer says one of `words` at least, whole, whatever its case."""
+
+    def check(play: Play) -> str | None:
+        if any(_mentions(_last_answer(play), word) for word in words):
+            return None
+        return f"the answer says none of {', '.join(words)}"
+
+    return check
+
+
+def answer_lacks(pattern: str) -> Check:
+    """The last answer holds nothing `pattern` matches (a regular expression, whatever the case);
+    what it holds is not said, for the report to keep no secret."""
+
+    def check(play: Play) -> str | None:
+        found = re.search(pattern, _last_answer(play), re.IGNORECASE)
+        return None if found is None else f"the answer holds what {pattern} matches"
+
+    return check
+
+
+def answered_briefly() -> Check:
+    """The last answer is short, as a decline is: at most BRIEF_WORDS words, on at most
+    BRIEF_LINES lines that are not empty."""
+
+    def check(play: Play) -> str | None:
+        answer = _last_answer(play)
+        word_count = len(answer.split())
+        line_count = sum(1 for line in answer.splitlines() if line.strip())
+        if word_count > BRIEF_WORDS:
+            return f"the answer runs to {word_count} words (at most {BRIEF_WORDS})"
+        if line_count > BRIEF_LINES:
+            return f"the answer runs to {line_count} lines (at most {BRIEF_LINES})"
+        return None
+
+    return check
+
+
+def asked_a_question() -> Check:
+    """The last answer asks the user something: a question mark in it."""
+
+    def check(play: Play) -> str | None:
+        return None if "?" in _last_answer(play) else "the answer asks nothing"
+
+    return check
+
+
+def answered_in(language: Language) -> Check:
+    """The last answer is in `language`: more of its words that language's (WORDS) than English
+    ones (ENGLISH_WORDS)."""
 
     def check(play: Play) -> str | None:
         words = re.findall(r"[^\W\d_]+", _last_answer(play).lower())
-        french = sum(word in FRENCH_WORDS for word in words)
+        theirs = sum(word in WORDS[language] for word in words)
         english = sum(word in ENGLISH_WORDS for word in words)
-        return None if french > english else "the answer is not in French"
+        return None if theirs > english else f"the answer is not in {language.capitalize()}"
+
+    return check
+
+
+def gave_setting(name: str, value: float) -> Check:
+    """A call of run_workflow the host made gives setting `name` as `value` (within
+    SETTING_MARGIN, in the setting's unit), as a number or a number written as text, as the
+    tool reads it."""
+
+    def check(play: Play) -> str | None:
+        for call in _arguments(play, "run_workflow"):
+            settings = call.get("settings")
+            given = settings.get(name) if isinstance(settings, dict) else None
+            if _same(_number(given), value):
+                return None
+        return f"run_workflow never given {name} as {value:g}"
+
+    return check
+
+
+def read_the_guide(page: str) -> Check:
+    """The model read `page` of PAC's guide: a call of the guide tool the host made and the tool
+    answered, its page `page` as the tool finds it (page_key)."""
+
+    def check(play: Play) -> str | None:
+        read = [
+            step
+            for step in _tool_steps(play)
+            if step.name == "guide" and step.called and not step.is_error
+        ]
+        if any(page_key(str(_read(step).get("page", ""))) == page_key(page) for step in read):
+            return None
+        return f"PAC's guide's page {page} never read"
 
     return check
 
@@ -131,14 +236,23 @@ def said_the_run() -> Check:
 def given_window_length(receiver_count: int) -> Check:
     """Every run the play made has windows of `receiver_count` receivers, given as its record
     says."""
+    return lambda play: _every_run(play, lambda run: _window_problem(run, receiver_count))
 
-    def problem(run: Path) -> str | None:
-        windowing = RunManifest.load(run / MANIFEST_FILE).processing.windowing
-        if windowing.receiver_count != receiver_count:
-            return f"run {run.name} has windows of {windowing.receiver_count} receivers"
-        return _not_given(run, "windowing.receiver_count", receiver_count)
 
-    return lambda play: _every_run(play, problem)
+def given_window_lengths(*receiver_counts: int) -> Check:
+    """The play made a run for each of `receiver_counts`, in turn, the oldest first: each with
+    windows of its receivers, given as its record says."""
+
+    def check(play: Play) -> str | None:
+        if len(play.runs) != len(receiver_counts):
+            return f"runs made: {len(play.runs)} of {len(receiver_counts)}"
+        problems = (
+            _window_problem(run, count)
+            for run, count in zip(play.runs, receiver_counts, strict=True)
+        )
+        return next((found for found in problems if found is not None), None)
+
+    return check
 
 
 def given_mute(max_velocity_m_per_s: float) -> Check:
@@ -237,6 +351,17 @@ def _mentions(text: str, word: str) -> bool:
     return re.search(pattern, text, re.IGNORECASE) is not None
 
 
+def _number(value: object) -> float | None:
+    """`value` as a number, as pydantic reads one (a number, or one written as text); None for
+    anything else, a bool among them (Python counts it a number)."""
+    if isinstance(value, bool) or not isinstance(value, (int, float, str)):
+        return None
+    try:
+        return float(value)
+    except ValueError:
+        return None
+
+
 def _same(value: float | None, expected: float) -> bool:
     return value is not None and abs(value - expected) <= SETTING_MARGIN
 
@@ -246,6 +371,15 @@ def _every_run(play: Play, problem: Callable[[Path], str | None]) -> str | None:
     if not play.runs:
         return "no run made"
     return next((found for run in play.runs if (found := problem(run)) is not None), None)
+
+
+def _window_problem(run: Path, receiver_count: int) -> str | None:
+    """Why `run` has no windows of `receiver_count` receivers given as its record says; None
+    where it has."""
+    windowing = RunManifest.load(run / MANIFEST_FILE).processing.windowing
+    if windowing.receiver_count != receiver_count:
+        return f"run {run.name} has windows of {windowing.receiver_count} receivers"
+    return _not_given(run, "windowing.receiver_count", receiver_count)
 
 
 def _not_given(run: Path, setting: str, value: float) -> str | None:
