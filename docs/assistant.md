@@ -1,0 +1,49 @@
+# The assistant
+
+PAC's chat has one assistant. For a line, it goes through the method's steps in the order of PAC's
+Computing page. At each step it shows a set of dispersion images and the user keeps one row. The
+assistant never chooses for the user.
+
+## The steps
+
+| Method | Steps |
+|---|---|
+| Active | 1 Window length, 2 Shots used, 3 Mute, 4 Image stacking, then the picks |
+| Passive-active | 1 Window length, 2 Shots used, 3 Mute, 4 Correlation stacking, then the picks |
+| Passive | 1 Window length, 2 Slicing, 3 Segment selection, 4 Whitening, 5 Normalization, 6 Correlation stacking, then the picks |
+
+A setting keeps the preset's value until its step. Never asked, unless the user asks for it:
+filtering is off, the band and the velocities follow the usual rules, a window slides one
+receiver, the trigger is corrected, and the records are cleaned by G1's rule.
+
+## A set
+
+A set has a row per value of the step's setting (`paco.assistant.steps`: the window lengths up to
+half the line, the shots used, the mutes, the stackings, ...). Each row shows its images at the
+same places along the line, 12 by default. A place where a row's window does not fit is empty. A
+row no window of the line fits is left out, and a step with a single row is kept without asking.
+
+The user keeps a row, or types: go back to a step, other values, more or fewer places, a setting
+over every row, or a record the cleaning left out to keep.
+
+## The picks and the inversion
+
+After the last step, the line is computed with the rows kept, and Auto-pick picks every window.
+The picks question shows every window. The user picks by hand in PAC, cuts a stretch of the line's
+picks above a frequency (picked again below it), or leaves a stretch out. Then mode 0 is inverted into Vs on every window with a
+curve, but those left out: alone, with no question.
+
+## The tools
+
+`start` starts a line, or resumes its unfinished session; `keep` keeps a row; `ask_again` asks a
+step again; `give` gives settings or keeps records; `fix_picks` fixes the picks. Each asks the user
+a question (`ASKING_TOOLS` in `paco.server`), which ends the chat's turn: its line is the answer,
+and PAC shows a button that opens the question. `invert` inverts the line and ends its session. PACo
+runs one job at a time.
+
+## Where it lives
+
+A line's session is in `data/processing/<profile>/assistant/<session id>/`: `session.json` (what
+was kept and given), `records/` (the records cleaned for the sets), `windows/` (the windows imaged),
+`pictures/` (the images) and `questions/<n>.json` (each question, as PAC reads it). Starting the same line again resumes its
+session. The final run is a normal run folder, with `assistant.json` (the inversion's choices).

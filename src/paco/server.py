@@ -1,5 +1,7 @@
 """PACo's MCP server, the chat's: the tools of PACo's assistant (paco.assistant), each an adapter
-around a plain function (paco.folders, paco.jobs, paco.assistant.settings).
+around a plain function (paco.folders, paco.jobs, paco.assistant). Its asking tools (ASKING_TOOLS)
+take a line through its steps on the session of the conversation calling them (LINES), each
+answering with a question to the user (Asked), which ends the chat's turn.
 
 Its folders and workers come from its settings (PACO_* variables or .env), never from the model.
 PAC's chat connects to it in its own process; `paco-server` serves it over Streamable HTTP at
@@ -20,11 +22,17 @@ from mcp.server.transport_security import TransportSecuritySettings
 from mcp.types import ToolAnnotations
 from pydantic import Field
 from sigpipe.applications.line.folder import find_run
-from sigpipe.applications.line.processing import ProcessingMode
+from sigpipe.applications.line.processing import MODES, ProcessingMode
+from sigpipe.io.profile_folder import read_profile
+from sigpipe.objects.acquisition.profile import Profile
 from sigpipe.running.tasks import Stopped
 
 from paco import folders, logs, prompts, stopping
+from paco.assistant import asking, finishing, session
+from paco.assistant.questions import Asked
+from paco.assistant.session import AssistantSession, PickFix
 from paco.assistant.settings import settings_schema
+from paco.assistant.steps import StepName
 from paco.folders import RunSummary, SoilsSummary
 from paco.guide import section
 from paco.jobs import JOBS, Job, Running, wait
@@ -44,8 +52,14 @@ REPLACES = ToolAnnotations(read_only_hint=False, destructive_hint=True, open_wor
 ProfileName = Annotated[str, Field(description="A profile's name, as profiles lists it.")]
 RunId = Annotated[str, Field(description="A run's id, as runs gives it.")]
 
-# What a tool waiting for a job answers: its outcome once it ended, else where it stands.
-type Outcome = RunSummary | SoilsSummary | Running
+# What a tool waiting for a job answers: its outcome once it ended (a question asked, among them),
+# else where it stands.
+type Outcome = RunSummary | SoilsSummary | Asked | Running
+# The tools that ask the user, each answering a question (Asked) that ends the chat's turn.
+ASKING_TOOLS = frozenset({"start", "keep", "ask_again", "give", "fix_picks"})
+# Each conversation's line, by the id the chat's calls carry (their meta's "conversation"; a client
+# without one, ""): its profile and its session's id.
+LINES: dict[str, tuple[str, str]] = {}
 
 
 def _tool_errors[**P, R](tool: Callable[P, R]) -> Callable[P, R]:
@@ -150,6 +164,233 @@ def guide(
     return section(get_settings().guide_file, page)
 
 
+@server.tool(annotations=ADDS)
+@_tool_errors
+def start(
+    profile: ProfileName,
+    ctx: Context,
+    mode: Annotated[
+        ProcessingMode | None,
+        Field(description="One of the profile's modes; left out, its only one."),
+    ] = None,
+    afresh: Annotated[
+        bool,
+        Field(
+            description="True only if the user wants the line anew: its unfinished session kept."
+        ),
+    ] = False,
+) -> Outcome:
+    """Start a line, or resume its unfinished session: the user asked to keep a row of its next
+    step's set of dispersion images. Waits for it: the question once asked, else where it
+    stands."""
+    configured = get_settings()
+    line_profile = read_profile(folders.profile_folder(configured, profile), profile)
+    modes = MODES[line_profile.kind]
+    if mode is None:
+        match modes:
+            case (only,):
+                mode = only
+            case _:
+                raise ValueError(
+                    f"Profile '{profile}' runs in several modes ({', '.join(modes)}): say which."
+                )
+    elif mode not in modes:
+        raise ValueError(f"Profile '{profile}' runs in {', '.join(modes)}, not in {mode}.")
+    started = session.start(profile, mode, configured.processing_dir, afresh=afresh)
+    LINES[_conversation(ctx)] = (profile, started.id)
+    return _asking(ctx, lambda line, _: line, cleaning=True)
+
+
+@server.tool(annotations=ADDS)
+@_tool_errors
+def keep(
+    row: Annotated[int, Field(description="The row the user keeps, from 1, of the last set.")],
+    ctx: Context,
+) -> Outcome:
+    """Keep a row of the set asked last, for the whole line: the next step asked; after the last,
+    the line computed and its picks asked. Waits for it: the question once asked, else where it
+    stands."""
+    configured = get_settings()
+    return _asking(ctx, lambda line, _: asking.keep_row(line, row, configured.processing_dir))
+
+
+@server.tool(annotations=ADDS)
+@_tool_errors
+def ask_again(
+    ctx: Context,
+    step: Annotated[
+        StepName | None,
+        Field(description="Only a step the user goes back to; left out, the step asked."),
+    ] = None,
+    values: Annotated[
+        list[float | str] | None,
+        Field(
+            description="Only the step's values the user asked for, as its rows: receivers, "
+            "metres, seconds, thresholds, or rows' names."
+        ),
+    ] = None,
+    place_count: Annotated[
+        int | None, Field(description="Only the places the user asked for along the line.")
+    ] = None,
+) -> Outcome:
+    """Ask a step again: an earlier one (the later steps' rows dropped), at other values, or at
+    more or fewer places. Waits for it: the question once asked, else where it stands."""
+    return _asking(ctx, lambda line, _: asking.ask_step(line, step, place_count), values=values)
+
+
+@server.tool(annotations=ADDS)
+@_tool_errors
+def give(
+    ctx: Context,
+    settings: Annotated[
+        dict[str, Any] | None,
+        # Placeholders, not values: a model copies the values of examples.
+        Field(
+            description="Only the settings the user gave, by name, e.g. "
+            '{"DispersionPhaseShift.max_frequency_hz": <Hz>}; a window in metres as '
+            '"windowing.length_m": <m>; see settings.'
+        ),
+    ] = None,
+    records_kept: Annotated[
+        list[str] | None,
+        Field(description="Only records the cleaning left out that the user keeps, by file."),
+    ] = None,
+) -> Outcome:
+    """Give settings over every row of the line, or keep records the cleaning left out: the step
+    asked again with them. Waits for it: the question once asked, else where it stands."""
+    return _asking(
+        ctx,
+        lambda line, profile: asking.give_line(
+            line, settings or {}, records_kept or (), profile.receiver_spacing_m
+        ),
+    )
+
+
+@server.tool(annotations=REPLACES)
+@_tool_errors
+def fix_picks(
+    stretches: Annotated[
+        list[PickFix],
+        Field(
+            description="Stretches of the line by their windows' middles, from_m to to_m: each "
+            "picked again below max_frequency_hz, or left out of the inversion (null)."
+        ),
+    ],
+    ctx: Context,
+) -> Outcome:
+    """Fix the line's picks: stretches picked again below a frequency, or left out of the
+    inversion; the picks asked again. Waits for it: the question once asked, else where it
+    stands."""
+    configured = get_settings()
+    return _asking(
+        ctx,
+        lambda line, _: finishing.fix_picks(
+            line, stretches, configured.processing_dir, workers=configured.workers
+        ),
+    )
+
+
+@server.tool(annotations=REPLACES)
+@_tool_errors
+def invert(
+    ctx: Context,
+    left_out_m: Annotated[
+        list[float] | None,
+        Field(description="Only the windows the user left out, by their middles (m)."),
+    ] = None,
+) -> Outcome:
+    """Invert the line's mode 0 into Vs, alone, on every window with a curve but those left out:
+    the line's session then ends. Waits for it: the run's summary once it ends, else where it
+    stands (follow it with run_status)."""
+    configured = get_settings()
+    line = _session(ctx)
+    run_folder = finishing.line_run_folder(line, configured.processing_dir)
+    job = Job(f"the inversion of profile {line.profile}'s line")
+    job.begin(run_folder.name, run_folder)
+
+    def work() -> RunSummary:
+        current = session.load(line.profile, line.id, configured.processing_dir)
+        try:
+            ended = finishing.invert(
+                current,
+                configured.processing_dir,
+                left_out_m or (),
+                workers=configured.workers,
+                stop=job.stop,
+                on_progress=job.tell,
+            )
+        except Stopped:
+            pass  # the windows inverted kept: the session goes on
+        else:
+            session.save(ended, configured.processing_dir)
+        return folders.run_summary(run_folder)
+
+    JOBS.start(job, work)
+    return _waited(job, ctx)
+
+
+def _conversation(ctx: Context) -> str:
+    """The conversation a call comes from, as the chat's calls carry it."""
+    meta = ctx.request_context.meta or {}
+    return str(meta.get("conversation", ""))
+
+
+def _session(ctx: Context) -> AssistantSession:
+    """The session of the line the calling conversation took up, as last saved. ValueError for a
+    conversation that started none, or one whose session ended."""
+    line = LINES.get(_conversation(ctx))
+    if line is None:
+        raise ValueError("No line is started in this conversation: start one (start).")
+    profile, session_id = line
+    found = session.load(profile, session_id, get_settings().processing_dir)
+    if found.ended:
+        raise ValueError(f"Profile {profile}'s line ended with its inversion: start it again.")
+    return found
+
+
+def _asking(
+    ctx: Context,
+    change: Callable[[AssistantSession, Profile], AssistantSession],
+    *,
+    values: list[float | str] | None = None,
+    cleaning: bool = False,
+) -> Outcome:
+    """The calling conversation's line `change`d as its session last saved (`change` given the
+    session and its profile), saved, then its next question asked (asking.next_question, at the
+    user's own `values` where given, the cleaning said first where `cleaning`), in a job: waited
+    for, the question once asked, else where it stands. The change is made in the job, so that a
+    job going refuses it (Busy) before it changes anything."""
+    configured = get_settings()
+    line = _session(ctx)
+    profile_folder = folders.profile_folder(configured, line.profile)
+    line_profile = read_profile(profile_folder, line.profile)
+    job = Job(f"the next step of profile {line.profile}'s line")
+
+    def begun(run_id: str) -> None:
+        job.begin(run_id, configured.processing_dir / line.profile / run_id)
+
+    def work() -> Asked:
+        current = session.load(line.profile, line.id, configured.processing_dir)
+        changed = change(current, line_profile)
+        session.save(changed, configured.processing_dir)
+        _, asked = asking.next_question(
+            changed,
+            line_profile,
+            profile_folder,
+            configured.processing_dir,
+            values=values,
+            cleaning=cleaning,
+            workers=configured.workers,
+            stop=job.stop,
+            on_started=begun,
+            on_progress=job.tell,
+        )
+        return asked
+
+    JOBS.start(job, work)
+    return _waited(job, ctx)
+
+
 def _waited(job: Job, ctx: Context) -> Outcome:
     """`job` waited for (paco.jobs.wait), its windows reported to the caller as they finish, the
     stop of the answer this call runs in stopping it: its outcome once it ended (its work's), else
@@ -169,7 +410,7 @@ def _waited(job: Job, ctx: Context) -> Outcome:
         raise ToolError(f"{job.what.capitalize()} stopped before any window finished: none kept.")
     if job.error is not None:
         raise job.error
-    return cast(RunSummary | SoilsSummary, job.result)
+    return cast(RunSummary | SoilsSummary | Asked, job.result)
 
 
 def transport_security(settings: Settings) -> TransportSecuritySettings | None:

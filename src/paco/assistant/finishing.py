@@ -19,7 +19,7 @@ from sigpipe.objects.acquisition.profile import Profile
 from paco.assistant.inversion import invert_windows
 from paco.assistant.line_run import OnProgress, run_chosen
 from paco.assistant.picking import each_window, pick_window
-from paco.assistant.questions import KeptView, Question
+from paco.assistant.questions import Question, kept_views
 from paco.assistant.record import AssistantRun, run_failures, write_assistant_record
 from paco.assistant.session import (
     SESSIONS_FOLDER,
@@ -31,7 +31,7 @@ from paco.assistant.session import (
 )
 from paco.assistant.sets import PICTURES_FOLDER, Picture, SetRow, draw_picture
 from paco.assistant.settings import with_settings
-from paco.assistant.steps import STEP_TITLES, STEPS
+from paco.assistant.steps import STEPS
 
 # The setting whose value the user gives makes the chains' iterations theirs: none run again.
 ITERATIONS_SETTING = "sampling.iteration_count"
@@ -69,7 +69,7 @@ def compute_line(
 def picks_question(session: AssistantSession, processing_folder: Path) -> Question:
     """`session`'s next question: the picks of its run, every window's picture in order along the
     line (None for a window that failed), each drawn once (PAC draws the curves over it)."""
-    run_folder = _run_folder(session, processing_folder)
+    run_folder = line_run_folder(session, processing_folder)
     folder = session_folder(session, processing_folder)
     windows = _windows(run_folder)
     steps = STEPS[session.mode]
@@ -81,14 +81,14 @@ def picks_question(session: AssistantSession, processing_folder: Path) -> Questi
         step_number=len(steps) + 1,
         step_count=len(steps) + 1,
         title="Picks",
-        kept=tuple(
-            KeptView(title=STEP_TITLES[one.step], label=one.row.label) for one in session.kept
-        ),
+        kept=kept_views(session),
+        given=session.given,
         places_m=tuple(window.xmid_m for window in windows),
         rows=(
             SetRow(
                 label="Every window",
                 detail=f"{len(windows)} windows",
+                settings={},
                 pictures=tuple(_window_picture(run_folder, window, folder) for window in windows),
             ),
         ),
@@ -102,7 +102,7 @@ def fix_picks(
     """`session`'s run with `fixes` applied, on `workers` processes: a stretch's windows picked
     again below its `max_frequency_hz`, or left out of the inversion (None). The run held
     meanwhile (computing). ValueError for a run being computed or in use on PAC's pages."""
-    run_folder = _run_folder(session, processing_folder)
+    run_folder = line_run_folder(session, processing_folder)
     windows = [window for window in _windows(run_folder) if window.status == "succeeded"]
     left_out = list(session.left_out_m)
     repicks: dict[str, Callable[[], bool]] = {}
@@ -141,7 +141,7 @@ def invert(
     recorded (assistant.json): `session` ended. The run held meanwhile (computing). ValueError for
     a run being computed or in use on PAC's pages; once `stop` is set, Stopped, the windows
     inverted kept and the session not ended."""
-    run_folder = _run_folder(session, processing_folder)
+    run_folder = line_run_folder(session, processing_folder)
     left = sorted({*session.left_out_m, *left_out_m})
     units = [
         window.folder
@@ -176,7 +176,7 @@ def invert(
     return session.replace(left_out_m=tuple(left), ended=True)
 
 
-def _run_folder(session: AssistantSession, processing_folder: Path) -> Path:
+def line_run_folder(session: AssistantSession, processing_folder: Path) -> Path:
     """`session`'s run's folder. ValueError before the line is computed."""
     if session.run is None:
         raise ValueError("The line is not computed yet: keep a row at every step first.")

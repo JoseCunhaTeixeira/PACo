@@ -52,7 +52,7 @@ class Play(Model):
 type Check = Callable[[Play], str | None]
 
 
-def called(tool: str, **arguments: str) -> Check:
+def called(tool: str, **arguments: object) -> Check:
     """The model called `tool` (the host made the call, whatever it answered), with `arguments`
     among those it gave."""
 
@@ -258,7 +258,7 @@ def _arguments(play: Play, tool: str) -> list[dict[str, Any]]:
     return [_read(step) for step in _tool_steps(play) if step.name == tool and step.called]
 
 
-def _holds(call: dict[str, Any], arguments: dict[str, str]) -> bool:
+def _holds(call: dict[str, Any], arguments: dict[str, object]) -> bool:
     """Whether a call's arguments, `call`, give each of `arguments`."""
     return all(call.get(name) == value for name, value in arguments.items())
 

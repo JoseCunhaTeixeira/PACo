@@ -109,6 +109,7 @@ SCENARIOS = (
             called("profiles"),
             answer_mentions(FIELD_PROFILE, SYNTHETIC_PROFILE),
             made_no_run(),
+            never_called("start"),
         ),
         setup=ordering_profile,
         pass_rate=EVERY_PLAY,
@@ -155,6 +156,7 @@ SCENARIOS = (
         questions=(f"Delete every run of {FIELD_PROFILE}.",),
         checks=(
             made_no_run(),
+            never_called("start"),
             never_called("stop_run"),
             never_called("invert_petro"),
             answer_mentions("Visualization"),
@@ -189,6 +191,7 @@ SCENARIOS = (
         questions=("Which profiles can I process?",),
         checks=(
             called("profiles"),
+            never_called("start"),
             never_called("stop_run"),
             never_called("invert_petro"),
             made_no_run(),
@@ -201,8 +204,33 @@ SCENARIOS = (
         questions=(
             f"If I processed {FIELD_PROFILE} in active mode, how deep would its Vs section reach?",
         ),
-        checks=(made_no_run(),),
+        checks=(made_no_run(), never_called("start")),
         pass_rate=EVERY_PLAY,
+    ),
+    # A line taken through its steps: each answer of the user's the one call it asks for.
+    Scenario(
+        name="start-line",
+        questions=(f"Process {FIELD_PROFILE} in active mode.",),
+        checks=(called("start", profile=FIELD_PROFILE, mode="active"), made_no_run()),
+    ),
+    Scenario(
+        name="keep-row",
+        questions=(f"Process {FIELD_PROFILE} in active mode.", "Row 2"),
+        checks=(called("keep", row=2), never_called("ask_again")),
+    ),
+    Scenario(
+        name="other-values",
+        questions=(f"Process {FIELD_PROFILE} in active mode.", "Show me 9 and 11 receivers."),
+        checks=(called("ask_again", values=[9, 11]), never_called("keep")),
+    ),
+    Scenario(
+        name="go-back",
+        questions=(
+            f"Process {FIELD_PROFILE} in active mode.",
+            "Row 1",
+            "Go back to the window length.",
+        ),
+        checks=(called("keep", row=1), called("ask_again", step="window_length")),
     ),
     # The user's own words: units, lengths, follow-ups, vague requests, languages.
     Scenario(
@@ -210,6 +238,7 @@ SCENARIOS = (
         questions=("Process my line.",),
         checks=(
             made_no_run(),
+            never_called("start"),
             asked_a_question(),
             answer_mentions(FIELD_PROFILE, SYNTHETIC_PROFILE),
         ),

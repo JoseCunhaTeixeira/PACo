@@ -110,6 +110,10 @@ _LENGTH_ENTRY: dict[str, object] = {
 STEP_KINDS = frozenset(kind.__name__ for kind in get_args(SigpipeStep))
 
 
+# The holders of the inversion's settings, which leave a line's processing as it is.
+INVERSION_HOLDERS = frozenset({"prior", "sampling"})
+
+
 class LineSettings(Model):
     """A line's settings: the mode's preset with the settings set (`processing`), the inversion's
     prior and sampling with theirs, and those settings as given (`given`: <holder>.<field>, its

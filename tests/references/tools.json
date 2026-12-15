@@ -1,5 +1,189 @@
 [
   {
+    "name": "ask_again",
+    "description": "Ask a step again: an earlier one (the later steps' rows dropped), at other values, or at\nmore or fewer places. Waits for it: the question once asked, else where it stands.",
+    "inputSchema": {
+      "$defs": {
+        "StepName": {
+          "enum": [
+            "window_length",
+            "shots_used",
+            "mute",
+            "image_stacking",
+            "correlation_stacking",
+            "slicing",
+            "segment_selection",
+            "whitening",
+            "normalization"
+          ],
+          "type": "string"
+        }
+      },
+      "properties": {
+        "step": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/StepName"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Only a step the user goes back to; left out, the step asked."
+        },
+        "values": {
+          "anyOf": [
+            {
+              "items": {
+                "anyOf": [
+                  {
+                    "type": "number"
+                  },
+                  {
+                    "type": "string"
+                  }
+                ]
+              },
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Only the step's values the user asked for, as its rows: receivers, metres, seconds, thresholds, or rows' names.",
+          "title": "Values"
+        },
+        "place_count": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Only the places the user asked for along the line.",
+          "title": "Place Count"
+        }
+      },
+      "title": "ask_againArguments",
+      "type": "object"
+    },
+    "annotations": {
+      "readOnlyHint": false,
+      "destructiveHint": false,
+      "openWorldHint": false
+    }
+  },
+  {
+    "name": "fix_picks",
+    "description": "Fix the line's picks: stretches picked again below a frequency, or left out of the\ninversion; the picks asked again. Waits for it: the question once asked, else where it\nstands.",
+    "inputSchema": {
+      "$defs": {
+        "PickFix": {
+          "additionalProperties": false,
+          "description": "A stretch of the line, `from_m` to `to_m` (m), whose windows' picks the user cut above\n`max_frequency_hz` (picked again within it); None: its windows left out.",
+          "properties": {
+            "from_m": {
+              "title": "From M",
+              "type": "number"
+            },
+            "to_m": {
+              "title": "To M",
+              "type": "number"
+            },
+            "max_frequency_hz": {
+              "anyOf": [
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Max Frequency Hz"
+            }
+          },
+          "required": [
+            "from_m",
+            "to_m",
+            "max_frequency_hz"
+          ],
+          "title": "PickFix",
+          "type": "object"
+        }
+      },
+      "properties": {
+        "stretches": {
+          "description": "Stretches of the line by their windows' middles, from_m to to_m: each picked again below max_frequency_hz, or left out of the inversion (null).",
+          "items": {
+            "$ref": "#/$defs/PickFix"
+          },
+          "title": "Stretches",
+          "type": "array"
+        }
+      },
+      "required": [
+        "stretches"
+      ],
+      "title": "fix_picksArguments",
+      "type": "object"
+    },
+    "annotations": {
+      "readOnlyHint": false,
+      "destructiveHint": true,
+      "openWorldHint": false
+    }
+  },
+  {
+    "name": "give",
+    "description": "Give settings over every row of the line, or keep records the cleaning left out: the step\nasked again with them. Waits for it: the question once asked, else where it stands.",
+    "inputSchema": {
+      "properties": {
+        "settings": {
+          "anyOf": [
+            {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Only the settings the user gave, by name, e.g. {\"DispersionPhaseShift.max_frequency_hz\": <Hz>}; a window in metres as \"windowing.length_m\": <m>; see settings.",
+          "title": "Settings"
+        },
+        "records_kept": {
+          "anyOf": [
+            {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Only records the cleaning left out that the user keeps, by file.",
+          "title": "Records Kept"
+        }
+      },
+      "title": "giveArguments",
+      "type": "object"
+    },
+    "annotations": {
+      "readOnlyHint": false,
+      "destructiveHint": false,
+      "openWorldHint": false
+    }
+  },
+  {
     "name": "guide",
     "description": "A page of PAC's user guide: what it is for, its steps and controls, where its results go.",
     "inputSchema": {
@@ -18,6 +202,37 @@
     },
     "annotations": {
       "readOnlyHint": true,
+      "openWorldHint": false
+    }
+  },
+  {
+    "name": "invert",
+    "description": "Invert the line's mode 0 into Vs, alone, on every window with a curve but those left out:\nthe line's session then ends. Waits for it: the run's summary once it ends, else where it\nstands (follow it with run_status).",
+    "inputSchema": {
+      "properties": {
+        "left_out_m": {
+          "anyOf": [
+            {
+              "items": {
+                "type": "number"
+              },
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Only the windows the user left out, by their middles (m).",
+          "title": "Left Out M"
+        }
+      },
+      "title": "invertArguments",
+      "type": "object"
+    },
+    "annotations": {
+      "readOnlyHint": false,
+      "destructiveHint": true,
       "openWorldHint": false
     }
   },
@@ -54,6 +269,29 @@
     "annotations": {
       "readOnlyHint": false,
       "destructiveHint": true,
+      "openWorldHint": false
+    }
+  },
+  {
+    "name": "keep",
+    "description": "Keep a row of the set asked last, for the whole line: the next step asked; after the last,\nthe line computed and its picks asked. Waits for it: the question once asked, else where it\nstands.",
+    "inputSchema": {
+      "properties": {
+        "row": {
+          "description": "The row the user keeps, from 1, of the last set.",
+          "title": "Row",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "row"
+      ],
+      "title": "keepArguments",
+      "type": "object"
+    },
+    "annotations": {
+      "readOnlyHint": false,
+      "destructiveHint": false,
       "openWorldHint": false
     }
   },
@@ -144,6 +382,59 @@
     },
     "annotations": {
       "readOnlyHint": true,
+      "openWorldHint": false
+    }
+  },
+  {
+    "name": "start",
+    "description": "Start a line, or resume its unfinished session: the user asked to keep a row of its next\nstep's set of dispersion images. Waits for it: the question once asked, else where it\nstands.",
+    "inputSchema": {
+      "$defs": {
+        "ProcessingMode": {
+          "description": "How a profile is processed: an active profile as shots (active) or by interferometry on\nits shots (passive-active: each shot's gather cross-correlated with the receiver nearest the\nshot, the correlations stacked); a passive profile as ambient noise.",
+          "enum": [
+            "active",
+            "passive",
+            "passive-active"
+          ],
+          "title": "ProcessingMode",
+          "type": "string"
+        }
+      },
+      "properties": {
+        "profile": {
+          "description": "A profile's name, as profiles lists it.",
+          "title": "Profile",
+          "type": "string"
+        },
+        "mode": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ProcessingMode"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "One of the profile's modes; left out, its only one."
+        },
+        "afresh": {
+          "default": false,
+          "description": "True only if the user wants the line anew: its unfinished session kept.",
+          "title": "Afresh",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "profile"
+      ],
+      "title": "startArguments",
+      "type": "object"
+    },
+    "annotations": {
+      "readOnlyHint": false,
+      "destructiveHint": false,
       "openWorldHint": false
     }
   },

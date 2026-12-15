@@ -249,3 +249,35 @@ def test_each_recipe_s_sets_are_made(
         told: list[str] = []
         _set(tmp_path, line, step, indices, 2, mode=mode, kept=kept_here, told=told)
         assert _imaged(told) == []
+
+
+def test_a_row_no_window_fits_is_left_out(lines: Lines, tmp_path: Path) -> None:
+    _, profile, profile_folder = lines["active"]
+    facts = line_facts(profile, profile_folder, ProcessingMode.ACTIVE)
+    # Shots within a metre of a window's middle: none on the stored line.
+    nowhere = Row(label="Within 1 m", detail="", settings={"windowing.max_distance_m": 1.0})
+    usual = rows("shots_used", facts, {})[0]
+
+    image_set = make_set(
+        tmp_path,
+        "shots_used",
+        (nowhere, usual),
+        _processing_of(ProcessingMode.ACTIVE, {}),
+        places(facts, 5, 2),
+        profile,
+        profile_folder,
+        workers=WORKERS,
+    )
+
+    assert [row.label for row in image_set.rows] == [usual.label]
+    with pytest.raises(ValueError, match="valid shot"):
+        make_set(
+            tmp_path,
+            "shots_used",
+            (nowhere,),
+            _processing_of(ProcessingMode.ACTIVE, {}),
+            places(facts, 5, 2),
+            profile,
+            profile_folder,
+            workers=WORKERS,
+        )

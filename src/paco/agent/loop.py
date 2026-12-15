@@ -1,11 +1,12 @@
 """The agent loop: the model answers the user, calling the tools of the server the host is
-connected to (PACo's: none until the new workflow's come), within each answer's caps."""
+connected to (PACo's), within each answer's caps; a tool that asks the user a question (PACo's
+asking tools) ends the turn, its question the answer."""
 
 import json
 import textwrap
 import time
 import uuid
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
 from datetime import UTC, datetime
 from typing import Any, cast
 
@@ -14,11 +15,13 @@ from mcp import Client
 from mcp.shared.exceptions import MCPError
 from mcp.types import REQUEST_TIMEOUT, RequestParamsMeta
 from openai.types.chat import ChatCompletionFunctionToolParam, ChatCompletionMessageParam
+from pydantic import ValidationError
 from sigpipe.objects.model import Model
 
 from paco import logs, prompts
 from paco.agent.conversion import result_for_model, tools_for_model
 from paco.agent.record import ModelStep, Step, ToolStep, Transcript
+from paco.assistant.questions import Asked
 from paco.llm.protocol import ChatModel, Ending, Reply, ToolCall
 from paco.llm.settings import LOCAL_CONTEXT, ModelSettings
 
@@ -32,11 +35,19 @@ _UNENDED: dict[Ending | None, str] = {
     "refused": "the model refused to reply",
 }
 
+# What the model reads of a call its reply asked for after a question that ended the turn.
+NOT_MADE_ASKED = (
+    "Not called: a call before it asked the user a question, which ended the turn. The user's "
+    "answer comes next."
+)
+
 # The role the model plays: prompts/role.md.
 ROLE = prompts.prompt("role")
 
 # What the loop does, for the user to follow: tool calls, progress, failures.
 type OnEvent = Callable[[str], None]
+# A question asked, its file (Asked.question), for the host to show the user.
+type OnQuestion = Callable[[str], None]
 # The fraction of the model's context past which the loop warns.
 CONTEXT_WARNING = 0.85
 # The calls of an answer repeated without progress before it ends as stuck.
@@ -72,12 +83,17 @@ class Agent:
         instructions: str | None,
         on_event: OnEvent = print,
         limits: Limits | None = None,
+        asking_tools: frozenset[str] = frozenset(),
+        on_question: OnQuestion | None = None,
     ) -> None:
         self._client = client
         self._model = model
         self._tools = tools
         self._limits = limits or Limits()
         self._on_event = on_event
+        # The tools whose answer is a question to the user (Asked): it ends the turn.
+        self._asking_tools = asking_tools
+        self._on_question = on_question
         system = f"{ROLE}\n\n{instructions}" if instructions else ROLE
         self.messages: list[ChatCompletionMessageParam] = [{"role": "system", "content": system}]
         # Sent with every call: the conversation, its turn (the user's messages so far), the
@@ -103,10 +119,15 @@ class Agent:
         model: ChatModel,
         on_event: OnEvent = print,
         limits: Limits | None = None,
+        asking_tools: frozenset[str] = frozenset(),
+        on_question: OnQuestion | None = None,
     ) -> Agent:
-        """An agent with the tools and instructions of the server `client` is connected to."""
+        """An agent with the tools and instructions of the server `client` is connected to, its
+        `asking_tools` ending a turn with their question (`on_question` told its file)."""
         tools = tools_for_model((await client.list_tools()).tools)
-        return cls(client, model, tools, client.instructions, on_event, limits)
+        return cls(
+            client, model, tools, client.instructions, on_event, limits, asking_tools, on_question
+        )
 
     async def answer(self, question: str) -> str:
         """The answer to `question`: the model's, after every tool call it asked for.
@@ -134,7 +155,8 @@ class Agent:
 
     async def _turn(self) -> str:
         """The model's calls and their results until it answers, within the answer's caps; a
-        reply the model does not end whole (cut, refused) ends the answer."""
+        reply the model does not end whole (cut, refused) ends the answer, and a question an
+        asking tool asked ends it with what it said (the reply's later calls not made)."""
         calls = repeats = tokens = 0
         failed: dict[tuple[str, str], str] = {}  # calls that failed in this answer: their error
         made: set[tuple[str, str]] = set()  # calls made in this answer
@@ -165,7 +187,7 @@ class Agent:
             self.messages.append(_assistant_message(reply))
             if not reply.tool_calls:
                 return reply.content
-            for call in reply.tool_calls:
+            for index, call in enumerate(reply.tool_calls):
                 calls += 1
                 key = (call.name, _canonical(call.arguments))
                 again = key in made
@@ -194,6 +216,39 @@ class Agent:
                 # The tools' results are data; the host's own refusals are not.
                 content = as_data(call.name, step.result) if step.called else step.result
                 self.messages.append({"role": "tool", "tool_call_id": call.id, "content": content})
+                if (asked := self._asked(call, step)) is not None:
+                    return self._questioned(asked, reply.tool_calls[index + 1 :])
+
+    def _asked(self, call: ToolCall, step: ToolStep) -> Asked | None:
+        """The question an asking tool's call asked, None for any other call, or one that failed
+        or still goes (its job's progress)."""
+        if call.name not in self._asking_tools or not step.called or step.is_error:
+            return None
+        try:
+            return Asked.model_validate_json(step.result)
+        except ValidationError:
+            return None
+
+    def _questioned(self, asked: Asked, unmade: Sequence[ToolCall]) -> str:
+        """The turn ended by `asked`: the reply's `unmade` calls answered unmade, the host told the
+        question's file, its line the answer."""
+        for call in unmade:
+            self.steps.append(
+                ToolStep(
+                    name=call.name,
+                    arguments=call.arguments,
+                    called=False,
+                    is_error=True,
+                    duration_s=0.0,
+                    result=NOT_MADE_ASKED,
+                )
+            )
+            self.messages.append(
+                {"role": "tool", "tool_call_id": call.id, "content": NOT_MADE_ASKED}
+            )
+        if self._on_question is not None:
+            self._on_question(asked.question)
+        return self._ended(asked.said)
 
     def _ended(self, answer: str) -> str:
         """`answer`, which ends the turn in place of the model's: the conversation keeps it."""

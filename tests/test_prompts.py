@@ -7,7 +7,7 @@ from paco import prompts, server
 from paco.agent.loop import ROLE
 
 # The prompts' version: update it with the prompt, once its change is reviewed.
-VERSION = "prompts-1ca6bd08"
+VERSION = "prompts-676ab26c"
 
 
 def test_the_prompts_version_is_the_one_reviewed() -> None:
@@ -36,6 +36,12 @@ def test_the_role_sends_the_user_to_pacs_pages_by_their_names() -> None:
 def test_the_role_reads_a_page_in_pacs_guide_before_explaining_it() -> None:
     # How a page works comes from PAC's guide, which follows PAC, not from what the model recalls.
     assert "`guide`" in ROLE
+
+
+def test_the_role_names_every_asking_tool() -> None:
+    # Each answer of the user's at a question goes to one of them.
+    for tool in server.ASKING_TOOLS:
+        assert f"`{tool}`" in ROLE, tool
 
 
 def test_the_instructions_name_every_tool_of_the_server() -> None:

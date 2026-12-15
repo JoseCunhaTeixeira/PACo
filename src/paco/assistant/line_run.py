@@ -98,14 +98,29 @@ def usual_settings(
         settings |= band
         notes += band_notes
     if processing.records.first(Mute) is not None and processing.records.first(Shift) is None:
-        trigger, trigger_notes = line_trigger(
-            kept_results(unmuted.settled),
-            {record.name: record.trigger_time_s for record in profile.records},
-            SIGNAL.max_trigger_error_s,
-        )
+        trigger, trigger_notes = _line_trigger(unmuted, profile)
         settings[TRIGGER_SETTING] = trigger.get(TRIGGER_SETTING)
         notes += trigger_notes
     return settings, notes
+
+
+def line_trigger_s(unmuted: Cleaned, profile: Profile) -> float | None:
+    """The trigger every mute of `profile`'s line runs with, from its records' cleaning unmuted
+    (`unmuted`): where their first breaks put the shots, when G1 finds them off their files'
+    trigger by more than its limit (line_trigger); None where the files' triggers stand."""
+    trigger, _ = _line_trigger(unmuted, profile)
+    return trigger.get(TRIGGER_SETTING)
+
+
+def _line_trigger(
+    unmuted: Cleaned, profile: Profile
+) -> tuple[dict[str, float | None], tuple[str, ...]]:
+    """line_trigger on the records G1 kept of `unmuted`, their files' triggers `profile`'s."""
+    return line_trigger(
+        kept_results(unmuted.settled),
+        {record.name: record.trigger_time_s for record in profile.records},
+        SIGNAL.max_trigger_error_s,
+    )
 
 
 def prepare_records(

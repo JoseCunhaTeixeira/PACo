@@ -169,16 +169,6 @@ def processing(session: AssistantSession, row: Row | None = None) -> LineProcess
     return with_settings(session.mode, settings_of(session, row)).processing
 
 
-def advance(session: AssistantSession, line: LineFacts) -> AssistantSession:
-    """`session` with each next step that has a single row on `line` kept without asking."""
-    while (step := next_step(session)) is not None:
-        found = rows(step, line, settings_of(session))
-        if len(found) != 1:
-            break
-        session = keep(session, found[0])
-    return session
-
-
 def set_places(session: AssistantSession, line: LineFacts) -> tuple[float, ...]:
     """The places of `session`'s next set on `line`: the window lengths' at the shortest length's
     places (a longer window that does not fit one, hatched there); every later set's at the kept

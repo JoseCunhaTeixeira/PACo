@@ -28,11 +28,12 @@ from sigpipe.running.tasks import check
 
 from paco.assistant.cleaning import Cleaned, clean_records
 from paco.assistant.imaging import image_windows
-from paco.assistant.line_run import Clean, OnProgress, Prepared, prepare_records
+from paco.assistant.line_run import Clean, OnProgress, Prepared, line_trigger_s, prepare_records
 from paco.assistant.steps import STEP_TITLES, LineFacts, Row, StepName
 
-# The places a set's rows are imaged at, unless the user asks for more or fewer.
+# The places a set's rows are imaged at, unless the user asks for more or fewer; the fewest.
 PLACE_COUNT = 12
+MIN_PLACE_COUNT = 2
 # A picture's largest side, pixels.
 MAX_PICTURE_PX = 320
 # The colours of PAC's dispersion images (PAC's plots/colormaps.ts), on each frequency's energies
@@ -58,25 +59,25 @@ class Picture(Model):
     max_velocity_m_per_s: float
 
 
-class SetRow(Model):
-    """A row of a set as the user sees it: its `label` and `detail` (the step's Row's) and its
-    pictures, one a place, None where its window does not fit (past the line's end, or no shot
-    within its distances) or failed."""
+class SetRow(Row):
+    """A row of a set as the user sees it, its step's Row (its label, detail and settings, which
+    keeping it keeps) with its pictures, one a place, None where its window does not fit (past the
+    line's end, or no shot within its distances) or failed."""
 
-    label: str
-    detail: str
     pictures: tuple[Picture | None, ...]
 
 
 class ImageSet(Model):
-    """A step's rows imaged at the same places along the line (`places_m`), and the records the
+    """A step's rows imaged at the same places along the line (`places_m`); the records the
     cleaning left out (`records_left_out`: G1's, those that failed to read not among them), which
-    the user may keep."""
+    the user may keep, and the line's trigger the mutes run with (`trigger_s`, line_trigger_s:
+    None where the files' triggers stand)."""
 
     step: StepName
     places_m: tuple[float, ...]
     rows: tuple[SetRow, ...]
     records_left_out: tuple[str, ...] = ()
+    trigger_s: float | None = None
 
 
 def places(line: LineFacts, receiver_count: int, count: int = PLACE_COUNT) -> tuple[float, ...]:
@@ -84,8 +85,8 @@ def places(line: LineFacts, receiver_count: int, count: int = PLACE_COUNT) -> tu
     receivers to its last (sliding a receiver), each a window's middle: its middle receiver (an
     odd count), or midway between its two middle ones; fewer where the line holds fewer windows.
     ValueError for fewer than 2 places, or a window longer than the line."""
-    if count < 2:
-        raise ValueError(f"A set has 2 places or more, not {count}.")
+    if count < MIN_PLACE_COUNT:
+        raise ValueError(f"A set has {MIN_PLACE_COUNT} places or more, not {count}.")
     window_count = line.receiver_count - receiver_count + 1
     if window_count < 1:
         raise ValueError(
@@ -121,9 +122,10 @@ def make_set(
     the row's), its records cleaned and its trigger read as a line's run does (prepare_records),
     those the user keeps though the cleaning left them out (`kept_records`) in its windows,
     without the figures; a row's window at a place is the line's window whose middle is nearest
-    it, within half a receiver spacing. What is on disk already is not made again. `on_progress`
-    is told the records preprocessed and the windows imaged, n of the set's to image; `stop`, once
-    set, stops the set (Stopped)."""
+    it, within half a receiver spacing. A row no window of the line fits (check_line) is left out;
+    none fitting, the first's ValueError raised. What is on disk already is not made again.
+    `on_progress` is told the records preprocessed and the windows imaged, n of the set's to
+    image; `stop`, once set, stops the set (Stopped)."""
 
     def told(stage: str) -> None:
         if on_progress is not None:
@@ -133,16 +135,23 @@ def make_set(
     within_m = profile.receiver_spacing_m / 2 + line_folder.XMID_MARGIN_M
     planned: list[tuple[Prepared, set[str], dict[str, Window]]] = []
     keys: list[list[str | None]] = []  # each row's pictures' keys, a place each (None: no window)
-    left_out: tuple[str, ...] = ()
+    unmuted: Cleaned | None = None  # the records' cleaning unmuted: every row's
+    shown: list[Row] = []  # the rows some window of the line fits
+    refused: ValueError | None = None
     for row in rows:
         check(stop)
         row_given = {*given, *row.settings}
         processing = _without_figures(processing_of(row))
-        check_line(processing, profile)
+        try:
+            check_line(processing, profile)
+        except ValueError as error:  # no window fits it: left out of the set
+            refused = refused or error
+            continue
+        shown.append(row)
         prepared = prepare_records(
             processing, profile, clean, given=row_given, kept_records=kept_records
         )
-        left_out = left_out or _left_out(prepared.unmuted)
+        unmuted = unmuted or prepared.unmuted
         windows = build_windows(profile, prepared.processing.windowing)
         row_keys: list[str | None] = []
         to_make: dict[str, Window] = {}
@@ -158,6 +167,9 @@ def make_set(
         planned.append((prepared, row_given, to_make))
         keys.append(row_keys)
 
+    if not shown:
+        assert refused is not None  # rows were given, each refused
+        raise refused
     total = sum(len(to_make) for _, _, to_make in planned)
     title = STEP_TITLES[step].lower()
 
@@ -176,11 +188,13 @@ def make_set(
             SetRow(
                 label=row.label,
                 detail=row.detail,
+                settings=row.settings,
                 pictures=tuple(None if key is None else _picture(folder, key) for key in row_keys),
             )
-            for row, row_keys in zip(rows, keys, strict=True)
+            for row, row_keys in zip(shown, keys, strict=True)
         ),
-        records_left_out=left_out,
+        records_left_out=() if unmuted is None else _left_out(unmuted),
+        trigger_s=None if unmuted is None else line_trigger_s(unmuted, profile),
     )
 
 

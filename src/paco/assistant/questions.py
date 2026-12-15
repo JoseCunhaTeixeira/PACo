@@ -1,9 +1,11 @@
 """The assistant's questions as files (ask): a set to choose a row of, or the line's picks; each in
-its session's folder (questions/<number>.json), which PAC's choosing page reads."""
+its session's folder (questions/<number>.json), which PAC's choosing page reads. What a tool that
+asks answers (Asked): the question's file and a line said to the user."""
 
 from pathlib import Path
 from typing import Literal
 
+from pydantic import Field
 from sigpipe.objects.model import Model
 
 from paco.assistant.session import (
@@ -26,12 +28,20 @@ class KeptView(Model):
     label: str
 
 
+class Asked(Model):
+    """What a tool that asks the user answers: the question's file (`question`, in the processing
+    folder) and a line said to the user (`said`), the turn's answer."""
+
+    question: str
+    said: str
+
+
 class Question(Model):
     """A question to the user, the `number`-th of its session (`session`: its folder, in the
     processing folder): a set to keep a row of (`kind` "set", at `step`), or the line's picks
     ("picks", of run `run`: <profile>/<run id>); the step's place among the method's and the picks
-    (`step_number` of `step_count`), its `title`, the rows kept before it, and its rows' pictures
-    at `places_m`."""
+    (`step_number` of `step_count`), its `title`, the rows kept before it and the settings the user
+    gave over every row (`given`, with_settings' names), and its rows' pictures at `places_m`."""
 
     number: int
     kind: Literal["set", "picks"]
@@ -41,6 +51,7 @@ class Question(Model):
     step_count: int
     title: str
     kept: tuple[KeptView, ...]
+    given: dict[str, object] = Field(default_factory=dict)
     places_m: tuple[float, ...]
     rows: tuple[SetRow, ...]
     run: str | None
@@ -57,9 +68,8 @@ def set_question(session: AssistantSession, image_set: ImageSet) -> Question:
         step_number=steps.index(image_set.step) + 1,
         step_count=len(steps) + 1,  # the picks last
         title=STEP_TITLES[image_set.step],
-        kept=tuple(
-            KeptView(title=STEP_TITLES[one.step], label=one.row.label) for one in session.kept
-        ),
+        kept=kept_views(session),
+        given=session.given,
         places_m=image_set.places_m,
         rows=image_set.rows,
         run=None,
@@ -77,3 +87,20 @@ def ask(
     session = session.replace(question_count=question.number)
     save(session, processing_folder)
     return session, path
+
+
+def kept_views(session: AssistantSession) -> tuple[KeptView, ...]:
+    """The rows kept at `session`'s steps, as a question lists them."""
+    return tuple(KeptView(title=STEP_TITLES[one.step], label=one.row.label) for one in session.kept)
+
+
+def asked_question(session: AssistantSession, processing_folder: Path) -> Question:
+    """The question `session` asked last. ValueError before its first."""
+    if session.question_count == 0:
+        raise ValueError("Nothing is asked yet: start the line (start) first.")
+    path = (
+        session_folder(session, processing_folder)
+        / QUESTIONS_FOLDER
+        / f"{session.question_count}.json"
+    )
+    return Question.load(path)

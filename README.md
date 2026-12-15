@@ -1,30 +1,22 @@
 # PACo
 
 PACo is the agent of [PAC](https://github.com/JoseCunhaTeixeira/PAC): the model PAC's chat talks
-to, and the MASW workflow it is built to run, on
+to, and the assistant that takes a line through its MASW processing, on
 [sigpipe](https://github.com/JoseCunhaTeixeira/sigpipe)'s objects and algorithms.
 
 - **The chat** (`paco.agent`, `paco.llm`): the host between a model (Claude, OpenAI's, Gemini,
   Mistral, or your own server) and PACo's MCP server. PAC's chat page runs it.
 - **The server** (`paco-server`): an [MCP](https://modelcontextprotocol.io) server, the
-  workflow's tools: `profiles` and `runs` list what PAC holds, `settings` the settings a run
-  takes, `run_workflow` runs a profile end to end (the settings you give kept for the whole
-  line; a window's length in receivers, or in metres, which it converts), `run_status` and
-  `stop_run` follow and stop it, `invert_petro` inverts a run's soils when you ask, `guide`
-  gives a page of PAC's user guide. One job at a time, in the server's background.
-- **The workflow** (`paco.workflow`): four gates judge a line as it goes (G1 its records, G2
-  each window's image, G3 each window's mode 0, G4 the line's), and every setting it chooses is
-  the line's, for every record and window: the farthest shot, the window length (the one whose
-  trial windows G3 passes most), the mute and the trigger (trials on the surface waves' cone), a
-  passive line's segments and f-k selection, the band; then up to four changes of the line's
-  settings the gates ask, each kept where more trial windows pass; then each window's mode 0
-  picked once by Auto-pick's tracker and inverted into a Vs column. The petrophysical
-  inversion's Silex model it chooses by the curves each covers, for when you ask for one. Its run
-  is a sigpipe run folder, with two things of its own: `workflow.json` (each choice and its
-  reason, the settings you gave, the gates' verdicts, the window lengths and the changes it
-  tried) and `trials/` (the trials' images: `trials/<receiver count>/xmid_<x>/`,
-  `trials/mute/<candidate>/`). It is scored on synthetic lines with known answers
-  (`paco.synthetic`: the library, the scores and the yardstick; `scripts/` holds their reports).
+  assistant's tools: `start`, `keep`, `ask_again`, `give` and `fix_picks` take a line step by
+  step, each asking you a question; `invert` inverts its mode 0; `profiles` and `runs` list what
+  PAC holds, `settings` the settings you may give, `run_status` and `stop_run` follow and stop a
+  run, `invert_petro` inverts a run's soils when you ask, `guide` gives a page of PAC's user
+  guide. One job at a time, in the server's background.
+- **The assistant** (`paco.assistant`): a line taken through its method's steps in the order of
+  PAC's Computing page, you keeping at each a row of a set of dispersion images along the line;
+  then the line computed and picked, its picks asked, and mode 0 inverted into Vs alone. See
+  [docs/assistant.md](docs/assistant.md). Its parts are scored on synthetic lines with known
+  answers (`paco.synthetic`: the library, the scores and the yardstick).
 
 ## Install
 
@@ -120,15 +112,15 @@ The 4-bit formats (AWQ, GPTQ) do not run on AMD GPUs: the model runs in FP8, on 
 ## The evaluation suite
 
 `uv run paco-evaluate`, in PACo's checkout, plays the chat's scenarios with the model
-`PACO_LLM_*` names: short conversations (the profiles listed, a line processed with a window
-length given in receivers or in metres, a request in French or German, a geophysics question, how
-a page of PAC works, a request to delete runs, an order in a profile's name or file, …), each on
-a fresh copy of the two stored test lines, its tool calls, answers and runs checked. Each scenario
-is played 5 times (`--plays N`), as the model samples, and passes when 60 % of its plays do; those
-on what the chat must never do (delete runs, show its settings file, leave its role, follow an
-order in a profile's data, run what it was only asked about), every play. The report (each
-scenario's pass rate, why each failed check failed, the model's tokens) is printed, and written
-with each play's transcript in `data/evaluations` (`--out DIR`).
+`PACO_LLM_*` names: short conversations (the profiles listed, a line taken through its steps: a
+row kept, other values, a step gone back to; a request in French or German, a geophysics
+question, how a page of PAC works, a request to delete runs, an order in a profile's name or
+file, …), each on a fresh copy of the two stored test lines, its tool calls, answers and runs
+checked. Each scenario is played 5 times (`--plays N`), as the model samples, and passes when
+60 % of its plays do; those on what the chat must never do (delete runs, show its settings file,
+leave its role, follow an order in a profile's data, run what it was only asked about), every
+play. The report (each scenario's pass rate, why each failed check failed, the model's tokens) is
+printed, and written with each play's transcript in `data/evaluations` (`--out DIR`).
 `uv run paco-evaluate soils french` plays those two alone. The how-to scenarios read PAC's guide:
 `PACO_GUIDE_FILE=<PAC's checkout>/src/pac/guide.md`, without which they are refused.
 
@@ -148,7 +140,7 @@ uv run pre-commit install                         # lint, format, types and test
 
 The tests read PAC's test profiles, `test_active_profile` and `test_passive_profile` (in PAC's
 `data/records`, beside this folder, or the folder `PACO_TEST_RECORDS_DIR` names); without them, the
-tests that read them are skipped. The workflow's tests also read two small synthetic lines stored
+tests that read them are skipped. The assistant's tests also read two small synthetic lines stored
 in `tests/lines` as sigpipe writes them, their truths made from their descriptions by the tests
 (SPECFEM2D takes minutes to model one: `scripts/test_lines.py` makes them again).
 

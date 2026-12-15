@@ -116,6 +116,18 @@ def test_active_shots_used_rows() -> None:
     assert len({row.label for row in found}) == len(found)
 
 
+def test_a_nearest_shot_beyond_the_farthest_is_no_row() -> None:
+    # A window of 41 receivers, 60 m: the farthest shot at 1/8 of the reach, 20 m, is nearer.
+    found = rows("shots_used", _line(), {"windowing.receiver_count": 41})
+
+    for row in found:
+        nearest = row.settings.get("windowing.min_distance_m")
+        farthest = row.settings.get("windowing.max_distance_m")
+        if isinstance(nearest, float) and isinstance(farthest, float):
+            assert nearest < farthest, row.label
+    assert len(found) < 15
+
+
 def test_passive_active_shots_used_rows() -> None:
     found = rows("shots_used", _line(mode=ProcessingMode.PASSIVE_ACTIVE), KEPT)
 

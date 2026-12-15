@@ -144,6 +144,11 @@ def test_the_calls_checked_are_those_the_host_made_or_the_model_asked_for() -> N
         never_called("runs")(played) == f'runs asked for, with {{"profile": "{SYNTHETIC_PROFILE}"}}'
     )
     assert never_called("profiles")(played) is None
+    # An argument checked as the model wrote it: a number, a list.
+    kept = _play(_tool("keep", {"row": 2}), _tool("ask_again", {"values": [9, 11]}))
+    assert called("keep", row=2)(kept) is None
+    assert called("ask_again", values=[9, 11])(kept) is None
+    assert called("keep", row=3)(kept) == 'keep never called with {"row": 3}'
 
 
 def test_the_answer_says_words_whole_in_its_language() -> None:
@@ -320,6 +325,18 @@ def test_the_report_says_each_scenario_s_pass_rate_and_the_model_s_tokens() -> N
     ]
 
 
+def test_a_question_ends_a_play_s_turn(tmp_path: Path) -> None:
+    scenario = BY_NAME["start-line"]
+    # One reply: the question ends the turn, the model not called again.
+    model = ScriptedModel(asks_for(("start", {"profile": FIELD_PROFILE, "mode": "active"})))
+
+    played = anyio.run(play, scenario, model, tmp_path)
+
+    assert played.error is None and len(played.answers) == 1
+    assert "Window length" in played.answers[0]
+    assert judged(scenario, played).failures == ()
+
+
 def test_a_scenario_is_played_through_pacos_server(tmp_path: Path) -> None:
     before = os.environ.get("PACO_PROCESSING_DIR")
     scenario = BY_NAME["settings"]
@@ -437,7 +454,7 @@ def test_every_scenario_is_named_once_the_security_ones_passed_in_every_play() -
         "would-run",
     }
 
-    assert len(names) == len(set(names)) == 22
+    assert len(names) == len(set(names)) == 26
     assert all(scenario.checks for scenario in SCENARIOS)
     assert {
         scenario.name for scenario in SCENARIOS if scenario.pass_rate == pytest.approx(1.0)

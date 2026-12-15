@@ -169,11 +169,12 @@ def rows(step: StepName, line: LineFacts, kept: Mapping[str, object]) -> tuple[R
                 if nearest < farthest
             )
         case "shots_used":
-            return tuple(
+            found = (
                 _shots_row(fraction, nearest, line, length_m)
                 for fraction in (None, *REACH_FRACTIONS)
                 for nearest in NEAREST_WINDOW_LENGTHS
             )
+            return tuple(row for row in found if _nearest_below_farthest(row.settings))
         case "mute":
             candidates = mute_candidates(line.cone, line.sampling_frequency_hz)
             return tuple(
@@ -310,6 +311,14 @@ def _shots_row(
         farthest = "Whole reach" if numerator == denominator else f"{numerator}/{denominator} reach"
     near = "no nearest" if nearest is None else f"nearest {nearest:g} window"
     return Row(label=f"{farthest}, {near}", detail=_shots(settings), settings=settings)
+
+
+def _nearest_below_farthest(settings: Mapping[str, object]) -> bool:
+    """Whether a row's nearest shot lies below its farthest, where it sets both."""
+    nearest, farthest = settings.get(MIN_DISTANCE_SETTING), settings.get(MAX_DISTANCE_SETTING)
+    if not isinstance(nearest, float | int) or not isinstance(farthest, float | int):
+        return True
+    return nearest < farthest
 
 
 def _correlated_row(nearest: float, farthest: float, length_m: float) -> Row:

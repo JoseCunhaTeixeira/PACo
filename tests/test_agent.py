@@ -19,8 +19,9 @@ from openai.types.chat import ChatCompletionFunctionToolParam, ChatCompletionMes
 from scripted_model import ScriptedModel, asks_for, says
 
 from paco import server
-from paco.agent.loop import ROLE, STOPPED, Agent, Limits, as_data
+from paco.agent.loop import NOT_MADE_ASKED, ROLE, STOPPED, Agent, Limits, as_data
 from paco.agent.record import ModelStep, ToolStep
+from paco.assistant.questions import Asked
 from paco.llm.protocol import Ending, Reply, ToolCall
 from paco.prompts import prompt
 
@@ -33,6 +34,12 @@ TOOLS = {
     "runs",
     "invert_petro",
     "guide",
+    "start",
+    "keep",
+    "ask_again",
+    "give",
+    "fix_picks",
+    "invert",
 }
 
 # A tool's result as the conversation carries it (as_data): its tool, and the result.
@@ -60,16 +67,57 @@ def meta(ctx: Context) -> str:
     return json.dumps(ctx.request_context.meta or {}, sort_keys=True)
 
 
+# A server whose tools ask the user, as the assistant's do: a question's file and what is said.
+asking = MCPServer("asking")
+QUESTION = "line/assistant/1/questions/1.json"
+SAID = "Window length, step 1 of 5: 4 rows at 12 places."
+ASKING = frozenset({"start", "keep"})
+
+
+@asking.tool()
+def start(profile: str) -> Asked:
+    """Asks the first step of `profile`'s line."""
+    return Asked(question=QUESTION.replace("line", profile, 1), said=SAID)
+
+
+@asking.tool()
+def keep(row: int) -> Asked:
+    """Keeps `row`, asking the next step; fails for a row the set does not hold."""
+    if not 1 <= row <= 4:
+        raise ToolError(f"Row {row}: the set has rows 1 to 4.")
+    return Asked(question="line/assistant/1/questions/2.json", said="Shots used, step 2 of 5.")
+
+
+@asking.tool()
+def going() -> dict[str, object]:
+    """A job still going, as a waiting tool says it."""
+    return {"run_id": None, "running": True, "progress": "imaging the mute set: 3 of 60"}
+
+
 def _converse(
-    model: ScriptedModel, *questions: str, limits: Limits | None = None, on: MCPServer = tools
+    model: ScriptedModel,
+    *questions: str,
+    limits: Limits | None = None,
+    on: MCPServer = tools,
+    asking_tools: frozenset[str] = frozenset(),
+    asked: list[str] | None = None,
 ) -> tuple[list[str], Agent, list[str]]:
-    """Questions to an agent on server `on`, in memory: the answers, the agent, and what the
-    user saw of the tool calls."""
+    """Questions to an agent on server `on`, in memory, `asking_tools` its tools that ask the
+    user (each question's file put in `asked`): the answers, the agent, and what the user saw of
+    the tool calls."""
     events: list[str] = []
+    on_question = asked.append if asked is not None else None
 
     async def conversation() -> tuple[list[str], Agent]:
         async with Client(on) as client:
-            agent = await Agent.start(client, model, on_event=events.append, limits=limits)
+            agent = await Agent.start(
+                client,
+                model,
+                on_event=events.append,
+                limits=limits,
+                asking_tools=asking_tools,
+                on_question=on_question,
+            )
             return [await agent.answer(question) for question in questions], agent
 
     answers, agent = anyio.run(conversation)
@@ -365,3 +413,53 @@ def test_the_transcript_holds_the_conversation_and_its_steps() -> None:
     assert transcript.messages[-1] == {"role": "assistant", "content": "5."}
     assert [step.kind for step in transcript.steps] == ["model", "tool", "model"]
     assert transcript.conversation == agent.meta["conversation"]
+
+
+def test_an_asking_tool_ends_the_turn() -> None:
+    model = ScriptedModel(asks_for(("start", {"profile": "line"})))
+    asked: list[str] = []
+
+    (answer,), agent, events = _converse(
+        model, "Process line.", on=asking, asking_tools=ASKING, asked=asked
+    )
+
+    # The question is the answer: the model is not called again.
+    assert answer == SAID and len(model.seen) == 1
+    assert asked == [QUESTION]
+    assert events == ['-> start({"profile": "line"})']
+    assert agent.messages[-1] == {"role": "assistant", "content": SAID}
+    # The next turn reads the question's data, then the user's answer.
+    assert _results(agent) == [Asked(question=QUESTION, said=SAID).model_dump_json()]
+
+
+def test_a_reply_s_calls_after_a_question_are_not_made() -> None:
+    model = ScriptedModel(asks_for(("start", {"profile": "line"}), ("keep", {"row": 2})))
+    asked: list[str] = []
+
+    (answer,), agent, events = _converse(
+        model, "Process line, keep row 2.", on=asking, asking_tools=ASKING, asked=asked
+    )
+
+    assert answer == SAID and asked == [QUESTION]
+    assert events == ['-> start({"profile": "line"})']
+    # Every call of the reply answered: the history stays one the model's API takes.
+    assert _results(agent)[1] == NOT_MADE_ASKED
+    (_, unmade) = [step for step in agent.steps if isinstance(step, ToolStep)]
+    assert (unmade.name, unmade.called, unmade.result) == ("keep", False, NOT_MADE_ASKED)
+
+
+def test_an_asking_tool_that_fails_or_still_goes_lets_the_model_answer() -> None:
+    model = ScriptedModel(
+        asks_for(("keep", {"row": 7})), asks_for(("going", {})), says("Row 7 is not a row.")
+    )
+    asked: list[str] = []
+
+    (answer,), _, _ = _converse(
+        model,
+        "Row 7.",
+        on=asking,
+        asking_tools=ASKING | {"going"},
+        asked=asked,
+    )
+
+    assert answer == "Row 7 is not a row." and asked == []

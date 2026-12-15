@@ -60,7 +60,9 @@ async def play(scenario: Scenario, model: ChatModel, folder: Path) -> Play:
             settings = get_settings()
             made_before = None if scenario.setup is None else scenario.setup(settings)
             async with Client(server.server) as client:
-                agent = await Agent.start(client, model, on_event=logger.debug)
+                agent = await Agent.start(
+                    client, model, on_event=logger.debug, asking_tools=server.ASKING_TOOLS
+                )
                 for question in scenario.questions:
                     try:
                         answers.append(await agent.answer(question))

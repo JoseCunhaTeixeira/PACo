@@ -17,7 +17,6 @@ from paco.assistant.questions import Question, ask, set_question
 from paco.assistant.session import (
     SESSIONS_FOLDER,
     AssistantSession,
-    advance,
     back,
     give,
     keep,
@@ -155,15 +154,6 @@ def test_later_sets_are_at_the_kept_length_s_places(tmp_path: Path) -> None:
     assert set_places(session, line) == places(line, 5)
     assert set_places(_kept_length(session, 13), line) == places(line, 13)
     assert len(set_places(session.replace(place_count=6), line)) == 6
-
-
-def test_a_step_with_one_row_is_kept_without_asking(tmp_path: Path) -> None:
-    session = advance(_session(tmp_path), _line(9))
-
-    assert [(one.step, one.row.label) for one in session.kept] == [("window_length", "5 receivers")]
-    assert next_step(session) == "shots_used"
-    # A step with rows to choose from is asked.
-    assert advance(session, _line(9)) == session
 
 
 def test_an_unended_session_is_resumed_and_afresh_starts_anew(tmp_path: Path) -> None:
