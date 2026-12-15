@@ -23,11 +23,11 @@
   },
   {
     "name": "invert_petro",
-    "description": "A run's soils: each window's mode 0 inverted into a soil column by a Silex model, replacing\nthose the run had. Waits as run_workflow.",
+    "description": "A run's soils: each window's mode 0 inverted into a soil column by a Silex model, replacing\nthose the run had. Waits for its job: its summary once it ends, else where it stands (follow\nit with run_status).",
     "inputSchema": {
       "properties": {
         "run_id": {
-          "description": "A run's id, as run_workflow or runs gives it.",
+          "description": "A run's id, as runs gives it.",
           "title": "Run Id",
           "type": "string"
         },
@@ -72,11 +72,11 @@
   },
   {
     "name": "run_status",
-    "description": "Where a run stands: its job waited for as run_workflow waits, else its summary.",
+    "description": "Where a run stands: its job waited for, else its summary.",
     "inputSchema": {
       "properties": {
         "run_id": {
-          "description": "A run's id, as run_workflow or runs gives it.",
+          "description": "A run's id, as runs gives it.",
           "title": "Run Id",
           "type": "string"
         }
@@ -89,73 +89,6 @@
     },
     "annotations": {
       "readOnlyHint": true,
-      "openWorldHint": false
-    }
-  },
-  {
-    "name": "run_workflow",
-    "description": "Run the workflow on a profile end to end, in a new run. Waits for it: its summary once it\nends, else where it stands (follow it with run_status).",
-    "inputSchema": {
-      "$defs": {
-        "ProcessingMode": {
-          "description": "How a profile is processed: an active profile as shots (active) or by interferometry on\nits shots (passive-active: each shot's gather cross-correlated with the receiver nearest the\nshot, the correlations stacked); a passive profile as ambient noise.",
-          "enum": [
-            "active",
-            "passive",
-            "passive-active"
-          ],
-          "title": "ProcessingMode",
-          "type": "string"
-        }
-      },
-      "properties": {
-        "profile": {
-          "description": "A profile's name, as profiles lists it.",
-          "title": "Profile",
-          "type": "string"
-        },
-        "mode": {
-          "anyOf": [
-            {
-              "$ref": "#/$defs/ProcessingMode"
-            },
-            {
-              "type": "null"
-            }
-          ],
-          "default": null,
-          "description": "One of the profile's modes; left out, its only one."
-        },
-        "settings": {
-          "anyOf": [
-            {
-              "additionalProperties": true,
-              "type": "object"
-            },
-            {
-              "type": "null"
-            }
-          ],
-          "default": null,
-          "description": "Only the settings the user gave, by name, e.g. {\"windowing.receiver_count\": <receivers>, \"DispersionPhaseShift.max_frequency_hz\": <Hz>}; a window in metres as \"windowing.length_m\": <m>; see settings. Left out: the workflow chooses them.",
-          "title": "Settings"
-        },
-        "invert": {
-          "default": true,
-          "description": "False only if the user wants no inversion: picks alone.",
-          "title": "Invert",
-          "type": "boolean"
-        }
-      },
-      "required": [
-        "profile"
-      ],
-      "title": "run_workflowArguments",
-      "type": "object"
-    },
-    "annotations": {
-      "readOnlyHint": false,
-      "destructiveHint": false,
       "openWorldHint": false
     }
   },
@@ -183,7 +116,7 @@
   },
   {
     "name": "settings",
-    "description": "The settings run_workflow takes in a mode, by name: each one's JSON Schema, its preset\nvalue and where the workflow chooses it unless given (line or window). Only when the user\ngives settings.",
+    "description": "The settings a user may give in a mode, by name: each one's JSON Schema, its preset value\nand where it is set unless given (line or window). Only when the user gives settings.",
     "inputSchema": {
       "$defs": {
         "ProcessingMode": {
@@ -200,7 +133,7 @@
       "properties": {
         "mode": {
           "$ref": "#/$defs/ProcessingMode",
-          "description": "The mode run_workflow runs in."
+          "description": "A processing mode."
         }
       },
       "required": [
@@ -220,7 +153,7 @@
     "inputSchema": {
       "properties": {
         "run_id": {
-          "description": "A run's id, as run_workflow or runs gives it.",
+          "description": "A run's id, as runs gives it.",
           "title": "Run Id",
           "type": "string"
         }

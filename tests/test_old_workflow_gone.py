@@ -1,10 +1,12 @@
 """The old workflow and agent are gone: their packages, and the old host's scope, plans and
-answer forms; the model clients' forms, image check and vision; the chat's server is a frame,
-without tools or resources until the new workflow's come."""
+answer forms; the model clients' forms, image check and vision; the chat's server has no
+resources. The workflow that chose the dispersion images is gone too: the assistant asks the user
+(paco.assistant)."""
 
 import asyncio
 import importlib.util
 import inspect
+from pathlib import Path
 
 import pytest
 
@@ -38,6 +40,12 @@ OLD = [
 @pytest.mark.parametrize("name", OLD)
 def test_the_old_workflow_is_gone(name: str) -> None:
     assert importlib.util.find_spec(name) is None
+
+
+def test_paco_workflow_is_gone() -> None:
+    assert importlib.util.find_spec("paco.workflow") is None
+    sources = Path(__file__).parents[1] / "src" / "paco"
+    assert not [path for path in sources.rglob("*.py") if "paco.workflow" in path.read_text()]
 
 
 @pytest.mark.parametrize("client", [OpenAIChat, AnthropicChat])

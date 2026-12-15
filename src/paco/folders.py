@@ -43,10 +43,10 @@ from sigpipe.objects.inversion.silex import RangeGap, SilexCard
 from sigpipe.objects.model import Model
 from sigpipe.running.tasks import Stopped
 
+from paco.assistant.inversion import covering_silex_model
+from paco.assistant.line_run import PACKAGES, OnProgress
+from paco.assistant.record import Failure, read_assistant_record
 from paco.settings import Settings
-from paco.workflow.inversion import covering_silex_model
-from paco.workflow.record import Failure, read_workflow_record
-from paco.workflow.run import PACKAGES, OnProgress
 
 logger = logging.getLogger(__name__)
 
@@ -61,8 +61,8 @@ type RecordKind = Literal["field", "synthetic"]
 # How a run stands: being computed, or how it ended; "ended unexpectedly" where its end was never
 # written, its process killed.
 type RunState = Literal["running", "completed", "stopped", "failed", "ended unexpectedly"]
-# Who made a run: PACo's workflow, or a person on PAC's pages.
-type Maker = Literal["workflow", "PAC's pages"]
+# Who made a run: PACo's assistant, or a person on PAC's pages.
+type Maker = Literal["assistant", "PAC's pages"]
 # Why a run's soils are inverted with a Silex model.
 type SilexChosen = Literal["named by the user", "covering the most windows"]
 
@@ -95,12 +95,10 @@ class ListedRun(Model):
 
 class RunSummary(Model):
     """A run as the chat says it: its id, profile and mode, how it stands (a failed run's
-    `error`), who made it, its windows' length (receivers, m) and the workflow's reason for it
-    (None where its record does not say it: a run of PAC's pages, or one the workflow did not
-    finish), the settings the user gave it as given (None in a run of PAC's pages), its windows
-    finished, those holding mode 0 and those inverted, its failures (their count, the first
-    FIRST_FAILURES), the depth its inversions inform and the Vs of their layered medians (each a
-    range over its windows; None: none inverted), and where PAC shows it."""
+    `error`), who made it, its windows' length (receivers, m), its windows finished, those holding
+    mode 0 and those inverted, its failures (their count, the first FIRST_FAILURES), the depth its
+    inversions inform and the Vs of their layered medians (each a range over its windows; None:
+    none inverted), and where PAC shows it."""
 
     run_id: str
     profile: str
@@ -110,8 +108,6 @@ class RunSummary(Model):
     made_by: Maker
     window_receiver_count: int
     window_length_m: float
-    window_length_why: str | None
-    given: dict[str, str] | None
     window_count: int
     mode_0_window_count: int
     inverted_window_count: int
@@ -207,9 +203,9 @@ def runs(settings: Settings, profile: str) -> list[ListedRun]:
 
 
 def run_maker(manifest: RunManifest) -> Maker:
-    """Who made the run of `manifest`: PACo's workflow where its versions name the workflow's
-    packages (PACKAGES), as PAC's run card says it, else a person on PAC's pages."""
-    return "workflow" if set(PACKAGES) <= manifest.versions.keys() else "PAC's pages"
+    """Who made the run of `manifest`: PACo's assistant where its versions name PACo's packages
+    (PACKAGES), as PAC's run card says it, else a person on PAC's pages."""
+    return "assistant" if set(PACKAGES) <= manifest.versions.keys() else "PAC's pages"
 
 
 def run_state(ended: RunEnd | None, computed: bool) -> RunState:
@@ -222,25 +218,17 @@ def run_state(ended: RunEnd | None, computed: bool) -> RunState:
 
 def run_summary(run_folder: Path) -> RunSummary:
     """The summary of the run in `run_folder`, read from what it saved: its manifest, the
-    workflow's record where it holds one (read_workflow_record), its windows' curves and their
-    inversions' reports; nothing computed again."""
+    assistant's record where it holds one (read_assistant_record: once inverted), its windows'
+    curves and their inversions' reports; nothing computed again."""
     computed = being_computed(run_folder)
     manifest = RunManifest.load(run_folder / MANIFEST_FILE)
-    record = read_workflow_record(run_folder)
+    record = read_assistant_record(run_folder)
     windows = [run_folder / window.folder for window in manifest.windows]
     measured = [one for window in windows if (one := load_inversion_measures(window)) is not None]
     length_m = window_length(run_folder)
     assert length_m is not None  # its manifest read above
-    # Its record says the inversions' too, once the run completed; its run.json, as it stands.
-    if record is not None and manifest.ended == "completed":
-        failures = record.failures
-    else:
-        failures = _failures(manifest)
-    why = None
-    if record is not None:
-        why = next(
-            (one.why for one in record.line if one.setting == "windowing.receiver_count"), None
-        )
+    # Its record says the inversions' too, once inverted; its run.json, as it stands.
+    failures = record.failures if record is not None else _failures(manifest)
     # Its profile as PAC files its runs: <profile>/<run_id>.
     profile = run_folder.parent.name
     return RunSummary(
@@ -252,8 +240,6 @@ def run_summary(run_folder: Path) -> RunSummary:
         made_by=run_maker(manifest),
         window_receiver_count=manifest.processing.windowing.receiver_count,
         window_length_m=round(length_m, 2),
-        window_length_why=why,
-        given=None if record is None else record.given,
         window_count=len(windows),
         mode_0_window_count=sum(_holds_mode_0(window) for window in windows),
         inverted_window_count=sum(is_inverted(window) for window in windows),

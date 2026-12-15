@@ -1,13 +1,13 @@
-"""The settings a user gives the workflow in the chat, for the whole line: a flat mapping
-"<holder>.<field>": value, the holder the line's windowing (windowing), a step of the mode's preset
-by its kind (DispersionPhaseShift) or one PAC's pages add to the records where the preset has none
-(Shift, Mute, FilterIIR), the inversion's prior (prior: FreeLayers) or its sampling (sampling).
-with_settings applies them to the mode's preset, each kept for the whole line (run_line), the
-workflow choosing the rest; settings_schema says what each takes, its preset value and, where the
-workflow chooses it unless it is given, where."""
+"""The settings of a line's processing as the assistant sets them, for the whole line: a flat
+mapping "<holder>.<field>": value, the holder the line's windowing (windowing), a step of the
+mode's preset by its kind (DispersionPhaseShift) or one PAC's pages add to the records where the
+preset has none (Shift, Mute, FilterIIR), the inversion's prior (prior: FreeLayers) or its
+sampling (sampling); the rows a user keeps and the settings they give alike. with_settings applies
+them to the mode's preset, each kept for the whole line; settings_schema says what each takes, its
+preset value and, where the assistant asks it or a usual rule sets it unless it is given, where."""
 
 import json
-from collections.abc import Mapping
+from collections.abc import Collection, Mapping
 from typing import Annotated, Literal, get_args
 
 from pydantic import Field, TypeAdapter, ValidationError
@@ -21,11 +21,12 @@ from sigpipe.pipelines.step import Step
 from sigpipe.pipelines.steps.files import Plot, Save
 from sigpipe.pipelines.steps.records import FilterIIR, Mute, Shift
 
+from paco.assistant import inversion
 from paco.presets import preset
-from paco.workflow import inversion
 
-# Where the workflow chooses a setting the user does not give: once for the whole line (every
-# processing setting: every record and window on the same), or at each window (its inversion's).
+# Where a setting the user does not give is set, by a step's row or a usual rule: once for the
+# whole line (every processing setting: every record and window on the same), or at each window
+# (its inversion's).
 type Chosen = Literal["line", "window"]
 
 # The steps writing a unit's files, which the run reads and PAC shows: none of their settings is
@@ -34,11 +35,12 @@ FILE_STEPS = (Save, Plot)
 # The steps PAC's pages add to a line's records where its preset has none, in the order they add
 # them: a trigger's shift, a muting, a filter.
 ADDED_STEPS: tuple[type[Step], ...] = (Shift, Mute, FilterIIR)
-# The settings the workflow fixes, left out of the schema: the waves it picks (run_line refuses
-# another).
+# The settings the assistant fixes, left out of the schema: the waves it picks, Rayleigh waves
+# (PAC's).
 FIXED = frozenset({"DispersionPhaseShift.wave_type"})
-# Where the workflow chooses each setting it chooses unless given (run.py's CHOSEN, the line's
-# trigger and mute, each window's inversion), by name.
+# Where each setting a step's rows or a usual rule set unless given is set (the window length and
+# the shots used, the trigger and mute, a passive line's segments, the images' band and grid, each
+# window's inversion), by name.
 CHOSEN_AT: dict[str, Chosen] = {
     "windowing.receiver_count": "line",
     "windowing.max_distance_m": "line",
@@ -78,10 +80,10 @@ _LENGTH_ENTRY: dict[str, object] = {
 STEP_KINDS = frozenset(kind.__name__ for kind in get_args(SigpipeStep))
 
 
-class WorkflowSettings(Model):
-    """A workflow run's start: the mode's preset with the user's settings (`processing`), the
-    inversion's prior and sampling with theirs, and their settings as they gave them (`given`:
-    <holder>.<field>, its value as text), each kept for the whole line."""
+class LineSettings(Model):
+    """A line's settings: the mode's preset with the settings set (`processing`), the inversion's
+    prior and sampling with theirs, and those settings as given (`given`: <holder>.<field>, its
+    value as text), each kept for the whole line."""
 
     processing: LineProcessing
     prior: FreeLayers
@@ -89,11 +91,11 @@ class WorkflowSettings(Model):
     given: dict[str, str]
 
 
-def with_settings(mode: ProcessingMode, settings: Mapping[str, object]) -> WorkflowSettings:
-    """The `mode`'s preset (paco.presets) and the workflow's prior and sampling (its inversion's
-    PRIOR and SAMPLING), with the user's `settings` ("<holder>.<field>": value) for the whole
-    line, each value checked by sigpipe's model of its holder; a step PAC's pages add inserted
-    where they insert it (_inserted). ValueError, a line a problem: an unknown holder or field, a
+def with_settings(mode: ProcessingMode, settings: Mapping[str, object]) -> LineSettings:
+    """The `mode`'s preset (paco.presets) and the inversion's prior and sampling (PRIOR and
+    SAMPLING), with `settings` ("<holder>.<field>": value) for the whole line, each value checked
+    by sigpipe's model of its holder; a step PAC's pages add inserted where they insert it
+    (_inserted). ValueError, a line a problem: an unknown holder or field, a
     step of another kind than the preset's (its steps are fixed), a value sigpipe refuses, a new
     step missing a required field."""
     processing, prior, sampling = preset(mode), inversion.PRIOR, inversion.SAMPLING
@@ -122,15 +124,21 @@ def with_settings(mode: ProcessingMode, settings: Mapping[str, object]) -> Workf
             problems += explain_errors(error, _kind(current), holder)
     if problems:
         raise ValueError(
-            f"The settings do not fit the '{mode}' workflow:\n"
+            f"The settings do not fit the '{mode}' processing:\n"
             + "\n".join(f"- {problem}" for problem in problems)
         )
-    return WorkflowSettings(
+    return LineSettings(
         processing=processing,
         prior=prior,
         sampling=sampling,
         given={name: _text(value) for name, value in settings.items()},
     )
+
+
+def gives(given: Collection[str], holder: str) -> bool:
+    """Whether the settings given, `given` (their names, <holder>.<field>), set a field of
+    `holder` (windowing, a step's kind as Mute, prior, sampling)."""
+    return any(setting.partition(".")[0] == holder for setting in given)
 
 
 def applied(processing: LineProcessing, settings: Mapping[str, object]) -> LineProcessing:
@@ -169,11 +177,10 @@ def _applied(
 
 
 def settings_schema(mode: ProcessingMode) -> dict[str, dict[str, object]]:
-    """Each setting a user may give the workflow in `mode`, by name (<holder>.<field>): its JSON
-    Schema as sigpipe's model of its holder has it (its type, its bounds, its unit in its
-    description), its value in the mode's preset (`preset`; a step PAC's pages add, its value
-    once added) and, where the workflow chooses it unless it is given, where (`chosen`: line or
-    window)."""
+    """Each setting a user may give in `mode`, by name (<holder>.<field>): its JSON Schema as
+    sigpipe's model of its holder has it (its type, its bounds, its unit in its description), its
+    value in the mode's preset (`preset`; a step PAC's pages add, its value once added) and, where
+    a step's rows or a usual rule set it unless it is given, where (`chosen`: line or window)."""
     schema: dict[str, dict[str, object]] = {}
     for holder, current in _holders(mode).items():
         kind = _kind(current)
@@ -225,7 +232,7 @@ def in_receivers(settings: Mapping[str, object], receiver_spacing_m: float) -> d
 def _holders(mode: ProcessingMode) -> dict[str, Model | type[Step]]:
     """What holds the settings a user may give in `mode`, by holder: the line's windowing, the
     first step of each kind of the preset's records and windows (its file steps aside), each step
-    PAC's pages add that it lacks (a kind, to build), the workflow's prior and its sampling."""
+    PAC's pages add that it lacks (a kind, to build), the inversion's prior and its sampling."""
     processing = preset(mode)
     holders: dict[str, Model | type[Step]] = {"windowing": processing.windowing}
     for step in (*processing.records.steps, *processing.windows.steps):
@@ -246,12 +253,12 @@ def _kind(holder: Model | type[Step]) -> type[Model]:
 
 def _unknown(name: str, mode: ProcessingMode, holders: Mapping[str, Model | type[Step]]) -> str:
     """Why setting `name` is refused, its holder none of `holders`: a step of sigpipe's the
-    `mode` workflow does not run (its steps are fixed), or no holder at all."""
+    `mode` processing does not run (its steps are fixed), or no holder at all."""
     holder = name.partition(".")[0]
     held = ", ".join(one for one, current in holders.items() if keys(_kind(current)))
     if holder in STEP_KINDS:
         return (
-            f"{name}: the {mode} workflow has no {holder} step; its settings are those of {held}."
+            f"{name}: the {mode} processing has no {holder} step; its settings are those of {held}."
         )
     suggested = did_you_mean(name, list(settings_schema(mode)))
     return f"{name}: unknown setting. A setting is <holder>.<field>, of {held}.{suggested}"

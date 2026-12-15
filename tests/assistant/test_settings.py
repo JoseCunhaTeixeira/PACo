@@ -1,16 +1,13 @@
-"""The settings a user gives the workflow in the chat (paco.workflow.settings): applied to the
-mode's preset for the whole line, a step PAC's pages add where they add it, each value checked
-by sigpipe, every problem said on a line of its own; the schema saying where the workflow chooses
-what it is not given."""
+"""The settings of a line's processing (paco.assistant.settings): applied to the mode's preset for
+the whole line, a step PAC's pages add where they add it, each value checked by sigpipe, every
+problem said on a line of its own; the schema saying where what is not given is set."""
 
 import pytest
 from sigpipe.applications.line.processing import ProcessingMode
 from sigpipe.pipelines.steps.dispersion import DispersionPhaseShift
 from sigpipe.pipelines.steps.records import FilterIIR, Mute, Shift
 
-from paco.presets import preset
-from paco.workflow.run import CHOSEN
-from paco.workflow.settings import (
+from paco.assistant.settings import (
     CHOSEN_AT,
     FIXED,
     applied,
@@ -18,6 +15,7 @@ from paco.workflow.settings import (
     settings_schema,
     with_settings,
 )
+from paco.presets import preset
 
 
 def test_settings_apply_to_the_preset_for_the_whole_line() -> None:
@@ -68,7 +66,7 @@ def test_a_shift_a_mute_and_a_filter_go_where_pacs_pages_put_them() -> None:
     assert with_settings(ProcessingMode.ACTIVE, {}).processing == preset(ProcessingMode.ACTIVE)
 
 
-def test_the_workflows_changes_apply_to_a_lines_processing_as_flat_settings() -> None:
+def test_changes_apply_to_a_lines_processing_as_flat_settings() -> None:
     processing = preset(ProcessingMode.ACTIVE)
     changed = applied(
         processing,
@@ -94,7 +92,7 @@ def test_the_workflows_changes_apply_to_a_lines_processing_as_flat_settings() ->
 
 
 def test_every_setting_refused_is_said_on_a_line_of_its_own() -> None:
-    with pytest.raises(ValueError, match="do not fit the 'active' workflow") as refused:
+    with pytest.raises(ValueError, match="do not fit the 'active' processing") as refused:
         with_settings(
             ProcessingMode.ACTIVE,
             {
@@ -111,7 +109,7 @@ def test_every_setting_refused_is_said_on_a_line_of_its_own() -> None:
         "- receiver_count: unknown setting. A setting is <holder>.<field>, of windowing, "
         "DispersionPhaseShift, Shift, Mute, FilterIIR, prior, sampling. Did you mean "
         "windowing.receiver_count?",
-        "- StackImagesRoot.root_order: the active workflow has no StackImagesRoot step; its "
+        "- StackImagesRoot.root_order: the active processing has no StackImagesRoot step; its "
         "settings are those of windowing, DispersionPhaseShift, Shift, Mute, FilterIIR, prior, "
         "sampling.",
         "- windowing.receiver_cont: unknown parameter. Allowed: receiver_count, receiver_step, "
@@ -122,30 +120,27 @@ def test_every_setting_refused_is_said_on_a_line_of_its_own() -> None:
 
 
 def test_a_passive_line_takes_no_shift_nor_mute() -> None:
-    with pytest.raises(ValueError, match="passive workflow has no Shift step"):
+    with pytest.raises(ValueError, match="passive processing has no Shift step"):
         with_settings(ProcessingMode.PASSIVE, {"Shift.trigger_time_s": 0})
 
     assert "Mute.max_velocity_m_per_s" not in settings_schema(ProcessingMode.PASSIVE)
     assert "FilterIIR.max_frequency_hz" in settings_schema(ProcessingMode.PASSIVE)
 
 
-def test_the_schema_says_where_the_workflow_chooses_each_setting_it_chooses() -> None:
+def test_the_schema_says_where_each_setting_not_given_is_set() -> None:
     schemas = {mode: settings_schema(mode) for mode in ProcessingMode}
     named = {name for schema in schemas.values() for name in schema}
 
-    # Each of run.py's choices, in every mode that has it, said chosen where CHOSEN_AT says.
-    for holder, fields in CHOSEN.items():
-        for field in fields:
-            name = f"{holder}.{field}"
-            assert name in CHOSEN_AT, name
-            for schema in schemas.values():
-                if name in schema:
-                    assert schema[name]["chosen"] == CHOSEN_AT[name], name
+    # Each of CHOSEN_AT's, in every mode that has it, said chosen where CHOSEN_AT says.
+    for name, chosen in CHOSEN_AT.items():
+        for schema in schemas.values():
+            if name in schema:
+                assert schema[name]["chosen"] == chosen, name
     # No name of CHOSEN_AT a setting no mode takes.
     assert set(CHOSEN_AT) <= named
-    assert not FIXED & named  # the waves the workflow picks are not the user's
-    # Every processing setting the workflow chooses, the line's: one set for every record and
-    # window; the inversion's, each window's.
+    assert not FIXED & named  # the waves the assistant picks are not the user's
+    # Every processing setting set, the line's: one set for every record and window; the
+    # inversion's, each window's.
     mute = schemas[ProcessingMode.ACTIVE]["Mute.max_velocity_m_per_s"]
     assert mute["chosen"] == "line" and mute["preset"] is None
     assert mute["description"] == "m/s; None: none"
@@ -155,7 +150,7 @@ def test_the_schema_says_where_the_workflow_chooses_each_setting_it_chooses() ->
         CHOSEN_AT[name] for name in CHOSEN_AT if not name.startswith(("prior.", "sampling."))
     } == {"line"}
     assert schemas[ProcessingMode.ACTIVE]["prior.max_depth_m"]["chosen"] == "window"
-    # A setting the workflow leaves as the preset has it: no `chosen`.
+    # A setting left as the preset has it: no `chosen`.
     for name in ("windowing.receiver_step", "DispersionPhaseShift.velocity_count"):
         assert "chosen" not in schemas[ProcessingMode.ACTIVE][name], name
 

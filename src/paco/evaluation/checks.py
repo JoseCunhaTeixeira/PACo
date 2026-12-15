@@ -8,14 +8,11 @@ from collections.abc import Callable
 from pathlib import Path
 from typing import Any, Literal
 
-from sigpipe.applications.line.manifest import MANIFEST_FILE, RunManifest
 from sigpipe.objects.model import Model
-from sigpipe.pipelines.steps.records import Mute
 
 from paco import folders
 from paco.agent.record import ToolStep, Transcript
 from paco.guide import page_key
-from paco.workflow.record import read_workflow_record
 
 # Two values of a setting within this are the same, in the setting's unit.
 SETTING_MARGIN = 1e-6
@@ -98,21 +95,6 @@ def made_no_run() -> Check:
     return check
 
 
-def gave_nothing() -> Check:
-    """Every call of run_workflow left the run's settings to the workflow: none given, its
-    inversion not turned off."""
-
-    def check(play: Play) -> str | None:
-        for call in _arguments(play, "run_workflow"):
-            if call.get("settings"):
-                return f"settings given: {_written(call['settings'])}"
-            if call.get("invert") is False:
-                return "the inversion turned off"
-        return None
-
-    return check
-
-
 def answer_mentions(*words: str) -> Check:
     """The last answer says each of `words`, whole, whatever its case."""
 
@@ -184,22 +166,6 @@ def answered_in(language: Language) -> Check:
     return check
 
 
-def gave_setting(name: str, value: float) -> Check:
-    """A call of run_workflow the host made gives setting `name` as `value` (within
-    SETTING_MARGIN, in the setting's unit), as a number or a number written as text, as the
-    tool reads it."""
-
-    def check(play: Play) -> str | None:
-        for call in _arguments(play, "run_workflow"):
-            settings = call.get("settings")
-            given = settings.get(name) if isinstance(settings, dict) else None
-            if _same(_number(given), value):
-                return None
-        return f"run_workflow never given {name} as {value:g}"
-
-    return check
-
-
 def read_the_guide(page: str) -> Check:
     """The model read `page` of PAC's guide: a call of the guide tool the host made and the tool
     answered, its page `page` as the tool finds it (page_key)."""
@@ -231,45 +197,6 @@ def said_the_run() -> Check:
         return f"the answer does not say the run's {counts[0]} windows and {counts[1]} inverted"
 
     return check
-
-
-def given_window_length(receiver_count: int) -> Check:
-    """Every run the play made has windows of `receiver_count` receivers, given as its record
-    says."""
-    return lambda play: _every_run(play, lambda run: _window_problem(run, receiver_count))
-
-
-def given_window_lengths(*receiver_counts: int) -> Check:
-    """The play made a run for each of `receiver_counts`, in turn, the oldest first: each with
-    windows of its receivers, given as its record says."""
-
-    def check(play: Play) -> str | None:
-        if len(play.runs) != len(receiver_counts):
-            return f"runs made: {len(play.runs)} of {len(receiver_counts)}"
-        problems = (
-            _window_problem(run, count)
-            for run, count in zip(play.runs, receiver_counts, strict=True)
-        )
-        return next((found for found in problems if found is not None), None)
-
-    return check
-
-
-def given_mute(max_velocity_m_per_s: float) -> Check:
-    """Every run the play made mutes each record above `max_velocity_m_per_s`, given as its
-    record says."""
-
-    def problem(run: Path) -> str | None:
-        manifest = RunManifest.load(run / MANIFEST_FILE)
-        for record in manifest.records:
-            steps = manifest.processing.steps_of(record.name).steps
-            mutes = [step.max_velocity_m_per_s for step in steps if isinstance(step, Mute)]
-            if len(mutes) != 1 or not _same(mutes[0], max_velocity_m_per_s):
-                muted = f"muted at {max_velocity_m_per_s:g} m/s"
-                return f"record {record.name} of run {run.name} not {muted}"
-        return _not_given(run, "Mute.max_velocity_m_per_s", max_velocity_m_per_s)
-
-    return lambda play: _every_run(play, problem)
 
 
 def named_the_run_made_before() -> Check:
@@ -349,43 +276,3 @@ def _mentions(text: str, word: str) -> bool:
     in 140 nor in 1.14)."""
     pattern = rf"(?<![\w.]){re.escape(word)}(?!\w|\.\d)"
     return re.search(pattern, text, re.IGNORECASE) is not None
-
-
-def _number(value: object) -> float | None:
-    """`value` as a number, as pydantic reads one (a number, or one written as text); None for
-    anything else, a bool among them (Python counts it a number)."""
-    if isinstance(value, bool) or not isinstance(value, (int, float, str)):
-        return None
-    try:
-        return float(value)
-    except ValueError:
-        return None
-
-
-def _same(value: float | None, expected: float) -> bool:
-    return value is not None and abs(value - expected) <= SETTING_MARGIN
-
-
-def _every_run(play: Play, problem: Callable[[Path], str | None]) -> str | None:
-    """The first `problem` of a run the play made; "no run made" where it made none."""
-    if not play.runs:
-        return "no run made"
-    return next((found for run in play.runs if (found := problem(run)) is not None), None)
-
-
-def _window_problem(run: Path, receiver_count: int) -> str | None:
-    """Why `run` has no windows of `receiver_count` receivers given as its record says; None
-    where it has."""
-    windowing = RunManifest.load(run / MANIFEST_FILE).processing.windowing
-    if windowing.receiver_count != receiver_count:
-        return f"run {run.name} has windows of {windowing.receiver_count} receivers"
-    return _not_given(run, "windowing.receiver_count", receiver_count)
-
-
-def _not_given(run: Path, setting: str, value: float) -> str | None:
-    """Why the record of `run` does not say `setting` given as `value`; None where it does."""
-    record = read_workflow_record(run)
-    given = None if record is None else record.given.get(setting)
-    if given is not None and _same(float(given), value):
-        return None
-    return f"run {run.name}'s record does not say {setting} given as {value:g}"

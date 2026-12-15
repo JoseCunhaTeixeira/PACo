@@ -1,4 +1,4 @@
-"""The windows' inversions as the workflow's record says them (a window failed, or whose chains did
+"""The windows' inversions as the assistant's record says them (a window failed, or whose chains did
 not converge; the user's bounds and iterations), and the Silex model the petrophysical inversion is
 asked with: the one covering the most windows."""
 
@@ -12,9 +12,9 @@ from sigpipe.objects.inversion.inversion import FreeLayers, InversionResult, Sam
 from sigpipe.objects.inversion.silex import RangeGap, SilexCard
 from sigpipe.objects.measures.report import ModelReport
 
-from paco.workflow import inversion
-from paco.workflow.inversion import PRIOR, RETRY_FACTOR, covering_silex_model, invert_windows
-from paco.workflow.record import Failure
+from paco.assistant import inversion
+from paco.assistant.inversion import PRIOR, RETRY_FACTOR, covering_silex_model, invert_windows
+from paco.assistant.record import Failure
 
 # What each model's trained range leaves out of each window's mode 0 (sigpipe's range_gaps).
 COVERAGE: dict[str, dict[str, tuple[RangeGap, ...]]] = {

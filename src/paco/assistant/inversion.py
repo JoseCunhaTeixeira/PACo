@@ -6,7 +6,7 @@ report says so) is inverted once more with RETRY_FACTOR times the iterations, th
 old G5's). Each window's choices say its bounds and its sampling as its chains ran them, and
 why. A bound or iterations the user gave are every window's.
 
-The petrophysical inversion runs when the user asks for it, not in the workflow's run: its Silex
+The petrophysical inversion runs when the user asks for it, not with the seismic one: its Silex
 model the one covering the most windows' mode 0 (covering_silex_model)."""
 
 import threading
@@ -32,9 +32,9 @@ from sigpipe.objects.inversion.inversion import (
 from sigpipe.objects.inversion.silex import SilexCard
 from sigpipe.running.tasks import ProgressCallback
 
-from paco.workflow.record import Choice, Failure
+from paco.assistant.record import Choice, Failure
 
-# The modes inverted: mode 0 alone, as the workflow picks it (step 6).
+# The modes inverted: mode 0 alone, as the assistant picks it.
 MODES = frozenset({0})
 # The layers the data choose, each bound left out found from the window's curve, Vp/Vs sigpipe's
 # 1.77 (mode 0's fit barely tells one ratio from another); sigpipe's sampling. All sigpipe's
@@ -156,11 +156,11 @@ def _choices(
 ) -> tuple[Choice, ...]:
     """A window's inversion choices: the bounds its curve gave (those `prior`, the one it was
     inverted with, leaves None), as its chains ran them, each with how (BOUNDS), and its
-    iterations where the workflow chose them (`iterations_chosen`)."""
+    iterations where the assistant chose them (`iterations_chosen`)."""
     result = load_result(folder)
     assert result is not None  # inverted: invert_line succeeded
     ran = result.prior
-    assert isinstance(ran, FreeLayers)  # the workflow's layering
+    assert isinstance(ran, FreeLayers)  # the assistant's layering
     found = tuple(
         Choice(setting=f"prior.{name}", value=f"{getattr(ran, name):g}", why=why)
         for name, why in BOUNDS.items()

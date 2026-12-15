@@ -14,8 +14,8 @@ is favoured by the number of its windows, every `sample`-th of them:
 
 Code's choices (code_score) are made as step 1 makes them, on images on the grid of PACo's preset
 (its band to the records' Nyquist, its velocities; paco.synthetic.images, the window's geometry
-read; the line's grid and each window's band step 5 chooses are scored on the workflow's own runs,
-paco.synthetic.workflow_scores): the length choose_line_length takes from their readings, then at
+read; the line's grid and each window's band not scored here): the length choose_line_length
+takes from their readings, then at
 each xmid the range the workflow sets (paco.synthetic.windows: window_range, the line's reach where
 the window's own traces carry the wave throughout). They are scored against the best length
 (scoring.length_ratio) and each xmid's best range at that length, PAC's stacking; and, so that the
@@ -47,6 +47,7 @@ from sigpipe.pipelines.pipeline import Pipeline
 from sigpipe.pipelines.steps.dispersion import DispersionPhaseShift
 from sigpipe.pipelines.steps.files import Plot, Save
 
+from paco.assistant.line import WINDOW_RECEIVER_COUNTS
 from paco.presets import preset
 from paco.synthetic import scoring
 from paco.synthetic.images import ACTIVE_STACKINGS, Stacking, WindowImage, window_image
@@ -60,7 +61,6 @@ from paco.synthetic.windows import (
     window_range,
     with_shot_range,
 )
-from paco.workflow.trials import WINDOW_RECEIVER_COUNTS
 
 # The nearest and farthest shot searched, times the window's span (m); None: no nearest, and the
 # line's reach for the farthest.

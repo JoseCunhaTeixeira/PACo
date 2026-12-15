@@ -24,11 +24,10 @@ from paco.agent.record import ModelStep, ToolStep
 from paco.llm.protocol import Ending, Reply, ToolCall
 from paco.prompts import prompt
 
-# The workflow's tools, PACo's server's.
+# The assistant's tools, PACo's server's.
 TOOLS = {
     "profiles",
     "settings",
-    "run_workflow",
     "run_status",
     "stop_run",
     "runs",
@@ -89,7 +88,7 @@ def test_a_message_gets_the_model_s_answer_on_pacos_server() -> None:
     (answer,), agent, events = _converse(model, "hello", on=server.server)
 
     assert answer == "Hello. Processing is in PAC's Active page."
-    # Offered the workflow's tools, told how to use them by the server's instructions.
+    # Offered the assistant's tools, told how to use them by the server's instructions.
     assert {tool["function"]["name"] for tool in model.tools} == TOOLS and events == []
     assert model.seen[0] == [
         {"role": "system", "content": f"{ROLE}\n\n{prompt('instructions')}"},

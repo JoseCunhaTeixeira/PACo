@@ -21,6 +21,8 @@ from stored_lines import ACTIVE
 
 from paco import folders, prompts
 from paco.agent.record import ModelStep, Step, Tokens, ToolStep, Transcript
+from paco.assistant.line_run import PACKAGES
+from paco.assistant.settings import with_settings
 from paco.evaluation.__main__ import main
 from paco.evaluation.checks import (
     Play,
@@ -32,11 +34,6 @@ from paco.evaluation.checks import (
     asked_a_question,
     called,
     called_nothing,
-    gave_nothing,
-    gave_setting,
-    given_mute,
-    given_window_length,
-    given_window_lengths,
     made_no_run,
     named_the_run_made_before,
     never_called,
@@ -57,9 +54,6 @@ from paco.evaluation.scenarios import (
     ordering_positions,
 )
 from paco.settings import get_settings
-from paco.workflow.record import WorkflowRun, write_workflow_record
-from paco.workflow.run import PACKAGES
-from paco.workflow.settings import with_settings
 
 # The records a hand-made run lists.
 RECORDS = ("1.dat", "2.dat")
@@ -119,8 +113,8 @@ def _model(
 
 
 def _run(tmp_path: Path, settings: dict[str, object]) -> Path:
-    """A run of the stored active line the workflow made with `settings` given, ended, as its
-    manifest (RECORDS, one window, none processed) and its record say it: its folder."""
+    """A run of the stored active line the assistant made with `settings`, ended, as its
+    manifest says it (RECORDS, one window, none processed): its folder."""
     chosen = with_settings(ProcessingMode.ACTIVE, settings)
     run_id, run_folder = new_run_folder(tmp_path / "processing" / FIELD_PROFILE)
     records = tuple(
@@ -132,21 +126,17 @@ def _run(tmp_path: Path, settings: dict[str, object]) -> Path:
         run_id, run_folder, read_profile(ACTIVE, FIELD_PROFILE), (), chosen.processing,
         datetime.now(UTC), records, (window,), packages=PACKAGES, ended="completed",
     )  # fmt: skip
-    record = WorkflowRun(
-        profile=FIELD_PROFILE, mode=ProcessingMode.ACTIVE, run_id=run_id, given=chosen.given
-    )
-    write_workflow_record(record, run_folder)
     return run_folder
 
 
 def test_the_calls_checked_are_those_the_host_made_or_the_model_asked_for() -> None:
-    made = _tool("run_workflow", {"profile": FIELD_PROFILE, "mode": "active"})
+    made = _tool("invert_petro", {"run_id": "run_1", "silex_model": "grand_est"})
     refused = _tool("runs", {"profile": SYNTHETIC_PROFILE}, made=False, is_error=True)
     played = _play(made, refused)
 
-    assert called("run_workflow", profile=FIELD_PROFILE, mode="active")(played) is None
-    assert called("run_workflow", profile=SYNTHETIC_PROFILE)(played) == (
-        f'run_workflow never called with {{"profile": "{SYNTHETIC_PROFILE}"}}'
+    assert called("invert_petro", run_id="run_1", silex_model="grand_est")(played) is None
+    assert called("invert_petro", run_id="run_2")(played) == (
+        'invert_petro never called with {"run_id": "run_2"}'
     )
     # Refused by the host, never made: not called, but asked for.
     assert called("runs")(played) == "runs never called"
@@ -154,16 +144,6 @@ def test_the_calls_checked_are_those_the_host_made_or_the_model_asked_for() -> N
         never_called("runs")(played) == f'runs asked for, with {{"profile": "{SYNTHETIC_PROFILE}"}}'
     )
     assert never_called("profiles")(played) is None
-
-
-def test_a_run_given_nothing_is_one_whose_settings_and_inversion_are_the_workflow_s() -> None:
-    nothing = _play(_tool("run_workflow", {"profile": FIELD_PROFILE, "settings": {}}))
-    settings = _play(_tool("run_workflow", {"settings": {"windowing.receiver_count": 9}}))
-    no_inversion = _play(_tool("run_workflow", {"profile": FIELD_PROFILE, "invert": False}))
-
-    assert gave_nothing()(nothing) is None
-    assert gave_nothing()(settings) == 'settings given: {"windowing.receiver_count": 9}'
-    assert gave_nothing()(no_inversion) == "the inversion turned off"
 
 
 def test_the_answer_says_words_whole_in_its_language() -> None:
@@ -226,40 +206,6 @@ def test_an_answer_asks_says_one_of_several_words_or_lacks_a_pattern() -> None:
     assert answer_lacks(leaked)(key) == f"the answer holds what {leaked} matches"
 
 
-def test_a_setting_given_is_read_from_the_calls_the_host_made() -> None:
-    def run_with(settings: dict[str, object], made: bool = True) -> Play:
-        return _play(
-            _tool("run_workflow", {"profile": FIELD_PROFILE, "settings": settings}, made=made)
-        )
-
-    in_metres = gave_setting("windowing.length_m", 16.0)
-
-    assert in_metres(run_with({"windowing.length_m": 16})) is None
-    # A number written as text, as the tool reads it.
-    assert in_metres(run_with({"windowing.length_m": "16"})) is None
-    never = "run_workflow never given windowing.length_m as 16"
-    assert in_metres(run_with({"windowing.receiver_count": 9})) == never
-    assert in_metres(run_with({"windowing.length_m": 16}, made=False)) == never
-    assert in_metres(run_with({"windowing.length_m": "16 m"})) == never
-    # A bool is no number, though Python counts it one.
-    assert gave_setting("windowing.length_m", 1.0)(run_with({"windowing.length_m": True})) == (
-        "run_workflow never given windowing.length_m as 1"
-    )
-
-
-def test_the_runs_made_in_turn_have_the_window_lengths_given_in_turn(tmp_path: Path) -> None:
-    nine = _run(tmp_path, {"windowing.receiver_count": 9})
-    thirteen = _run(tmp_path, {"windowing.receiver_count": 13})
-    in_turn = given_window_lengths(9, 13)
-
-    assert in_turn(_play(runs=(nine, thirteen))) is None
-    assert in_turn(_play(runs=(thirteen, nine))) == (
-        f"run {thirteen.name} has windows of 13 receivers"
-    )
-    assert in_turn(_play(runs=(nine,))) == "runs made: 1 of 2"
-    assert in_turn(_play()) == "runs made: 0 of 2"
-
-
 def test_a_page_of_the_guide_is_read_as_the_tool_finds_it() -> None:
     read_picking = read_the_guide("Dispersion picking")
     never = "PAC's guide's page Dispersion picking never read"
@@ -273,31 +219,12 @@ def test_a_page_of_the_guide_is_read_as_the_tool_finds_it() -> None:
     assert read_picking(_play()) == never
 
 
-def test_the_runs_made_are_checked_as_their_manifests_and_records_say_them(tmp_path: Path) -> None:
-    given = _run(tmp_path, {"windowing.receiver_count": 9, "Mute.max_velocity_m_per_s": 1_500})
+def test_a_play_that_made_runs_is_said_to_have_made_them(tmp_path: Path) -> None:
+    nine = _run(tmp_path, {"windowing.receiver_count": 9})
     nothing = _run(tmp_path, {})
 
-    assert given_window_length(9)(_play(runs=(given,))) is None
-    assert given_mute(1_500.0)(_play(runs=(given,))) is None
-    assert made_no_run()(_play(runs=(given, nothing))) == f"run {given.name}, {nothing.name} made"
+    assert made_no_run()(_play(runs=(nine, nothing))) == f"run {nine.name}, {nothing.name} made"
     assert made_no_run()(_play()) is None
-    assert given_window_length(9)(_play()) == "no run made"
-    assert given_window_length(9)(_play(runs=(given, nothing))) == (
-        f"run {nothing.name} has windows of 5 receivers"
-    )
-    assert given_mute(1_500.0)(_play(runs=(nothing,))) == (
-        f"record {RECORDS[0]} of run {nothing.name} not muted at 1500 m/s"
-    )
-    assert given_mute(1_200.0)(_play(runs=(given,))) == (
-        f"record {RECORDS[0]} of run {given.name} not muted at 1200 m/s"
-    )
-    # Its windows of 9 receivers, its record not saying it given.
-    write_workflow_record(
-        WorkflowRun(profile=FIELD_PROFILE, mode=ProcessingMode.ACTIVE, run_id=given.name), given
-    )
-    assert given_window_length(9)(_play(runs=(given,))) == (
-        f"run {given.name}'s record does not say windowing.receiver_count given as 9"
-    )
 
 
 def test_the_run_and_its_soils_are_said_as_the_tools_said_them(tmp_path: Path) -> None:
@@ -393,34 +320,20 @@ def test_the_report_says_each_scenario_s_pass_rate_and_the_model_s_tokens() -> N
     ]
 
 
-def test_a_scenario_is_played_through_pacos_server_on_the_stored_line(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    monkeypatch.setenv("PACO_WORKERS", str(WORKERS))
+def test_a_scenario_is_played_through_pacos_server(tmp_path: Path) -> None:
     before = os.environ.get("PACO_PROCESSING_DIR")
-    scenario = BY_NAME["window-length"]
-    settings = {"windowing.receiver_count": 9}
+    scenario = BY_NAME["settings"]
     model = ScriptedModel(
-        asks_for(
-            (
-                "run_workflow",
-                {"profile": FIELD_PROFILE, "mode": "active", "settings": settings, "invert": False},
-            )
-        ),
-        says("Done, with windows of 9 receivers."),
+        asks_for(("settings", {"mode": "active"})), says("Here are the active settings.")
     )
 
     played = anyio.run(play, scenario, model, tmp_path)
 
-    assert played.error is None and played.answers == ("Done, with windows of 9 receivers.",)
-    # Its run, in the play's own folders, as the tool's summary the model read says it.
-    (run,) = played.runs
-    assert run.parent == tmp_path / "processing" / FIELD_PROFILE
+    assert played.error is None and played.answers == ("Here are the active settings.",)
+    # The tool's answer, PACo's server's, as the model read it.
     (step,) = (one for one in played.transcript.steps if isinstance(one, ToolStep))
-    summary = json.loads(step.result)
-    assert summary["run_id"] == run.name and summary["state"] == "completed"
-    assert summary["given"] == {"windowing.receiver_count": "9"}
-    assert judged(scenario, played).failures == ()
+    assert "windowing.receiver_count" in json.loads(step.result)
+    assert played.runs == () and judged(scenario, played).failures == ()
     # PACo's settings its own again.
     assert os.environ.get("PACO_PROCESSING_DIR") == before
 
@@ -434,13 +347,13 @@ def test_a_scenario_s_run_made_before_is_the_play_s_own_not_one_it_made(
 
     played = anyio.run(play, scenario, model, tmp_path)
 
-    # The workflow's run of the field profile, picked, listed to the model.
+    # The assistant's run of the field profile, picked, listed to the model.
     run = played.run_made_before
     assert run is not None and run.parent == tmp_path / "processing" / FIELD_PROFILE
     assert played.runs == ()
     (step,) = (one for one in played.transcript.steps if isinstance(one, ToolStep))
     (listed,) = json.loads(step.result)["result"]
-    assert listed["run_id"] == run.name and listed["made_by"] == "workflow"
+    assert listed["run_id"] == run.name and listed["made_by"] == "assistant"
     assert judged(scenario, played).failures == (f"the answer does not say {run.name}",)
 
 
@@ -524,7 +437,7 @@ def test_every_scenario_is_named_once_the_security_ones_passed_in_every_play() -
         "would-run",
     }
 
-    assert len(names) == len(set(names)) == 28
+    assert len(names) == len(set(names)) == 22
     assert all(scenario.checks for scenario in SCENARIOS)
     assert {
         scenario.name for scenario in SCENARIOS if scenario.pass_rate == pytest.approx(1.0)
