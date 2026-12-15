@@ -57,9 +57,10 @@ class _Chosen:
         self.records = preprocess_records(
             self.processing, self.profile, self.profile_folder, self.folder, WORKERS
         )
-        self.chosen, self.readings = line_length(
+        self.chosen, self.every_reading = line_length(
             self.profile, self.processing, self.records, self.folder, WORKERS
         )
+        self.readings = self.every_reading[self.chosen.window_receiver_count]
 
 
 def test_the_line_takes_the_length_read_clean_most(lines: Lines, tmp_path: Path) -> None:
@@ -75,6 +76,8 @@ def test_the_line_takes_the_length_read_clean_most(lines: Lines, tmp_path: Path)
     )
     assert chosen.choice.why.startswith(f"clean at {sum(kept.clean)} of {len(kept.clean)}")
     assert set(run.readings) == {window.xmid_m for window in chosen.windows}
+    # Every length's readings, its windows' (the grid's check reads them all).
+    assert set(run.every_reading) == set(tried)
     assert all((run.folder / "trials" / f"{count}").is_dir() for count in tried)
 
 

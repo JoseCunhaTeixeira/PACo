@@ -85,18 +85,19 @@ def line_length(
     stop: threading.Event | None = None,
     given: Collection[str] = (),
     on_tried: ProgressCallback | None = None,
-) -> tuple[LineLength, dict[float, RidgeReading]]:
+) -> tuple[LineLength, dict[int, dict[float, RidgeReading]]]:
     """The line's window length among `window_receiver_counts` (ladder: those up to half its
-    receivers), and the readings of its windows' images, by xmid. Every length's windows are
-    imaged from the run's preprocessed `records` into <run_folder>/TRIALS_FOLDER/<receiver count>/
-    and read; at the xmids every length holds (the longest's, each length's nearest window there),
-    the length read clean at the most is kept, the most consistent on a tie, then the shorter
-    (choose_line_length), each length's windows compared there and their verdicts in its `tried`
-    (line_verdicts); the run's `exclusions` left out of every window. A length the user gave
-    (`given`, their settings' names: windowing.receiver_count), `processing`'s, is the only one
-    tried, past the ladder's half of the line too (check_line found it fits the line); their
-    segments are kept (at_length). `on_tried` is told the lengths tried, of those to try, as each
-    is read. RunError where no length fits the line, or none gives a window with a shot."""
+    receivers), and the readings of every length's windows' images, by length (its receivers), then
+    by xmid. Every length's windows are imaged from the run's preprocessed `records` into
+    <run_folder>/TRIALS_FOLDER/<receiver count>/ and read; at the xmids every length holds (the
+    longest's, each length's nearest window there), the length read clean at the most is kept, the
+    most consistent on a tie, then the shorter (choose_line_length), each length's windows compared
+    there and their verdicts in its `tried` (line_verdicts); the run's `exclusions` left out of
+    every window. A length the user gave (`given`, their settings' names: windowing.receiver_count),
+    `processing`'s, is the only one tried, past the ladder's half of the line too (check_line found
+    it fits the line); their segments are kept (at_length). `on_tried` is told the lengths tried, of
+    those to try, as each is read. RunError where no length fits the line, or none gives a window
+    with a shot."""
     fitting = (
         (processing.windowing.receiver_count,)
         if "windowing.receiver_count" in given
@@ -160,9 +161,10 @@ def line_length(
         )
         for window_receiver_count in sorted(nearest)
     )
-    windows, readings = tried[kept]
-    chosen = LineLength(window_receiver_count=kept, why=why, windows=tuple(windows), tried=lengths)
-    return chosen, readings
+    chosen = LineLength(
+        window_receiver_count=kept, why=why, windows=tuple(tried[kept][0]), tried=lengths
+    )
+    return chosen, {count: readings for count, (_, readings) in tried.items()}
 
 
 def at_length(

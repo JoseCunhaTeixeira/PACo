@@ -2,14 +2,24 @@
 passive or passive-active window's from its stacked correlations, an active one's from the records
 it stacks), and the image's band set to it."""
 
+from collections.abc import Iterable
 from pathlib import Path
 
+import numpy as np
 import pytest
-from sigpipe.applications.line.folder import STREAM_FILE, window_folder
+from sigpipe.applications.line.folder import (
+    IMAGE_FILE,
+    RECORDS_FOLDER,
+    STREAM_FILE,
+    record_folder,
+    window_folder,
+)
 from sigpipe.applications.line.processing import LineProcessing, ProcessingMode
 from sigpipe.applications.line.runner import preprocess_records
+from sigpipe.objects.acquisition.acquisition import LinearAcquisition
 from sigpipe.objects.acquisition.profile import Profile
 from sigpipe.objects.acquisition.window import Window
+from sigpipe.objects.coordinate import Coordinate
 from sigpipe.objects.measures.report import SignalReport, report_path
 from sigpipe.pipelines.steps.dispersion import DispersionPhaseShift
 from workflow_lines import RECEIVER_COUNT, WORKERS, Lines, run_folder
@@ -17,6 +27,7 @@ from workflow_lines import RECEIVER_COUNT, WORKERS, Lines, run_folder
 from paco.presets import preset
 from paco.workflow import bands
 from paco.workflow.bands import MAX_TOP_M_PER_S, banded, line_grid, window_band
+from paco.workflow.reading import RidgeReading
 from paco.workflow.windows import WINDOW_RECEIVER_COUNTS, LineLength, ladder, with_step
 
 
@@ -46,6 +57,34 @@ def test_a_correlated_windows_band_is_the_one_its_stacks_keep(
     assert window_band(unimaged, mode, tmp_path, tmp_path / "imaged") is None
 
 
+def test_an_active_windows_band_is_the_one_most_of_its_records_keep(tmp_path: Path) -> None:
+    # Five records measured: one noisy under 16 Hz, one cut over 30 Hz; one measured with none
+    # (left out). The band from the median of their low edges to the median of their high ones,
+    # not the band all five keep (16 to 30 Hz).
+    bands_hz = {
+        "1": (0.0, 80.0),
+        "2": (2.0, 75.0),
+        "3": (16.0, 90.0),
+        "4": (1.0, 30.0),
+        "5": (0.5, 85.0),
+        "6": None,
+    }
+    receivers = tuple(Coordinate(x_m=float(x), y_m=0.0, z_m=0.0) for x in (1.0, 2.0, 3.0))
+    shot = LinearAcquisition(source=Coordinate(x_m=0.0, y_m=0.0, z_m=0.0), receivers=receivers)
+    window = Window(
+        xmid_m=2.0,
+        receiver_indices=(0, 1, 2),
+        records=tuple(f"{name}.mseed" for name in bands_hz),
+        acquisitions=(shot,) * len(bands_hz),
+    )
+    for name, band_hz in bands_hz.items():
+        _stacked(record_folder(tmp_path / RECORDS_FOLDER, f"{name}.mseed"), STREAM_FILE, band_hz)
+
+    band_hz = window_band(window, ProcessingMode.ACTIVE, tmp_path, tmp_path / "imaged")
+
+    assert band_hz == pytest.approx((1.0, 80.0))
+
+
 def test_an_image_takes_the_band_its_window_keeps_else_the_presets() -> None:
     imaging = preset(ProcessingMode.ACTIVE).windows.first(DispersionPhaseShift)
     assert imaging is not None
@@ -58,7 +97,11 @@ def test_an_image_takes_the_band_its_window_keeps_else_the_presets() -> None:
         ("DispersionPhaseShift.min_frequency_hz", "5.25"),
         ("DispersionPhaseShift.max_frequency_hz", "41.5"),
     ]
-    assert choices[0].why == "the usable band common to its shots, within the preset's"
+    assert choices[0].why == "the usable band most of its shots keep, within the preset's"
+    _, correlated = banded(imaging, (5.25, 41.5), ProcessingMode.PASSIVE)
+    assert correlated[0].why == (
+        "the usable band common to its stacked correlations, within the preset's"
+    )
     assert kept == imaging
     assert [choice.value for choice in unknown] == [
         f"{imaging.min_frequency_hz:.3g}",
@@ -125,7 +168,10 @@ def test_a_line_whose_mode_0_stays_under_the_presets_top_keeps_its_grid(
     assert gridded == processing
     assert choice is not None
     assert (choice.setting, choice.value) == ("DispersionPhaseShift.max_velocity_m_per_s", "1000")
-    assert choice.why == "the preset's, as mode 0 stays under 95% of it at every window tried"
+    assert choice.why == (
+        "the preset's, as mode 0 stays under 95% of it at every window tried, at wavelengths under "
+        "the window's length"
+    )
     assert chosen.window_receiver_count in tried
     assert set(readings) == {window.xmid_m for window in chosen.windows}
     assert all((folder / "trials" / f"{count}").is_dir() for count in tried)
@@ -142,7 +188,7 @@ def test_a_given_grid_is_the_lines(
 
     def chosen(_profile: Profile, processing: LineProcessing, *_: object, **__: object) -> object:
         tried.append(_imaging(processing).max_velocity_m_per_s)
-        return length, {}
+        return length, {5: {}}
 
     def nearing(*_: object) -> dict[int, int]:
         return {13: 3}
@@ -164,6 +210,87 @@ def test_a_given_grid_is_the_lines(
 
     assert tried == [1_500.0] and kept == length
     assert gridded == theirs and choice is None
+
+
+# A window of 13 receivers 1.5 m apart: an 18 m aperture.
+_THIRTEEN = LinearAcquisition(
+    source=Coordinate(x_m=-3.0, y_m=0.0, z_m=0.0),
+    receivers=tuple(Coordinate(x_m=1.5 * k, y_m=0.0, z_m=0.0) for k in range(13)),
+)
+
+
+class _Curve:
+    """A curve the automatic picks labelled mode 0 in a window of 13 receivers: its frequencies
+    and velocities."""
+
+    def __init__(self, frequencies_hz: list[float], velocities_m_per_s: list[float]) -> None:
+        self.frequencies_hz = np.array(frequencies_hz)
+        self.velocities_m_per_s = np.array(velocities_m_per_s)
+        self.acquisition = _THIRTEEN
+
+
+def _reaching(fastest_m_per_s: float) -> RidgeReading:
+    """A window's reading whose slowest ridge reaches `fastest_m_per_s` at its lowest frequency."""
+    return RidgeReading(
+        frequencies_hz=np.array([8.0, 20.0, 40.0]),
+        velocities_m_per_s=np.array([fastest_m_per_s, 300.0, 240.0]),
+        covered=1.0,
+        jumps=0,
+        rises=True,
+        clean=True,
+    )
+
+
+def _imaged(trials: Path, names: Iterable[str]) -> None:
+    """Trial images of 13 receivers at the xmids `names` (their files empty)."""
+    for name in names:
+        (trials / "13" / name).mkdir(parents=True)
+        (trials / "13" / name / IMAGE_FILE).write_bytes(b"")
+
+
+def test_a_curve_on_a_fast_event_does_not_raise_the_grid(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # Three windows of 13 receivers whose curve labelled mode 0 reaches 950 m/s at wavelengths
+    # under their aperture: one on mode 0's lobe (its slowest ridge from 900 m/s at its lowest
+    # frequency), one on a fast event (its slowest ridge from 400 m/s, the curve at 1,700 m/s and
+    # over), one whose image reads no ridge (as labelled).
+    trials = tmp_path / "trials"
+    curves = {
+        "xmid_10.00": ([60.0, 80.0], [960.0, 700.0]),
+        "xmid_12.00": ([100.0, 110.0], [1_700.0, 1_900.0]),
+        "xmid_14.00": ([60.0], [990.0]),
+    }
+    _imaged(trials, curves)
+
+    def picked(folders: list[Path]) -> dict[str, tuple[None, list[_Curve]]]:
+        return {folder.name: (None, [_Curve(*curves[folder.name])]) for folder in folders}
+
+    monkeypatch.setattr(bands, "automatic_picks", picked)
+    readings = {13: {10.0: _reaching(900.0), 12.0: _reaching(400.0)}}
+
+    assert bands._near_top(trials, 950.0, readings) == {13: 2}  # pyright: ignore[reportPrivateUsage]
+
+
+def test_mode_0_reaching_the_top_past_its_windows_aperture_does_not_raise_the_grid(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # Two windows whose mode 0 reaches 950 m/s, one at 60 Hz (a 16 m wavelength, under the 18 m
+    # aperture: told from an infinite velocity), the other at 8 Hz only (119 m: energy with no
+    # moveout, which a higher top would not place).
+    trials = tmp_path / "trials"
+    curves = {
+        "xmid_10.00": ([60.0, 80.0], [960.0, 700.0]),
+        "xmid_12.00": ([8.0, 30.0], [950.0, 250.0]),
+    }
+    _imaged(trials, curves)
+
+    def picked(folders: list[Path]) -> dict[str, tuple[None, list[_Curve]]]:
+        return {folder.name: (None, [_Curve(*curves[folder.name])]) for folder in folders}
+
+    monkeypatch.setattr(bands, "automatic_picks", picked)
+
+    assert bands._near_top(trials, 950.0, {13: {}}) == {13: 1}  # pyright: ignore[reportPrivateUsage]
 
 
 @pytest.mark.parametrize(
@@ -189,7 +316,7 @@ def test_the_grids_top_doubles_while_mode_0_nears_it_up_to_the_workflows_highest
 
     def chosen(_profile: Profile, processing: LineProcessing, *_: object, **__: object) -> object:
         tried.append(_imaging(processing).max_velocity_m_per_s)
-        return length, {}
+        return length, {5: {}}
 
     def nearing(*_: object) -> dict[int, int]:
         return next(passes)
@@ -213,7 +340,7 @@ def test_the_grids_top_doubles_while_mode_0_nears_it_up_to_the_workflows_highest
     if top_m_per_s < MAX_TOP_M_PER_S:
         assert choice.why == (
             "doubled from the preset's 1000 m/s until mode 0 stayed under 95% of it at every "
-            "window tried"
+            "window tried, at wavelengths under the window's length"
         )
     else:
         assert choice.why == (

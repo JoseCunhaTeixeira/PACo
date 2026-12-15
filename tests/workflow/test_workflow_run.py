@@ -28,7 +28,6 @@ from sigpipe.applications.line.folder import (
 )
 from sigpipe.applications.line.inversion import RESULT_FILE, InversionSection, load_result
 from sigpipe.applications.line.manifest import RecordOutcome, RunManifest, WindowOutcome
-from sigpipe.applications.line.measuring import records_band
 from sigpipe.applications.line.picking import PseudoSections, load_curves
 from sigpipe.applications.line.processing import LineProcessing, ProcessingMode
 from sigpipe.applications.line.products import load_product
@@ -48,6 +47,7 @@ from workflow_lines import RECEIVER_COUNT, SHORT_SAMPLING, WORKERS, Lines
 
 from paco.presets import preset
 from paco.workflow import run as running
+from paco.workflow.bands import window_band
 from paco.workflow.inversion import PRIOR, RETRY_FACTOR
 from paco.workflow.picking import pick_mode_0
 from paco.workflow.record import TRIALS_FOLDER, Choice, read_workflow_record
@@ -193,10 +193,10 @@ def test_a_line_runs_end_to_end(lines: Lines, tmp_path: Path) -> None:
             assert result.sampling == SHORT_SAMPLING.replace(
                 iteration_count=RETRY_FACTOR * SHORT_SAMPLING.iteration_count
             )
-        # Imaged over the band every record it stacks keeps usable.
+        # Imaged over the band most of the records it stacks keep usable.
         imaging = manifest.processing.steps_of_window(window.folder).first(DispersionPhaseShift)
         stacked = Window.load(folder / window.folder / WINDOW_FILE)
-        band_hz = records_band(stacked, folder / RECORDS_FOLDER)
+        band_hz = window_band(stacked, ProcessingMode.ACTIVE, folder, folder)
         assert imaging is not None and band_hz is not None
         assert (imaging.min_frequency_hz, imaging.max_frequency_hz) == pytest.approx(band_hz)
     failed = {window.folder for window in manifest.windows if window.status == "failed"}
@@ -602,7 +602,7 @@ def test_a_given_band_end_is_every_windows_the_other_its_own(lines: Lines, tmp_p
     for window in manifest.windows:
         imaging = manifest.processing.steps_of_window(window.folder).first(DispersionPhaseShift)
         stacked = Window.load(folder / window.folder / WINDOW_FILE)
-        band_hz = records_band(stacked, folder / RECORDS_FOLDER)
+        band_hz = window_band(stacked, ProcessingMode.ACTIVE, folder, folder)
         assert imaging is not None and band_hz is not None and band_hz[0] < 4.0
         assert (imaging.min_frequency_hz, imaging.max_frequency_hz) == pytest.approx(
             (4.0, band_hz[1])

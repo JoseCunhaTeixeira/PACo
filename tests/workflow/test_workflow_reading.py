@@ -10,6 +10,7 @@ from paco.workflow.reading import (
     RidgeReading,
     choose_line_length,
     farthest_shot,
+    lies_on_mode_0,
     line_verdicts,
     nearest_shot,
     read_ridge,
@@ -55,6 +56,60 @@ def test_a_ridge_that_leaps_onto_a_brighter_blob_and_back_is_not_clean() -> None
 def test_a_small_smooth_bump_stays_clean() -> None:
     bump = 1 + 0.05 * np.exp(-(((FREQUENCIES_HZ - 35.0) / 4.0) ** 2))
     assert read_ridge(image((MODE_0_M_PER_S * bump, 0.8, None))).clean
+
+
+# Past 40 Hz, where mode 0 fades, a fast event (650 m/s, 2.7 times mode 0 there) holds the only
+# ridge.
+FADES = FREQUENCIES_HZ >= 40.0
+FAST_EVENT_M_PER_S = np.full(FREQUENCIES_HZ.size, 650.0)
+
+
+def test_a_ridge_leaping_for_good_onto_one_twice_as_fast_ends_there() -> None:
+    reading = read_ridge(image((MODE_0_M_PER_S, 0.8, ~FADES), (FAST_EVENT_M_PER_S, 0.9, FADES)))
+    np.testing.assert_allclose(reading.velocities_m_per_s[~FADES], MODE_0_M_PER_S[~FADES], atol=1.0)
+    assert np.isnan(reading.velocities_m_per_s[FADES]).all()
+    assert reading.clean and reading.jumps == 0 and reading.covered == 1.0
+
+
+def test_a_leap_onto_a_much_faster_ridge_and_back_stays_a_break() -> None:
+    gap = (FREQUENCIES_HZ > 30.0) & (FREQUENCIES_HZ < 36.0)
+    reading = read_ridge(image((MODE_0_M_PER_S, 0.8, ~gap), (FAST_EVENT_M_PER_S, 0.9, gap)))
+    assert reading.jumps >= 1 and not reading.clean
+
+
+def test_a_leap_for_good_onto_a_ridge_under_twice_as_fast_stays_a_break() -> None:
+    # Past 40 Hz the only ridge 1.6 times as fast as mode 0, as mode 1 can be: not a fast event.
+    reading = read_ridge(image((MODE_0_M_PER_S, 0.8, ~FADES), (MODE_0_M_PER_S * 1.6, 0.9, FADES)))
+    assert reading.jumps >= 1 and not reading.clean
+
+
+def test_a_curve_wholly_twice_as_fast_as_the_slowest_ridge_is_not_mode_0() -> None:
+    reading = read_ridge(image((MODE_0_M_PER_S, 0.8, None)))  # 480 m/s at its fastest (8 Hz)
+    fast_event = np.array([1_000.0, 1_100.0, 1_250.0])
+    assert not lies_on_mode_0(fast_event, reading)
+    assert lies_on_mode_0(MODE_0_M_PER_S[10:30], reading)
+    # Its slowest pick under twice the ridge's fastest: it may be mode 0's lobe, as labelled.
+    assert lies_on_mode_0(np.array([700.0, 900.0]), reading)
+    # No ridge read: as labelled.
+    assert lies_on_mode_0(fast_event, read_ridge(None))
+
+
+def test_a_leap_off_the_ridge_leaves_mode_0_measured_by_its_lobe() -> None:
+    # One frequency where mode 0's ridge holds no peak: the reading leaps onto a fast event there
+    # and comes back (no break: its two steps share each other). A curve wholly on the event is
+    # still not mode 0: mode 0 is measured by its lobe, where the reading starts (480 m/s at 8 Hz).
+    velocities_m_per_s = MODE_0_M_PER_S.copy()
+    velocities_m_per_s[37] = 2_500.0
+    reading = RidgeReading(
+        frequencies_hz=FREQUENCIES_HZ,
+        velocities_m_per_s=velocities_m_per_s,
+        covered=1.0,
+        jumps=0,
+        rises=True,
+        clean=True,
+    )
+    assert not lies_on_mode_0(np.array([1_700.0, 2_200.0, 2_900.0]), reading)
+    assert lies_on_mode_0(MODE_0_M_PER_S[10:30], reading)
 
 
 def test_the_slowest_ridge_is_read_not_the_brightest() -> None:
@@ -187,6 +242,27 @@ def test_a_length_missing_the_low_end_another_reads_is_not_clean_there() -> None
     assert long_reading.clean and short_reading.clean
     assert line_verdicts({9: [short_reading], 24: [long_reading]}) == {9: [False], 24: [True]}
     assert choose_line_length({9: [short_reading], 24: [long_reading]}) == 24
+
+
+def test_a_length_missing_the_low_end_another_reads_on_its_own_frequencies_is_not_clean() -> None:
+    # As on a passive line, whose lengths' segments last their own times, each length's images
+    # have their own frequency step: the longer window reads mode 0 from 8 Hz every 0.5 Hz, the
+    # shorter from 44 Hz only every 1.3 Hz; each clean on its own, the shorter not beside it.
+    long_hz, short_hz = np.arange(8.0, 60.0, 0.5), np.arange(8.0, 60.0, 1.3)
+    long_reading, short_reading = (
+        RidgeReading(
+            frequencies_hz=frequencies_hz,
+            velocities_m_per_s=np.where(
+                frequencies_hz >= low_hz, 180.0 + 2_400.0 / frequencies_hz, np.nan
+            ),
+            covered=1.0,
+            jumps=0,
+            rises=True,
+            clean=True,
+        )
+        for frequencies_hz, low_hz in ((long_hz, 8.0), (short_hz, 44.0))
+    )
+    assert line_verdicts({9: [short_reading], 24: [long_reading]}) == {9: [False], 24: [True]}
 
 
 def _reading(velocity_m_per_s: np.ndarray, clean: bool) -> RidgeReading:
