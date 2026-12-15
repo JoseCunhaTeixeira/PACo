@@ -45,7 +45,7 @@ from sigpipe.running.tasks import Stopped
 
 from paco.assistant.inversion import covering_silex_model
 from paco.assistant.line_run import PACKAGES, OnProgress
-from paco.assistant.record import Failure, read_assistant_record
+from paco.assistant.record import Failure, read_assistant_record, run_failures
 from paco.settings import Settings
 
 logger = logging.getLogger(__name__)
@@ -228,7 +228,7 @@ def run_summary(run_folder: Path) -> RunSummary:
     length_m = window_length(run_folder)
     assert length_m is not None  # its manifest read above
     # Its record says the inversions' too, once inverted; its run.json, as it stands.
-    failures = record.failures if record is not None else _failures(manifest)
+    failures = record.failures if record is not None else run_failures(manifest)
     # Its profile as PAC files its runs: <profile>/<run_id>.
     profile = run_folder.parent.name
     return RunSummary(
@@ -403,22 +403,6 @@ def _listed(name: str, record_kind: RecordKind, folder: Path) -> ListedProfile:
 def _holds_mode_0(window: Path) -> bool:
     """Whether window folder `window` holds a curve of mode 0."""
     return any(curve.mode == 0 for curve in load_curves(window))
-
-
-def _failures(manifest: RunManifest) -> tuple[Failure, ...]:
-    """The failed records (by file name) and windows (by folder) of the run of `manifest`, with
-    their errors."""
-    records = (
-        Failure(where=one.name, error=one.error or "")
-        for one in manifest.records
-        if one.status == "failed"
-    )
-    windows = (
-        Failure(where=one.folder, error=one.error or "")
-        for one in manifest.windows
-        if one.status == "failed"
-    )
-    return (*records, *windows)
 
 
 def _range(values: list[float], digits: int) -> tuple[float, float] | None:

@@ -6,6 +6,7 @@ measures."""
 from pathlib import Path
 
 from pydantic import Field
+from sigpipe.applications.line.manifest import RunManifest
 from sigpipe.objects.model import Model, write_atomic
 
 ASSISTANT_FILE = "assistant.json"
@@ -49,3 +50,19 @@ def read_assistant_record(folder: Path) -> AssistantRun | None:
         if path.exists()
         else None
     )
+
+
+def run_failures(manifest: RunManifest) -> tuple[Failure, ...]:
+    """The failed records (by file name) and windows (by folder) of the run of `manifest`, with
+    their errors."""
+    records = (
+        Failure(where=one.name, error=one.error or "")
+        for one in manifest.records
+        if one.status == "failed"
+    )
+    windows = (
+        Failure(where=one.folder, error=one.error or "")
+        for one in manifest.windows
+        if one.status == "failed"
+    )
+    return (*records, *windows)

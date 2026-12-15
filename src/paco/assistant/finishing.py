@@ -1,0 +1,218 @@
+"""A session's end: the line computed with the rows kept (compute_line), its picks asked, every
+window's (picks_question), stretches of the line picked again within a band or left out
+(fix_picks), and mode 0 inverted alone on every window with a curve not left out (invert), its
+choices recorded (assistant.json). Hand picks PAC's picking page saved are the windows' curves, so
+the inversion takes them as they are."""
+
+import contextlib
+import threading
+from collections.abc import Callable, Generator, Sequence
+from functools import partial
+from pathlib import Path
+
+from sigpipe.applications.line.folder import XMID_MARGIN_M, computing, load_image
+from sigpipe.applications.line.manifest import MANIFEST_FILE, RunManifest, WindowOutcome
+from sigpipe.applications.line.picking import load_curves
+from sigpipe.applications.line.products import save_line, save_line_figures
+from sigpipe.objects.acquisition.profile import Profile
+
+from paco.assistant.inversion import invert_windows
+from paco.assistant.line_run import OnProgress, run_chosen
+from paco.assistant.picking import each_window, pick_window
+from paco.assistant.questions import KeptView, Question
+from paco.assistant.record import AssistantRun, run_failures, write_assistant_record
+from paco.assistant.session import (
+    SESSIONS_FOLDER,
+    AssistantSession,
+    PickFix,
+    processing,
+    session_folder,
+    settings_of,
+)
+from paco.assistant.sets import PICTURES_FOLDER, Picture, SetRow, draw_picture
+from paco.assistant.settings import with_settings
+from paco.assistant.steps import STEP_TITLES, STEPS
+
+# The setting whose value the user gives makes the chains' iterations theirs: none run again.
+ITERATIONS_SETTING = "sampling.iteration_count"
+
+
+def compute_line(
+    session: AssistantSession,
+    profile: Profile,
+    profile_folder: Path,
+    processing_folder: Path,
+    *,
+    workers: int,
+    stop: threading.Event | None = None,
+    on_started: Callable[[str], None] | None = None,
+    on_progress: OnProgress | None = None,
+) -> AssistantSession:
+    """`session`'s line computed with the rows kept and the settings given (run_chosen), the usual
+    rules applied to the rest, the records the user keeps in its windows, in a new run of
+    `profile`'s in `processing_folder`: `session` with its run, its earlier picks' fixes gone."""
+    run_folder = run_chosen(
+        processing(session),
+        profile,
+        profile_folder,
+        processing_folder / session.profile,
+        workers=workers,
+        given=set(settings_of(session)),
+        kept_records=session.records_kept,
+        stop=stop,
+        on_started=on_started,
+        on_progress=on_progress,
+    )
+    return session.replace(run=run_folder.name, fixes=(), left_out_m=())
+
+
+def picks_question(session: AssistantSession, processing_folder: Path) -> Question:
+    """`session`'s next question: the picks of its run, every window's picture in order along the
+    line (None for a window that failed), each drawn once (PAC draws the curves over it)."""
+    run_folder = _run_folder(session, processing_folder)
+    folder = session_folder(session, processing_folder)
+    windows = _windows(run_folder)
+    steps = STEPS[session.mode]
+    return Question(
+        number=session.question_count + 1,
+        kind="picks",
+        session=f"{session.profile}/{SESSIONS_FOLDER}/{session.id}",
+        step=None,
+        step_number=len(steps) + 1,
+        step_count=len(steps) + 1,
+        title="Picks",
+        kept=tuple(
+            KeptView(title=STEP_TITLES[one.step], label=one.row.label) for one in session.kept
+        ),
+        places_m=tuple(window.xmid_m for window in windows),
+        rows=(
+            SetRow(
+                label="Every window",
+                detail=f"{len(windows)} windows",
+                pictures=tuple(_window_picture(run_folder, window, folder) for window in windows),
+            ),
+        ),
+        run=f"{session.profile}/{session.run}",
+    )
+
+
+def fix_picks(
+    session: AssistantSession, fixes: Sequence[PickFix], processing_folder: Path, *, workers: int
+) -> AssistantSession:
+    """`session`'s run with `fixes` applied, on `workers` processes: a stretch's windows picked
+    again below its `max_frequency_hz`, or left out of the inversion (None). The run held
+    meanwhile (computing). ValueError for a run being computed or in use on PAC's pages."""
+    run_folder = _run_folder(session, processing_folder)
+    windows = [window for window in _windows(run_folder) if window.status == "succeeded"]
+    left_out = list(session.left_out_m)
+    repicks: dict[str, Callable[[], bool]] = {}
+    for fix in fixes:
+        low_m, high_m = sorted((fix.from_m, fix.to_m))  # a stretch given either way
+        within = [
+            window
+            for window in windows
+            if low_m - XMID_MARGIN_M <= window.xmid_m <= high_m + XMID_MARGIN_M
+        ]
+        if fix.max_frequency_hz is None:
+            left_out += [window.xmid_m for window in within]
+        else:
+            band_hz = (0.0, fix.max_frequency_hz)
+            for window in within:
+                repicks[window.folder] = partial(pick_window, run_folder / window.folder, band_hz)
+    with _held(run_folder):
+        each_window(run_folder, repicks, workers)
+    return session.replace(fixes=(*session.fixes, *fixes), left_out_m=tuple(sorted(set(left_out))))
+
+
+def invert(
+    session: AssistantSession,
+    processing_folder: Path,
+    left_out_m: Sequence[float] = (),
+    *,
+    workers: int,
+    stop: threading.Event | None = None,
+    on_progress: OnProgress | None = None,
+) -> AssistantSession:
+    """Mode 0 of every window of `session`'s run with a curve inverted, but those left out (the
+    session's and `left_out_m`, by xmid), on `workers` processes, with the inversion's prior and
+    sampling as the user gave them (invert_windows: the bounds a window's curve gives where they
+    are not given, its chains run again where they do not converge unless the iterations are
+    given); the line then saved with its figures, the inversion's choices and every failure
+    recorded (assistant.json): `session` ended. The run held meanwhile (computing). ValueError for
+    a run being computed or in use on PAC's pages; once `stop` is set, Stopped, the windows
+    inverted kept and the session not ended."""
+    run_folder = _run_folder(session, processing_folder)
+    left = sorted({*session.left_out_m, *left_out_m})
+    units = [
+        window.folder
+        for window in _windows(run_folder)
+        if window.status == "succeeded"
+        and not any(abs(window.xmid_m - xmid_m) <= XMID_MARGIN_M for xmid_m in left)
+        and any(curve.mode == 0 for curve in load_curves(run_folder / window.folder))
+    ]
+    settings = with_settings(session.mode, settings_of(session))
+
+    def told(done: int, total: int) -> None:
+        if on_progress is not None:
+            on_progress(f"inverting the windows for Vs: {done} of {total}")
+
+    with _held(run_folder):
+        try:
+            choices, failures = invert_windows(
+                run_folder,
+                units,
+                workers,
+                stop,
+                settings.prior,
+                settings.sampling,
+                retry=ITERATIONS_SETTING not in session.given,
+                on_progress=told,
+            )
+        finally:
+            save_line_figures(run_folder, save_line(run_folder))
+    manifest = RunManifest.load(run_folder / MANIFEST_FILE)
+    record = AssistantRun(windows=choices, failures=(*run_failures(manifest), *failures))
+    write_assistant_record(record, run_folder)
+    return session.replace(left_out_m=tuple(left), ended=True)
+
+
+def _run_folder(session: AssistantSession, processing_folder: Path) -> Path:
+    """`session`'s run's folder. ValueError before the line is computed."""
+    if session.run is None:
+        raise ValueError("The line is not computed yet: keep a row at every step first.")
+    return processing_folder / session.profile / session.run
+
+
+def _windows(run_folder: Path) -> list[WindowOutcome]:
+    """The run's windows, in order along the line."""
+    manifest = RunManifest.load(run_folder / MANIFEST_FILE)
+    return sorted(manifest.windows, key=lambda window: window.xmid_m)
+
+
+def _window_picture(run_folder: Path, window: WindowOutcome, folder: Path) -> Picture | None:
+    """The picture of `window`'s image in its run, drawn in the session's `folder` once
+    (pictures/<run id>/<window folder>.png, its Picture beside); None for a window that failed."""
+    if window.status != "succeeded":
+        return None
+    name = f"{PICTURES_FOLDER}/{run_folder.name}/{window.folder}"
+    known = folder / f"{name}.json"
+    if known.exists():
+        return Picture.load(known)
+    image = load_image(run_folder / window.folder)
+    picture = draw_picture(image, folder, f"{name}.png", xmid_m=window.xmid_m)
+    picture.save(known)
+    return picture
+
+
+@contextlib.contextmanager
+def _held(run_folder: Path) -> Generator[None]:
+    """The run held as sigpipe's runner holds one (computing: PAC's pages read it as being
+    computed). ValueError for a run being computed or in use on PAC's pages, none waited for."""
+    with contextlib.ExitStack() as held:
+        try:
+            held.enter_context(computing(run_folder, wait=False))
+        except BlockingIOError:
+            raise ValueError(
+                f"Run {run_folder.name} is in use on PAC's pages: try again once it is free."
+            ) from None
+        yield
