@@ -69,11 +69,14 @@ class SetRow(Model):
 
 
 class ImageSet(Model):
-    """A step's rows imaged at the same places along the line (`places_m`)."""
+    """A step's rows imaged at the same places along the line (`places_m`), and the records the
+    cleaning left out (`records_left_out`: G1's, those that failed to read not among them), which
+    the user may keep."""
 
     step: StepName
     places_m: tuple[float, ...]
     rows: tuple[SetRow, ...]
+    records_left_out: tuple[str, ...] = ()
 
 
 def places(line: LineFacts, receiver_count: int, count: int = PLACE_COUNT) -> tuple[float, ...]:
@@ -108,6 +111,7 @@ def make_set(
     *,
     workers: int,
     given: Collection[str] = (),
+    kept_records: Collection[str] = (),
     stop: threading.Event | None = None,
     on_progress: OnProgress | None = None,
 ) -> ImageSet:
@@ -115,6 +119,7 @@ def make_set(
     `profile_folder`), on `workers` processes, into the set's `folder`. Each row's processing is
     `processing_of` it, the usual rules applied but to the settings set (`given`, their names, and
     the row's), its records cleaned and its trigger read as a line's run does (prepare_records),
+    those the user keeps though the cleaning left them out (`kept_records`) in its windows,
     without the figures; a row's window at a place is the line's window whose middle is nearest
     it, within half a receiver spacing. What is on disk already is not made again. `on_progress`
     is told the records preprocessed and the windows imaged, n of the set's to image; `stop`, once
@@ -128,12 +133,16 @@ def make_set(
     within_m = profile.receiver_spacing_m / 2 + line_folder.XMID_MARGIN_M
     planned: list[tuple[Prepared, set[str], dict[str, Window]]] = []
     keys: list[list[str | None]] = []  # each row's pictures' keys, a place each (None: no window)
+    left_out: tuple[str, ...] = ()
     for row in rows:
         check(stop)
         row_given = {*given, *row.settings}
         processing = _without_figures(processing_of(row))
         check_line(processing, profile)
-        prepared = prepare_records(processing, profile, clean, given=row_given)
+        prepared = prepare_records(
+            processing, profile, clean, given=row_given, kept_records=kept_records
+        )
+        left_out = left_out or _left_out(prepared.unmuted)
         windows = build_windows(profile, prepared.processing.windowing)
         row_keys: list[str | None] = []
         to_make: dict[str, Window] = {}
@@ -171,6 +180,7 @@ def make_set(
             )
             for row, row_keys in zip(rows, keys, strict=True)
         ),
+        records_left_out=left_out,
     )
 
 
@@ -270,8 +280,19 @@ def _image(
 
 def _picture_key(prepared: Prepared, window: Window) -> str:
     """The key of `window`'s picture with `prepared`'s processing, on its records (their key, its
-    records' folder's name)."""
-    return _key(prepared.processing.model_dump(mode="json"), window.xmid_m, prepared.folder.name)
+    records' folder's name) without what their exclusions leave out."""
+    return _key(
+        prepared.processing.model_dump(mode="json"),
+        window.xmid_m,
+        prepared.folder.name,
+        prepared.exclusions.model_dump(mode="json"),
+    )
+
+
+def _left_out(cleaned: Cleaned) -> tuple[str, ...]:
+    """The records `cleaned`'s cleaning left out, those that failed to read not among them."""
+    failed = {record.name for record in cleaned.records if record.status == "failed"}
+    return tuple(name for name in cleaned.settled.exclusions.records if name not in failed)
 
 
 def _picture(folder: Path, key: str) -> Picture | None:

@@ -1,0 +1,79 @@
+"""The assistant's questions as files (ask): a set to choose a row of, or the line's picks; each in
+its session's folder (questions/<number>.json), which PAC's choosing page reads."""
+
+from pathlib import Path
+from typing import Literal
+
+from sigpipe.objects.model import Model
+
+from paco.assistant.session import (
+    SESSIONS_FOLDER,
+    AssistantSession,
+    save,
+    session_folder,
+)
+from paco.assistant.sets import ImageSet, SetRow
+from paco.assistant.steps import STEP_TITLES, STEPS, StepName
+
+# In a session's folder, its questions, a file each by number.
+QUESTIONS_FOLDER = "questions"
+
+
+class KeptView(Model):
+    """A row kept at a step, as the choosing page lists it: the step's title, the row's label."""
+
+    title: str
+    label: str
+
+
+class Question(Model):
+    """A question to the user, the `number`-th of its session (`session`: its folder, in the
+    processing folder): a set to keep a row of (`kind` "set", at `step`), or the line's picks
+    ("picks", of run `run`: <profile>/<run id>); the step's place among the method's and the picks
+    (`step_number` of `step_count`), its `title`, the rows kept before it, and its rows' pictures
+    at `places_m`."""
+
+    number: int
+    kind: Literal["set", "picks"]
+    session: str
+    step: StepName | None
+    step_number: int
+    step_count: int
+    title: str
+    kept: tuple[KeptView, ...]
+    places_m: tuple[float, ...]
+    rows: tuple[SetRow, ...]
+    run: str | None
+
+
+def set_question(session: AssistantSession, image_set: ImageSet) -> Question:
+    """`session`'s next question: keep a row of `image_set`."""
+    steps = STEPS[session.mode]
+    return Question(
+        number=session.question_count + 1,
+        kind="set",
+        session=f"{session.profile}/{SESSIONS_FOLDER}/{session.id}",
+        step=image_set.step,
+        step_number=steps.index(image_set.step) + 1,
+        step_count=len(steps) + 1,  # the picks last
+        title=STEP_TITLES[image_set.step],
+        kept=tuple(
+            KeptView(title=STEP_TITLES[one.step], label=one.row.label) for one in session.kept
+        ),
+        places_m=image_set.places_m,
+        rows=image_set.rows,
+        run=None,
+    )
+
+
+def ask(
+    session: AssistantSession, question: Question, processing_folder: Path
+) -> tuple[AssistantSession, Path]:
+    """`question` written in `session`'s folder (questions/<number>.json), the session counting
+    it, saved: the session and the question's file."""
+    path = session_folder(session, processing_folder) / QUESTIONS_FOLDER / f"{question.number}.json"
+    path.parent.mkdir(parents=True, exist_ok=True)
+    question.save(path)
+    session = session.replace(question_count=question.number)
+    save(session, processing_folder)
+    return session, path

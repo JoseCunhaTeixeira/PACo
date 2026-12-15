@@ -114,12 +114,14 @@ def prepare_records(
     clean: Clean,
     *,
     given: Collection[str] = (),
+    kept_records: Collection[str] = (),
     told: OnProgress | None = None,
 ) -> Prepared:
     """The records of `processing`'s line made ready for its windows: preprocessed without its
     mute and cleaned (`clean`), the usual rules applied but to the settings set (`given`, their
     names: usual_settings), then, with a mute, preprocessed again with it and the line's trigger
-    and cleaned again, within the reach first measured. `told` each stage as it starts."""
+    and cleaned again, within the reach first measured; the records the user keeps though the
+    cleaning left them out (`kept_records`) in the windows. `told` each stage as it starts."""
 
     def tell(stage: str) -> None:
         if told is not None:
@@ -133,11 +135,14 @@ def prepare_records(
     if processing.records.first(Mute) is not None:
         tell("preprocessing the records again with the mute")
         folder, cleaned = clean(processing, unmuted.reach_m)
+    exclusions = cleaned.settled.exclusions
     return Prepared(
         processing=processing,
         records=cleaned.records,
         folder=folder,
-        exclusions=cleaned.settled.exclusions,
+        exclusions=exclusions.replace(
+            records=tuple(name for name in exclusions.records if name not in kept_records)
+        ),
         unmuted=unmuted,
         notes=notes,
     )
@@ -151,13 +156,15 @@ def run_chosen(
     *,
     workers: int,
     given: Collection[str] = (),
+    kept_records: Collection[str] = (),
     stop: threading.Event | None = None,
     on_started: Callable[[str], None] | None = None,
     on_progress: OnProgress | None = None,
 ) -> Path:
     """`profile` (its records' files in `profile_folder`) run with `processing` on `workers`
     processes, in a new run folder of `runs_folder` (its profile's runs), the usual rules applied
-    but to the settings the user and the steps set (`given`, their names): its folder. It is
+    but to the settings the user and the steps set (`given`, their names), the records the user
+    keeps though the cleaning left them out (`kept_records`) in its windows: its folder. It is
     checked against the profile before anything runs (check_line: ValueError, every problem a
     line). `on_started` is told the run's id once its run.json is written, before its work, and
     `on_progress` where it stands as that changes.
@@ -178,7 +185,8 @@ def run_chosen(
         with computing(run_folder):
             _run(
                 profile, profile_folder, inputs, processing, run_id, run_folder, workers, stop,
-                given=given, on_started=on_started, on_progress=on_progress,
+                given=given, kept_records=kept_records, on_started=on_started,
+                on_progress=on_progress,
             )  # fmt: skip
     except Stopped as stopped:
         if stopped.kept is None:  # no window succeeded: nothing to keep
@@ -198,6 +206,7 @@ def _run(
     stop: threading.Event | None,
     *,
     given: Collection[str],
+    kept_records: Collection[str],
     on_started: Callable[[str], None] | None,
     on_progress: OnProgress | None,
 ) -> None:
@@ -251,7 +260,10 @@ def _run(
         manifest()
         if on_started is not None:
             on_started(run_id)
-        processing = prepare_records(processing, profile, clean, given=given, told=told).processing
+        prepared = prepare_records(
+            processing, profile, clean, given=given, kept_records=kept_records, told=told
+        )
+        processing, exclusions = prepared.processing, prepared.exclusions
         windows = build_windows(profile, processing.windowing)
         if not windows:
             raise RunError(

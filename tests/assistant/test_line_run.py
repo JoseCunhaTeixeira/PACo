@@ -354,3 +354,24 @@ def test_a_line_too_short_for_a_window_is_refused_before_its_run(
             workers=WORKERS,
         )  # fmt: skip
     assert not runs_folder.exists()
+
+
+def test_records_kept_though_left_out_are_in_the_run_s_windows(
+    lines: Lines, tmp_path: Path
+) -> None:
+    profile_folder = lines["active"][2]
+    profile = read_profile(profile_folder)
+    cleaned = _manifest(
+        run_chosen(_active(), profile, profile_folder, _runs_folder(tmp_path), workers=WORKERS)
+    )
+    # The stored line's cleaning leaves out some of its shots.
+    kept = cleaned.exclusions.records[:1]
+    assert kept
+
+    run_folder = run_chosen(
+        _active(), profile, profile_folder, _runs_folder(tmp_path), workers=WORKERS,
+        kept_records=kept,
+    )  # fmt: skip
+
+    excluded = _manifest(run_folder).exclusions.records
+    assert excluded == tuple(name for name in cleaned.exclusions.records if name not in kept)

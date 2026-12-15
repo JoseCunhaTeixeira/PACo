@@ -1,0 +1,199 @@
+"""The assistant's session with a line: the rows the user kept at each step of the method's (STEPS),
+the settings they gave, the records they keep though the cleaning left them out, the picks they
+fixed and the windows they left out, the line's run once computed. On disk in the profile's
+processing folder (<processing>/<profile>/assistant/<id>/session.json, its sets and questions
+beside), resumed by line and method until it ends."""
+
+from collections.abc import Mapping, Sequence
+from pathlib import Path
+
+from pydantic import Field
+from sigpipe.applications.line.processing import LineProcessing, ProcessingMode
+from sigpipe.objects.model import Model
+
+from paco.assistant.sets import PLACE_COUNT, places
+from paco.assistant.settings import RECEIVER_COUNT_SETTING, with_settings
+from paco.assistant.steps import STEPS, LineFacts, Row, StepName, rows
+
+# In a profile's processing folder, its sessions, a folder each; in a session's, its file.
+SESSIONS_FOLDER = "assistant"
+SESSION_FILE = "session.json"
+
+
+class Kept(Model):
+    """The row the user kept at a step."""
+
+    step: StepName
+    row: Row
+
+
+class PickFix(Model):
+    """A stretch of the line, `from_m` to `to_m` (m), whose windows' picks the user cut above
+    `max_frequency_hz` (picked again within it); None: its windows left out."""
+
+    from_m: float
+    to_m: float
+    max_frequency_hz: float | None
+
+
+class AssistantSession(Model):
+    """A line's session (`profile`, processed in `mode`): the places its sets show
+    (`place_count`), the rows kept at each step, in order (`kept`), the settings the user gave
+    over every row (`given`: with_settings' names), the picks fixed (`fixes`) and the windows left
+    out (`left_out_m`, their middles), the records the cleaning left out (`records_left_out`) and
+    those the user keeps (`records_kept`), the questions asked (`question_count`), the line's run
+    once computed (`run`, its id), and whether it ended."""
+
+    id: str
+    profile: str
+    mode: ProcessingMode
+    place_count: int = PLACE_COUNT
+    kept: tuple[Kept, ...] = ()
+    given: dict[str, object] = Field(default_factory=dict)
+    fixes: tuple[PickFix, ...] = ()
+    left_out_m: tuple[float, ...] = ()
+    records_left_out: tuple[str, ...] = ()
+    records_kept: tuple[str, ...] = ()
+    question_count: int = 0
+    run: str | None = None
+    ended: bool = False
+
+
+def sessions_folder(profile: str, processing_folder: Path) -> Path:
+    """The folder of `profile`'s sessions, in `processing_folder` (PAC's runs, by profile)."""
+    return processing_folder / profile / SESSIONS_FOLDER
+
+
+def session_folder(session: AssistantSession, processing_folder: Path) -> Path:
+    """`session`'s folder: its file, its sets' records and pictures, its questions."""
+    return sessions_folder(session.profile, processing_folder) / session.id
+
+
+def start(
+    profile: str, mode: ProcessingMode, processing_folder: Path, *, afresh: bool = False
+) -> AssistantSession:
+    """The latest session of `profile` in `mode` not ended, unless `afresh`; else a new one, saved
+    in a folder of its own."""
+    folder = sessions_folder(profile, processing_folder)
+    if not afresh:
+        for session_id in sorted(_session_ids(folder), key=int, reverse=True):
+            session = load(profile, session_id, processing_folder)
+            if session.mode == mode and not session.ended:
+                return session
+    while True:
+        session_id = str(max(map(int, _session_ids(folder)), default=0) + 1)
+        try:
+            (folder / session_id).mkdir(parents=True)
+        except FileExistsError:
+            continue  # another session started meanwhile
+        break
+    session = AssistantSession(id=session_id, profile=profile, mode=mode)
+    save(session, processing_folder)
+    return session
+
+
+def save(session: AssistantSession, processing_folder: Path) -> None:
+    """`session` written in its folder."""
+    session.save(session_folder(session, processing_folder) / SESSION_FILE)
+
+
+def load(profile: str, session_id: str, processing_folder: Path) -> AssistantSession:
+    """Session `session_id` of `profile`, as last saved."""
+    return AssistantSession.load(
+        sessions_folder(profile, processing_folder) / session_id / SESSION_FILE
+    )
+
+
+def next_step(session: AssistantSession) -> StepName | None:
+    """The first of the method's steps with no row kept; None once every step is."""
+    kept = {one.step for one in session.kept}
+    return next((step for step in STEPS[session.mode] if step not in kept), None)
+
+
+def keep(session: AssistantSession, row: Row) -> AssistantSession:
+    """`session` with `row` kept at its next step. ValueError once every step is kept."""
+    step = next_step(session)
+    if step is None:
+        raise ValueError("Every step's row is kept: go back to a step to choose it again.")
+    return session.replace(kept=(*session.kept, Kept(step=step, row=row)))
+
+
+def back(session: AssistantSession, step: StepName) -> AssistantSession:
+    """`session` back at `step`: its row and those of every later step dropped, with the line's
+    run and what was fixed on its picks. ValueError for a step not the method's."""
+    steps = STEPS[session.mode]
+    if step not in steps:
+        raise ValueError(f"{step} is no step of a {session.mode} line: one of {', '.join(steps)}.")
+    later = steps[steps.index(step) :]
+    return session.replace(
+        kept=tuple(one for one in session.kept if one.step not in later),
+        run=None,
+        fixes=(),
+        left_out_m=(),
+    )
+
+
+def give(session: AssistantSession, settings: Mapping[str, object]) -> AssistantSession:
+    """`session` with `settings` (with_settings' names) given, over every row. ValueError, every
+    problem on a line of its own, for a setting sigpipe refuses."""
+    given = {**session.given, **settings}
+    with_settings(session.mode, settings_of(session.replace(given=given)))
+    return session.replace(given=given)
+
+
+def keep_records(session: AssistantSession, names: Sequence[str]) -> AssistantSession:
+    """`session` with the records `names` kept though the cleaning left them out. ValueError for
+    a name the cleaning did not leave out, saying which it did."""
+    refused = [name for name in names if name not in session.records_left_out]
+    if refused:
+        left_out = ", ".join(session.records_left_out) or "none"
+        raise ValueError(
+            f"The cleaning did not leave out {', '.join(refused)}; it left out: {left_out}."
+        )
+    return session.replace(records_kept=tuple(sorted({*session.records_kept, *names})))
+
+
+def settings_of(session: AssistantSession, row: Row | None = None) -> dict[str, object]:
+    """The settings of `session`'s line: the kept rows', `row`'s, then those given over them."""
+    settings: dict[str, object] = {}
+    for one in session.kept:
+        settings |= one.row.settings
+    if row is not None:
+        settings |= row.settings
+    return settings | session.given
+
+
+def processing(session: AssistantSession, row: Row | None = None) -> LineProcessing:
+    """The processing of `session`'s line: the method's preset with the kept rows' settings,
+    `row`'s and those given; a step not kept yet, the preset's."""
+    return with_settings(session.mode, settings_of(session, row)).processing
+
+
+def advance(session: AssistantSession, line: LineFacts) -> AssistantSession:
+    """`session` with each next step that has a single row on `line` kept without asking."""
+    while (step := next_step(session)) is not None:
+        found = rows(step, line, settings_of(session))
+        if len(found) != 1:
+            break
+        session = keep(session, found[0])
+    return session
+
+
+def set_places(session: AssistantSession, line: LineFacts) -> tuple[float, ...]:
+    """The places of `session`'s next set on `line`: the window lengths' at the shortest length's
+    places (a longer window that does not fit one, hatched there); every later set's at the kept
+    length's."""
+    if next_step(session) == "window_length":
+        shortest = rows("window_length", line, settings_of(session))[0]
+        count = shortest.settings[RECEIVER_COUNT_SETTING]
+    else:
+        count = processing(session).windowing.receiver_count
+    assert isinstance(count, int)
+    return places(line, count, session.place_count)
+
+
+def _session_ids(folder: Path) -> list[str]:
+    """The ids of the sessions in `folder`."""
+    if not folder.is_dir():
+        return []
+    return [path.name for path in folder.iterdir() if path.name.isdigit()]
