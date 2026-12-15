@@ -88,7 +88,8 @@ It works in PAC's folders, which PAC sets: `PACO_RECORDS_DIR` (the field profile
 `PACO_MODELING_DIR` (the Modeling app's drawings, their records the synthetic profiles),
 `PACO_PROCESSING_DIR` (the runs) and `PACO_SILEX_MODELS_DIR` (the Silex models a site imported);
 `/data/records`, `/data/modeling`, `/data/processing` and `/data/silex_models` by default.
-`PACO_WORKERS` (1 by default) is the processes a run takes. `PACO_GUIDE_FILE` names PAC's user
+`PACO_WORKERS` is the processes a job takes: by default the cores less one, at most as many as half
+the memory holds at 1 GB each (a container's limits counted). `PACO_GUIDE_FILE` names PAC's user
 guide (a `## ` section a page), which `guide` reads: PAC sets it to its own; none by default.
 
 ## Docker

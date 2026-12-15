@@ -7,7 +7,7 @@ import pytest
 from pydantic import ValidationError
 
 from paco import server
-from paco.settings import Settings
+from paco.settings import Settings, default_workers
 
 
 def test_host_checks_follow_the_allowed_hosts() -> None:
@@ -46,7 +46,7 @@ def test_the_server_works_in_pacs_folders_as_its_image_holds_them(
     assert settings.modeling_dir == Path("/data/modeling")
     assert settings.processing_dir == Path("/data/processing")
     assert settings.silex_models_dir == Path("/data/silex_models")
-    assert settings.workers == 1
+    assert settings.workers == default_workers()  # the machine's
     # PAC sets them for its own folders.
     monkeypatch.setenv("PACO_PROCESSING_DIR", "/elsewhere/processing")
     monkeypatch.setenv("PACO_WORKERS", "4")

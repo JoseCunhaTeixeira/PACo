@@ -1,0 +1,311 @@
+"""A set: a step's rows imaged at the same places along the line (make_set), each picture the image's
+area alone, as PAC draws a dispersion image (draw_picture), PAC drawing the frames, ticks and
+captions. Nothing is made twice: a records' processing's records are preprocessed and cleaned once
+(records/<key>/), and a row's picture at a place drawn once (pictures/<key>.png and its .json),
+each under the SHA-256 of what makes it."""
+
+import hashlib
+import json
+import math
+import shutil
+import threading
+from collections.abc import Callable, Collection, Sequence
+from pathlib import Path
+
+import numpy as np
+from matplotlib import colormaps
+from matplotlib.image import imsave
+from sigpipe.algorithms.acquisition.windowing import build_windows
+from sigpipe.applications.line import folder as line_folder
+from sigpipe.applications.line.measuring import image_band
+from sigpipe.applications.line.processing import LineProcessing, check_line
+from sigpipe.objects.acquisition.profile import Profile
+from sigpipe.objects.acquisition.window import Window
+from sigpipe.objects.dispersion.dispersion import DispersionImage
+from sigpipe.objects.model import Model
+from sigpipe.pipelines.steps.files import Plot
+from sigpipe.running.tasks import check
+
+from paco.assistant.cleaning import Cleaned, clean_records
+from paco.assistant.imaging import image_windows
+from paco.assistant.line_run import Clean, OnProgress, Prepared, prepare_records
+from paco.assistant.steps import STEP_TITLES, LineFacts, Row, StepName
+
+# The places a set's rows are imaged at, unless the user asks for more or fewer.
+PLACE_COUNT = 12
+# A picture's largest side, pixels.
+MAX_PICTURE_PX = 320
+# The colours of PAC's dispersion images (PAC's plots/colormaps.ts), on each frequency's energies
+# scaled to their largest, squared.
+COLORMAP = "gist_stern_r"
+# In a set's folder: the records of each records' processing, the pictures, and a row's windows
+# while their pictures are drawn; in a records' folder, their cleaning.
+RECORDS_FOLDER = "records"
+PICTURES_FOLDER = "pictures"
+WINDOWS_FOLDER = "windows"
+CLEANED_FILE = "cleaned.json"
+
+
+class Picture(Model):
+    """A window's image drawn alone: its PNG (`file`, in the set's folder), the window's middle
+    (`xmid_m`), and the image's grid it spans, its first and last frequencies and velocities."""
+
+    file: str
+    xmid_m: float
+    min_frequency_hz: float
+    max_frequency_hz: float
+    min_velocity_m_per_s: float
+    max_velocity_m_per_s: float
+
+
+class SetRow(Model):
+    """A row of a set as the user sees it: its `label` and `detail` (the step's Row's) and its
+    pictures, one a place, None where its window does not fit (past the line's end, or no shot
+    within its distances) or failed."""
+
+    label: str
+    detail: str
+    pictures: tuple[Picture | None, ...]
+
+
+class ImageSet(Model):
+    """A step's rows imaged at the same places along the line (`places_m`)."""
+
+    step: StepName
+    places_m: tuple[float, ...]
+    rows: tuple[SetRow, ...]
+
+
+def places(line: LineFacts, receiver_count: int, count: int = PLACE_COUNT) -> tuple[float, ...]:
+    """`count` places along `line`, evenly spread from its first window of `receiver_count`
+    receivers to its last (sliding a receiver), each a window's middle: its middle receiver (an
+    odd count), or midway between its two middle ones; fewer where the line holds fewer windows.
+    ValueError for fewer than 2 places, or a window longer than the line."""
+    if count < 2:
+        raise ValueError(f"A set has 2 places or more, not {count}.")
+    window_count = line.receiver_count - receiver_count + 1
+    if window_count < 1:
+        raise ValueError(
+            f"A window of {receiver_count} receivers is longer than the line's "
+            f"{line.receiver_count}."
+        )
+    positions_m = line.receiver_positions_m
+    starts = sorted({round(one) for one in np.linspace(0, window_count - 1, count)})
+    middles = [start + (receiver_count - 1) / 2 for start in starts]
+    return tuple(
+        (positions_m[math.floor(middle)] + positions_m[math.ceil(middle)]) / 2 for middle in middles
+    )
+
+
+def make_set(
+    folder: Path,
+    step: StepName,
+    rows: Sequence[Row],
+    processing_of: Callable[[Row], LineProcessing],
+    places_m: Sequence[float],
+    profile: Profile,
+    profile_folder: Path,
+    *,
+    workers: int,
+    given: Collection[str] = (),
+    stop: threading.Event | None = None,
+    on_progress: OnProgress | None = None,
+) -> ImageSet:
+    """`step`'s `rows` imaged at `places_m` on `profile`'s line (its records' files in
+    `profile_folder`), on `workers` processes, into the set's `folder`. Each row's processing is
+    `processing_of` it, the usual rules applied but to the settings set (`given`, their names, and
+    the row's), its records cleaned and its trigger read as a line's run does (prepare_records),
+    without the figures; a row's window at a place is the line's window whose middle is nearest
+    it, within half a receiver spacing. What is on disk already is not made again. `on_progress`
+    is told the records preprocessed and the windows imaged, n of the set's to image; `stop`, once
+    set, stops the set (Stopped)."""
+
+    def told(stage: str) -> None:
+        if on_progress is not None:
+            on_progress(stage)
+
+    clean = _cleaner(folder, profile, profile_folder, workers, stop, told)
+    within_m = profile.receiver_spacing_m / 2 + line_folder.XMID_MARGIN_M
+    planned: list[tuple[Prepared, set[str], dict[str, Window]]] = []
+    keys: list[list[str | None]] = []  # each row's pictures' keys, a place each (None: no window)
+    for row in rows:
+        check(stop)
+        row_given = {*given, *row.settings}
+        processing = _without_figures(processing_of(row))
+        check_line(processing, profile)
+        prepared = prepare_records(processing, profile, clean, given=row_given)
+        windows = build_windows(profile, prepared.processing.windowing)
+        row_keys: list[str | None] = []
+        to_make: dict[str, Window] = {}
+        for place_m in places_m:
+            window = _nearest(windows, place_m, within_m)
+            if window is None:
+                row_keys.append(None)
+                continue
+            key = _picture_key(prepared, window)
+            row_keys.append(key)
+            if _picture(folder, key) is None:
+                to_make[key] = window
+        planned.append((prepared, row_given, to_make))
+        keys.append(row_keys)
+
+    total = sum(len(to_make) for _, _, to_make in planned)
+    title = STEP_TITLES[step].lower()
+
+    def counted(before: int) -> Callable[[int, int], None]:
+        return lambda done, _: told(f"imaging the {title} set: {before + done} of {total}")
+
+    done = 0
+    for prepared, row_given, to_make in planned:
+        if to_make:
+            _image(folder, prepared, row_given, to_make, profile, workers, stop, counted(done))
+            done += len(to_make)
+    return ImageSet(
+        step=step,
+        places_m=tuple(places_m),
+        rows=tuple(
+            SetRow(
+                label=row.label,
+                detail=row.detail,
+                pictures=tuple(None if key is None else _picture(folder, key) for key in row_keys),
+            )
+            for row, row_keys in zip(rows, keys, strict=True)
+        ),
+    )
+
+
+def draw_picture(image: DispersionImage, folder: Path, file: str, *, xmid_m: float) -> Picture:
+    """`image` drawn as PAC draws a dispersion image's area, alone (no axes, no curve): each
+    frequency's energies scaled to their largest and squared, in COLORMAP, the fastest velocity at
+    the top, at most MAX_PICTURE_PX a side (a pixel the largest of the samples it covers, so that
+    no ridge fades); saved as PNG `file` of `folder`. Its Picture, the window's middle `xmid_m`."""
+    energies = np.asarray(image.energies, dtype=np.float64)
+    largest = energies.max(axis=1, keepdims=True)
+    scaled = (energies / np.where(largest > 0, largest, 1.0)) ** 2
+    shown = _shrunk(_shrunk(scaled, axis=0), axis=1)
+    path = folder / file
+    path.parent.mkdir(parents=True, exist_ok=True)
+    imsave(path, colormaps[COLORMAP](shown.T[::-1]))
+    return Picture(
+        file=file,
+        xmid_m=xmid_m,
+        min_frequency_hz=float(image.frequencies_hz[0]),
+        max_frequency_hz=float(image.frequencies_hz[-1]),
+        min_velocity_m_per_s=float(image.velocities_m_per_s[0]),
+        max_velocity_m_per_s=float(image.velocities_m_per_s[-1]),
+    )
+
+
+def _cleaner(
+    folder: Path,
+    profile: Profile,
+    profile_folder: Path,
+    workers: int,
+    stop: threading.Event | None,
+    told: OnProgress,
+) -> Clean:
+    """prepare_records' cleaning for a set in `folder`: each records' processing's records
+    preprocessed and cleaned once, in records/<key>/, their cleaning kept beside them."""
+
+    def clean(processing: LineProcessing, reach_m: float | None) -> tuple[Path, Cleaned]:
+        key = _key(
+            profile.model_dump(mode="json"),
+            processing.records.model_dump(mode="json"),
+            image_band(processing.windows),  # the band the records' signal is measured in
+            reach_m,
+        )
+        records_folder = folder / RECORDS_FOLDER / key
+        known = records_folder / CLEANED_FILE
+        if known.exists():
+            return records_folder, Cleaned.load(known)
+        told("preprocessing the records")
+        cleaned = clean_records(
+            processing, profile, profile_folder, records_folder, workers,
+            reach_m=reach_m, stop=stop,
+        )  # fmt: skip
+        cleaned.save(known)
+        return records_folder, cleaned
+
+    return clean
+
+
+def _image(
+    folder: Path,
+    prepared: Prepared,
+    given: Collection[str],
+    to_make: dict[str, Window],
+    profile: Profile,
+    workers: int,
+    stop: threading.Event | None,
+    on_progress: Callable[[int, int], None],
+) -> None:
+    """A row's windows `to_make` (by their pictures' keys) imaged in the set's `folder`, a picture
+    drawn of each that succeeded, the windows removed after."""
+    windows_folder = folder / WINDOWS_FOLDER / _key(prepared.processing.model_dump(mode="json"))
+    try:
+        _, outcomes = image_windows(
+            prepared.processing,
+            profile,
+            list(to_make.values()),
+            prepared.records,
+            prepared.folder / line_folder.RECORDS_FOLDER,
+            windows_folder,
+            workers,
+            prepared.exclusions,
+            given=given,
+            on_progress=on_progress,
+            stop=stop,
+        )
+        succeeded = {outcome.folder for outcome in outcomes if outcome.status == "succeeded"}
+        for key, window in to_make.items():
+            window_name = line_folder.window_folder(window.xmid_m)
+            if window_name in succeeded:
+                image = line_folder.load_image(windows_folder / window_name)
+                file = f"{PICTURES_FOLDER}/{key}.png"
+                picture = draw_picture(image, folder, file, xmid_m=window.xmid_m)
+                picture.save(folder / PICTURES_FOLDER / f"{key}.json")
+    finally:
+        shutil.rmtree(windows_folder, ignore_errors=True)
+
+
+def _picture_key(prepared: Prepared, window: Window) -> str:
+    """The key of `window`'s picture with `prepared`'s processing, on its records (their key, its
+    records' folder's name)."""
+    return _key(prepared.processing.model_dump(mode="json"), window.xmid_m, prepared.folder.name)
+
+
+def _picture(folder: Path, key: str) -> Picture | None:
+    """The picture drawn under `key` in the set's `folder`; None where none is (not made yet, or
+    its window failed)."""
+    path = folder / PICTURES_FOLDER / f"{key}.json"
+    return Picture.load(path) if path.exists() else None
+
+
+def _nearest(windows: Sequence[Window], place_m: float, within_m: float) -> Window | None:
+    """The window of `windows` whose middle is nearest `place_m`, within `within_m`; None."""
+    nearest = min(windows, key=lambda window: abs(window.xmid_m - place_m), default=None)
+    if nearest is None or abs(nearest.xmid_m - place_m) > within_m:
+        return None
+    return nearest
+
+
+def _without_figures(processing: LineProcessing) -> LineProcessing:
+    """`processing` without its figures' steps: a set's windows and records are only pictured."""
+    return processing.replace(
+        records=processing.records.without(Plot), windows=processing.windows.without(Plot)
+    )
+
+
+def _key(*parts: object) -> str:
+    """The SHA-256 of `parts` (JSON's), what makes a file a set keeps."""
+    return hashlib.sha256(json.dumps(parts, sort_keys=True).encode()).hexdigest()
+
+
+def _shrunk(values: np.ndarray, *, axis: int) -> np.ndarray:
+    """`values` at most MAX_PICTURE_PX long along `axis`, each new sample the largest of those it
+    covers."""
+    count = values.shape[axis]
+    if count <= MAX_PICTURE_PX:
+        return values
+    starts = np.linspace(0, count, MAX_PICTURE_PX + 1)[:-1].round().astype(int)
+    return np.maximum.reduceat(values, starts, axis=axis)

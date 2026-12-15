@@ -1,0 +1,251 @@
+"""A set's rows imaged at the same places along the line (paco.assistant.sets): plain pictures of
+the images with their extents, a row's window that does not fit a place left empty, nothing made
+twice (the records of each records' processing, the pictures)."""
+
+from collections.abc import Callable, Mapping
+from itertools import pairwise
+from pathlib import Path
+
+import numpy as np
+import pytest
+from assistant_lines import WORKERS, Lines
+from matplotlib.image import imread
+from sigpipe.applications.line.processing import LineProcessing, ProcessingMode
+from sigpipe.io.profile_folder import read_profile
+from sigpipe.objects.acquisition.profile import Profile
+from sigpipe.objects.dispersion.dispersion import DispersionImage
+
+from paco.assistant.sets import (
+    MAX_PICTURE_PX,
+    PICTURES_FOLDER,
+    RECORDS_FOLDER,
+    ImageSet,
+    draw_picture,
+    make_set,
+    places,
+)
+from paco.assistant.settings import with_settings
+from paco.assistant.steps import Row, StepName, line_facts, rows
+
+# How far two positions may differ and be the same, m.
+MARGIN_M = 1e-6
+
+
+def _processing_of(
+    mode: ProcessingMode, kept: Mapping[str, object]
+) -> Callable[[Row], LineProcessing]:
+    """A row's processing: the mode's preset with the settings `kept` and the row's."""
+    return lambda row: with_settings(mode, {**kept, **row.settings}).processing
+
+
+def _set(
+    folder: Path,
+    line: tuple[Profile, Path],
+    step: StepName,
+    row_indices: slice,
+    place_count: int,
+    *,
+    mode: ProcessingMode = ProcessingMode.ACTIVE,
+    kept: Mapping[str, object] | None = None,
+    told: list[str] | None = None,
+) -> ImageSet:
+    """The set of `step`'s rows `row_indices` on `line` (its profile and folder), at `place_count`
+    places for the longest of them (the kept length where they set none), its progress told into
+    `told`."""
+    profile, profile_folder = line
+    kept = kept or {}
+    facts = line_facts(profile, profile_folder, mode)
+    chosen = rows(step, facts, kept)[row_indices]
+    longest = max(
+        int(str({**kept, **row.settings}.get("windowing.receiver_count", 5))) for row in chosen
+    )
+    return make_set(
+        folder,
+        step,
+        chosen,
+        _processing_of(mode, kept),
+        places(facts, longest, place_count),
+        profile,
+        profile_folder,
+        workers=WORKERS,
+        on_progress=None if told is None else told.append,
+    )
+
+
+def _stored(lines: Lines) -> tuple[Profile, Path]:
+    """The stored line's profile and folder."""
+    _, profile, folder = lines["active"]
+    return profile, folder
+
+
+def _imaged(told: list[str]) -> list[str]:
+    """What the progress told of windows imaged."""
+    return [stage for stage in told if stage.startswith("imaging")]
+
+
+def test_places_spread_evenly_on_receivers(lines: Lines) -> None:
+    _, profile, folder = lines["active"]
+    facts = line_facts(profile, folder, ProcessingMode.ACTIVE)
+
+    found = places(facts, 5)
+
+    assert len(found) == 12
+    assert all(left < right for left, right in pairwise(found))
+    assert all(
+        any(abs(place - receiver) <= MARGIN_M for receiver in facts.receiver_positions_m)
+        for place in found
+    )
+    # The first and the last windows of 5 receivers 2 m apart, from 0 m to 46 m.
+    assert (found[0], found[-1]) == (pytest.approx(4.0), pytest.approx(42.0))
+
+
+def test_fewer_than_two_places_are_refused(lines: Lines) -> None:
+    _, profile, folder = lines["active"]
+
+    with pytest.raises(ValueError, match="2"):
+        places(line_facts(profile, folder, ProcessingMode.ACTIVE), 5, count=1)
+
+
+def test_a_picture_is_the_image_alone(tmp_path: Path) -> None:
+    # 400 frequencies, 500 velocities: each frequency's energy on its fastest velocity.
+    frequencies_hz = np.linspace(5.0, 85.0, 400)
+    velocities_m_per_s = np.linspace(50.0, 1_000.0, 500)
+    energies = np.zeros((frequencies_hz.size, velocities_m_per_s.size), dtype=np.float32)
+    energies[:, -1] = 1.0
+    image = DispersionImage(
+        energies=energies,
+        frequencies_hz=frequencies_hz,
+        velocities_m_per_s=velocities_m_per_s,
+        wave_type="rayleigh",
+        velocity_type="phase",
+        acquisition=None,
+        position=None,
+    )
+
+    picture = draw_picture(image, tmp_path, "pictures/one.png", xmid_m=12.0)
+
+    pixels = imread(tmp_path / "pictures" / "one.png")
+    assert max(pixels.shape[:2]) <= MAX_PICTURE_PX
+    assert pixels.shape[:2] == (MAX_PICTURE_PX, MAX_PICTURE_PX)
+    # The fastest velocity at the top: its row the colour of the most energy, the others white.
+    assert np.all(pixels[0, :, :3] < 0.1) and np.all(pixels[-1, :, :3] > 0.9)
+    assert (picture.min_frequency_hz, picture.max_frequency_hz) == (5.0, 85.0)
+    assert (picture.min_velocity_m_per_s, picture.max_velocity_m_per_s) == (50.0, 1_000.0)
+    assert (picture.file, picture.xmid_m) == ("pictures/one.png", 12.0)
+
+
+def test_a_window_that_does_not_fit_is_left_empty(lines: Lines, tmp_path: Path) -> None:
+    _, profile, folder = lines["active"]
+    facts = line_facts(profile, folder, ProcessingMode.ACTIVE)
+    lengths = rows("window_length", facts, {})
+    shortest, longest = lengths[0], lengths[-1]  # 5 and 11 receivers
+
+    found = make_set(
+        tmp_path,
+        "window_length",
+        (shortest, longest),
+        _processing_of(ProcessingMode.ACTIVE, {}),
+        places(facts, 5, 3),
+        profile,
+        folder,
+        workers=WORKERS,
+    )
+
+    # 11 receivers centred 4 m from the line's first receiver reach past it: left empty.
+    assert [picture is None for picture in found.rows[0].pictures] == [False, False, False]
+    assert [picture is None for picture in found.rows[1].pictures] == [True, False, True]
+
+
+def test_a_set_s_pictures(lines: Lines, tmp_path: Path) -> None:
+    _, profile, folder = lines["active"]
+    facts = line_facts(profile, folder, ProcessingMode.ACTIVE)
+    chosen = [row for row in rows("window_length", facts, {}) if row.label != "7 receivers"]
+    chosen = chosen[:2]  # 5 and 9 receivers
+
+    found = make_set(
+        tmp_path,
+        "window_length",
+        chosen,
+        _processing_of(ProcessingMode.ACTIVE, {}),
+        places(facts, 9, 4),
+        profile,
+        folder,
+        workers=WORKERS,
+    )
+
+    assert found.step == "window_length" and len(found.places_m) == 4
+    assert [row.label for row in found.rows] == ["5 receivers", "9 receivers"]
+    pictures = [picture for row in found.rows for picture in row.pictures]
+    assert all(picture is not None for picture in pictures)
+    assert len(list((tmp_path / PICTURES_FOLDER).glob("*.png"))) == 8
+    for picture, place_m in zip(pictures, [*found.places_m, *found.places_m], strict=True):
+        assert picture is not None
+        assert abs(picture.xmid_m - place_m) <= MARGIN_M
+        pixels = imread(tmp_path / picture.file)
+        assert min(pixels.shape[:2]) >= 1 and max(pixels.shape[:2]) <= MAX_PICTURE_PX
+        assert 0 < picture.min_frequency_hz < picture.max_frequency_hz
+        assert 0 < picture.min_velocity_m_per_s < picture.max_velocity_m_per_s
+
+
+def test_a_picture_made_before_is_not_made_again(lines: Lines, tmp_path: Path) -> None:
+    told: list[str] = []
+    first = _set(tmp_path, _stored(lines), "window_length", slice(0, 2), 2, told=told)
+    assert _imaged(told)
+    made = {path: path.stat().st_mtime_ns for path in (tmp_path / PICTURES_FOLDER).iterdir()}
+
+    told.clear()
+    again = _set(tmp_path, _stored(lines), "window_length", slice(0, 2), 2, told=told)
+
+    assert again == first
+    assert _imaged(told) == []
+    assert {
+        path: path.stat().st_mtime_ns for path in (tmp_path / PICTURES_FOLDER).iterdir()
+    } == made
+
+
+def test_a_mute_set_processes_each_mute_s_records_once(lines: Lines, tmp_path: Path) -> None:
+    told: list[str] = []
+    found = _set(tmp_path, _stored(lines), "mute", slice(0, 5), 2, told=told)
+
+    assert len(found.rows) == 5
+    # The unmuted records (No mute's, and those every mute starts from) and the four mutes'.
+    assert len(list((tmp_path / RECORDS_FOLDER).iterdir())) == 5
+    told.clear()
+    _set(tmp_path, _stored(lines), "mute", slice(0, 5), 2, told=told)
+    assert [stage for stage in told if stage.startswith("preprocessing")] == []
+    assert len(list((tmp_path / RECORDS_FOLDER).iterdir())) == 5
+
+
+@pytest.mark.parametrize(
+    ("mode", "next_step", "next_rows"),
+    [
+        (ProcessingMode.ACTIVE, "shots_used", slice(0, 2)),
+        # 0 to 4 and 1/2 to 4 window lengths: the shot beyond the line's start within them.
+        (ProcessingMode.PASSIVE_ACTIVE, "shots_used", slice(3, 8, 4)),
+        (ProcessingMode.PASSIVE, "slicing", slice(0, 2)),
+    ],
+)
+def test_each_recipe_s_sets_are_made(
+    mode: ProcessingMode,
+    next_step: StepName,
+    next_rows: slice,
+    lines: Lines,
+    request: pytest.FixtureRequest,
+    tmp_path: Path,
+) -> None:
+    line = _stored(lines)
+    if mode == ProcessingMode.PASSIVE:
+        passive = request.getfixturevalue("test_records_dir") / "test_passive_profile"
+        line = (read_profile(passive), passive)
+    kept = {"windowing.receiver_count": 5}
+    sets: tuple[tuple[StepName, slice, Mapping[str, object]], ...] = (
+        ("window_length", slice(0, 2), {}),
+        (next_step, next_rows, kept),
+    )
+
+    for step, indices, kept_here in sets:
+        made = _set(tmp_path, line, step, indices, 2, mode=mode, kept=kept_here)
+        assert sum(picture is not None for row in made.rows for picture in row.pictures) == 4
+        told: list[str] = []
+        _set(tmp_path, line, step, indices, 2, mode=mode, kept=kept_here, told=told)
+        assert _imaged(told) == []
