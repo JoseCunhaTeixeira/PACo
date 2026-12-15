@@ -29,7 +29,7 @@ RUN = WorkflowRun(
     ),
     tried_lengths=(
         TriedLength(
-            window_receiver_count=13, windows=("xmid_12.50", "xmid_14.50"), clean=(True, False)
+            window_receiver_count=13, windows=("xmid_12.50", "xmid_14.50"), passed=(True, False)
         ),
     ),
     windows={

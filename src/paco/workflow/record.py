@@ -34,14 +34,14 @@ class Failure(Model):
 
 
 class TriedLength(Model):
-    """A window length the workflow tried, of `window_receiver_count` receivers: its `windows`
-    compared, one at each xmid every length holds (their folders in the run's
-    TRIALS_FOLDER/<window_receiver_count>/), and whether each one read `clean` there beside the other
-    lengths (paco.workflow.reading.line_verdicts), in that order."""
+    """A window length the workflow tried, of `window_receiver_count` receivers: its trial
+    `windows`, spread along the whole line (their folders in the run's
+    TRIALS_FOLDER/<window_receiver_count>/), and whether G3 `passed` each one's curve, in that
+    order."""
 
     window_receiver_count: int
     windows: tuple[str, ...]
-    clean: tuple[bool, ...]
+    passed: tuple[bool, ...]
 
 
 class WorkflowRun(Model):

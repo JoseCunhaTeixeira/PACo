@@ -31,6 +31,9 @@ type Chosen = Literal["line", "window", "shot"]
 # The steps writing a unit's files, which the run reads and PAC shows: none of their settings is
 # the user's.
 FILE_STEPS = (Save, Plot)
+# The steps PAC's pages add to a line's records where its preset has none, in the order they add
+# them: a trigger's shift, a muting, a filter.
+ADDED_STEPS: tuple[type[Step], ...] = (Shift, Mute, FilterIIR)
 # The settings the workflow fixes, left out of the schema: the waves it picks (run_line refuses
 # another).
 FIXED = frozenset({"DispersionPhaseShift.wave_type"})
@@ -108,20 +111,12 @@ def with_settings(mode: ProcessingMode, settings: Mapping[str, object]) -> Workf
             continue
         given = fields[holder]
         try:
-            if isinstance(current, type):
-                added = _inserted(processing.records, current.model_validate(given))
-                processing = processing.replace(records=added)
-            elif holder == "windowing":
-                processing = processing.replace(windowing=_set(processing.windowing, given))
-            elif holder == "prior":
+            if holder == "prior":
                 prior = _set(prior, given)
             elif holder == "sampling":
                 sampling = _set(sampling, given)
             else:
-                processing = processing.replace(
-                    records=_set_steps(processing.records, holder, given),
-                    windows=_set_steps(processing.windows, holder, given),
-                )
+                processing = _applied(processing, holder, given)
         except ValidationError as error:
             problems += explain_errors(error, _kind(current), holder)
     if problems:
@@ -135,6 +130,41 @@ def with_settings(mode: ProcessingMode, settings: Mapping[str, object]) -> Workf
         sampling=sampling,
         given={name: _text(value) for name, value in settings.items()},
     )
+
+
+def applied(processing: LineProcessing, settings: Mapping[str, object]) -> LineProcessing:
+    """`processing` with the line's `settings` ("<holder>.<field>": value): its windowing's, those
+    of each of its steps of a kind, a step PAC's pages add (ADDED_STEPS) inserted where they add
+    it when it holds none, in their order. ValidationError for a value sigpipe refuses, ValueError
+    for a holder it has none of."""
+    fields: dict[str, dict[str, object]] = {}
+    for name, value in settings.items():
+        holder, _, field = name.partition(".")
+        fields.setdefault(holder, {})[field] = value
+    added = [kind.__name__ for kind in ADDED_STEPS]
+    for holder in sorted(fields, key=lambda one: added.index(one) if one in added else -1):
+        processing = _applied(processing, holder, fields[holder])
+    return processing
+
+
+def _applied(
+    processing: LineProcessing, holder: str, given: Mapping[str, object]
+) -> LineProcessing:
+    """`processing` with the fields `given` of `holder`: its windowing's, each of its steps of that
+    kind, or the step PAC's pages add (ADDED_STEPS) inserted where they add it, when it holds none
+    (ValidationError for a value sigpipe refuses, ValueError for another holder)."""
+    if holder == "windowing":
+        return processing.replace(windowing=_set(processing.windowing, given))
+    steps = (*processing.records.steps, *processing.windows.steps)
+    if any(type(step).__name__ == holder for step in steps):
+        return processing.replace(
+            records=_set_steps(processing.records, holder, given),
+            windows=_set_steps(processing.windows, holder, given),
+        )
+    kind = next((one for one in ADDED_STEPS if one.__name__ == holder), None)
+    if kind is None:
+        raise ValueError(f"{holder}: the line's processing has no such step.")
+    return processing.replace(records=_inserted(processing.records, kind.model_validate(given)))
 
 
 def settings_schema(mode: ProcessingMode) -> dict[str, dict[str, object]]:
@@ -202,7 +232,7 @@ def _holders(mode: ProcessingMode) -> dict[str, Model | type[Step]]:
             holders.setdefault(type(step).__name__, step)
     # PAC's pages offer a trigger's shift and a muting where the records are shots, a filter in
     # every mode.
-    added = (FilterIIR,) if mode == ProcessingMode.PASSIVE else (Shift, Mute, FilterIIR)
+    added = (FilterIIR,) if mode == ProcessingMode.PASSIVE else ADDED_STEPS
     for kind in added:
         holders.setdefault(kind.__name__, kind)
     return holders | {"prior": inversion.PRIOR, "sampling": inversion.SAMPLING}

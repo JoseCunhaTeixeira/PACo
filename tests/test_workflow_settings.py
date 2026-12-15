@@ -10,7 +10,14 @@ from sigpipe.pipelines.steps.records import FilterIIR, Mute, Shift
 
 from paco.presets import preset
 from paco.workflow.run import CHOSEN
-from paco.workflow.settings import CHOSEN_AT, FIXED, in_receivers, settings_schema, with_settings
+from paco.workflow.settings import (
+    CHOSEN_AT,
+    FIXED,
+    applied,
+    in_receivers,
+    settings_schema,
+    with_settings,
+)
 
 
 def test_settings_apply_to_the_preset_for_the_whole_line() -> None:
@@ -59,6 +66,31 @@ def test_a_shift_a_mute_and_a_filter_go_where_pacs_pages_put_them() -> None:
     assert chosen.processing.records.first(FilterIIR) == FilterIIR(max_frequency_hz=80)
     # None given, the preset as it is: no shift, no muting.
     assert with_settings(ProcessingMode.ACTIVE, {}).processing == preset(ProcessingMode.ACTIVE)
+
+
+def test_the_workflows_changes_apply_to_a_lines_processing_as_flat_settings() -> None:
+    processing = preset(ProcessingMode.ACTIVE)
+    changed = applied(
+        processing,
+        {
+            "Mute.min_velocity_m_per_s": 145.9,
+            "Shift.trigger_time_s": None,
+            "windowing.receiver_count": 17,
+            "DispersionPhaseShift.max_velocity_m_per_s": 900.0,
+        },
+    )
+
+    assert changed.windowing.receiver_count == 17
+    imaging = changed.windows.first(DispersionPhaseShift)
+    assert imaging is not None and imaging.max_velocity_m_per_s == pytest.approx(900)
+    # The steps the line holds none of where PAC's pages put them: the shift first, the mute
+    # just before the first Save.
+    kinds = [type(step).__name__ for step in changed.records.steps]
+    assert kinds[0] == "Shift" and kinds[kinds.index("Save") - 1] == "Mute"
+    assert changed.records.first(Shift) == Shift(trigger_time_s=None)
+    assert changed.records.first(Mute) == Mute(min_velocity_m_per_s=145.9)
+    # The processing given stays as it was.
+    assert processing == preset(ProcessingMode.ACTIVE)
 
 
 def test_every_setting_refused_is_said_on_a_line_of_its_own() -> None:
