@@ -31,10 +31,13 @@ def test_trial_windows_reach_both_ends_of_the_line() -> None:
     assert trial_indices(0, 27) == []
 
 
-def test_the_ladder_tries_the_lengths_shorter_than_the_line() -> None:
-    assert ladder(24) == (5, 7, 9, 11, 13, 15, 17, 21)
-    # A line of the shortest rung's receivers, or shorter: the whole line.
-    assert ladder(5) == (5,)
+def test_the_ladder_offers_the_lengths_up_to_half_the_line() -> None:
+    # Longer windows lose the lateral detail the line was shot for.
+    assert ladder(96) == (5, 7, 9, 11, 13, 15, 17, 21, 25, 33, 41, 47)
+    assert ladder(48) == (5, 7, 9, 11, 13, 15, 17, 21)
+    assert ladder(24) == (5, 7, 9, 11)
+    # A line too short for any: the shortest that fits it, else the whole line.
+    assert ladder(8) == (5,)
     assert ladder(4) == (4,)
 
 

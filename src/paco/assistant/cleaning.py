@@ -45,7 +45,6 @@ from sigpipe.objects.measures.limits import SignalLimits
 from sigpipe.objects.measures.report import Measure, SignalReport
 from sigpipe.objects.model import Model
 from sigpipe.objects.records.stream import Stream
-from sigpipe.pipelines.steps.records import Mute
 
 GATE = "G1"
 # The unit of a result on the whole line.
@@ -370,19 +369,6 @@ def judge_receivers(
         )
     # The receivers left out, the line's records stand.
     return GateResult(gate=GATE, unit=LINE, verdict="pass", measures=(measure,), flags=tuple(flags))
-
-
-def mute_settings(mute: Mute) -> dict[str, float | None]:
-    """A mute's velocities, pulse and taper as flat settings (Mute.<field>)."""
-    return {
-        f"Mute.{name}": getattr(mute, name)
-        for name in (
-            "min_velocity_m_per_s",
-            "max_velocity_m_per_s",
-            "pulse_duration_s",
-            "taper_sample_count",
-        )
-    }
 
 
 def _traces_at(stream: Stream, traces: Sequence[int]) -> str:

@@ -12,7 +12,7 @@ from sigpipe.objects.acquisition.profile import Profile
 from sigpipe.objects.acquisition.window import Exclusions, Window, Windowing
 
 from paco.synthetic.reading import RidgeReading
-from paco.synthetic.windows import at_xmid, ladder, passive_active_range, window_range
+from paco.synthetic.windows import at_xmid, passive_active_range, window_range
 
 # A ridge whose longest wavelength is 60 m (300 m/s at 5 Hz): a nearest shot 30 m from the middle.
 READ = RidgeReading(
@@ -33,17 +33,6 @@ def test_a_windows_reading_is_found_from_the_xmid_its_folder_holds() -> None:
     read_back_m = xmid_of(window_folder(xmid_m))
     assert at_xmid({read_back_m: READ}, xmid_m) is READ
     assert at_xmid({read_back_m + 0.01: READ}, xmid_m) is None
-
-
-def test_a_line_tries_the_ladders_lengths_up_to_half_its_receivers() -> None:
-    # Longer windows lose the lateral detail the line was shot for; a line too short for any
-    # takes the shortest that fits it.
-    window_receiver_counts = (5, 7, 9, 11, 13, 15, 17, 21, 25, 33, 41, 47)
-    assert ladder(window_receiver_counts, 96) == window_receiver_counts
-    assert ladder(window_receiver_counts, 48) == (5, 7, 9, 11, 13, 15, 17, 21)
-    assert ladder(window_receiver_counts, 24) == (5, 7, 9, 11)
-    assert ladder(window_receiver_counts, 8) == (5,)
-    assert ladder(window_receiver_counts, 4) == ()
 
 
 def _window(test_records_dir: Path) -> tuple[Profile, Window]:

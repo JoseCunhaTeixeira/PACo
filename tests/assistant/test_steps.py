@@ -1,0 +1,240 @@
+"""The assistant's steps, in the order of PAC's Computing page, and each step's rows: the values a
+set shows (rows), or those the user types (own_rows)."""
+
+import pytest
+from assistant_lines import Lines
+from sigpipe.applications.line.processing import ProcessingMode
+from sigpipe.objects.records.cone import Cone
+
+from paco.assistant.muting import mute_candidates, mute_settings
+from paco.assistant.steps import STEP_TITLES, STEPS, LineFacts, line_facts, own_rows, rows
+
+# The receivers' spacing of the lines below, m; a line's cone; its records' sampling, Hz.
+SPACING_M = 1.5
+CONE = Cone(
+    min_velocity_m_per_s=100.0,
+    median_velocity_m_per_s=200.0,
+    max_velocity_m_per_s=400.0,
+    trace_count=50,
+)
+SAMPLING_HZ = 1_000.0
+# The window length kept: 13 receivers, 18 m.
+KEPT = {"windowing.receiver_count": 13}
+KEPT_LENGTH_M = 18.0
+# How far two distances or durations may differ and be the same, m or s.
+MARGIN = 1e-9
+
+
+def _line(receiver_count: int = 96, mode: ProcessingMode = ProcessingMode.ACTIVE) -> LineFacts:
+    """A line of `receiver_count` receivers SPACING_M apart, processed in `mode`: shot along its
+    length, its farthest shot 160 m from a receiver, its cone CONE (a passive line: neither)."""
+    passive = mode == ProcessingMode.PASSIVE
+    return LineFacts(
+        mode=mode,
+        receiver_count=receiver_count,
+        receiver_spacing_m=SPACING_M,
+        receiver_positions_m=tuple(SPACING_M * index for index in range(receiver_count)),
+        survey_reach_m=None if passive else 160.0,
+        cone=None if passive else CONE,
+        sampling_frequency_hz=SAMPLING_HZ,
+        shortest_record_s=60.0,
+    )
+
+
+def _setting(row_settings: dict[str, object], name: str) -> float | None:
+    value = row_settings[name]
+    assert value is None or isinstance(value, float)
+    return value
+
+
+def test_each_method_s_steps_follow_pac_s_page() -> None:
+    assert STEPS == {
+        ProcessingMode.ACTIVE: ("window_length", "shots_used", "mute", "image_stacking"),
+        ProcessingMode.PASSIVE_ACTIVE: (
+            "window_length",
+            "shots_used",
+            "mute",
+            "correlation_stacking",
+        ),
+        ProcessingMode.PASSIVE: (
+            "window_length",
+            "slicing",
+            "segment_selection",
+            "whitening",
+            "normalization",
+            "correlation_stacking",
+        ),
+    }
+    assert STEP_TITLES == {
+        "window_length": "Window length",
+        "shots_used": "Shots used",
+        "mute": "Mute",
+        "image_stacking": "Image stacking",
+        "correlation_stacking": "Correlation stacking",
+        "slicing": "Slicing",
+        "segment_selection": "Segment selection",
+        "whitening": "Whitening",
+        "normalization": "Normalization",
+    }
+
+
+def test_the_window_length_rows_are_the_ladder_up_to_half_the_line() -> None:
+    found = rows("window_length", _line(96), {})
+
+    counts = (5, 7, 9, 11, 13, 15, 17, 21, 25, 33, 41, 47)
+    assert [row.label for row in found] == [f"{count} receivers" for count in counts]
+    assert found[0].detail == "6 m" and found[-1].detail == "69 m"
+    assert [row.settings for row in found] == [
+        {"windowing.receiver_count": count} for count in counts
+    ]
+
+
+def test_a_line_too_short_for_two_lengths_has_one_row() -> None:
+    (row,) = rows("window_length", _line(9), {})
+
+    assert row.settings == {"windowing.receiver_count": 5}
+
+
+def test_active_shots_used_rows() -> None:
+    found = rows("shots_used", _line(), KEPT)
+
+    assert len(found) == 15
+    # The first: each place's own reach (the usual rule), no nearest shot.
+    assert "windowing.max_distance_m" not in found[0].settings
+    assert found[0].settings["windowing.min_distance_m"] is None
+    farthest = {
+        _setting(row.settings, "windowing.max_distance_m")
+        for row in found
+        if "windowing.max_distance_m" in row.settings
+    }
+    assert sorted(one for one in farthest if one is not None) == pytest.approx(
+        [20.0, 40.0, 80.0, 160.0], abs=MARGIN
+    )
+    nearest = [_setting(row.settings, "windowing.min_distance_m") for row in found[:3]]
+    assert nearest[0] is None
+    assert nearest[1:] == pytest.approx([KEPT_LENGTH_M / 2, KEPT_LENGTH_M], abs=MARGIN)
+    assert len({row.label for row in found}) == len(found)
+
+
+def test_passive_active_shots_used_rows() -> None:
+    found = rows("shots_used", _line(mode=ProcessingMode.PASSIVE_ACTIVE), KEPT)
+
+    assert len(found) == 11
+    ranges = [
+        (
+            _setting(row.settings, "windowing.min_distance_m") or 0.0,
+            _setting(row.settings, "windowing.max_distance_m"),
+        )
+        for row in found
+    ]
+    assert all(far is not None and near < far for near, far in ranges)
+    # The usual one: shots 1 to 2 window lengths from the window's middle.
+    assert any(
+        far is not None
+        and abs(near - KEPT_LENGTH_M) <= MARGIN
+        and abs(far - 2 * KEPT_LENGTH_M) <= MARGIN
+        for near, far in ranges
+    )
+
+
+def test_mute_rows() -> None:
+    found = rows("mute", _line(), KEPT)
+
+    assert [row.label for row in found] == [
+        "No mute",
+        "Standard",
+        "Wider cone",
+        "Cone",
+        "Tight cone",
+    ]
+    candidates = list(mute_candidates(CONE, SAMPLING_HZ).values())
+    assert found[0].settings == {} and candidates[0] is None
+    for row, mute in zip(found[1:], candidates[1:], strict=True):
+        assert mute is not None and row.settings == mute_settings(mute)
+    standard = found[1].settings
+    assert (standard["Mute.min_velocity_m_per_s"], standard["Mute.max_velocity_m_per_s"]) == (
+        80.0,
+        1_500.0,
+    )
+
+
+def test_a_line_without_a_cone_offers_no_cone_mutes() -> None:
+    line = _line().replace(cone=None)
+
+    assert [row.label for row in rows("mute", line, KEPT)] == ["No mute", "Standard"]
+
+
+def test_stacking_rows() -> None:
+    images = rows("image_stacking", _line(), KEPT)
+    correlations = rows("correlation_stacking", _line(mode=ProcessingMode.PASSIVE_ACTIVE), KEPT)
+
+    assert [row.settings for row in images] == [
+        {"image_stacking": kind}
+        for kind in ("StackImagesLinear", "StackImagesRoot", "StackImagesRidgeEntropy")
+    ]
+    assert [row.settings for row in correlations] == [
+        {"correlation_stacking": kind}
+        for kind in ("StackPhaseWeighted", "StackLinear", "StackRoot")
+    ]
+
+
+def test_passive_rows() -> None:
+    line = _line(mode=ProcessingMode.PASSIVE)
+
+    slicing = rows("slicing", line, KEPT)
+    # The slowest wave, 80 m/s, crossing the window: to the hundredth of a second.
+    durations_s = [round(crossings * KEPT_LENGTH_M / 80.0, 2) for crossings in (3, 5, 7, 10, 15)]
+    assert [row.settings["SliceSegments.segment_duration_s"] for row in slicing] == pytest.approx(
+        durations_s, abs=MARGIN
+    )
+    assert all(
+        row.settings["SliceSegments.segment_step_s"]
+        == row.settings["SliceSegments.segment_duration_s"]
+        for row in slicing
+    )
+    selection = rows("segment_selection", line, KEPT)
+    assert [row.settings for row in selection] == [
+        {"segment_selection": None},
+        *({"SelectionFK.threshold": threshold} for threshold in (0.05, 0.1, 0.2, 0.3, 0.4)),
+    ]
+    assert [row.settings for row in rows("whitening", line, KEPT)] == [
+        {"whitening": None},
+        {"whitening": "WhitenOnebit"},
+        {"whitening": "WhitenOnebitApodized"},
+    ]
+    assert [row.settings for row in rows("normalization", line, KEPT)] == [
+        {"normalization": None},
+        {"normalization": "NormalizeOnebit"},
+    ]
+
+
+def test_own_values() -> None:
+    line = _line(96)
+
+    found = own_rows("window_length", [19, 23], line, {})
+    assert [row.label for row in found] == ["19 receivers", "23 receivers"]
+    # Outside what fits: refused, saying what fits.
+    with pytest.raises(ValueError, match="48"):
+        own_rows("window_length", [200], line, {})
+    with pytest.raises(ValueError, match="No mute, Standard, Wider cone, Cone, Tight cone"):
+        own_rows("mute", ["Narrow"], line, KEPT)
+    # A mute named as its row is, whatever the case.
+    assert own_rows("mute", ["cone"], line, KEPT) == rows("mute", line, KEPT)[3:4]
+
+
+def test_a_line_s_facts_are_read_from_its_profile(lines: Lines) -> None:
+    _, profile, folder = lines["active"]
+
+    facts = line_facts(profile, folder, ProcessingMode.ACTIVE)
+
+    # 24 receivers 2 m apart from 0 m, shots from -20 m to 56 m: the farthest 66 m from a receiver.
+    assert (facts.receiver_count, facts.receiver_spacing_m) == (24, pytest.approx(2.0))
+    assert facts.receiver_positions_m == pytest.approx([2.0 * index for index in range(24)])
+    assert facts.survey_reach_m == pytest.approx(66.0)
+    assert facts.cone is not None
+    assert facts.cone.min_velocity_m_per_s < facts.cone.max_velocity_m_per_s
+    assert facts.sampling_frequency_hz == pytest.approx(500.0)
+    assert facts.shortest_record_s == min(record.duration_s for record in profile.records)
+    # A passive processing reads no shots.
+    passive = line_facts(profile, folder, ProcessingMode.PASSIVE)
+    assert (passive.survey_reach_m, passive.cone) == (None, None)

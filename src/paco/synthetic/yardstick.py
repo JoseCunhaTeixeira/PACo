@@ -3,7 +3,7 @@ scored by the truth (scoring.ridge_error), and code's choices scored against it.
 
 A line's windows are compared at the xmids every length of the ladder holds (those of its longest
 length, each length's window there the one paco.synthetic.windows.at_xmid finds; the lengths the
-workflow tries, paco.synthetic.windows.ladder: up to half the line's receivers), so that no length
+workflow tries, paco.assistant.line.ladder: up to half the line's receivers), so that no length
 is favoured by the number of its windows, every `sample`-th of them:
 - each length's image at each xmid, with every shot off the window out to the line's reach
   (sigpipe's snr_reach) and PAC's stacking; the best single length the one whose mean error is the
@@ -47,7 +47,7 @@ from sigpipe.pipelines.pipeline import Pipeline
 from sigpipe.pipelines.steps.dispersion import DispersionPhaseShift
 from sigpipe.pipelines.steps.files import Plot, Save
 
-from paco.assistant.line import WINDOW_RECEIVER_COUNTS
+from paco.assistant.line import ladder
 from paco.presets import preset
 from paco.synthetic import scoring
 from paco.synthetic.images import ACTIVE_STACKINGS, Stacking, WindowImage, window_image
@@ -56,7 +56,6 @@ from paco.synthetic.lines import MadeLine, read_line, source_band_hz
 from paco.synthetic.reading import RidgeReading, choose_line_length, read_ridge
 from paco.synthetic.windows import (
     at_xmid,
-    ladder,
     passive_active_range,
     window_range,
     with_shot_range,
@@ -165,7 +164,7 @@ def _prepared(folder: Path) -> _Line:
         is not None
     }
     reach_m = line_reach(list(measured.values()), limits, span_m)
-    shortest = ladder(WINDOW_RECEIVER_COUNTS, receiver_x_m.size)[0]
+    shortest = ladder(receiver_x_m.size)[0]
     probe_frequencies_hz = np.linspace(band_hz[0], band_hz[1], 6)
     under_m_per_s = np.concatenate(
         [
@@ -317,7 +316,7 @@ def yardstick(folder: Path, sample: int = 1) -> LineYardstick:
     """The yardstick of the line made in `folder`, every `sample`-th of the xmids every length
     holds (the module says how)."""
     line = _prepared(folder)
-    window_receiver_counts = ladder(WINDOW_RECEIVER_COUNTS, line.receiver_x_m.size)
+    window_receiver_counts = ladder(line.receiver_x_m.size)
     longest = build_windows(line.made.profile, Windowing(receiver_count=window_receiver_counts[-1]))
     xmids_m = tuple(sorted(window.xmid_m for window in longest))[::sample]
     windows_by_count = {

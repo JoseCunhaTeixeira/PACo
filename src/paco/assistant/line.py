@@ -1,5 +1,5 @@
 """The usual rules of a line's windows, which the user is never asked unless they ask: the window
-lengths the line offers (the ladder, up to the line), the windows' farthest shot at the line's
+lengths the line offers (the ladder, up to half the line), the windows' farthest shot at the line's
 reach, the images' band within the band G1 found usable in the records, each window's velocity
 grid raised where its ridge peaks on the grid's edge, and mode 0 as the tracker picks it."""
 
@@ -36,7 +36,7 @@ GRID_WIDENING = 1.5
 IMAGE = ImageLimits()
 # The tracker's settings: sigpipe's, as PAC's Auto-pick picks.
 PICKING = Picking()
-WINDOW_RECEIVER_COUNT_SETTING = "windowing.receiver_count"
+MIN_DISTANCE_SETTING = "windowing.min_distance_m"
 MAX_DISTANCE_SETTING = "windowing.max_distance_m"
 MIN_FREQUENCY_SETTING = "DispersionPhaseShift.min_frequency_hz"
 MAX_FREQUENCY_SETTING = "DispersionPhaseShift.max_frequency_hz"
@@ -46,10 +46,12 @@ MAX_VELOCITY_SETTING = "DispersionPhaseShift.max_velocity_m_per_s"
 
 def ladder(line_receiver_count: int) -> tuple[int, ...]:
     """The window lengths of WINDOW_RECEIVER_COUNTS a line of `line_receiver_count` receivers
-    tries, shortest first: those shorter than the line; a line no longer than the shortest, the
-    whole line (sigpipe's windowing refuses a window too short to image)."""
-    shorter = tuple(count for count in WINDOW_RECEIVER_COUNTS if count < line_receiver_count)
-    return shorter or (line_receiver_count,)
+    offers, shortest first: those up to half its receivers, longer ones losing the lateral detail
+    the line was shot for; a line too short for any, the shortest that fits it, else the whole
+    line."""
+    fits = [count for count in WINDOW_RECEIVER_COUNTS if count <= line_receiver_count]
+    half = tuple(count for count in fits if count <= line_receiver_count // 2)
+    return half or tuple(fits[:1]) or (line_receiver_count,)
 
 
 def trial_indices(window_count: int, trial_count: int) -> list[int]:

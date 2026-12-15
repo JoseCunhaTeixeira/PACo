@@ -184,3 +184,47 @@ def test_the_settings_offer_the_window_in_metres() -> None:
     entry = settings_schema(ProcessingMode.ACTIVE)["windowing.length_m"]
 
     assert (entry["type"], entry["preset"], entry["chosen"]) == ("number", None, "line")
+
+
+def test_a_step_s_kind_is_set_by_the_step_s_name_in_the_place_of_the_preset_s() -> None:
+    preset_kinds = [type(step).__name__ for step in preset(ProcessingMode.ACTIVE).windows.steps]
+
+    root = with_settings(ProcessingMode.ACTIVE, {"image_stacking": "StackImagesRoot"})
+
+    assert [type(step).__name__ for step in root.processing.windows.steps] == [
+        "StackImagesRoot" if kind == "StackImagesLinear" else kind for kind in preset_kinds
+    ]
+    # None: the step left out.
+    passive = with_settings(
+        ProcessingMode.PASSIVE,
+        {"whitening": None, "normalization": None, "segment_selection": None},
+    )
+    kinds = {type(step).__name__ for step in passive.processing.windows.steps}
+    assert not kinds & {"WhitenOnebit", "NormalizeOnebit", "SelectionFK"}
+    assert passive.given == {
+        "whitening": "null",
+        "normalization": "null",
+        "segment_selection": "null",
+    }
+
+
+def test_a_kind_not_the_step_s_is_refused_naming_the_step_s() -> None:
+    with pytest.raises(ValueError) as refused:
+        with_settings(
+            ProcessingMode.ACTIVE, {"image_stacking": "StackRoot", "whitening": "WhitenOnebit"}
+        )
+
+    assert str(refused.value).splitlines()[1:] == [
+        "- image_stacking: StackRoot is no image stacking; one of StackImagesLinear, "
+        "StackImagesRoot, StackImagesRidgeEntropy.",
+        "- whitening: the active processing has no whitening step.",
+    ]
+
+
+def test_the_schema_says_each_step_s_kinds() -> None:
+    whitening = settings_schema(ProcessingMode.PASSIVE)["whitening"]
+
+    assert whitening["enum"] == ["WhitenOnebit", "WhitenOnebitApodized", None]
+    assert whitening["preset"] == "WhitenOnebit" and whitening["chosen"] == "line"
+    assert "whitening" not in settings_schema(ProcessingMode.ACTIVE)
+    assert settings_schema(ProcessingMode.ACTIVE)["image_stacking"]["preset"] == "StackImagesLinear"

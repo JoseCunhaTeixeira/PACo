@@ -1,5 +1,5 @@
 """The shot ranges and window lengths step 1's yardstick compares (paco.synthetic.yardstick), as
-step 1 of the fresh workflow set them: the lengths up to half the line's receivers, a window's own
+step 1 of the fresh workflow set them (the lengths, paco.assistant.line.ladder), a window's own
 shot range from its image's reading (paco.synthetic.reading) and its own traces' reach, a
 passive-active window's shots one to two window lengths away."""
 
@@ -21,14 +21,6 @@ def at_xmid[T](by_xmid: Mapping[float, T], xmid_m: float) -> T | None:
     return next(
         (value for key_m, value in by_xmid.items() if abs(key_m - xmid_m) <= XMID_MARGIN_M), None
     )
-
-
-def ladder(window_receiver_counts: Sequence[int], line_receiver_count: int) -> tuple[int, ...]:
-    """The window lengths of `window_receiver_counts` a line of `line_receiver_count` receivers
-    tries, shortest first: those up to half its receivers, longer ones losing the lateral detail
-    the line was shot for; a line too short for any, the shortest that fits it."""
-    fits = sorted(count for count in window_receiver_counts if count <= line_receiver_count)
-    return tuple(count for count in fits if count <= line_receiver_count // 2) or tuple(fits[:1])
 
 
 def with_shot_range(

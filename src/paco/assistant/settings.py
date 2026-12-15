@@ -2,9 +2,11 @@
 mapping "<holder>.<field>": value, the holder the line's windowing (windowing), a step of the
 mode's preset by its kind (DispersionPhaseShift) or one PAC's pages add to the records where the
 preset has none (Shift, Mute, FilterIIR), the inversion's prior (prior: FreeLayers) or its
-sampling (sampling); the rows a user keeps and the settings they give alike. with_settings applies
-them to the mode's preset, each kept for the whole line; settings_schema says what each takes, its
-preset value and, where the assistant asks it or a usual rule sets it unless it is given, where."""
+sampling (sampling); and a step's kind by the step's name (KIND_CHOICES: "image_stacking":
+"StackImagesRoot"; None leaves the step out); the rows a user keeps and the settings they give
+alike. with_settings applies them to the mode's preset, each kept for the whole line;
+settings_schema says what each takes, its preset value and, where the assistant asks it or a usual
+rule sets it unless it is given, where."""
 
 import json
 from collections.abc import Collection, Mapping
@@ -18,8 +20,24 @@ from sigpipe.objects.inversion.inversion import FreeLayers, Sampling
 from sigpipe.objects.model import Model
 from sigpipe.pipelines.pipeline import Pipeline, SigpipeStep
 from sigpipe.pipelines.step import Step
+from sigpipe.pipelines.steps.dispersion import (
+    StackImagesLinear,
+    StackImagesRidgeEntropy,
+    StackImagesRoot,
+)
 from sigpipe.pipelines.steps.files import Plot, Save
-from sigpipe.pipelines.steps.records import FilterIIR, Mute, Shift
+from sigpipe.pipelines.steps.records import (
+    FilterIIR,
+    Mute,
+    NormalizeOnebit,
+    SelectionFK,
+    Shift,
+    StackLinear,
+    StackPhaseWeighted,
+    StackRoot,
+    WhitenOnebit,
+    WhitenOnebitApodized,
+)
 
 from paco.assistant import inversion
 from paco.presets import preset
@@ -35,15 +53,27 @@ FILE_STEPS = (Save, Plot)
 # The steps PAC's pages add to a line's records where its preset has none, in the order they add
 # them: a trigger's shift, a muting, a filter.
 ADDED_STEPS: tuple[type[Step], ...] = (Shift, Mute, FilterIIR)
+# Each step whose kind may be set, by the step's name as the assistant asks it: the kinds it may
+# be. A kind set takes the place of the processing's step of these kinds (the same kind keeps its
+# fields, another takes sigpipe's defaults); None leaves the step out.
+KIND_CHOICES: dict[str, tuple[type[Step], ...]] = {
+    "image_stacking": (StackImagesLinear, StackImagesRoot, StackImagesRidgeEntropy),
+    "correlation_stacking": (StackPhaseWeighted, StackLinear, StackRoot),
+    "whitening": (WhitenOnebit, WhitenOnebitApodized),
+    "normalization": (NormalizeOnebit,),
+    "segment_selection": (SelectionFK,),
+}
 # The settings the assistant fixes, left out of the schema: the waves it picks, Rayleigh waves
 # (PAC's).
 FIXED = frozenset({"DispersionPhaseShift.wave_type"})
 # Where each setting a step's rows or a usual rule set unless given is set (the window length and
-# the shots used, the trigger and mute, a passive line's segments, the images' band and grid, each
-# window's inversion), by name.
+# the shots used, the trigger and mute, a passive line's segments, selection, whitening,
+# normalization and stacking, the images' band and grid, each window's inversion), by name.
 CHOSEN_AT: dict[str, Chosen] = {
     "windowing.receiver_count": "line",
+    "windowing.min_distance_m": "line",
     "windowing.max_distance_m": "line",
+    **dict.fromkeys(KIND_CHOICES, "line"),
     "Shift.trigger_time_s": "line",
     **{f"Mute.{field}": "line" for field in keys(Mute)},
     "SliceSegments.segment_duration_s": "line",
@@ -104,7 +134,12 @@ def with_settings(mode: ProcessingMode, settings: Mapping[str, object]) -> LineS
     fields: dict[str, dict[str, object]] = {}
     for name, value in settings.items():
         holder, _, field = name.partition(".")
-        if holder in holders:
+        if name in KIND_CHOICES:
+            try:
+                processing = _with_kind(processing, name, value, mode)
+            except ValueError as problem:
+                problems.append(str(problem))
+        elif holder in holders:
             fields.setdefault(holder, {})[field] = value
         else:
             problems.append(_unknown(name, mode, holders))
@@ -122,6 +157,8 @@ def with_settings(mode: ProcessingMode, settings: Mapping[str, object]) -> LineS
                 processing = _applied(processing, holder, given)
         except ValidationError as error:
             problems += explain_errors(error, _kind(current), holder)
+        except ValueError as problem:  # a step a kind set left out
+            problems.append(str(problem))
     if problems:
         raise ValueError(
             f"The settings do not fit the '{mode}' processing:\n"
@@ -132,6 +169,38 @@ def with_settings(mode: ProcessingMode, settings: Mapping[str, object]) -> LineS
         prior=prior,
         sampling=sampling,
         given={name: _text(value) for name, value in settings.items()},
+    )
+
+
+def _with_kind(
+    processing: LineProcessing, name: str, kind: object, mode: ProcessingMode
+) -> LineProcessing:
+    """`processing` with the step `name` (KIND_CHOICES) of `kind` (a kind's name, None: left out)
+    in the place of its step of those kinds. ValueError for a kind not of the step's, or a
+    processing holding no such step."""
+    choices = KIND_CHOICES[name]
+    names = [one.__name__ for one in choices]
+    step_name = name.replace("_", " ")
+    if kind is not None and kind not in names:
+        raise ValueError(f"{name}: {kind} is no {step_name}; one of {', '.join(names)}.")
+    steps = (*processing.records.steps, *processing.windows.steps)
+    if not any(isinstance(step, choices) for step in steps):
+        raise ValueError(f"{name}: the {mode} processing has no {step_name} step.")
+
+    def placed(step: Step) -> tuple[Step, ...]:
+        if not isinstance(step, choices):
+            return (step,)
+        if kind is None:
+            return ()
+        return (step if type(step).__name__ == kind else choices[names.index(str(kind))](),)
+
+    return processing.replace(
+        records=processing.records.replace(
+            steps=tuple(one for step in processing.records.steps for one in placed(step))
+        ),
+        windows=processing.windows.replace(
+            steps=tuple(one for step in processing.windows.steps for one in placed(step))
+        ),
     )
 
 
@@ -198,6 +267,20 @@ def settings_schema(mode: ProcessingMode) -> dict[str, dict[str, object]]:
             schema[name] = entry
             if name == RECEIVER_COUNT_SETTING:
                 schema[LENGTH_SETTING] = _LENGTH_ENTRY
+    processing = preset(mode)
+    for name, choices in KIND_CHOICES.items():
+        held = [
+            type(step).__name__
+            for step in (*processing.records.steps, *processing.windows.steps)
+            if isinstance(step, choices)
+        ]
+        if held:
+            schema[name] = {
+                "enum": [*(one.__name__ for one in choices), None],
+                "description": f"the {name.replace('_', ' ')} step's kind; null: left out",
+                "preset": held[0],
+                "chosen": CHOSEN_AT[name],
+            }
     return schema
 
 

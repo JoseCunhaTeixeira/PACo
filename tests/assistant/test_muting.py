@@ -6,7 +6,7 @@ from sigpipe.objects.measures.report import Measure
 from sigpipe.objects.records.cone import Cone
 
 from paco.assistant.cleaning import GateResult, Settled, kept_results
-from paco.assistant.muting import line_trigger, mute_candidates
+from paco.assistant.muting import line_trigger, mute_candidates, mute_settings
 
 
 def _judged(error_s: float) -> GateResult:
@@ -68,3 +68,17 @@ def test_a_cone_makes_five_mutes_from_the_least_cutting_to_the_most() -> None:
     standard = candidates["standard"]
     assert standard is not None
     assert standard.pulse_duration_s == 0.05 and standard.taper_sample_count == 10
+
+
+def test_a_line_without_a_cone_has_no_mute_but_the_standard() -> None:
+    candidates = mute_candidates(None, sampling_frequency_hz=1_000.0)
+
+    assert list(candidates) == ["none", "standard"]
+    standard = candidates["standard"]
+    assert standard is not None
+    assert mute_settings(standard) == {
+        "Mute.min_velocity_m_per_s": 80.0,
+        "Mute.max_velocity_m_per_s": 1_500.0,
+        "Mute.pulse_duration_s": 0.05,
+        "Mute.taper_sample_count": 10,
+    }

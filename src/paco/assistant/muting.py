@@ -72,9 +72,12 @@ def estimate_cone(
     return surface_wave_cone(velocities)
 
 
-def mute_candidates(cone: Cone, sampling_frequency_hz: float) -> dict[Candidate, Mute | None]:
+def mute_candidates(
+    cone: Cone | None, sampling_frequency_hz: float
+) -> dict[Candidate, Mute | None]:
     """Each candidate's mute, from the least cutting to the most: none, the standard, the wider
-    cone, the cone, the tight cone."""
+    cone, the cone, the tight cone; without a `cone` (too few traces to read it), none and the
+    standard."""
 
     def mute(min_m_per_s: float, max_m_per_s: float) -> Mute:
         return Mute(
@@ -84,6 +87,8 @@ def mute_candidates(cone: Cone, sampling_frequency_hz: float) -> dict[Candidate,
             taper_sample_count=max(0, round(MUTE_TAPER_S * sampling_frequency_hz)),
         )
 
+    if cone is None:
+        return {"none": None, "standard": mute(*STANDARD_MUTE_M_PER_S)}
     low, median, high = (
         cone.min_velocity_m_per_s,
         cone.median_velocity_m_per_s,
@@ -124,3 +129,16 @@ def line_trigger(
         f"{abs(error_s) * 1_000:.0f} ms {side} their files' trigger (the median of the "
         f"{len(errors_s)} records G1 kept), so that every mute cuts around the shot.",
     )
+
+
+def mute_settings(mute: Mute) -> dict[str, float | None]:
+    """A mute's velocities, pulse and taper as flat settings (Mute.<field>)."""
+    return {
+        f"Mute.{name}": getattr(mute, name)
+        for name in (
+            "min_velocity_m_per_s",
+            "max_velocity_m_per_s",
+            "pulse_duration_s",
+            "taper_sample_count",
+        )
+    }
