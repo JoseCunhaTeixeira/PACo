@@ -23,7 +23,7 @@ import numpy as np
 from sigpipe.algorithms.measures.traces import snr_reach
 from sigpipe.objects.model import Array, Model
 
-from paco.workflow.images import WindowImage
+from paco.synthetic.images import WindowImage
 
 # A reading is clean where it covers at least this share of the band...
 CLEAN_COVER = 0.7

@@ -190,6 +190,25 @@ def test_g3_passes_mode_0_on_its_ridge() -> None:
     assert result.verdict == "pass", [flag.name for flag in result.flags]
 
 
+def test_g3_judges_the_pick_on_its_points_as_picked() -> None:
+    # Mode 0's ridge silent from 15 to 45 Hz: the curve, interpolated across, lies on no peak
+    # there; the tracker's points leave the gap out, and G3 judges the pick on them, as the
+    # original did on its kept points.
+    silent = (FREQUENCIES_HZ > 15) & (FREQUENCIES_HZ < 45)
+    image = _image()
+    image = image.replace(
+        energies=np.where(silent[:, None], 1 / math.sqrt(RECEIVER_COUNT), image.energies)
+    )
+    curve = _curve(FREQUENCIES_HZ, MODE_0)
+    points = _curve(FREQUENCIES_HZ[~silent], MODE_0[~silent])
+
+    judged = judge_curve("xmid_10.00", image, curve, CurveThresholds(), picked=points)
+    across = judge_curve("xmid_10.00", image, curve, CurveThresholds())
+
+    assert judged.verdict == "pass", [flag.name for flag in judged.flags]
+    assert across.verdict != "pass"
+
+
 def test_g3_rejects_a_curve_too_short_to_invert_once_no_pick_is_tried_again() -> None:
     few = slice(40, 43)
     result = judge_curve(

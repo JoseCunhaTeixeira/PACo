@@ -19,8 +19,8 @@ from stored_lines import short_line
 from paco.presets import preset
 from paco.synthetic import scoring
 from paco.synthetic import yardstick as yardstick_module
+from paco.synthetic.images import WindowImage
 from paco.synthetic.yardstick import CodeScore, LineYardstick, code_score, summary, yardstick
-from paco.workflow.images import WindowImage
 
 
 def measured(folder: Path) -> LineYardstick:
@@ -82,7 +82,7 @@ def test_a_preset_imaging_no_window_is_refused(
 def test_code_s_range_leaves_the_farthest_shot_unbound_where_the_wave_never_fades(
     made_lines: dict[str, Path],
 ) -> None:
-    # Code's range as the workflow sets it (paco.workflow.windows.window_range): the stored line's
+    # Code's range as the workflow sets it (paco.synthetic.windows.window_range): the stored line's
     # wave carries throughout it (no reach), so a window's own traces never fade and no farthest
     # shot is cut; its nearest is the window's.
     stick = measured(made_lines["active"])

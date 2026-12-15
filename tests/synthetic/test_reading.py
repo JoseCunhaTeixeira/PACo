@@ -1,12 +1,12 @@
-"""The workflow's reading of an image without the truth (paco.workflow.reading): the slowest ridge
+"""The workflow's reading of an image without the truth (paco.synthetic.reading): the slowest ridge
 followed from its low-frequency lobe up, clean when continuous, rising into the lobe and free of
 big jumps; and the line's window length, the one clean at the most xmids."""
 
 import numpy as np
 from sigpipe.algorithms.measures.traces import snr_reach
 
-from paco.workflow.images import WindowImage
-from paco.workflow.reading import (
+from paco.synthetic.images import WindowImage
+from paco.synthetic.reading import (
     RidgeReading,
     choose_line_length,
     farthest_shot,

@@ -57,30 +57,34 @@ def judge_curve(
     picking: Picking = PICKING,
     nearest_offset_m: float | None = None,
     mutable: bool = True,
+    picked: DispersionCurve | None = None,
 ) -> GateResult:
     """G3's verdict on one window's mode 0 `curve`, with the band G2 found coherent when known
     (the band a fix narrows to), the picking the fixes start from, and the distance from the
     window's nearest shot to its receivers. `mutable`: whether a mute of the line's records is
     there to try (the line's trials); not (a window's own pick, a passive line, which has no
-    muting), a flag only a mute would fix rejects."""
-    report = measure_curve(image, curve, thresholds, nearest_offset_m)
+    muting), a flag only a mute would fix rejects. `picked`: the pick as made (the tracker's
+    points before its curve was resampled, picked_mode_0), where known: the pick is judged on
+    them, as the original judged its kept points; its curve's own measures on `curve`."""
+    as_made = curve if picked is None else picked
+    report = measure_curve(image, curve, thresholds, nearest_offset_m, as_made)
     pick = report.pick
     names = _pick_flags(pick, thresholds.pick_limits)
     band_hz = band_hz or pick.band_hz
     receivers = known_acquisition(image.acquisition).receivers
     length_m = abs(receivers[-1].x_m - receivers[0].x_m)
-    samples = None if curve is None else pick_samples(image, curve)[1:]
+    samples = None if as_made is None else pick_samples(image, as_made)[1:]
     cut = _constant_wavelength_cut(samples, length_m)
     # Where the whole pick barely stands out or lies off its data, the band of it that does not.
     strong = (
         strong_band(
             image,
-            curve,
+            as_made,
             thresholds.pick_limits.min_prominence,
             thresholds.pick_limits.min_on_data_fraction,
             picking.min_point_count,
         )
-        if curve is not None and {"prominence", "on_data"} & set(names)
+        if as_made is not None and {"prominence", "on_data"} & set(names)
         else None
     )
     flags = [_flag(name, pick, band_hz, thresholds, cut, mutable, strong) for name in names]

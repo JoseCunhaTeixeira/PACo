@@ -5,17 +5,20 @@ by its windows' span; one ladder on a stored SPECFEM2D line."""
 
 from pathlib import Path
 
+from sigpipe.applications.line.measuring import measured_reach_m, record_reports
 from sigpipe.applications.line.processing import ProcessingMode
 from sigpipe.applications.line.runner import preprocess_records
 from sigpipe.objects.acquisition.profile import Profile, ProfileKind, Record
+from sigpipe.objects.acquisition.window import Exclusions
 from sigpipe.objects.coordinate import Coordinate
-from sigpipe.objects.measures.report import Measure
+from sigpipe.objects.measures.report import Measure, number_text
 from sigpipe.objects.records.cone import Cone
 from sigpipe.pipelines.steps.dispersion import DispersionPhaseShift
 from workflow_lines import WORKERS, Lines
 
 from paco.presets import preset
 from paco.workflow.gates import GateResult
+from paco.workflow.judging import Settled, kept_results, settle_records
 from paco.workflow.muting import (
     Candidate,
     MuteTrial,
@@ -111,6 +114,20 @@ def test_the_lines_trigger_moves_only_beyond_10_ms() -> None:
     assert line_trigger(early, {}, limit_s=0.01)[0] == {"Shift.trigger_time_s": 0.0}
 
 
+def test_the_lines_trigger_reads_the_records_g1_kept() -> None:
+    # 2.dat left out (its trigger 0.5 s off): the median of the two G1 kept, as the original read
+    # its first G1.
+    settled = Settled(
+        exclusions=Exclusions(records=("2.dat",)),
+        results={"1.dat": _judged(0.02), "2.dat": _judged(0.5), "3.dat": _judged(0.03)},
+        usable_bands_hz={},
+    )
+
+    settings, _ = line_trigger(kept_results(settled), {}, limit_s=0.01)
+
+    assert settings == {"Shift.trigger_time_s": 0.025}
+
+
 CONE = Cone(
     min_velocity_m_per_s=100.0,
     median_velocity_m_per_s=200.0,
@@ -201,3 +218,23 @@ def test_one_ladder_on_a_stored_line(lines: Lines, tmp_path: Path) -> None:
     assert all(tried.windows for tried in choice.tried)
     assert choice.choice.setting == "windowing.receiver_count"
     assert (tmp_path / "trials" / f"{choice.window_receiver_count}").is_dir()
+
+
+def test_g1_measures_each_record_within_the_lines_reach(lines: Lines, tmp_path: Path) -> None:
+    # Records processed as a part of the line (a trial's, the line loop's) were measured within
+    # the reach of those processed with them (here: none, every trace's SNR holding): G1
+    # measures each again within the line's, short of the first record's farthest receiver.
+    _, profile, folder = lines["active"]
+    processing = preset(ProcessingMode.ACTIVE)
+    records = preprocess_records(processing, profile, folder, tmp_path, WORKERS)
+    assert measured_reach_m(record_reports(tmp_path, records)) is None
+    first = profile.records[0]
+    assert first.source is not None
+    offsets_m = sorted(abs(one.x_m - first.source.x_m) for one in profile.receivers)
+    reach_m = round(offsets_m[len(offsets_m) // 2], 2)
+
+    settled = settle_records(tmp_path, processing, profile, records, reach_m=reach_m)
+
+    snr = next(one for one in settled.results[first.name].measures if one.name == "snr_db")
+    assert snr.over is not None
+    assert f"within {number_text(reach_m)} m of the source" in snr.over

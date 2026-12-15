@@ -43,8 +43,8 @@ from sigpipe.objects.grounds.velocity_model import VelocityModel
 from sigpipe.objects.inversion.inversion import ShearVelocitySpread
 from sigpipe.objects.model import Model
 
+from paco.synthetic.images import WindowImage
 from paco.synthetic.truth import LineTruth
-from paco.workflow.images import WindowImage
 
 # Two errors (shares, or |vs / true - 1|) this close are one: far over the floats' rounding of an
 # error or of a mean of them (1e-16), far under the least error a score tells apart (a frequency
@@ -201,7 +201,7 @@ def ridge_error(
     interior peak along velocity above its noise floor, a person's mode 0 there. The error is 1
     minus the share of those frequencies where that peak lies within 5 % of the truth (WITHIN_5): a
     frequency outside the image's band, or with no peak above the floor, counts against it. It
-    shares nothing with the workflow's reading (paco.workflow.reading). 1 for no image; NaN where
+    shares nothing with the workflow's reading (paco.synthetic.reading). 1 for no image; NaN where
     the truth holds no finite frequency."""
     true_velocities_m_per_s = np.asarray(true_velocities_m_per_s)
     frequencies_hz = np.asarray(frequencies_hz)

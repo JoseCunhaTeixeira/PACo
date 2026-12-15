@@ -144,13 +144,20 @@ def test_the_schema_says_where_the_workflow_chooses_each_setting_it_chooses() ->
     # No name of CHOSEN_AT a setting no mode takes.
     assert set(CHOSEN_AT) <= named
     assert not FIXED & named  # the waves the workflow picks are not the user's
+    # Every processing setting the workflow chooses, the line's: one set for every record and
+    # window; the inversion's, each window's.
     mute = schemas[ProcessingMode.ACTIVE]["Mute.max_velocity_m_per_s"]
-    assert mute["chosen"] == "shot" and mute["preset"] is None
+    assert mute["chosen"] == "line" and mute["preset"] is None
     assert mute["description"] == "m/s; None: none"
-    count = schemas[ProcessingMode.ACTIVE]["DispersionPhaseShift.velocity_count"]
-    assert count["preset"] == 1_000 and count["chosen"] == "line"
+    grid = schemas[ProcessingMode.ACTIVE]["DispersionPhaseShift.max_velocity_m_per_s"]
+    assert grid["chosen"] == "line"
+    assert {
+        CHOSEN_AT[name] for name in CHOSEN_AT if not name.startswith(("prior.", "sampling."))
+    } == {"line"}
+    assert schemas[ProcessingMode.ACTIVE]["prior.max_depth_m"]["chosen"] == "window"
     # A setting the workflow leaves as the preset has it: no `chosen`.
-    assert "chosen" not in schemas[ProcessingMode.ACTIVE]["windowing.receiver_step"]
+    for name in ("windowing.receiver_step", "DispersionPhaseShift.velocity_count"):
+        assert "chosen" not in schemas[ProcessingMode.ACTIVE][name], name
 
 
 def test_a_window_in_metres_is_the_receivers_it_spans_on_the_profile() -> None:

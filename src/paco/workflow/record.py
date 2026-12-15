@@ -1,13 +1,18 @@
 """A workflow run's record, <run folder>/WORKFLOW_FILE: the settings the user gave, each choice
-the workflow made, the line's, a window's or a record's, with its reason, the window lengths it
-tried, and what failed. sigpipe's run.json holds the run as any run; this says why it is so."""
+the workflow made with its reason, the line's (its settings, the same for every record and
+window) or a window's (its inversion's), the window lengths it tried, the changes of the line's
+settings the line loop tried, the gates' verdicts and flags on each unit, and what failed.
+sigpipe's run.json holds the run as any run, and sigpipe's reports the measures; this says why it
+is so."""
 
 from collections.abc import Collection
 from pathlib import Path
 
-from pydantic import Field
+from pydantic import AliasChoices, Field
 from sigpipe.applications.line.processing import ProcessingMode
 from sigpipe.objects.model import Model, write_atomic
+
+from paco.workflow.gates import GateResult, Stage
 
 WORKFLOW_FILE = "workflow.json"
 # Inside the run's folder: the images of each window length tried, <receiver count>/xmid_<x>/.
@@ -41,15 +46,33 @@ class TriedLength(Model):
 
     window_receiver_count: int
     windows: tuple[str, ...]
-    passed: tuple[bool, ...]
+    # Read as `clean` in the records of runs made before the original workflow was restored.
+    passed: tuple[bool, ...] = Field(validation_alias=AliasChoices("passed", "clean"))
+
+
+class LineTrial(Model):
+    """A change of the line's settings the line loop tried (`settings`, flat, at `stage`): the
+    flag most of the windows asking it raised (<gate>:<flag>), how many windows asked it, whether
+    it was kept, and `why`, in words, with the trial windows passing G3 before and after it."""
+
+    stage: Stage
+    settings: dict[str, float | None]
+    flag: str
+    asked_by: int
+    kept: bool
+    why: str
 
 
 class WorkflowRun(Model):
     """The workflow's run `run_id` of `profile`, in `mode`: the settings the user gave, kept for
     the whole line (`given`: each by its name, <holder>.<field> as windowing.receiver_count, its
     value as text), its choices for the whole `line`, the window lengths it tried
-    (`tried_lengths`, shortest first; the user's alone where they gave it), its choices for each
-    window (by folder, xmid_<x>) and each record (by file name), and its `failures`."""
+    (`tried_lengths`, shortest first; the user's alone where they gave it), the changes of the
+    line's settings the line loop tried (`line_trials`, in order), the gates' results on each unit
+    (`judged`: a record by file name, a window by folder, xmid_<x>, the line as LINE; their
+    measures in sigpipe's reports, left out here), its choices for each window (by folder: its
+    inversion's), and its `failures`. `records`: each record's own choices, in the records of runs
+    made before the original workflow was restored (every record now on the line's settings)."""
 
     profile: str
     mode: ProcessingMode
@@ -57,6 +80,8 @@ class WorkflowRun(Model):
     given: dict[str, str] = Field(default_factory=dict)
     line: tuple[Choice, ...] = ()
     tried_lengths: tuple[TriedLength, ...] = ()
+    line_trials: tuple[LineTrial, ...] = ()
+    judged: dict[str, tuple[GateResult, ...]] = Field(default_factory=dict)
     windows: dict[str, tuple[Choice, ...]] = Field(default_factory=dict)
     records: dict[str, tuple[Choice, ...]] = Field(default_factory=dict)
     failures: tuple[Failure, ...] = ()

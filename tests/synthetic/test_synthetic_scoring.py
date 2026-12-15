@@ -21,6 +21,7 @@ from sigpipe.objects.grounds.velocity_model import VelocityModel
 from sigpipe.objects.inversion.inversion import ShearVelocitySpread
 
 from paco.synthetic.families import Family, draw_ground, draw_line_ground
+from paco.synthetic.images import WindowImage
 from paco.synthetic.scoring import (
     NOT_INVERTED,
     Mode0Score,
@@ -39,7 +40,6 @@ from paco.synthetic.scoring import (
     windows_within_stds,
 )
 from paco.synthetic.truth import LineTruth, line_truth
-from paco.workflow.images import WindowImage
 
 NAN = math.nan
 

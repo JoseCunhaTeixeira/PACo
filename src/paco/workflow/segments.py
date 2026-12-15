@@ -58,6 +58,9 @@ MIN_CONVERGENCE = 0.7
 # it) for a candidate to replace its selection.
 MIN_GAIN = 0.2
 LIMITS = SignalLimits()
+# The segments' settings sized_slicing sizes.
+SEGMENT_DURATION_SETTING = "SliceSegments.segment_duration_s"
+SEGMENT_STEP_SETTING = "SliceSegments.segment_step_s"
 
 
 class SegmentTrial(Model):
@@ -72,7 +75,7 @@ class SegmentTrial(Model):
     kept_fraction: float
 
 
-def sized_slicing(window_receiver_count: int, profile: Profile) -> dict[str, float | None]:
+def sized_slicing(window_receiver_count: int, profile: Profile) -> dict[str, float]:
     """The segments for windows of `window_receiver_count` receivers, as settings: end to end, as
     long as the slowest wave takes to cross such a window SEGMENT_CROSSINGS times, within a tenth
     of a second and the shortest record."""
@@ -83,16 +86,13 @@ def sized_slicing(window_receiver_count: int, profile: Profile) -> dict[str, flo
         / (LIMITS.min_group_velocity_m_per_s)
     )
     segment_s = min(max(round(SEGMENT_CROSSINGS * crossing_s, 2), 0.1), shortest_s)
-    return {
-        "SliceSegments.segment_duration_s": segment_s,
-        "SliceSegments.segment_step_s": segment_s,
-    }
+    return {SEGMENT_DURATION_SETTING: segment_s, SEGMENT_STEP_SETTING: segment_s}
 
 
 def slicing_choice(segment_s: float) -> Choice:
     """The line's segments as sized_slicing sized them, in words."""
     return Choice(
-        setting="SliceSegments.segment_duration_s",
+        setting=SEGMENT_DURATION_SETTING,
         value=f"{segment_s:g}",
         why=f"the segments the window length was chosen with, {SEGMENT_CROSSINGS:g} crossings of "
         f"the window by the slowest wave ({LIMITS.min_group_velocity_m_per_s:g} m/s)",

@@ -27,6 +27,7 @@ from sigpipe.applications.line.processing import LineProcessing, ProcessingMode
 from sigpipe.applications.line.runner import process_windows
 from sigpipe.objects.acquisition.profile import Profile
 from sigpipe.objects.acquisition.window import Exclusions, Window
+from sigpipe.objects.dispersion.dispersion import DispersionCurve, DispersionImage
 from sigpipe.objects.measures.report import ImageReport, report_path
 from sigpipe.objects.model import Model
 from sigpipe.pipelines.steps.dispersion import DispersionPhaseShift
@@ -286,10 +287,22 @@ def trial_pick(folder: Path, *, mutable: bool, passive: bool) -> GateResult:
     in memory: how a trial judges a window (`mutable`: whether a mute of the line is there to try;
     `passive`: a passive line's, whose records hold no shot)."""
     image = load_image(folder)
-    picked = pick_modes(image, PICKING)
-    curve = picked.curves[0] if picked is not None else None
+    curve, points = picked_mode_0(image)
     nearest_offset_m = None if passive else near_field(folder)
-    return judge_curve(folder.name, image, curve, CURVE, None, PICKING, nearest_offset_m, mutable)
+    return judge_curve(
+        folder.name, image, curve, CURVE, None, PICKING, nearest_offset_m, mutable, points
+    )
+
+
+def picked_mode_0(image: DispersionImage) -> tuple[DispersionCurve | None, DispersionCurve | None]:
+    """Mode 0 as the tracker picks it on `image` (PICKING): its curve, resampled over wavelength,
+    and its points as picked, which G3 judges the pick on (across a gap, the curve interpolates
+    where the tracker kept nothing). None for both where it picks none."""
+    curves = pick_modes(image, PICKING)
+    points = pick_modes(image, PICKING, resampled=False)
+    if curves is None or points is None:
+        return None, None
+    return curves.curves[0], points.curves[0]
 
 
 def trial_indices(window_count: int, trial_count: int) -> list[int]:

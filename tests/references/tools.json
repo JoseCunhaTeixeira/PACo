@@ -183,7 +183,7 @@
   },
   {
     "name": "settings",
-    "description": "The settings run_workflow takes in a mode, by name: each one's JSON Schema, its preset\nvalue and where the workflow chooses it unless given (line, window or shot). Only when the\nuser gives settings.",
+    "description": "The settings run_workflow takes in a mode, by name: each one's JSON Schema, its preset\nvalue and where the workflow chooses it unless given (line or window). Only when the user\ngives settings.",
     "inputSchema": {
       "$defs": {
         "ProcessingMode": {

@@ -2,8 +2,8 @@
 scored by the truth (scoring.ridge_error), and code's choices scored against it.
 
 A line's windows are compared at the xmids every length of the ladder holds (those of its longest
-length, each length's window there the one paco.workflow.windows.at_xmid finds; the lengths the
-workflow tries, paco.workflow.windows.ladder: up to half the line's receivers), so that no length
+length, each length's window there the one paco.synthetic.windows.at_xmid finds; the lengths the
+workflow tries, paco.synthetic.windows.ladder: up to half the line's receivers), so that no length
 is favoured by the number of its windows, every `sample`-th of them:
 - each length's image at each xmid, with every shot off the window out to the line's reach
   (sigpipe's snr_reach) and PAC's stacking; the best single length the one whose mean error is the
@@ -13,10 +13,10 @@ is favoured by the number of its windows, every `sample`-th of them:
   xmid's best range for each stacking.
 
 Code's choices (code_score) are made as step 1 makes them, on images on the grid of PACo's preset
-(its band to the records' Nyquist, its velocities; paco.workflow.images, the window's geometry
+(its band to the records' Nyquist, its velocities; paco.synthetic.images, the window's geometry
 read; the line's grid and each window's band step 5 chooses are scored on the workflow's own runs,
 paco.synthetic.workflow_scores): the length choose_line_length takes from their readings, then at
-each xmid the range the workflow sets (paco.workflow.windows: window_range, the line's reach where
+each xmid the range the workflow sets (paco.synthetic.windows: window_range, the line's reach where
 the window's own traces carry the wave throughout). They are scored against the best length
 (scoring.length_ratio) and each xmid's best range at that length, PAC's stacking; and, so that the
 best is not flattered by its own noise (the least of many tries is partly the luckiest), both are
@@ -49,18 +49,18 @@ from sigpipe.pipelines.steps.files import Plot, Save
 
 from paco.presets import preset
 from paco.synthetic import scoring
+from paco.synthetic.images import ACTIVE_STACKINGS, Stacking, WindowImage, window_image
 from paco.synthetic.library import sheet_window_receiver_count
 from paco.synthetic.lines import MadeLine, read_line, source_band_hz
-from paco.workflow.images import ACTIVE_STACKINGS, Stacking, WindowImage, window_image
-from paco.workflow.reading import RidgeReading, choose_line_length, read_ridge
-from paco.workflow.windows import (
-    WINDOW_RECEIVER_COUNTS,
+from paco.synthetic.reading import RidgeReading, choose_line_length, read_ridge
+from paco.synthetic.windows import (
     at_xmid,
     ladder,
     passive_active_range,
     window_range,
     with_shot_range,
 )
+from paco.workflow.trials import WINDOW_RECEIVER_COUNTS
 
 # The nearest and farthest shot searched, times the window's span (m); None: no nearest, and the
 # line's reach for the farthest.

@@ -80,8 +80,8 @@ def settings(
     mode: Annotated[ProcessingMode, Field(description="The mode run_workflow runs in.")],
 ) -> dict[str, dict[str, Any]]:
     """The settings run_workflow takes in a mode, by name: each one's JSON Schema, its preset
-    value and where the workflow chooses it unless given (line, window or shot). Only when the
-    user gives settings."""
+    value and where the workflow chooses it unless given (line or window). Only when the user
+    gives settings."""
     return settings_schema(mode)
 
 

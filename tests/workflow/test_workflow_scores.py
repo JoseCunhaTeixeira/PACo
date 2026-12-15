@@ -26,8 +26,9 @@ def test_a_clean_lines_scores_are_finite_shares(
     for score in picked:
         assert score.median_error >= 0
         assert 0 <= score.within_stds <= 1 and 0 < score.covered <= 1
-    # The stored clean line's 14 windows of 11 receivers: all within their error bars.
-    assert 0.8 <= scores.within_stds <= 1
+    # The stored clean line's windows of 5 receivers (every length passing its trials, the
+    # shortest kept, as the original keeps it): 3 in 4 within their error bars.
+    assert 0.7 <= scores.within_stds <= 1
     assert all(0 <= fraction <= 1 for fraction in scores.outside if not math.isnan(fraction))
     # Its mode 0 off the higher modes at every window.
     assert len(scores.on_another_mode) == len(scores.xmids_m) and scores.off_other_modes == 1.0

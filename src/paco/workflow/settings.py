@@ -2,9 +2,9 @@
 "<holder>.<field>": value, the holder the line's windowing (windowing), a step of the mode's preset
 by its kind (DispersionPhaseShift) or one PAC's pages add to the records where the preset has none
 (Shift, Mute, FilterIIR), the inversion's prior (prior: FreeLayers) or its sampling (sampling).
-with_settings applies them to the mode's preset, each kept at every shot and window (run_line),
-the workflow choosing the rest along the line; settings_schema says what each takes, its preset
-value and, where the workflow chooses it unless it is given, where."""
+with_settings applies them to the mode's preset, each kept for the whole line (run_line), the
+workflow choosing the rest; settings_schema says what each takes, its preset value and, where the
+workflow chooses it unless it is given, where."""
 
 import json
 from collections.abc import Mapping
@@ -24,9 +24,9 @@ from sigpipe.pipelines.steps.records import FilterIIR, Mute, Shift
 from paco.presets import preset
 from paco.workflow import inversion
 
-# Where the workflow chooses a setting the user does not give: once for the line, at each window
-# or at each shot.
-type Chosen = Literal["line", "window", "shot"]
+# Where the workflow chooses a setting the user does not give: once for the whole line (every
+# processing setting: every record and window on the same), or at each window (its inversion's).
+type Chosen = Literal["line", "window"]
 
 # The steps writing a unit's files, which the run reads and PAC shows: none of their settings is
 # the user's.
@@ -37,21 +37,22 @@ ADDED_STEPS: tuple[type[Step], ...] = (Shift, Mute, FilterIIR)
 # The settings the workflow fixes, left out of the schema: the waves it picks (run_line refuses
 # another).
 FIXED = frozenset({"DispersionPhaseShift.wave_type"})
-# Where the workflow chooses each setting it chooses unless given (run.py's CHOSEN, each shot's
+# Where the workflow chooses each setting it chooses unless given (run.py's CHOSEN, the line's
 # trigger and mute, each window's inversion), by name.
 CHOSEN_AT: dict[str, Chosen] = {
     "windowing.receiver_count": "line",
-    "windowing.min_distance_m": "window",
-    "windowing.max_distance_m": "window",
-    "Shift.trigger_time_s": "shot",
-    **{f"Mute.{field}": "shot" for field in keys(Mute)},
+    "windowing.max_distance_m": "line",
+    "Shift.trigger_time_s": "line",
+    **{f"Mute.{field}": "line" for field in keys(Mute)},
     "SliceSegments.segment_duration_s": "line",
     "SliceSegments.segment_step_s": "line",
-    "SelectionFK.threshold": "window",
-    "DispersionPhaseShift.min_frequency_hz": "window",
-    "DispersionPhaseShift.max_frequency_hz": "window",
+    "SelectionFK.threshold": "line",
+    "SelectionFK.min_velocity_m_per_s": "line",
+    "SelectionFK.max_velocity_m_per_s": "line",
+    "DispersionPhaseShift.min_frequency_hz": "line",
+    "DispersionPhaseShift.max_frequency_hz": "line",
+    "DispersionPhaseShift.min_velocity_m_per_s": "line",
     "DispersionPhaseShift.max_velocity_m_per_s": "line",
-    "DispersionPhaseShift.velocity_count": "line",
     "prior.min_shear_velocity_m_per_s": "window",
     "prior.max_shear_velocity_m_per_s": "window",
     "prior.min_depth_m": "window",
@@ -171,8 +172,8 @@ def settings_schema(mode: ProcessingMode) -> dict[str, dict[str, object]]:
     """Each setting a user may give the workflow in `mode`, by name (<holder>.<field>): its JSON
     Schema as sigpipe's model of its holder has it (its type, its bounds, its unit in its
     description), its value in the mode's preset (`preset`; a step PAC's pages add, its value
-    once added) and, where the workflow chooses it unless it is given, where (`chosen`: line,
-    window or shot)."""
+    once added) and, where the workflow chooses it unless it is given, where (`chosen`: line or
+    window)."""
     schema: dict[str, dict[str, object]] = {}
     for holder, current in _holders(mode).items():
         kind = _kind(current)

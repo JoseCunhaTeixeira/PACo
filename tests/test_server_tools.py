@@ -292,7 +292,7 @@ def test_the_settings_say_where_the_workflow_chooses_what_is_not_given() -> None
     schema = _answer(_call("settings", {"mode": "active"}))
 
     assert schema["windowing.receiver_count"]["chosen"] == "line"
-    assert schema["Mute.max_velocity_m_per_s"]["chosen"] == "shot"
+    assert schema["Mute.max_velocity_m_per_s"]["chosen"] == "line"
     assert "chosen" not in schema["windowing.receiver_step"]
 
 
@@ -438,10 +438,13 @@ def test_a_profile_runs_end_to_end_into_its_summary(monkeypatch: pytest.MonkeyPa
         dict.fromkeys(message.partition(":")[0] for _, _, message in progress if message)
     )
     stages = [
-        "choosing each shot's trigger and mute",
         "preprocessing the records",
         "trying window lengths",
+        "trying mutes",
+        "preprocessing the records again with the mute",
         "making the dispersion images",
+        "trying changes of the line's settings",
+        "making the line again with the change kept",
         "auto-picking mode 0 on every window",
         "inverting the windows for Vs",
         "saving the sections and figures",

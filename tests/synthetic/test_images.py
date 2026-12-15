@@ -1,5 +1,5 @@
-"""A window's dispersion image at given settings, from records in memory (paco.workflow.images),
-and a window's own shot range (paco.workflow.windows.with_shot_range)."""
+"""A window's dispersion image at given settings, from records in memory (paco.synthetic.images),
+and a window's own shot range (paco.synthetic.windows.with_shot_range)."""
 
 from pathlib import Path
 
@@ -24,8 +24,8 @@ from sigpipe.pipelines.steps.records import (
 from stored_lines import ACTIVE
 
 from paco.presets import preset
-from paco.workflow.images import from_dispersion_image, window_image
-from paco.workflow.windows import at_xmid, with_shot_range
+from paco.synthetic.images import from_dispersion_image, window_image
+from paco.synthetic.windows import at_xmid, with_shot_range
 
 
 def _real_line(folder: Path) -> tuple[Profile, dict[str, Stream]]:

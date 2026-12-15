@@ -12,16 +12,19 @@ to, and the MASW workflow it is built to run, on
   line; a window's length in receivers, or in metres, which it converts), `run_status` and
   `stop_run` follow and stop it, `invert_petro` inverts a run's soils when you ask, `guide`
   gives a page of PAC's user guide. One job at a time, in the server's background.
-- **The workflow** (`paco.workflow`): a line's window length and velocity grid, each shot's
-  trigger and mute, each window's shot range, band and (passive) segment selection, each
-  window's mode 0 read from its image and inverted into a Vs column. The petrophysical
-  inversion's Silex model it chooses by the curves each covers, for when you ask for one. Its
-  run is a sigpipe run folder, with two things of its own: `workflow.json` (each choice and its
-  reason, the settings you gave, and the window lengths it tried: each one's windows compared
-  and which read clean) and `trials/<receiver count>/xmid_<x>/` (those windows' images). It is
-  built step by step and scored on synthetic lines
-  with known answers (`paco.synthetic`: the library, the scores and the yardstick; `scripts/`
-  holds their reports).
+- **The workflow** (`paco.workflow`): four gates judge a line as it goes (G1 its records, G2
+  each window's image, G3 each window's mode 0, G4 the line's), and every setting it chooses is
+  the line's, for every record and window: the farthest shot, the window length (the one whose
+  trial windows G3 passes most), the mute and the trigger (trials on the surface waves' cone), a
+  passive line's segments and f-k selection, the band; then up to four changes of the line's
+  settings the gates ask, each kept where more trial windows pass; then each window's mode 0
+  picked once by Auto-pick's tracker and inverted into a Vs column. The petrophysical
+  inversion's Silex model it chooses by the curves each covers, for when you ask for one. Its run
+  is a sigpipe run folder, with two things of its own: `workflow.json` (each choice and its
+  reason, the settings you gave, the gates' verdicts, the window lengths and the changes it
+  tried) and `trials/` (the trials' images: `trials/<receiver count>/xmid_<x>/`,
+  `trials/mute/<candidate>/`). It is scored on synthetic lines with known answers
+  (`paco.synthetic`: the library, the scores and the yardstick; `scripts/` holds their reports).
 
 ## Install
 
