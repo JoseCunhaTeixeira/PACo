@@ -11,7 +11,7 @@ The petrophysical inversion runs when the user asks for it, not with the seismic
 model the one covering the most windows' mode 0 (covering_silex_model)."""
 
 import threading
-from collections.abc import Iterable, Mapping, Sequence
+from collections.abc import Callable, Iterable, Mapping, Sequence
 from pathlib import Path
 
 from sigpipe.applications.line.inversion import (
@@ -30,7 +30,6 @@ from sigpipe.objects.inversion.inversion import (
     Sampling,
 )
 from sigpipe.objects.inversion.silex import SilexCard
-from sigpipe.running.tasks import ProgressCallback
 
 from paco.assistant.checks.curves import verdict_of
 from paco.assistant.checks.line import check_line_models
@@ -66,7 +65,7 @@ def invert_windows(
     prior: FreeLayers = PRIOR,
     sampling: Sampling = SAMPLING,
     given: frozenset[str] = frozenset(),
-    on_progress: ProgressCallback | None = None,
+    on_progress: Callable[[str], None] | None = None,
 ) -> tuple[dict[str, tuple[Choice, ...]], dict[str, WindowCheck], tuple[Failure, ...]]:
     """The mode 0 of each window folder of `units` in `run_folder` inverted on `workers`
     processes (the module says how), with `prior` (each bound it leaves None found from the
@@ -75,17 +74,18 @@ def invert_windows(
     setting in `given`, the user's, held back and marked), the windows asking the same settings
     inverted together; then the models compared along the line (check_line_models). Each
     inverted window's choices and check, by folder, and the windows that failed (a re-inversion
-    failing, its window keeps the inversion before). `on_progress` is told the inversions done, of
-    those to do, as each finishes. Stopped once `stop` is set, as sigpipe's invert_line: the
-    windows finished keep their inversion."""
+    failing, its window keeps the inversion before). `on_progress` is told where they stand as
+    each finishes, of its pass's: the windows inverted, then, a pass each, those inverted again as
+    their checks ask. Stopped once `stop` is set, as sigpipe's invert_line: the windows finished
+    keep their inversion."""
     done: dict[str, tuple[Retry, ...]] = {}
     checks: dict[str, WindowCheck] = {}
     failures: list[Failure] = []
     asked: dict[str, tuple[Retry, ...]] = dict.fromkeys(units, ())
-    finished = 0
+    stage = "inverting the windows for Vs"
     while asked:
         this_pass, asked = asked, {}
-        total = finished + len(this_pass)
+        finished = 0  # of this pass
         groups: dict[tuple[tuple[str, float], ...], list[str]] = {}
         for unit, retries in this_pass.items():
             groups.setdefault(tuple(sorted(merged(retries).items())), []).append(unit)
@@ -96,7 +96,7 @@ def invert_windows(
                 *_with(prior, sampling, dict(settings)),
                 MODES,
                 workers,
-                on_window=_told(on_progress, finished, total),
+                on_window=_told(on_progress, stage, finished, len(this_pass)),
                 stop=stop,
             )
             finished += len(group)
@@ -111,6 +111,7 @@ def invert_windows(
                 checks[unit], attempt = _checked(run_folder / unit, given, done[unit])
                 if attempt is not None:
                     asked[unit] = (*done[unit], attempt)
+        stage = "inverting again the windows the checks ask"
     compared = [unit for unit, check in checks.items() if check.verdict != "refused"]
     for unit, marks in check_line_models(run_folder, compared).items():
         check = checks[unit]
@@ -204,11 +205,14 @@ def _held_back(retry: Retry, given: frozenset[str]) -> Mark:
     return Mark(check="held_back", said=f"Its re-inversion would change your {names}: not tried.")
 
 
-def _told(on_progress: ProgressCallback | None, before: int, total: int) -> OnWindow | None:
-    """`on_progress` told an inversion done, `before` done ahead of this call, of `total`."""
+def _told(
+    on_progress: Callable[[str], None] | None, stage: str, before: int, total: int
+) -> OnWindow | None:
+    """`on_progress` told an inversion of `stage` done, `before` done ahead of this call, of
+    `total`."""
     if (tell := on_progress) is None:
         return None
-    return lambda done, _, __: tell(before + done, total)
+    return lambda done, _, __: tell(f"{stage}: {before + done} of {total}")
 
 
 def _choices(

@@ -404,11 +404,6 @@ def invert(
         unit for unit in units if unit in standing and standing[unit].verdict == "refused"
     )
     settings = with_settings(session.mode, settings_of(session))
-
-    def told(done: int, total: int) -> None:
-        if on_progress is not None:
-            on_progress(f"inverting the windows for Vs: {done} of {total}")
-
     with _held(run_folder):
         try:
             choices, models, failures = invert_windows(
@@ -419,7 +414,7 @@ def invert(
                 settings.prior,
                 settings.sampling,
                 frozenset(session.given),
-                on_progress=told,
+                on_progress=on_progress,
             )
             refused = [unit for unit, check in models.items() if check.verdict == "refused"]
             save_section_left_out(run_folder, refused)

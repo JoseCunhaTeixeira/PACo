@@ -112,7 +112,7 @@ def test_a_window_whose_chains_did_not_converge_is_inverted_again_and_a_failure_
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path, report: ModelReport
 ) -> None:
     # xmid_7.00's chains do not converge, and its second inversion fails; xmid_9.00's fails.
-    told: list[tuple[int, int]] = []
+    told: list[str] = []
     inverting = Inverting({"xmid_7.00": {2}, "xmid_9.00": {1}})
     unconverged = report.model_copy(update={"converged": False})
     stand_in(monkeypatch, inverting, {"xmid_5.00": report, "xmid_7.00": unconverged})
@@ -121,11 +121,16 @@ def test_a_window_whose_chains_did_not_converge_is_inverted_again_and_a_failure_
         tmp_path,
         ["xmid_5.00", "xmid_7.00", "xmid_9.00"],
         1,
-        on_progress=lambda done, total: told.append((done, total)),
+        on_progress=told.append,
     )
 
-    # Each inversion told as it finished, the one done again among those to do.
-    assert told == [(1, 3), (2, 3), (3, 3), (4, 4)]
+    # Each inversion told as it finished, of its pass's: the windows, then those inverted again.
+    assert told == [
+        "inverting the windows for Vs: 1 of 3",
+        "inverting the windows for Vs: 2 of 3",
+        "inverting the windows for Vs: 3 of 3",
+        "inverting again the windows the checks ask: 1 of 1",
+    ]
     iterations = SAMPLING.iteration_count
     assert [(units, sampling.iteration_count) for units, _, sampling in inverting.calls] == [
         (("xmid_5.00", "xmid_7.00", "xmid_9.00"), iterations),

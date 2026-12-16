@@ -94,6 +94,34 @@ def going() -> dict[str, object]:
     return {"run_id": None, "running": True, "progress": "imaging the mute set: 3 of 60"}
 
 
+# A server whose tool's job outlives its wait, as the inversion's of a long line does, run_status
+# following it: still going twice, then ended; each call FOLLOW_S long.
+jobs = MCPServer("jobs")
+FOLLOWED: list[str] = []
+FOLLOW_S = 0.2
+RUNNING: dict[str, object] = {
+    "run_id": "run_1",
+    "running": True,
+    "progress": "inverting the windows for Vs: 3 of 80",
+}
+ENDED: dict[str, object] = {"run_id": "run_1", "windows": 80}
+
+
+@jobs.tool()
+def invert() -> dict[str, object]:
+    """Inverts the line: its job still going as the tool stops waiting."""
+    return RUNNING
+
+
+@jobs.tool()
+async def run_status(run_id: str, ctx: Context) -> dict[str, object]:
+    """Where run `run_id` stands: going twice, then ended."""
+    FOLLOWED.append(run_id)
+    await ctx.report_progress(len(FOLLOWED), None, f"followed {len(FOLLOWED)}")
+    await anyio.sleep(FOLLOW_S)
+    return RUNNING if len(FOLLOWED) < 3 else ENDED
+
+
 def _converse(
     model: ScriptedModel,
     *questions: str,
@@ -463,3 +491,30 @@ def test_an_asking_tool_that_fails_or_still_goes_lets_the_model_answer() -> None
     )
 
     assert answer == "Row 7 is not a row." and asked == []
+
+
+def test_a_job_outliving_its_tools_wait_is_followed_to_its_end_the_model_told_the_end() -> None:
+    FOLLOWED.clear()
+    model = ScriptedModel(asks_for(("invert", {})), says("The line is inverted."))
+
+    (answer,), agent, events = _converse(model, "Invert.", on=jobs)
+
+    assert answer == "The line is inverted."
+    assert FOLLOWED == ["run_1"] * 3
+    (result,) = _results(agent)
+    assert json.loads(result) == ENDED
+    # One call, the user sees: its progress as it goes, the following the host's.
+    assert [event for event in events if event.startswith("->")] == ["-> invert({})"]
+    assert [f"   invert: followed {count}" for count in (1, 2, 3)] == [
+        event for event in events if "followed" in event
+    ]
+
+
+def test_a_job_followed_is_not_the_answers_time() -> None:
+    FOLLOWED.clear()
+    model = ScriptedModel(asks_for(("invert", {})), says("The line is inverted."))
+
+    # Followed three times FOLLOW_S long: longer than the answer may take.
+    (answer,), _, _ = _converse(model, "Invert.", on=jobs, limits=Limits(duration_s=2 * FOLLOW_S))
+
+    assert answer == "The line is inverted."

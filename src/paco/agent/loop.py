@@ -22,6 +22,7 @@ from paco import logs, prompts
 from paco.agent.conversion import result_for_model, tools_for_model
 from paco.agent.record import ModelStep, Step, ToolStep, Transcript
 from paco.assistant.questions import Asked
+from paco.jobs import Running
 from paco.llm.protocol import ChatModel, Ending, Reply, ToolCall
 from paco.llm.settings import LOCAL_CONTEXT, ModelSettings
 
@@ -52,13 +53,17 @@ type OnQuestion = Callable[[str], None]
 CONTEXT_WARNING = 0.85
 # The calls of an answer repeated without progress before it ends as stuck.
 _REPEATS = 2
+# The tool following a run's job to its end: a job a call started that outlived its wait is
+# followed with it, by the loop.
+FOLLOWING = "run_status"
 # The characters of an argument left out that the result shows, at most.
 _SHOWN = 40
 
 
 class Limits(Model):
     """The caps on one answer (tool calls, time, the model's tokens), one tool call's
-    timeout, and the model's context where its API does not say it (the loop warns near it)."""
+    timeout, and the model's context where its API does not say it (the loop warns near it). A
+    job a call started, followed to its end (FOLLOWING), is not the answer's time."""
 
     tool_call_count: int = 15
     duration_s: float = 7_200.0
@@ -93,6 +98,8 @@ class Agent:
         self._on_event = on_event
         # The tools whose answer is a question to the user (Asked): it ends the turn.
         self._asking_tools = asking_tools
+        # The time the answer going followed its calls' jobs (FOLLOWING), s.
+        self._followed_s = 0.0
         self._on_question = on_question
         system = f"{ROLE}\n\n{instructions}" if instructions else ROLE
         self.messages: list[ChatCompletionMessageParam] = [{"role": "system", "content": system}]
@@ -161,8 +168,11 @@ class Agent:
         failed: dict[tuple[str, str], str] = {}  # calls that failed in this answer: their error
         made: set[tuple[str, str]] = set()  # calls made in this answer
         began_s = time.monotonic()
+        self._followed_s = 0.0
         while True:
-            if (cap := self._cap(time.monotonic() - began_s, tokens)) is not None:
+            if (
+                cap := self._cap(time.monotonic() - began_s - self._followed_s, tokens)
+            ) is not None:
                 self._on_event(f"   (stopped: {cap})")
                 return self._ended(f"{CAPPED}: it reached its {cap}.")
             start_s = time.perf_counter()
@@ -349,6 +359,18 @@ class Agent:
                 progress_callback=on_progress,
                 meta=self.meta,
             )
+            # Its job going on past its wait: followed to its end, its progress said as this
+            # call's, the model told the end alone (a job's time not the answer's).
+            while not result.is_error and (run_id := _running(result_for_model(result))):
+                began_s = time.monotonic()
+                result = await self._client.call_tool(
+                    FOLLOWING,
+                    {"run_id": run_id},
+                    read_timeout_seconds=self._limits.tool_duration_s,
+                    progress_callback=on_progress,
+                    meta=self.meta,
+                )
+                self._followed_s += time.monotonic() - began_s
         except MCPError as error:
             if error.code != REQUEST_TIMEOUT:
                 raise
@@ -377,6 +399,15 @@ class Agent:
             result=text,
             ignored=ignored,
         )
+
+
+def _running(result: str) -> str | None:
+    """The run whose job a tool's `result` says still goes (paco.jobs.Running); None for any other
+    result, or a job whose run is not known yet."""
+    try:
+        return Running.model_validate_json(result).run_id
+    except ValidationError:
+        return None
 
 
 def as_data(tool: str, result: str) -> str:
