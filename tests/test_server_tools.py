@@ -141,6 +141,7 @@ class StandIn:
             raise Stopped()
         return folders.SoilsSummary(
             run_id=run_folder.name,
+            profile=PROFILE,
             silex_model=model.name,
             chosen=model.chosen,
             state="stopped" if stopped else "completed",
@@ -516,6 +517,7 @@ def test_the_soils_are_inverted_with_the_silex_model_named(
 
     assert summary == {
         "run_id": run_folder.name,
+        "profile": PROFILE,
         "silex_model": "narrow",
         "chosen": "named by the user",
         "state": "completed",

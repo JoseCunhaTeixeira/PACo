@@ -130,12 +130,13 @@ class SilexChoice(Model):
 
 
 class SoilsSummary(Model):
-    """A run's soils as the chat says them: the Silex model they were inverted with and why, how
-    the inversion ended (stopped: the windows that finished kept), the windows holding mode 0,
-    those the model covers and those inverted, the failures (their count, the first
-    FIRST_FAILURES), and where PAC shows them."""
+    """A run's soils as the chat says them: the run's id and profile, the Silex model they were
+    inverted with and why, how the inversion ended (stopped: the windows that finished kept), the
+    windows holding mode 0, those the model covers and those inverted, the failures (their count,
+    the first FIRST_FAILURES), and where PAC shows them."""
 
     run_id: str
+    profile: str
     silex_model: str
     chosen: SilexChosen
     state: Literal["completed", "stopped"]
@@ -356,6 +357,7 @@ def invert_soils(
     )
     return SoilsSummary(
         run_id=run_folder.name,
+        profile=run_folder.parent.name,
         silex_model=model.name,
         chosen=model.chosen,
         state=state,
