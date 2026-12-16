@@ -47,10 +47,13 @@ class Mark(Model):
 
 class Retry(Model):
     """A retry a window's checks asked (`checks`) and the settings it changed (`settings`, by
-    Picking field, or prior.<FreeLayers field> and sampling.<Sampling field>)."""
+    Picking field, or prior.<FreeLayers field> and sampling.<Sampling field>); a re-pick along
+    its neighbours' median curve, the points it followed (`guide_points`: frequency in Hz,
+    velocity in m/s; Picking.guide_points)."""
 
     checks: tuple[str, ...]
     settings: dict[str, float]
+    guide_points: tuple[tuple[float, float], ...] | None = None
 
 
 class WindowCheck(Model):

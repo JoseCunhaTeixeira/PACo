@@ -154,6 +154,18 @@ def test_a_given_band_holds_the_retry_back(window: Path) -> None:
     assert load_mode_0(window) == jumped  # not re-picked
 
 
+def test_the_retries_done_before_count(window: Path) -> None:
+    jumped, _ = _jumped(window)
+    save_pick(window, load_image(window), jumped)
+    guided = Retry(checks=("off_its_neighbours",), settings={}, guide_points=((10.0, 200.0),))
+
+    checked = check_window(window, PICKING, frozenset(), done=(guided, guided))
+
+    # The window's retries spent: its jump stays, marked.
+    assert checked.retries == (guided, guided) and checked.verdict == "marked"
+    assert "mode_jump" in [mark.check for mark in checked.marks]
+
+
 def test_a_repick_that_finds_nothing_is_refused(window: Path) -> None:
     jumped, _ = _jumped(window)
     save_pick(window, load_image(window), jumped)

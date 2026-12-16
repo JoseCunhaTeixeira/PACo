@@ -47,9 +47,12 @@ CURVE_RETRIES = 2
 # wave at once, too few points or no curve once no re-pick comes. Sharpness and prominence
 # (not_a_wave, faint_ridge) mark only until the user agrees to their limits.
 REFUSING = frozenset({"air_wave", "too_few_points", "no_curve"})
-# The marks shown with a curve that leave it passed, as G3's notes did: points in the aliasing
-# zone or beyond the window's reach, velocity falling with wavelength.
-NOTES = frozenset({"aliasing_zone", "beyond_reach", "inverse_dispersion"})
+# The marks shown with a curve that leave it passed, as G3's and G4's notes did: points in the
+# aliasing zone or beyond the window's reach, velocity falling with wavelength; along the line, a
+# change shared with one side, no neighbours to judge it by.
+NOTES = frozenset(
+    {"aliasing_zone", "beyond_reach", "inverse_dispersion", "a_change", "no_neighbours"}
+)
 # Two frequencies within this of each other are one, Hz; a frequency within this of a tenth of a
 # Hz, in tenths, is on it.
 FREQUENCY_MARGIN_HZ = 1e-6
@@ -109,24 +112,26 @@ def judge_curve(
         )
     if "on_data_fraction" in failed:
         value, limit = _measured(measures, "on_data_fraction")
-        said = f"{_percent(value)} of its points on the data, under {_percent(limit)}."
+        said = f"{percent_text(value)} of its points on the data, under {percent_text(limit)}."
         found.append((Mark(check="off_the_data", said=said), _on_the_data(strong, image_report)))
     if "constant_wavelength_fraction" in failed:
         value, limit = _measured(measures, "constant_wavelength_fraction")
         said = (
-            f"{_percent(value)} of its points at the edge of what the window resolves, over "
-            f"{_percent(limit)}."
+            f"{percent_text(value)} of its points at the edge of what the window resolves, over "
+            f"{percent_text(limit)}."
         )
         cut = _constant_wavelength_cut(frequencies_hz, velocities_m_per_s, window_length_m)
         settings = None if cut is None else {"max_wavelength_in_window_lengths": cut}
         found.append((Mark(check="edge_of_resolution", said=said), settings))
     if "aliased_fraction" in failed:
         value, _ = _measured(measures, "aliased_fraction")
-        said = f"{_percent(value)} of its points under twice the receiver spacing: maybe aliased."
+        said = (
+            f"{percent_text(value)} of its points under twice the receiver spacing: maybe aliased."
+        )
         found.append((Mark(check="aliasing_zone", said=said), None))
     if report.beyond_reach_fraction is not None and report.beyond_reach_fraction > 0:
         said = (
-            f"{_percent(report.beyond_reach_fraction)} of its points beyond "
+            f"{percent_text(report.beyond_reach_fraction)} of its points beyond "
             f"{REACHED_WAVELENGTH_IN_WINDOW_LENGTHS:g} window lengths."
         )
         found.append((Mark(check="beyond_reach", said=said), None))
@@ -158,7 +163,7 @@ def judge_curve(
     if "air_wave_fraction" in failed:
         value, _ = _measured(measures, "air_wave_fraction")
         low_m_per_s, high_m_per_s = CurveLimits().air_wave_band_m_per_s
-        said = f"{_percent(value)} of its points at {low_m_per_s:g}-{high_m_per_s:g} m/s: the air wave."
+        said = f"{percent_text(value)} of its points at {low_m_per_s:g}-{high_m_per_s:g} m/s: the air wave."
         found.append((Mark(check="air_wave", said=said, refuses="air_wave" in refusing), None))
     if "trend" in failed:
         said = (
@@ -174,19 +179,23 @@ def judge_curve(
 
 
 def check_window(
-    folder: Path, picking: Picking, given: frozenset[str], refusing: frozenset[str] = REFUSING
+    folder: Path,
+    picking: Picking,
+    given: frozenset[str],
+    refusing: frozenset[str] = REFUSING,
+    done: Sequence[Retry] = (),
 ) -> WindowCheck:
     """The curve of mode 0 in window folder `folder`, picked with `picking`, judged
     (judge_curve) and re-picked while its judgement asks retries allowed (retries.allowed:
-    CURVE_RETRIES_PER_CHECK for a check and CURVE_RETRIES in all, none changing a Picking field
-    in `given`, the user's), those asked together: each re-pick saved in place of the curve (none
-    found: the curve removed), then judged again. A refusal no re-pick answers ends it, as G3's
-    rejection did. Its verdict: refused where a mark refuses, marked where any mark but a note
-    stands (a retry held back marks it, held_back), else passed."""
+    CURVE_RETRIES_PER_CHECK for a check and CURVE_RETRIES in all, those `done` already counted;
+    none changing a Picking field in `given`, the user's), those asked together: each re-pick
+    saved in place of the curve (none found: the curve removed), then judged again. A refusal no
+    re-pick answers ends it, as G3's rejection did. Its verdict (verdict_of), its marks, a retry
+    held back marking it (held_back), and its retries, `done`'s first."""
     image = load_image(folder)
     image_report = _saved(folder / IMAGE_FILE, ImageReport)
     window_length_m = max_resolvable_wavelength(image.acquisition)
-    done: list[Retry] = []
+    retries = list(done)
     while True:
         curve = next((one for one in load_curves(folder) if one.mode == 0), None)
         report = _saved(folder / CURVES_FILE, CurveReport)
@@ -198,7 +207,7 @@ def check_window(
                 retry,
                 allowed(
                     retry,
-                    done,
+                    retries,
                     given,
                     CURVE_RETRIES_PER_CHECK,
                     CURVE_RETRIES,
@@ -215,17 +224,17 @@ def check_window(
         if settled or not tried:
             held = [_held_back(retry, given) for retry, answer in answers if answer == "given"]
             marks = (*judgement.marks, *held)
-            return WindowCheck(verdict=_verdict(marks), marks=marks, retries=tuple(done))
+            return WindowCheck(verdict=verdict_of(marks), marks=marks, retries=tuple(retries))
         attempt = Retry(
             checks=tuple(check for retry in tried for check in retry.checks),
             settings=merged(tried),
         )
         picking = picking.replace(**attempt.settings)
-        done.append(attempt)
+        retries.append(attempt)
         pick_window(folder, picking)
 
 
-def _verdict(marks: Sequence[Mark]) -> Verdict:
+def verdict_of(marks: Sequence[Mark]) -> Verdict:
     """Refused where a mark refuses; marked where any mark but a note stands; else passed."""
     if any(mark.refuses for mark in marks):
         return "refused"
@@ -256,7 +265,7 @@ def _mode_jump(
     slid = slide_of(frequencies_hz, velocities_m_per_s)
     if slid is not None and slid.rise > float(steps[at]):
         said = (
-            f"Its velocity rises {_percent(slid.rise)} from {number_text(slid.start_frequency_hz)} "
+            f"Its velocity rises {percent_text(slid.rise)} from {number_text(slid.start_frequency_hz)} "
             f"to {number_text(slid.end_frequency_hz)} Hz and stays: a slide onto a faster mode."
         )
         below = int(np.sum(frequencies_hz <= slid.start_frequency_hz + FREQUENCY_MARGIN_HZ))
@@ -266,7 +275,7 @@ def _mode_jump(
             else {"max_frequency_hz": round(slid.start_frequency_hz, 1)}
         )
     else:
-        said = f"A {_percent(jump)} velocity step: a jump onto another mode."
+        said = f"A {percent_text(jump)} velocity step: a jump onto another mode."
         middle_hz = round(float(frequencies_hz[at] + frequencies_hz[at + 1]) / 2, 1)
         above = frequencies_hz.size - at - 1
         cut = {"max_frequency_hz" if above < at + 1 else "min_frequency_hz": middle_hz}
@@ -369,7 +378,8 @@ def _measured(measures: Mapping[str, Measure], name: str) -> tuple[float, float]
     return measure.value, measure.threshold
 
 
-def _percent(fraction: float) -> str:
+def percent_text(fraction: float) -> str:
+    """A fraction as the checks' marks say it, in whole percents."""
     return f"{100 * fraction:.0f} %"
 
 

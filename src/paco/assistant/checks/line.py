@@ -1,0 +1,183 @@
+"""The curves compared along the line as the original's G4 compared them (PACo e972a64,
+qc/g4_profile.py and docs/gates/G4.md): each window's curve of mode 0 against its neighbours on
+either side (sigpipe's neighbourhoods). A curve off neighbours that agree with each other, and
+fitting no side, is picked again along their median curve (Picking.guide_points), then checked
+again (check_window); a change shared with one side, and a curve with no neighbours to judge it
+by, are notes. A hand curve is a neighbour, never judged."""
+
+import itertools
+import threading
+from collections.abc import Callable, Collection, Iterable, Mapping, Sequence
+from functools import partial
+from pathlib import Path
+
+import numpy as np
+from sigpipe.algorithms.measures.line import (
+    Neighbourhood,
+    Series,
+    curve_series,
+    median_series,
+    neighbourhoods,
+)
+from sigpipe.applications.line.folder import XMID_MARGIN_M
+from sigpipe.applications.line.manifest import MANIFEST_FILE, RunManifest
+from sigpipe.applications.line.picking import load_curves
+from sigpipe.objects.dispersion.picking import Picking
+
+from paco.assistant.checks.curves import CURVE_RETRIES, check_window, percent_text, verdict_of
+from paco.assistant.checks.retries import merged
+from paco.assistant.line import PICKING
+from paco.assistant.picking import each_window, pick_window
+from paco.assistant.record import Mark, Retry, WindowCheck
+
+# Curves a window is compared with, half on each side.
+NEIGHBOUR_COUNT = 4
+# The median relative misfit to a side's median curve, over the wavelengths they share, at most:
+# beyond it the curve is off that side, whose own curves agree within half of it.
+LINE_MISFIT = 0.15
+# Wavelengths shared with a side's median, to compare at all.
+CURVE_SHARED_COUNT = 3
+# Neighbours are the windows within this many of the line's steps: across a gap, none.
+GAP_STEPS = 3.0
+# The points of the neighbours' median curve a re-pick follows.
+GUIDE_POINT_COUNT = 12
+
+
+def check_line_curves(
+    run_folder: Path,
+    checks: Mapping[str, WindowCheck],
+    trusted: Collection[str],
+    given: frozenset[str],
+    workers: int,
+    stop: threading.Event | None = None,
+) -> dict[str, WindowCheck]:
+    """`checks`, the windows' of run `run_folder` by folder, with their curves compared along
+    the line (G4): each window holding mode 0 and not refused against its neighbours, a
+    `trusted` one (a hand curve) among them but never judged. One off neighbours that agree, and
+    fitting no side, is picked again along their median curve while its retries last
+    (CURVE_RETRIES), on up to `workers` processes (`stop`: each_window's), from the line's
+    picking with its retries' settings, then checked again (check_window: `given`, the user's
+    Picking fields), the guide's retry counted. Then compared again: still off, it is marked
+    off_its_neighbours; a change shared with one side, or no neighbours to judge it by, a note.
+    Every one of `checks`, the others as they were."""
+    xmids_m = _xmids(run_folder)
+    step_m = _line_step(xmids_m.values())
+    max_distance_m = GAP_STEPS * step_m if step_m > 0 else None
+    checked = dict(checks)
+    guided: dict[str, Callable[[], WindowCheck]] = {}
+    for series, near in _compared(run_folder, checked, trusted, xmids_m, max_distance_m):
+        if series.unit in trusted or near.standing != "outlier":
+            continue
+        done = checked[series.unit].retries
+        guide = median_guide([other for side in near.off for other in side.series])
+        if len(done) >= CURVE_RETRIES or not guide:
+            continue
+        retry = Retry(checks=("off_its_neighbours",), settings={}, guide_points=guide)
+        picking = PICKING.replace(**merged(done), guide_points=guide)
+        guided[series.unit] = partial(
+            _guided, run_folder / series.unit, picking, given, (*done, retry)
+        )
+    checked |= each_window(run_folder, guided, workers, stop)
+    for series, near in _compared(run_folder, checked, trusted, xmids_m, max_distance_m):
+        mark = None if series.unit in trusted else _mark(near)
+        if mark is not None:
+            check = checked[series.unit]
+            marks = (*check.marks, mark)
+            checked[series.unit] = check.replace(verdict=verdict_of(marks), marks=marks)
+    return checked
+
+
+def median_guide(series: Sequence[Series]) -> tuple[tuple[float, float], ...]:
+    """The median of `series` (curves as velocities by wavelength) as the tracker's guide: points
+    of frequency (Hz, to the hundredth) and velocity (m/s, to the tenth), GUIDE_POINT_COUNT at
+    most, thinned evenly over its wavelengths (the tracker follows the line between them); none
+    where the median has none."""
+    if not series:
+        return ()
+    wavelengths_m, velocities_m_per_s = median_series(series)
+    known = ~np.isnan(velocities_m_per_s)
+    wavelengths_m, velocities_m_per_s = wavelengths_m[known], velocities_m_per_s[known]
+    if not wavelengths_m.size:
+        return ()
+    chosen = np.unique(
+        np.linspace(0, wavelengths_m.size - 1, min(wavelengths_m.size, GUIDE_POINT_COUNT))
+        .round()
+        .astype(int)
+    )
+    return tuple(
+        sorted(
+            {
+                (
+                    round(float(velocities_m_per_s[index] / wavelengths_m[index]), 2),
+                    round(float(velocities_m_per_s[index]), 1),
+                )
+                for index in chosen
+            }
+        )
+    )
+
+
+def _guided(
+    folder: Path, picking: Picking, given: frozenset[str], done: tuple[Retry, ...]
+) -> WindowCheck:
+    """Window folder `folder` picked again along `picking`'s guide, then checked (check_window),
+    its retries `done` counted, the guide's last."""
+    pick_window(folder, picking)
+    return check_window(folder, picking, given, done=done)
+
+
+def _compared(
+    run_folder: Path,
+    checks: Mapping[str, WindowCheck],
+    trusted: Collection[str],
+    xmids_m: Mapping[str, float],
+    max_distance_m: float | None,
+) -> list[tuple[Series, Neighbourhood]]:
+    """Each curve compared along the line, by xmid, with its neighbourhood (sigpipe's
+    neighbourhoods): every window's of mode 0, trusted, or checked and not refused."""
+    ordered: list[Series] = []
+    for folder, xmid_m in sorted(xmids_m.items(), key=lambda item: item[1]):
+        check = checks.get(folder)
+        if folder not in trusted and (check is None or check.verdict == "refused"):
+            continue
+        curve = next((one for one in load_curves(run_folder / folder) if one.mode == 0), None)
+        if curve is not None:
+            ordered.append(curve_series(folder, xmid_m, curve))
+    found = neighbourhoods(
+        ordered, NEIGHBOUR_COUNT, LINE_MISFIT, CURVE_SHARED_COUNT, max_distance_m
+    )
+    return list(zip(ordered, found, strict=True))
+
+
+def _mark(near: Neighbourhood) -> Mark | None:
+    """What a curve's neighbourhood says of it: off its neighbours, a change shared with one
+    side, or no neighbours to judge it by; None where it fits them."""
+    match near.standing:
+        case "outlier":
+            said = f"{percent_text(near.worst)} off its neighbours, {near.where}."
+            return Mark(check="off_its_neighbours", said=said)
+        case "shared_change":
+            said = (
+                f"{percent_text(near.off[0].misfit)} off its neighbours on one side, fitting the "
+                "other: a change in the ground."
+            )
+            return Mark(check="a_change", said=said)
+        case "no_neighbours":
+            return Mark(check="no_neighbours", said="No neighbours that agree to judge it by.")
+        case _:
+            return None
+
+
+def _xmids(run_folder: Path) -> dict[str, float]:
+    """The middles of run `run_folder`'s windows that succeeded, by folder (m)."""
+    manifest = RunManifest.load(run_folder / MANIFEST_FILE)
+    return {
+        window.folder: window.xmid_m for window in manifest.windows if window.status == "succeeded"
+    }
+
+
+def _line_step(xmids_m: Iterable[float]) -> float:
+    """The line's step between windows: the smallest gap between their middles, those within
+    XMID_MARGIN_M one (m); 0 for fewer than two."""
+    gaps_m = [high - low for low, high in itertools.pairwise(sorted(xmids_m))]
+    return min((gap for gap in gaps_m if gap > XMID_MARGIN_M), default=0.0)
