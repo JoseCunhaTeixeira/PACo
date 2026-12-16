@@ -51,7 +51,7 @@ widened; two layers more, up to ten; never a setting the user gave); it marks wh
 off its neighbours along the line among them, and refuses a model it cannot trust (no mode 0 at
 some picks, the data informing no depth, a misfit). A refused model keeps its inversion but is left
 out of the line's Vs section; inverted again by hand on PAC's Seismic inversion page, it comes back
-in. The session then ends: what changes after is done by hand in PAC.
+in, and passes as theirs (`standing_models`, as `standing_checks` for a curve). The session then ends: what changes after is done by hand in PAC.
 
 ## The tools
 

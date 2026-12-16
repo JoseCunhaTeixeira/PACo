@@ -35,13 +35,21 @@ from sigpipe.running.tasks import Stopped
 from paco.assistant import finishing, inversion
 from paco.assistant.asking import question_said
 from paco.assistant.checks.retries import Judgement
-from paco.assistant.finishing import compute_line, fix_picks, invert, picks_question
+from paco.assistant.finishing import (
+    INVERTED_BY_HAND,
+    compute_line,
+    fix_picks,
+    invert,
+    picks_question,
+    standing_models,
+)
 from paco.assistant.questions import QUESTIONS_FOLDER
 from paco.assistant.record import (
     ASSISTANT_FILE,
     AssistantRun,
     Mark,
     Retry,
+    WindowCheck,
     read_assistant_record,
 )
 from paco.assistant.session import (
@@ -627,3 +635,25 @@ def test_a_refused_model_is_left_out_of_the_lines_section(
     assert [one.position_m for one in section.plain.windows] == pytest.approx(
         [xmid_m for xmid_m, _ in kept]
     )
+
+
+def test_a_model_inverted_again_by_hand_is_the_users(
+    computed: tuple[Path, AssistantSession], tmp_path: Path
+) -> None:
+    _, run_folder, _ = _copy(computed, tmp_path)
+    (_, standing), (_, by_hand) = _picked(run_folder)[:2]
+    # Two windows' results as PACo saved them, the second inverted again since (PAC's page).
+    for folder in (standing, by_hand):
+        (run_folder / folder / RESULT_FILE).write_bytes(folder.encode())
+    digests = {
+        folder: hashlib.sha256(folder.encode()).hexdigest() for folder in (standing, by_hand)
+    }
+    (run_folder / by_hand / RESULT_FILE).write_bytes(b"inverted again")
+    mark = Mark(check="prior_only", said="The data inform no depth.", refuses=True)
+    check = WindowCheck(verdict="refused", marks=(mark,))
+    record = AssistantRun(models={standing: check, by_hand: check}, model_digests=digests)
+
+    # PACo's check where its model stands, the user's where it changed; none where none inverted.
+    assert standing_models(run_folder, record) == {standing: check, by_hand: INVERTED_BY_HAND}
+    # A window alone: judged alone.
+    assert standing_models(run_folder, record, (by_hand,)) == {by_hand: INVERTED_BY_HAND}

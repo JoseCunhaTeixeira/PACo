@@ -10,12 +10,12 @@ import contextlib
 import hashlib
 import shutil
 import threading
-from collections.abc import Callable, Generator, Iterable, Mapping, Sequence
+from collections.abc import Callable, Collection, Generator, Iterable, Mapping, Sequence
 from functools import partial
 from pathlib import Path
 
 from sigpipe.applications.line.folder import XMID_MARGIN_M, computing, load_image
-from sigpipe.applications.line.inversion import RESULT_FILE, save_section_left_out
+from sigpipe.applications.line.inversion import RESULT_FILE, is_inverted, save_section_left_out
 from sigpipe.applications.line.manifest import MANIFEST_FILE, RunManifest, WindowOutcome
 from sigpipe.applications.line.picking import CURVES_FILE, load_curves
 from sigpipe.applications.line.products import save_line, save_line_figures
@@ -57,6 +57,9 @@ from paco.assistant.steps import STEP_TITLES, STEPS
 BAND = frozenset({"min_frequency_hz", "max_frequency_hz"})
 # A curve changed since PACo's checks (PAC's picking page, the picking popup): the user's, passed.
 BY_HAND = WindowCheck(verdict="passed", marks=(Mark(check="by_hand", said="Picked by you"),))
+INVERTED_BY_HAND = WindowCheck(
+    verdict="passed", marks=(Mark(check="by_hand", said="Inverted by you"),)
+)
 
 
 def compute_line(
@@ -197,18 +200,59 @@ def left_out_now(
     return tuple(sorted((*session.left_out_m, *refused_m)))
 
 
-def standing_checks(run_folder: Path, record: AssistantRun | None) -> dict[str, WindowCheck]:
-    """Each window's check as it stands, by folder: its `record`'s (`curves`) while its curves
-    are as PACo saved them (`curve_digests`, their content's); else, changed by the user (PAC's
-    picking page), BY_HAND where mode 0 is picked, nothing where it is not."""
+def standing_checks(
+    run_folder: Path, record: AssistantRun | None, folders: Collection[str] | None = None
+) -> dict[str, WindowCheck]:
+    """Each window's check as it stands (of `folders` alone where given), by folder: its
+    `record`'s (`curves`) while its curves are as PACo saved them (`curve_digests`, their
+    content's); else, changed by the user (PAC's picking page), BY_HAND where mode 0 is picked,
+    nothing where it is not."""
     record = record or AssistantRun()
+    return _standing(
+        run_folder,
+        (record.curves, record.curve_digests, CURVES_FILE),
+        (BY_HAND, partial(_picked, run_folder)),
+        folders,
+    )
+
+
+def standing_models(
+    run_folder: Path, record: AssistantRun | None, folders: Collection[str] | None = None
+) -> dict[str, WindowCheck]:
+    """Each window's model check as it stands (of `folders` alone where given), by folder: its
+    `record`'s (`models`) while its model is as PACo saved it (`model_digests`, its content's);
+    else, inverted again by the user (PAC's Seismic inversion page), INVERTED_BY_HAND where it
+    holds a model, nothing where it holds none."""
+    record = record or AssistantRun()
+    return _standing(
+        run_folder,
+        (record.models, record.model_digests, RESULT_FILE),
+        (INVERTED_BY_HAND, lambda window: is_inverted(run_folder / window.folder)),
+        folders,
+    )
+
+
+def _standing(
+    run_folder: Path,
+    saved: tuple[Mapping[str, WindowCheck], Mapping[str, str], str],
+    by_hand: tuple[WindowCheck, Callable[[WindowOutcome], bool]],
+    folders: Collection[str] | None,
+) -> dict[str, WindowCheck]:
+    """Each window of `run_folder`'s check as it stands (of `folders` alone where given), by
+    folder: of `saved` (the record's checks, their files' digests and the file they are of), the
+    check while its file is as PACo saved it; else `by_hand`'s check where the window holds one
+    (its test), the user's."""
+    checks, digests, file = saved
+    user_check, holds = by_hand
     standing: dict[str, WindowCheck] = {}
     for window in _windows(run_folder):
-        digest = _digest(run_folder / window.folder / CURVES_FILE)
-        if window.folder in record.curves and digest == record.curve_digests.get(window.folder):
-            standing[window.folder] = record.curves[window.folder]
-        elif _picked(run_folder, window):
-            standing[window.folder] = BY_HAND
+        if folders is not None and window.folder not in folders:
+            continue
+        digest = _digest(run_folder / window.folder / file)
+        if window.folder in checks and digest == digests.get(window.folder):
+            standing[window.folder] = checks[window.folder]
+        elif holds(window):
+            standing[window.folder] = user_check
     return standing
 
 
