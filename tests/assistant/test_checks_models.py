@@ -145,7 +145,8 @@ def test_the_layer_cap_grows_by_two_up_to_ten(ran: Ran) -> None:
     assert [retry.checks for retry in waiting.retries] == [("not_converged",)]
 
 
-def test_too_deep_is_only_a_mark(ran: Ran) -> None:
+def test_a_model_informed_short_of_its_half_space_is_not_marked(ran: Ran) -> None:
+    # The sections draw the depth the data inform and veil what lies below it: no mark says it.
     report, prior, sampling = ran
     shallow = report.model_copy(
         update={
@@ -158,8 +159,7 @@ def test_too_deep_is_only_a_mark(ran: Ran) -> None:
 
     judgement = judge_model(shallow, prior, sampling, longer_runs=0)
 
-    assert judgement.retries == ()
-    assert [(mark.check, mark.refuses) for mark in judgement.marks] == [("too_deep", False)]
+    assert judgement.retries == () and judgement.marks == ()
 
 
 def test_a_model_the_data_inform_nowhere_is_refused(ran: Ran) -> None:

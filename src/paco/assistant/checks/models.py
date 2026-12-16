@@ -106,17 +106,12 @@ def judge_model(
                 "m: the curve resolves no deeper."
             )
             marks.append(Mark(check="deep_interface", said=said))
+    # A model informed short of its half-space is not marked: the sections draw the depth the
+    # data inform, and veil what lies below it.
     informed_m = measures.informed_depth_m
-    if informed_m is not None and informed_m <= DEPTH_MARGIN_M:
-        if report.chains_agree:
-            said = "The data inform no depth: its Vs is the prior's."
-            marks.append(Mark(check="prior_only", said=said, refuses=True))
-    elif not report.informed and informed_m is not None:
-        said = (
-            f"The data inform it down to {number_text(informed_m)} m of the "
-            f"{number_text(report.model_depth_m)} m its half-space may start at."
-        )
-        marks.append(Mark(check="too_deep", said=said))
+    if informed_m is not None and informed_m <= DEPTH_MARGIN_M and report.chains_agree:
+        said = "The data inform no depth: its Vs is the prior's."
+        marks.append(Mark(check="prior_only", said=said, refuses=True))
     # What the posterior fits is judged once its chains agree, no bound holds it and the layers
     # it may have are allowed.
     if report.chains_agree and not widened and not more:

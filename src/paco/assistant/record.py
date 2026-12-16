@@ -47,7 +47,7 @@ class Choice(Model):
 
 
 class Mark(Model):
-    """What a check found (`check`, its name: mode_jump, too_deep) and said of it (`said`);
+    """What a check found (`check`, its name: mode_jump, prior_only) and said of it (`said`);
     whether it refuses the window (`refuses`)."""
 
     check: str
