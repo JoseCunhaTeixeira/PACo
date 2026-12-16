@@ -369,7 +369,7 @@ def test_a_stretch_given_backwards_is_the_same_stretch(
         workers=WORKERS,
     )
 
-    assert fixed.left_out_m == pytest.approx(sorted([first_m, second_m, *_refused_m(run_folder)]))
+    assert fixed.left_out_m == pytest.approx([first_m, second_m])
 
 
 def test_the_picks_question_says_each_windows_check(
@@ -393,17 +393,20 @@ def test_the_picks_question_says_each_windows_check(
     assert f"{refused} refused" in question_said(question)
 
 
-def test_a_refused_window_starts_left_out(computed: tuple[Path, AssistantSession]) -> None:
-    processing_folder, session = computed
-    assert session.run is not None
-    run_folder = processing_folder / "line" / session.run
-
+def test_a_refused_window_starts_left_out(
+    computed: tuple[Path, AssistantSession], tmp_path: Path
+) -> None:
+    processing_folder, run_folder, session = _copy(computed, tmp_path)
     refused_m = _refused_m(run_folder)
 
     # On the stored line, its last window: the air wave.
     assert refused_m
-    assert session.left_out_m == pytest.approx(refused_m)
     assert picks_question(session, processing_folder).left_out_m == pytest.approx(refused_m)
+    # Inverted with no window named, as the chat may: left out still.
+    invert(session, processing_folder, workers=WORKERS)
+    for xmid_m, folder in _windows(run_folder):
+        refused = any(abs(xmid_m - one) <= MARGIN_M for one in refused_m)
+        assert (load_result(run_folder / folder) is None) == refused
 
 
 def test_a_refused_window_inverted_anyway_is_recorded_as_taken_back(
@@ -440,6 +443,8 @@ def test_a_hand_pick_after_the_checks_is_trusted(
 
     (state,) = [one for one in question.windows if abs(one.xmid_m - refused_m) <= MARGIN_M]
     assert state.verdict == "passed" and [mark.check for mark in state.marks] == ["by_hand"]
+    # Passed, it no longer starts left out.
+    assert not any(abs(one - refused_m) <= MARGIN_M for one in question.left_out_m)
 
 
 def test_a_curve_taken_out_by_hand_keeps_no_check(

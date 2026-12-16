@@ -75,9 +75,9 @@ def compute_line(
     `profile`'s in `processing_folder`; each window's curve then checked (check_window, then
     check_line_curves along the line, the run held meanwhile) and its record started
     (assistant.json: the line's settings with their origins, each window's check and when PACo
-    saved its curve, the session's history): `session` with its run, the windows refused left
-    out, its earlier picks' fixes gone. Once `stop` is set, Stopped: no record written, the
-    session as it was."""
+    saved its curve, the session's history): `session` with its run, its earlier picks' fixes and
+    windows left out gone. Once `stop` is set, Stopped: no record written, the session as it
+    was."""
     run_folder = run_chosen(
         processing(session),
         profile,
@@ -118,12 +118,7 @@ def compute_line(
         session=f"{session.profile}/{SESSIONS_FOLDER}/{session.id}",
     )
     write_assistant_record(record, run_folder)
-    refused_m = tuple(
-        window.xmid_m
-        for window in windows
-        if window.folder in checks and checks[window.folder].verdict == "refused"
-    )
-    return session.replace(run=run_folder.name, fixes=(), left_out_m=refused_m)
+    return session.replace(run=run_folder.name, fixes=(), left_out_m=())
 
 
 def line_settings(session: AssistantSession) -> tuple[Choice, ...]:
@@ -144,7 +139,8 @@ def line_settings(session: AssistantSession) -> tuple[Choice, ...]:
 def picks_question(session: AssistantSession, processing_folder: Path) -> Question:
     """`session`'s next question: the picks of its run, every window's picture in order along the
     line (None for a window that failed), each drawn once (PAC draws the curves over it), the
-    windows whose mode 0 is picked, and each window's check as it stands (standing_checks)."""
+    windows whose mode 0 is picked, each window's check as it stands (standing_checks), and the
+    windows left out (left_out_now)."""
     run_folder = line_run_folder(session, processing_folder)
     folder = session_folder(session, processing_folder)
     windows = _windows(run_folder)
@@ -171,7 +167,7 @@ def picks_question(session: AssistantSession, processing_folder: Path) -> Questi
         ),
         run=f"{session.profile}/{session.run}",
         picked_m=tuple(window.xmid_m for window in windows if _picked(run_folder, window)),
-        left_out_m=session.left_out_m,
+        left_out_m=left_out_now(session, windows, standing),
         windows=tuple(
             WindowState(
                 xmid_m=window.xmid_m,
@@ -183,6 +179,22 @@ def picks_question(session: AssistantSession, processing_folder: Path) -> Questi
             if (check := standing.get(window.folder)) is not None
         ),
     )
+
+
+def left_out_now(
+    session: AssistantSession, windows: Sequence[WindowOutcome], standing: Mapping[str, WindowCheck]
+) -> tuple[float, ...]:
+    """The xmids of the windows left out, in order: the user's (`session`'s) and those of
+    `windows` (the run's) whose check refuses them as it stands (`standing`: standing_checks; a
+    curve picked by hand since passes)."""
+    refused_m = [
+        window.xmid_m
+        for window in windows
+        if (check := standing.get(window.folder)) is not None
+        and check.verdict == "refused"
+        and not any(abs(window.xmid_m - one) <= XMID_MARGIN_M for one in session.left_out_m)
+    ]
+    return tuple(sorted((*session.left_out_m, *refused_m)))
 
 
 def standing_checks(run_folder: Path, record: AssistantRun | None) -> dict[str, WindowCheck]:
@@ -206,7 +218,7 @@ def fix_picks(
 ) -> AssistantSession:
     """`session`'s run with `fixes` applied, on `workers` processes: a stretch's windows picked
     again below its `max_frequency_hz` and checked again within that band, the user's (BAND), no
-    longer left out unless refused; or left out of the inversion (None). The line then saved
+    longer left out by the user; or left out of the inversion (None). The line then saved
     with its figures, the checks and the fixes added to the run's record. The run held meanwhile
     (computing). ValueError for a stretch holding no window (the nearest named), a run being
     computed or in use on PAC's pages."""
@@ -248,11 +260,6 @@ def fix_picks(
             curves={**record.curves, **checks},
             curves_saved_ns={**saved_ns, **_saved_ns(run_folder, checks)},
         )
-    left_out += [
-        window.xmid_m
-        for window in windows
-        if window.folder in checks and checks[window.folder].verdict == "refused"
-    ]
     return session.replace(fixes=(*session.fixes, *fixes), left_out_m=tuple(sorted(set(left_out))))
 
 
@@ -299,7 +306,7 @@ def invert(
     on_progress: OnProgress | None = None,
 ) -> AssistantSession:
     """Mode 0 of every window of `session`'s run with a curve inverted, but those left out (by
-    xmid: `left_out_m`, every one, in place of the session's; None, the session's), on `workers`
+    xmid: `left_out_m`, every one; None, as the picks start: left_out_now), on `workers`
     processes, with the inversion's prior and sampling as the user gave them (invert_windows: the
     bounds a window's curve gives where they are not given, its chains run again where they do not
     converge unless the iterations are given); the line then saved with its figures, the
@@ -311,8 +318,11 @@ def invert(
     set, Stopped, the windows inverted kept and the session not ended."""
     run_folder = line_run_folder(session, processing_folder)
     windows = _windows(run_folder)
+    standing = standing_checks(run_folder, read_assistant_record(run_folder))
     xmids_m = [window.xmid_m for window in windows]
-    left = sorted(set(session.left_out_m if left_out_m is None else left_out_m))
+    left = sorted(
+        left_out_now(session, windows, standing) if left_out_m is None else set(left_out_m)
+    )
     for xmid_m in left:
         if not any(abs(one - xmid_m) <= XMID_MARGIN_M for one in xmids_m):
             raise ValueError(
@@ -330,7 +340,6 @@ def invert(
             "Nothing to invert: "
             + ("every window picked is left out." if picked else "no window has mode 0 picked.")
         )
-    standing = standing_checks(run_folder, read_assistant_record(run_folder))
     taken_back = tuple(
         unit for unit in units if unit in standing and standing[unit].verdict == "refused"
     )
