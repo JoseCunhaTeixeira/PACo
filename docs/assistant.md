@@ -49,7 +49,9 @@ refused. PACo checks each model as the original workflow did: where a check asks
 window again (six times at most: its chains twice as long, twice; a Vs bound its posterior piles at
 widened; two layers more, up to ten; never a setting the user gave); it marks what it finds, a model
 off its neighbours along the line among them, and refuses a model it cannot trust (no mode 0 at
-some picks, the data informing no depth, a misfit).
+some picks, the data informing no depth, a misfit). A refused model keeps its inversion but is left
+out of the line's Vs section; inverted again by hand on PAC's Seismic inversion page, it comes back
+in. The session then ends: what changes after is done by hand in PAC.
 
 ## The tools
 

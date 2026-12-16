@@ -15,7 +15,7 @@ from functools import partial
 from pathlib import Path
 
 from sigpipe.applications.line.folder import XMID_MARGIN_M, computing, load_image
-from sigpipe.applications.line.inversion import RESULT_FILE
+from sigpipe.applications.line.inversion import RESULT_FILE, save_section_left_out
 from sigpipe.applications.line.manifest import MANIFEST_FILE, RunManifest, WindowOutcome
 from sigpipe.applications.line.picking import CURVES_FILE, load_curves
 from sigpipe.applications.line.products import save_line, save_line_figures
@@ -319,11 +319,13 @@ def invert(
     processes, with the inversion's prior and sampling as the user gave them (invert_windows: the
     bounds a window's curve gives where they are not given; each model checked, inverted again as
     its checks ask, never changing a setting the user gave, then along the line); the line then
-    saved with its figures, the inversion's choices, the models' checks and their files' digests,
-    the windows left out, the refused ones inverted anyway (taken back) and the inversions that
-    failed added to the run's record (assistant.json): `session` ended, its
-    sets' records removed (the run keeps its own; an ended session is never asked again). The run held
-    meanwhile (computing). ValueError for a window left out that the run has not (the nearest
+    saved with its figures, the models the checks refuse left out of its section (sigpipe's
+    save_section_left_out: each keeps its inversion, and one inverted again by hand on PAC's pages
+    comes back in), the inversion's choices, the models' checks and their files' digests, the
+    windows left out, the refused ones inverted anyway (taken back) and the inversions that failed
+    added to the run's record (assistant.json): `session` ended, its sets' records removed (the
+    run keeps its own; an ended session is never asked again). The run held meanwhile
+    (computing). ValueError for a window left out that the run has not (the nearest
     named), nothing left to invert, a run being computed or in use on PAC's pages; once `stop` is
     set, Stopped, the windows inverted kept and the session not ended."""
     run_folder = line_run_folder(session, processing_folder)
@@ -371,6 +373,8 @@ def invert(
                 frozenset(session.given),
                 on_progress=told,
             )
+            refused = [unit for unit, check in models.items() if check.verdict == "refused"]
+            save_section_left_out(run_folder, refused)
         finally:
             save_line_figures(run_folder, save_line(run_folder))
     said = f"The line inverted: {len(units)} windows" + "".join(
@@ -378,9 +382,10 @@ def invert(
         for count, what in ((len(left_out), "left out"), (len(taken_back), "refused taken back"))
         if count
     )
+    out = f" The {len(refused)} refused left out of the line's section." if refused else ""
     update_assistant_record(
         run_folder,
-        event_now("inversion", f"{said}. {_said(models, 'models', 'inverted again')}"),
+        event_now("inversion", f"{said}. {_said(models, 'models', 'inverted again')}{out}"),
         windows=choices,
         models=models,
         model_digests=_digests(run_folder, models, RESULT_FILE),

@@ -317,8 +317,8 @@ def invert(
     ] = None,
 ) -> Outcome:
     """Invert the line's mode 0 into Vs, alone, on every window with a curve but those left out
-    (left out of the call: those the picks leave out, the refused included): the line's session
-    then ends. Waits for it:
+    (left out of the call: those the picks leave out, the refused included), each model checked
+    and the refused left out of the line's Vs section: the line's session then ends. Waits for it:
     the run's summary once it ends, else where it stands (follow it with run_status)."""
     configured = get_settings()
     line = _session(ctx)

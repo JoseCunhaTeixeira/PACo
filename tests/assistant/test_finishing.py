@@ -1,17 +1,24 @@
 """The line's end (paco.assistant.finishing): computed with the rows kept, every window's picks
 asked, a stretch picked again within a band or left out, a hand pick taken as it is, and mode 0
-inverted alone on the windows not left out, its choices recorded."""
+inverted alone on the windows not left out, its choices recorded, the models the checks refuse
+left out of the line's section."""
 
 import hashlib
 import shutil
 import threading
+from collections.abc import Sequence
 from pathlib import Path
 
 import numpy as np
 import pytest
 from assistant_lines import KEPT_LENGTH, WORKERS, Lines
 from sigpipe.applications.line.folder import load_image
-from sigpipe.applications.line.inversion import RESULT_FILE, load_result
+from sigpipe.applications.line.inversion import (
+    RESULT_FILE,
+    InversionSection,
+    load_result,
+    load_section_left_out,
+)
 from sigpipe.applications.line.manifest import RunManifest
 from sigpipe.applications.line.picking import (
     CURVES_FILE,
@@ -588,3 +595,35 @@ def test_a_stopped_reinversion_keeps_the_windows_finished(
     # Each window's first inversion kept, the record as it was: nothing said of the inversion.
     assert any(load_result(run_folder / folder) is not None for _, folder in _picked(run_folder))
     assert read_assistant_record(run_folder) == before
+
+
+def test_a_refused_model_is_left_out_of_the_lines_section(
+    computed: tuple[Path, AssistantSession], tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    processing_folder, run_folder, session = _copy(computed, tmp_path)
+    inverted = _picked(run_folder)[:3]
+    (_, refused), *kept = inverted
+
+    # Every model passing its own checks, the first refused along the line: the checks stood in
+    # for.
+    def judged(*_: object) -> Judgement:
+        return Judgement(marks=(), retries=())
+
+    def along(_: Path, units: Sequence[str]) -> dict[str, tuple[Mark, ...]]:
+        mark = Mark(check="prior_only", said="The data inform no depth.", refuses=True)
+        return {refused: (mark,)} if refused in units else {}
+
+    monkeypatch.setattr(inversion, "judge_model", judged)
+    monkeypatch.setattr(inversion, "check_line_models", along)
+
+    invert(session, processing_folder, _all_but(run_folder, inverted), workers=WORKERS)
+
+    # Its inversion kept, out of the line's section, the others in it.
+    assert _record(run_folder).models[refused].verdict == "refused"
+    assert load_result(run_folder / refused) is not None
+    assert load_section_left_out(run_folder) == {refused}
+    section = load_product(run_folder, InversionSection)
+    assert section is not None and section.plain is not None
+    assert [one.position_m for one in section.plain.windows] == pytest.approx(
+        [xmid_m for xmid_m, _ in kept]
+    )
