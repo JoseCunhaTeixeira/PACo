@@ -1,5 +1,6 @@
 """An assistant's run's record, <run folder>/ASSISTANT_FILE: each inverted window's choices (its
-inversion's bounds and iterations) with their reasons, and what failed. sigpipe's run.json holds
+inversion's bounds and iterations) with their reasons, the windows the user left out, and what
+failed. sigpipe's run.json holds
 the run as any run (its processing: the settings the user chose), and sigpipe's reports the
 measures."""
 
@@ -31,9 +32,11 @@ class Failure(Model):
 
 class AssistantRun(Model):
     """The assistant's record of a run: each inverted window's choices (`windows`, by folder,
-    xmid_<x>: its inversion's), and what failed (`failures`: a record, a window, an inversion)."""
+    xmid_<x>: its inversion's), the windows the user left out of the inversion (`left_out`, by
+    folder), and what failed (`failures`: a record, a window, an inversion)."""
 
     windows: dict[str, tuple[Choice, ...]] = Field(default_factory=dict)
+    left_out: tuple[str, ...] = ()
     failures: tuple[Failure, ...] = ()
 
 

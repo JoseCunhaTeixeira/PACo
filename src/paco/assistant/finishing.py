@@ -69,7 +69,8 @@ def compute_line(
 
 def picks_question(session: AssistantSession, processing_folder: Path) -> Question:
     """`session`'s next question: the picks of its run, every window's picture in order along the
-    line (None for a window that failed), each drawn once (PAC draws the curves over it)."""
+    line (None for a window that failed), each drawn once (PAC draws the curves over it), and the
+    windows whose mode 0 is picked."""
     run_folder = line_run_folder(session, processing_folder)
     folder = session_folder(session, processing_folder)
     windows = _windows(run_folder)
@@ -94,6 +95,7 @@ def picks_question(session: AssistantSession, processing_folder: Path) -> Questi
             ),
         ),
         run=f"{session.profile}/{session.run}",
+        picked_m=tuple(window.xmid_m for window in windows if _picked(run_folder, window)),
         left_out_m=session.left_out_m,
     )
 
@@ -147,11 +149,11 @@ def invert(
     processes, with the inversion's prior and sampling as the user gave them (invert_windows: the
     bounds a window's curve gives where they are not given, its chains run again where they do not
     converge unless the iterations are given); the line then saved with its figures, the
-    inversion's choices and every failure recorded (assistant.json): `session` ended, its sets'
+    inversion's choices, the windows left out and every failure recorded (assistant.json): `session` ended, its sets'
     records removed (the run keeps its own; an ended session is never asked again). The run held
     meanwhile (computing). ValueError for a window left out that the run has not (the nearest
-    named), a run being computed or in use on PAC's pages; once `stop` is set, Stopped, the
-    windows inverted kept and the session not ended."""
+    named), nothing left to invert, a run being computed or in use on PAC's pages; once `stop` is
+    set, Stopped, the windows inverted kept and the session not ended."""
     run_folder = line_run_folder(session, processing_folder)
     windows = _windows(run_folder)
     xmids_m = [window.xmid_m for window in windows]
@@ -161,13 +163,18 @@ def invert(
             raise ValueError(
                 f"No window's middle is at {xmid_m:g} m: {_nearest_said(xmids_m, xmid_m)}."
             )
-    units = [
+    left_out = tuple(
         window.folder
         for window in windows
-        if window.status == "succeeded"
-        and not any(abs(window.xmid_m - xmid_m) <= XMID_MARGIN_M for xmid_m in left)
-        and any(curve.mode == 0 for curve in load_curves(run_folder / window.folder))
-    ]
+        if any(abs(window.xmid_m - xmid_m) <= XMID_MARGIN_M for xmid_m in left)
+    )
+    picked = [window for window in windows if _picked(run_folder, window)]
+    units = [window.folder for window in picked if window.folder not in left_out]
+    if not units:
+        raise ValueError(
+            "Nothing to invert: "
+            + ("every window picked is left out." if picked else "no window has mode 0 picked.")
+        )
     settings = with_settings(session.mode, settings_of(session))
 
     def told(done: int, total: int) -> None:
@@ -189,23 +196,39 @@ def invert(
         finally:
             save_line_figures(run_folder, save_line(run_folder))
     manifest = RunManifest.load(run_folder / MANIFEST_FILE)
-    record = AssistantRun(windows=choices, failures=(*run_failures(manifest), *failures))
+    record = AssistantRun(
+        windows=choices, left_out=left_out, failures=(*run_failures(manifest), *failures)
+    )
     write_assistant_record(record, run_folder)
     shutil.rmtree(session_folder(session, processing_folder) / RECORDS_FOLDER, ignore_errors=True)
     return session.replace(left_out_m=tuple(left), ended=True)
 
 
 def line_run_folder(session: AssistantSession, processing_folder: Path) -> Path:
-    """`session`'s run's folder. ValueError before the line is computed."""
+    """`session`'s run's folder. ValueError before the line is computed, or once its run was
+    deleted (on PAC's pages: asked again, the line is computed again)."""
     if session.run is None:
         raise ValueError("The line is not computed yet: keep a row at every step first.")
-    return processing_folder / session.profile / session.run
+    folder = processing_folder / session.profile / session.run
+    if not folder.is_dir():
+        raise ValueError(
+            f"The line's run {session.run} was deleted: ask the picks again (ask_again) to "
+            "compute the line again."
+        )
+    return folder
 
 
 def _windows(run_folder: Path) -> list[WindowOutcome]:
     """The run's windows, in order along the line."""
     manifest = RunManifest.load(run_folder / MANIFEST_FILE)
     return sorted(manifest.windows, key=lambda window: window.xmid_m)
+
+
+def _picked(run_folder: Path, window: WindowOutcome) -> bool:
+    """Whether `window` of the run succeeded with its mode 0 picked."""
+    return window.status == "succeeded" and any(
+        curve.mode == 0 for curve in load_curves(run_folder / window.folder)
+    )
 
 
 def _nearest_said(xmids_m: Sequence[float], place_m: float) -> str:

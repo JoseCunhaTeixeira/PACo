@@ -13,7 +13,7 @@ from sigpipe.applications.line.processing import LineProcessing
 from sigpipe.objects.acquisition.profile import Profile
 
 from paco.assistant.cleaning import LeftOut
-from paco.assistant.finishing import compute_line, in_stretch, picks_question
+from paco.assistant.finishing import compute_line, in_stretch, line_run_folder, picks_question
 from paco.assistant.line_run import OnProgress
 from paco.assistant.questions import Asked, Question, ask, asked_question, set_question
 from paco.assistant.session import (
@@ -74,7 +74,8 @@ def next_question(
     `profile_folder`), on `workers` processes: its next step's set, of the rows at the user's own
     `values` (own_rows) or of the step's, rows the settings given make the same shown once, and a
     step left with a single row, or one whose settings the user gave, kept without asking; every
-    step kept, its line computed unless it is (compute_line), then its picks. Saved, the session
+    step kept, its line computed unless it is (compute_line; again where its run was deleted), then
+    its picks. Saved, the session
     and the question's file (ask), with what was done in a line: first what the records' cleaning
     left out (cleaning_said), where `cleaning` or once it changed, and where `cleaning` the
     trigger it moved. `on_started` is told a line's run once it starts, `on_progress` where the
@@ -85,6 +86,7 @@ def next_question(
     step = next_step(session)
     trigger_s: float | None = None
     cleaned = session.cleaning_said  # at the picks, as last said
+    deleted = False
     if step is not None:
         image_set = make_set(
             session_folder(session, processing_folder),
@@ -105,7 +107,12 @@ def next_question(
         cleaned = cleaning_said(image_set.left_out, session.records_kept)
         question = set_question(session, image_set)
     else:
-        if session.run is None:
+        if session.run is not None:
+            try:
+                line_run_folder(session, processing_folder)
+            except ValueError:  # its run deleted on PAC's pages
+                deleted = True
+        if session.run is None or deleted:
             session = compute_line(
                 session,
                 profile,
@@ -121,6 +128,7 @@ def next_question(
         cleaned if cleaning or cleaned != session.cleaning_said else "",
         trigger_said(trigger_s) if cleaning and trigger_s is not None else "",
         *kept_alone,
+        "The line's run was deleted: computed again." if deleted else "",
         question_said(question, session.fixes),
     ]
     session, path = ask(session.replace(cleaning_said=cleaned), question, processing_folder)
@@ -283,21 +291,25 @@ def trigger_said(trigger_s: float) -> str:
 
 
 def question_said(question: Question, fixes: Sequence[PickFix] = ()) -> str:
-    """A question in a line: its step and what it shows; at the picks, how many windows the
-    stretches `fixes` cut picked again, and the windows left out."""
+    """A question in a line: its step and what it shows; at the picks, in how many windows mode 0
+    is picked, how many windows the stretches `fixes` cut picked again, and the windows left
+    out."""
     head = f"{question.title}, step {question.step_number} of {question.step_count}"
     if question.kind == "set":
         return f"{head}: {len(question.rows)} rows at {len(question.places_m)} places."
     (row,) = question.rows
-    picked_m = [
+    imaged_m = [
         xmid_m
         for xmid_m, picture in zip(question.places_m, row.pictures, strict=True)
         if picture is not None
     ]
-    said = [f"the line is computed, {len(row.pictures)} windows picked"]
+    said = [
+        f"the line is computed, mode 0 picked in {len(question.picked_m)} of "
+        f"{len(row.pictures)} windows"
+    ]
     for fix in fixes:
         if fix.max_frequency_hz is not None:
-            count = sum(in_stretch(xmid_m, fix) for xmid_m in picked_m)
+            count = sum(in_stretch(xmid_m, fix) for xmid_m in imaged_m)
             said.append(f"{count} picked again below {fix.max_frequency_hz:g} Hz")
     if question.left_out_m:
         said.append(f"left out: {_listed([f'{xmid_m:g} m' for xmid_m in question.left_out_m])}")

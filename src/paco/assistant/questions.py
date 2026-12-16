@@ -42,7 +42,8 @@ class Question(Model):
     ("picks", of run `run`: <profile>/<run id>); the step's place among the method's and the picks
     (`step_number` of `step_count`), its `title`, the rows kept before it and the settings the user
     gave over every row that no step asks (`given`, with_settings' names: given_view), its rows'
-    pictures at `places_m`, and at the picks the windows left out (`left_out_m`, their middles)."""
+    pictures at `places_m`, and at the picks the windows whose mode 0 is picked (`picked_m`) and
+    those left out (`left_out_m`), by their middles."""
 
     number: int
     kind: Literal["set", "picks"]
@@ -56,6 +57,7 @@ class Question(Model):
     places_m: tuple[float, ...]
     rows: tuple[SetRow, ...]
     run: str | None
+    picked_m: tuple[float, ...] = ()
     left_out_m: tuple[float, ...] = ()
 
 

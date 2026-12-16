@@ -140,7 +140,7 @@
   },
   {
     "name": "give",
-    "description": "Give settings over every row of the line, or keep records the cleaning left out: the step\nasked again with them. Waits for it: the question once asked, else where it stands.",
+    "description": "Give settings for the whole line (their steps then theirs, not asked), or keep records the\ncleaning left out. Waits for it: the question once asked, else where it stands.",
     "inputSchema": {
       "properties": {
         "settings": {
@@ -387,7 +387,7 @@
   },
   {
     "name": "start",
-    "description": "Start a line, or resume its unfinished session: the user asked to keep a row of its next\nstep's set of dispersion images. Waits for it: the question once asked, else where it\nstands.",
+    "description": "Start a line, or resume its unfinished session, with the settings the user gave with it\n(their steps theirs, not asked): the user asked to keep a row of its next step's set of\ndispersion images. Waits for it: the question once asked, else where it stands.",
     "inputSchema": {
       "$defs": {
         "ProcessingMode": {
@@ -424,6 +424,20 @@
           "description": "True only if the user wants the line anew: its unfinished session ended.",
           "title": "Afresh",
           "type": "boolean"
+        },
+        "settings": {
+          "anyOf": [
+            {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Only the settings the user gave, by name, e.g. {\"DispersionPhaseShift.max_frequency_hz\": <Hz>}; a window in metres as \"windowing.length_m\": <m>; see settings.",
+          "title": "Settings"
         }
       },
       "required": [

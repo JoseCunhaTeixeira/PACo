@@ -11,7 +11,7 @@ from assistant_lines import SHORT_SAMPLING, WORKERS, Lines
 from sigpipe.applications.line.folder import load_image
 from sigpipe.applications.line.inversion import load_result
 from sigpipe.applications.line.manifest import RunManifest
-from sigpipe.applications.line.picking import PseudoSections, load_curves, save_pick
+from sigpipe.applications.line.picking import PseudoSections, load_curves, remove_pick, save_pick
 from sigpipe.applications.line.processing import ProcessingMode
 from sigpipe.applications.line.products import load_product
 from sigpipe.pipelines.steps.records import Mute
@@ -126,6 +126,21 @@ def test_the_picks_question_shows_every_window(
         assert picture is not None and abs(picture.xmid_m - xmid_m) <= MARGIN_M
         assert (processing_folder / question.session / picture.file).is_file()
     assert (question.step_number, question.step_count) == (5, 5)
+
+
+def test_the_picks_say_in_how_many_windows_mode_0_is_picked(
+    computed: tuple[Path, AssistantSession], tmp_path: Path
+) -> None:
+    processing_folder, run_folder, session = _copy(computed, tmp_path)
+    # A window's mode 0 taken out, as PAC's picking page does.
+    (_, folder), *others = _picked(run_folder)
+    remove_pick(run_folder / folder, load_image(run_folder / folder), 0)
+
+    question = picks_question(session, processing_folder)
+
+    assert question.picked_m == pytest.approx([xmid_m for xmid_m, _ in others], abs=MARGIN_M)
+    said = question_said(question)
+    assert f"mode 0 picked in {len(others)} of {len(question.places_m)} windows" in said
 
 
 def test_a_cut_stretch_is_picked_again_within_its_band(
@@ -288,6 +303,18 @@ def test_an_ended_session_keeps_no_records_of_its_sets(
     assert (folder / QUESTIONS_FOLDER / "1.json").is_file()
 
 
+def test_nothing_to_invert_is_refused(
+    computed: tuple[Path, AssistantSession], tmp_path: Path
+) -> None:
+    processing_folder, run_folder, session = _copy(computed, tmp_path)
+    every_m = [xmid_m for xmid_m, _ in _windows(run_folder)]
+
+    with pytest.raises(ValueError, match="Nothing to invert: every window picked is left out"):
+        invert(session, processing_folder, every_m, workers=WORKERS)
+
+    assert not any(load_result(run_folder / folder) for _, folder in _windows(run_folder))
+
+
 def test_a_hand_pick_is_what_the_inversion_takes(
     computed: tuple[Path, AssistantSession], tmp_path: Path
 ) -> None:
@@ -321,6 +348,8 @@ def test_the_inversion_record_keeps_its_choices(
     assert {choice.setting for choice in choices} >= {"prior.max_depth_m"}
     # The iterations the user gave: the chains' own, none chosen.
     assert "sampling.iteration_count" not in {choice.setting for choice in choices}
+    # Every other window left out by the user, as PAC's pages show it.
+    assert record.left_out == tuple(one for _, one in _windows(run_folder) if one != folder)
 
 
 def test_a_stretch_given_backwards_is_the_same_stretch(

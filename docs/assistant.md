@@ -25,33 +25,36 @@ same places along the line, 12 by default. A place where a row's window does not
 row no window of the line fits is left out, and a step with a single row is kept without asking.
 
 The user keeps a row, or types: go back to a step, other values, more or fewer places, a setting
-over every row, or a record the cleaning left out to keep. A step whose setting the user gives is
-theirs: kept without asking, said as "yours" (`STEP_SETTINGS` in `paco.assistant.steps`). Given
-for a step already kept, the line goes back to it. Asking that step again takes the setting back.
-A request refused leaves the session as it was.
+for the whole line (with the first request too), or a record the cleaning left out to keep. A
+step whose setting the user gives is theirs: kept without asking, said as "yours" (`STEP_SETTINGS`
+in `paco.assistant.steps`). Given for a step already kept, the line goes back to it. Asking that
+step again takes the setting back. A request refused or stopped leaves the session as it was; a
+line's run stopped keeps the windows that had finished, and the line is computed anew next time.
 
 ## The picks and the inversion
 
-After the last step, the line is computed with the rows kept, and Auto-pick picks every window.
-The picks question shows every window, those left out marked. The user picks by hand in PAC, cuts
-a stretch of the line's picks above a frequency (picked again below it), or leaves a stretch out;
-a stretch holding no window is refused. Then mode 0 is inverted into Vs on every window with a
-curve, but those left out: alone, with no question. The windows `invert` names are every one left
-out, in place of those before; a window the line has not is refused.
+After the last step, the line is computed with the rows kept, and Auto-pick picks every window. The
+picks question shows every window, those left out marked, and says in how many mode 0 is picked; a
+run deleted on PAC's pages is computed again when the picks are asked. The user picks by hand in
+PAC, cuts a stretch of the line's picks above a frequency (picked again below it), or leaves a
+stretch out; a stretch holding no window is refused. Then mode 0 is inverted into Vs on every window
+with a curve, but those left out: alone, with no question. The windows `invert` names are every one
+left out, in place of those before; a window the line has not, or nothing left to invert, is
+refused.
 
 ## The tools
 
-`start` starts a line, or resumes its unfinished session (started afresh, the one it replaces
-ends); `keep` keeps a row; `ask_again` asks a
-step again; `give` gives settings or keeps records; `fix_picks` fixes the picks. Each asks the user
-a question (`ASKING_TOOLS` in `paco.server`), which ends the chat's turn: its line is the answer,
-and PAC shows a button that opens the question. `invert` inverts the line and ends its session. PACo
-runs one job at a time.
+`start` starts a line with the settings given with it, or resumes its unfinished session and says so
+(started afresh, the one it replaces ends; one whose file cannot be read is never resumed); `keep`
+keeps a row; `ask_again` asks a step again; `give` gives settings or keeps records; `fix_picks`
+fixes the picks. Each asks the user a question (`ASKING_TOOLS` in `paco.server`), which ends the
+chat's turn: its line is the answer, and PAC shows a button that opens the question. `invert`
+inverts the line and ends its session. PACo runs one job at a time.
 
 ## Where it lives
 
-A line's session is in `data/processing/<profile>/assistant/<session id>/`: `session.json` (what
-was kept and given), `records/` (the records cleaned for the sets, removed once the line is
-inverted: the run keeps its own), `windows/` (the windows imaged), `pictures/` (the images) and
-`questions/<n>.json` (each question, as PAC reads it). Starting the same line again resumes its
+A line's session is in `data/processing/<profile>/assistant/<session id>/`: `session.json` (what was
+kept and given), `records/` (the records cleaned for the sets, removed once the line is inverted:
+the run keeps its own), `windows/` (a set's windows, removed once drawn), `pictures/` (the images)
+and `questions/<n>.json` (each question, as PAC reads it). Starting the same line again resumes its
 session. The final run is a normal run folder, with `assistant.json` (the inversion's choices).

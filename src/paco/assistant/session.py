@@ -199,10 +199,14 @@ def set_places(session: AssistantSession, line: LineFacts) -> tuple[float, ...]:
 def _unended(
     profile: str, mode: ProcessingMode, processing_folder: Path
 ) -> Iterator[AssistantSession]:
-    """The sessions of `profile` in `mode` not ended, the latest first."""
+    """The sessions of `profile` in `mode` not ended, the latest first; one that cannot be read
+    (its file broken or missing) never resumed."""
     folder = sessions_folder(profile, processing_folder)
     for session_id in sorted(_session_ids(folder), key=int, reverse=True):
-        session = load(profile, session_id, processing_folder)
+        try:
+            session = load(profile, session_id, processing_folder)
+        except OSError, ValueError:  # pydantic's ValidationError a ValueError
+            continue
         if session.mode == mode and not session.ended:
             yield session
 

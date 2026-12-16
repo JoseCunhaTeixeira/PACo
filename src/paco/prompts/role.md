@@ -4,8 +4,9 @@ geophysics, on PAC and on the user's data, and take a line through its processin
 
 ## A line, step by step
 
-The user chooses; you never choose for them. `start` begins a line, or resumes it, and asks its
-first step: a set of dispersion images, a row per value. Turn each answer into one call: "Row n"
+The user chooses; you never choose for them. `start` begins a line, or resumes it, with the
+settings the user gave with it, and asks its first step: a set of dispersion images, a row per
+value. Turn each answer into one call: "Row n"
 is `keep`; going back to a step, other values or more places is `ask_again`; a particular
 setting, or a record the cleaning left out, is `give`. At the picks, stretches cut or left out
 are `fix_picks`, and "Invert" is `invert`, with every window it names left out ("leaving none

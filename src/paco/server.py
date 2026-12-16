@@ -22,6 +22,7 @@ from mcp.server.transport_security import TransportSecuritySettings
 from mcp.types import ToolAnnotations
 from pydantic import Field
 from sigpipe.applications.line.folder import find_run
+from sigpipe.applications.line.manifest import RunManifest
 from sigpipe.applications.line.processing import MODES, ProcessingMode
 from sigpipe.io.profile_folder import read_profile
 from sigpipe.objects.acquisition.profile import Profile
@@ -164,6 +165,19 @@ def guide(
     return section(get_settings().guide_file, page)
 
 
+# The settings the user gave, as start and give take them. Placeholders, not values: a model
+# copies the values of examples.
+GivenSettings = Annotated[
+    dict[str, Any] | None,
+    Field(
+        description="Only the settings the user gave, by name, e.g. "
+        '{"DispersionPhaseShift.max_frequency_hz": <Hz>}; a window in metres as '
+        '"windowing.length_m": <m>; see settings.'
+    ),
+]
+RESUMED = "Your unfinished session of this line resumes (ask for a fresh start to begin anew)."
+
+
 @server.tool(annotations=ADDS)
 @_tool_errors
 def start(
@@ -179,10 +193,11 @@ def start(
             description="True only if the user wants the line anew: its unfinished session ended."
         ),
     ] = False,
+    settings: GivenSettings = None,
 ) -> Outcome:
-    """Start a line, or resume its unfinished session: the user asked to keep a row of its next
-    step's set of dispersion images. Waits for it: the question once asked, else where it
-    stands."""
+    """Start a line, or resume its unfinished session, with the settings the user gave with it
+    (their steps theirs, not asked): the user asked to keep a row of its next step's set of
+    dispersion images. Waits for it: the question once asked, else where it stands."""
     configured = get_settings()
     line_profile = read_profile(folders.profile_folder(configured, profile), profile)
     modes = MODES[line_profile.kind]
@@ -198,11 +213,14 @@ def start(
         raise ValueError(f"Profile '{profile}' runs in {', '.join(modes)}, not in {mode}.")
     started = session.start(profile, mode, configured.processing_dir, afresh=afresh)
     LINES[_conversation(ctx)] = (profile, started.id)
-    return _asking(
-        ctx,
-        lambda line, _: session.end_replaced(line, configured.processing_dir) if afresh else line,
-        cleaning=True,
-    )
+
+    def begin(line: AssistantSession, line_profile: Profile) -> AssistantSession:
+        if afresh:
+            line = session.end_replaced(line, configured.processing_dir)
+        return asking.give_line(line, settings or {}, (), line_profile.receiver_spacing_m)
+
+    # A session that asked before resumes: said first.
+    return _asking(ctx, begin, cleaning=True, said_first=RESUMED if started.question_count else "")
 
 
 @server.tool(annotations=ADDS)
@@ -246,22 +264,14 @@ def ask_again(
 @_tool_errors
 def give(
     ctx: Context,
-    settings: Annotated[
-        dict[str, Any] | None,
-        # Placeholders, not values: a model copies the values of examples.
-        Field(
-            description="Only the settings the user gave, by name, e.g. "
-            '{"DispersionPhaseShift.max_frequency_hz": <Hz>}; a window in metres as '
-            '"windowing.length_m": <m>; see settings.'
-        ),
-    ] = None,
+    settings: GivenSettings = None,
     records_kept: Annotated[
         list[str] | None,
         Field(description="Only records the cleaning left out that the user keeps, by file."),
     ] = None,
 ) -> Outcome:
-    """Give settings over every row of the line, or keep records the cleaning left out: the step
-    asked again with them. Waits for it: the question once asked, else where it stands."""
+    """Give settings for the whole line (their steps then theirs, not asked), or keep records the
+    cleaning left out. Waits for it: the question once asked, else where it stands."""
     return _asking(
         ctx,
         lambda line, profile: asking.give_line(
@@ -361,13 +371,14 @@ def _asking(
     *,
     values: list[float | str] | None = None,
     cleaning: bool = False,
+    said_first: str = "",
 ) -> Outcome:
     """The calling conversation's line `change`d as its session last saved (`change` given the
     session and its profile), saved, then its next question asked (asking.next_question, at the
-    user's own `values` where given, the cleaning said first where `cleaning`), in a job: waited
-    for, the question once asked, else where it stands. The change is made in the job, so that a
-    job going refuses it (Busy) before it changes anything; a question refused or stopped leaves
-    the session as it was."""
+    user's own `values` where given, the cleaning said first where `cleaning`), `said_first`
+    said before all, in a job: waited for, the question once asked, else where it stands. The
+    change is made in the job, so that a job going refuses it (Busy) before it changes anything;
+    a question refused or stopped leaves the session as it was."""
     configured = get_settings()
     line = _session(ctx)
     profile_folder = folders.profile_folder(configured, line.profile)
@@ -394,10 +405,10 @@ def _asking(
                 on_started=begun,
                 on_progress=job.tell,
             )
-        except Exception:
+        except BaseException:  # Stopped among them
             session.save(current, configured.processing_dir)
             raise
-        return asked
+        return asked.replace(said=f"{said_first} {asked.said}") if said_first else asked
 
     JOBS.start(job, work)
     return _waited(job, ctx)
@@ -407,7 +418,8 @@ def _waited(job: Job, ctx: Context) -> Outcome:
     """`job` waited for (paco.jobs.wait), its windows reported to the caller as they finish, the
     stop of the answer this call runs in stopping it: its outcome once it ended (its work's), else
     where it stands. Its error raised: a ValueError (a setting, the line's check, a Silex model
-    refused) said to the model; a run stopped before any window finished said kept nothing."""
+    refused) said to the model; a line's run stopped said with the windows it keeps, else that
+    nothing was kept."""
 
     told = itertools.count(1)  # MCP's progress grows with each notification
 
@@ -419,6 +431,13 @@ def _waited(job: Job, ctx: Context) -> Outcome:
     if not job.done.is_set():
         return job.where()
     if isinstance(job.error, Stopped):
+        kept = job.error.kept
+        if isinstance(kept, RunManifest):
+            finished = sum(window.status == "succeeded" for window in kept.windows)
+            raise ToolError(
+                f"{job.what.capitalize()} stopped: run {kept.run_id} keeps the {finished} windows "
+                "that had finished; the line is computed anew when asked again."
+            )
         raise ToolError(f"{job.what.capitalize()} stopped before any window finished: none kept.")
     if job.error is not None:
         raise job.error

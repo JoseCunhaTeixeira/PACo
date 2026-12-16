@@ -1,9 +1,9 @@
-"""The server's jobs: a run's work in a thread of its own (the workflow's run of a profile, a run's
-soils inverted), one at a time in the server whichever conversation asks, each with its own stop,
-its run and its progress (its stage, as its work tells it). A tool waits for one up to WAIT_S
-(wait), reporting its progress as it changes, the stop of the answer it runs in stopping it;
-the job outlives the answer, which stop_run stops. A job's thread dies with the server's process:
-its run then reads as any run whose process was killed (its end never written)."""
+"""The server's jobs: a run's work in a thread of its own (a line's next question, its inversion, a
+run's soils inverted), one at a time in the server whichever conversation asks, each with its own
+stop, its run and its progress (its stage, as its work tells it). A tool waits for one up to WAIT_S
+(wait), reporting its progress as it changes, the stop of the answer it runs in stopping it; the job
+outlives the answer, which stop_run stops. A job's thread dies with the server's process: its run
+then reads as any run whose process was killed (its end never written)."""
 
 import contextvars
 import logging
@@ -39,7 +39,7 @@ class Running(Model):
 
 class Job:
     """A run's work in the server's background, a live object (its thread's events), not data:
-    `what` it is ("the workflow's run of profile p1"); its run once known (`run_id`, its folder:
+    `what` it is ("the inversion of profile p1's line"); its run once known (`run_id`, its folder:
     begin); its stop; `done` once it ended, with the work's `result` (what its tool answers) or
     its `error`; its `progress`, as its work tells it (None while it starts)."""
 

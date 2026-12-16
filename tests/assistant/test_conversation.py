@@ -20,12 +20,14 @@ from sigpipe.applications.line.inversion import load_result
 from sigpipe.applications.line.manifest import MANIFEST_FILE, RunManifest
 from sigpipe.applications.line.processing import ProcessingMode
 from sigpipe.objects.records.cone import Cone
+from sigpipe.running.tasks import Stopped
 
 from paco import jobs, server
 from paco.agent.conversion import result_for_model
 from paco.agent.loop import Agent
 from paco.assistant import asking
 from paco.assistant.cleaning import LeftOut
+from paco.assistant.finishing import compute_line
 from paco.assistant.questions import Asked, Question
 from paco.assistant.record import read_assistant_record
 from paco.assistant.session import AssistantSession, keep, load, next_step, save, start
@@ -272,6 +274,82 @@ def test_start_says_what_the_cleaning_did(pac: Path) -> None:
 
     # Said once while it stands.
     assert "cleaning" not in kept.said
+
+
+def test_settings_given_with_the_line_are_the_user_s(pac: Path) -> None:
+    started = _asked(
+        _call(
+            "start",
+            {"profile": PROFILE, "mode": "active", "settings": {"windowing.receiver_count": 7}},
+            "a",
+        )
+    )
+
+    # The window length given with the line: theirs, kept without asking, the next step asked.
+    assert _session(pac).given["windowing.receiver_count"] == 7
+    assert [one.step for one in _session(pac).kept] == ["window_length"]
+    assert "Window length: yours" in started.said
+    assert _question(pac, started.question).step == "shots_used"
+
+
+@pytest.mark.usefixtures("pac")
+def test_start_says_it_resumes_the_line_s_unfinished_session() -> None:
+    first = _asked(_call("start", {"profile": PROFILE, "mode": "active"}, "a"))
+
+    again = _asked(_call("start", {"profile": PROFILE, "mode": "active"}, "b"))
+
+    assert "resumes" not in first.said
+    assert again.said.startswith("Your unfinished session of this line resumes")
+
+
+def _at_the_last_step(processing_folder: Path) -> None:
+    """The line started, row 1 kept at each step but the last: its last set asked."""
+    _asked(_call("start", {"profile": PROFILE, "mode": "active"}, "a"))
+    for _ in range(3):
+        _asked(_call("keep", {"row": 1}, "a"))
+    assert next_step(_session(processing_folder)) == "image_stacking"
+
+
+def test_a_line_whose_run_was_deleted_is_computed_again(pac: Path) -> None:
+    _at_the_last_step(pac)
+    _asked(_call("keep", {"row": 1}, "a"))
+    deleted = _session(pac).run
+    assert deleted is not None
+    shutil.rmtree(pac / PROFILE / deleted)  # as PAC's pages delete a run
+
+    refused = _call("invert", {}, "a")
+    again = _asked(_call("ask_again", {}, "a"))
+
+    assert refused.is_error and f"run {deleted} was deleted" in result_for_model(refused)
+    assert "The line's run was deleted: computed again." in again.said
+    run = _session(pac).run
+    assert run is not None and run != deleted and (pac / PROFILE / run).is_dir()
+
+
+def _stopped_after[**P](
+    compute: Callable[P, AssistantSession], processing_folder: Path
+) -> Callable[P, AssistantSession]:
+    """`compute`, its line's run then stopped as a run is: Stopped, its manifest kept."""
+
+    def stopped(*args: P.args, **kwargs: P.kwargs) -> AssistantSession:
+        session = compute(*args, **kwargs)
+        assert session.run is not None
+        raise Stopped(RunManifest.load(processing_folder / PROFILE / session.run / MANIFEST_FILE))
+
+    return stopped
+
+
+def test_a_line_run_stopped_says_what_it_kept(pac: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    _at_the_last_step(pac)
+    before = _session(pac)
+    monkeypatch.setattr(asking, "compute_line", _stopped_after(compute_line, pac))
+
+    refused = _call("keep", {"row": 1}, "a")
+
+    said = result_for_model(refused)
+    assert refused.is_error and "windows that had finished" in said and "none kept" not in said
+    # The row kept taken back: the last set asked again.
+    assert _session(pac) == before
 
 
 def test_the_cleaning_is_said_with_why() -> None:

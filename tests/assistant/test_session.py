@@ -15,6 +15,7 @@ from sigpipe.pipelines.steps.dispersion import DispersionPhaseShift
 from paco import folders
 from paco.assistant.questions import Question, ask, set_question
 from paco.assistant.session import (
+    SESSION_FILE,
     SESSIONS_FOLDER,
     AssistantSession,
     back,
@@ -27,6 +28,7 @@ from paco.assistant.session import (
     processing,
     save,
     session_folder,
+    sessions_folder,
     set_places,
     settings_of,
     start,
@@ -160,6 +162,16 @@ def test_later_sets_are_at_the_kept_length_s_places(tmp_path: Path) -> None:
     assert set_places(session, line) == places(line, 5)
     assert set_places(_kept_length(session, 13), line) == places(line, 13)
     assert len(set_places(session.replace(place_count=6), line)) == 6
+
+
+def test_a_session_that_cannot_be_read_is_never_resumed(tmp_path: Path) -> None:
+    first = start("line", ProcessingMode.ACTIVE, tmp_path)
+    # A later session's file broken, another's folder left without one.
+    (sessions_folder("line", tmp_path) / "2").mkdir()
+    (sessions_folder("line", tmp_path) / "2" / SESSION_FILE).write_text("{")
+    (sessions_folder("line", tmp_path) / "3").mkdir()
+
+    assert start("line", ProcessingMode.ACTIVE, tmp_path) == first
 
 
 def test_an_unended_session_is_resumed_and_afresh_starts_anew(tmp_path: Path) -> None:
