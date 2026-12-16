@@ -462,6 +462,57 @@ class Cleaned(Model):
     reach_m: float | None
 
 
+class LeftOut(Model):
+    """What a line's records' cleaning leaves out of its windows, by the name of G1's flag that
+    left it out (why): records (`records`, by file name: why; those that failed to read not among
+    them), traces (`traces`, by file name: how many, by why) and the receivers left out of every
+    record (`receivers_m`, their positions along the line, m)."""
+
+    records: dict[str, str] = Field(default_factory=dict)
+    traces: dict[str, dict[str, int]] = Field(default_factory=dict)
+    receivers_m: tuple[float, ...] = ()
+
+
+def left_out_of(cleaned: Cleaned, profile: Profile) -> LeftOut:
+    """What `cleaned`'s cleaning of `profile`'s records leaves out of the windows."""
+    failed = {record.name for record in cleaned.records if record.status == "failed"}
+    left_out = cleaned.settled.exclusions.records
+    results = cleaned.settled.results
+    records = {
+        name: next(
+            flag.name for flag in results[name].flags if isinstance(flag.action, ExcludeRecord)
+        )
+        for name in left_out
+        if name not in failed
+    }
+    traces = {
+        name: counts
+        for name, result in results.items()
+        if name != LINE and name not in left_out
+        if (
+            counts := {
+                flag.name: len(flag.action.traces)
+                for flag in result.flags
+                if isinstance(flag.action, ExcludeTraces)
+            }
+        )
+    }
+    receivers = sorted(
+        {
+            receiver
+            for flag in results[LINE].flags
+            if isinstance(flag.action, ExcludeTraces)
+            for receiver in flag.action.traces
+        }
+    )
+    positions_m = [receiver.x_m for receiver in profile.receivers]
+    return LeftOut(
+        records=records,
+        traces=traces,
+        receivers_m=tuple(positions_m[receiver] for receiver in receivers),
+    )
+
+
 def clean_records(
     processing: LineProcessing,
     profile: Profile,

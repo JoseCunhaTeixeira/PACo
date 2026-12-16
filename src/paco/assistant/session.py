@@ -4,14 +4,15 @@ fixed and the windows they left out, the line's run once computed. On disk in th
 processing folder (<processing>/<profile>/assistant/<id>/session.json, its sets and questions
 beside), resumed by line and method until it ends."""
 
-from collections.abc import Mapping, Sequence
+import shutil
+from collections.abc import Iterator, Mapping, Sequence
 from pathlib import Path
 
 from pydantic import Field
 from sigpipe.applications.line.processing import LineProcessing, ProcessingMode
 from sigpipe.objects.model import Model
 
-from paco.assistant.sets import PLACE_COUNT, places
+from paco.assistant.sets import PLACE_COUNT, RECORDS_FOLDER, places
 from paco.assistant.settings import RECEIVER_COUNT_SETTING, with_settings
 from paco.assistant.steps import STEPS, LineFacts, Row, StepName, rows
 
@@ -41,8 +42,9 @@ class AssistantSession(Model):
     (`place_count`), the rows kept at each step, in order (`kept`), the settings the user gave
     over every row (`given`: with_settings' names), the picks fixed (`fixes`) and the windows left
     out (`left_out_m`, their middles), the records the cleaning left out (`records_left_out`) and
-    those the user keeps (`records_kept`), the questions asked (`question_count`), the line's run
-    once computed (`run`, its id), and whether it ended."""
+    those the user keeps (`records_kept`), what the cleaning left out as last said
+    (`cleaning_said`), the questions asked (`question_count`), the line's run once computed (`run`,
+    its id), and whether it ended."""
 
     id: str
     profile: str
@@ -54,6 +56,7 @@ class AssistantSession(Model):
     left_out_m: tuple[float, ...] = ()
     records_left_out: tuple[str, ...] = ()
     records_kept: tuple[str, ...] = ()
+    cleaning_said: str = ""
     question_count: int = 0
     run: str | None = None
     ended: bool = False
@@ -73,13 +76,12 @@ def start(
     profile: str, mode: ProcessingMode, processing_folder: Path, *, afresh: bool = False
 ) -> AssistantSession:
     """The latest session of `profile` in `mode` not ended, unless `afresh`; else a new one, saved
-    in a folder of its own."""
+    in a folder of its own (those it replaces end with end_replaced)."""
     folder = sessions_folder(profile, processing_folder)
     if not afresh:
-        for session_id in sorted(_session_ids(folder), key=int, reverse=True):
-            session = load(profile, session_id, processing_folder)
-            if session.mode == mode and not session.ended:
-                return session
+        latest = next(_unended(profile, mode, processing_folder), None)
+        if latest is not None:
+            return latest
     while True:
         session_id = str(max(map(int, _session_ids(folder)), default=0) + 1)
         try:
@@ -89,6 +91,18 @@ def start(
         break
     session = AssistantSession(id=session_id, profile=profile, mode=mode)
     save(session, processing_folder)
+    return session
+
+
+def end_replaced(session: AssistantSession, processing_folder: Path) -> AssistantSession:
+    """`session`, started afresh: the other sessions of its line in its method not ended, ended,
+    their sets' records removed."""
+    for replaced in _unended(session.profile, session.mode, processing_folder):
+        if replaced.id != session.id:
+            save(replaced.replace(ended=True), processing_folder)
+            shutil.rmtree(
+                session_folder(replaced, processing_folder) / RECORDS_FOLDER, ignore_errors=True
+            )
     return session
 
 
@@ -180,6 +194,17 @@ def set_places(session: AssistantSession, line: LineFacts) -> tuple[float, ...]:
         count = processing(session).windowing.receiver_count
     assert isinstance(count, int)
     return places(line, count, session.place_count)
+
+
+def _unended(
+    profile: str, mode: ProcessingMode, processing_folder: Path
+) -> Iterator[AssistantSession]:
+    """The sessions of `profile` in `mode` not ended, the latest first."""
+    folder = sessions_folder(profile, processing_folder)
+    for session_id in sorted(_session_ids(folder), key=int, reverse=True):
+        session = load(profile, session_id, processing_folder)
+        if session.mode == mode and not session.ended:
+            yield session
 
 
 def _session_ids(folder: Path) -> list[str]:

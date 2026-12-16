@@ -11,10 +11,12 @@ from assistant_lines import SHORT_SAMPLING, WORKERS, Lines
 from sigpipe.applications.line.folder import load_image
 from sigpipe.applications.line.inversion import load_result
 from sigpipe.applications.line.manifest import RunManifest
-from sigpipe.applications.line.picking import load_curves, save_pick
+from sigpipe.applications.line.picking import PseudoSections, load_curves, save_pick
 from sigpipe.applications.line.processing import ProcessingMode
+from sigpipe.applications.line.products import load_product
 from sigpipe.pipelines.steps.records import Mute
 
+from paco.assistant.asking import question_said
 from paco.assistant.finishing import compute_line, fix_picks, invert, picks_question
 from paco.assistant.questions import QUESTIONS_FOLDER
 from paco.assistant.record import read_assistant_record
@@ -163,25 +165,105 @@ def test_a_stretch_left_out_is_not_inverted(
     processing_folder, run_folder, session = _copy(computed, tmp_path)
     picked = _picked(run_folder)
     (left_out_m, left_out), (inverted_m, inverted) = picked[:2]
+    after_m = [xmid_m for xmid_m, _ in _windows(run_folder) if xmid_m > inverted_m + MARGIN_M]
+    # Every window with a curve but the second left out by typed fixes.
     fixed = fix_picks(
         session,
-        [PickFix(from_m=left_out_m, to_m=left_out_m, max_frequency_hz=None)],
+        [
+            PickFix(from_m=left_out_m, to_m=left_out_m, max_frequency_hz=None),
+            PickFix(from_m=after_m[0], to_m=after_m[-1], max_frequency_hz=None),
+        ],
         processing_folder,
         workers=WORKERS,
     )
-    assert fixed.left_out_m == pytest.approx([left_out_m])
+    assert fixed.left_out_m == pytest.approx([left_out_m, *after_m])
 
-    ended = invert(
-        fixed,
-        processing_folder,
-        _all_but(run_folder, picked[:2]),
-        workers=WORKERS,
-    )
+    ended = invert(fixed, processing_folder, workers=WORKERS)
 
     assert ended.ended
     assert load_result(run_folder / left_out) is None
     assert load_result(run_folder / inverted) is not None
     assert inverted_m not in ended.left_out_m
+
+
+def test_the_windows_left_out_at_the_inversion_are_in_place_of_those_before(
+    computed: tuple[Path, AssistantSession], tmp_path: Path
+) -> None:
+    processing_folder, run_folder, session = _copy(computed, tmp_path)
+    picked = _picked(run_folder)
+    (typed_m, typed), (_, inverted) = picked[:2]
+    # Left out by a typed fix, then taken back on the picks page, which gives every window left
+    # out.
+    fixed = fix_picks(
+        session,
+        [PickFix(from_m=typed_m, to_m=typed_m, max_frequency_hz=None)],
+        processing_folder,
+        workers=WORKERS,
+    )
+    assert picks_question(fixed, processing_folder).left_out_m == pytest.approx([typed_m])
+
+    ended = invert(fixed, processing_folder, _all_but(run_folder, picked[:2]), workers=WORKERS)
+
+    assert load_result(run_folder / typed) is not None
+    assert load_result(run_folder / inverted) is not None
+    assert typed_m not in ended.left_out_m
+
+
+def test_a_window_left_out_that_the_line_has_not_is_refused(
+    computed: tuple[Path, AssistantSession], tmp_path: Path
+) -> None:
+    processing_folder, run_folder, session = _copy(computed, tmp_path)
+    (first_m, _), (second_m, _) = _windows(run_folder)[:2]
+
+    # Midway between two windows' middles: the two named, nothing inverted.
+    with pytest.raises(ValueError, match=f"{first_m:g} m and {second_m:g} m"):
+        invert(session, processing_folder, [(first_m + second_m) / 2], workers=WORKERS)
+
+    assert all(load_result(run_folder / folder) is None for _, folder in _windows(run_folder))
+
+
+def test_a_stretch_holding_no_window_is_refused(
+    computed: tuple[Path, AssistantSession], tmp_path: Path
+) -> None:
+    processing_folder, run_folder, session = _copy(computed, tmp_path)
+    last_m = _windows(run_folder)[-1][0]
+
+    with pytest.raises(ValueError, match=f"{last_m:g} m"):
+        fix_picks(
+            session,
+            [PickFix(from_m=last_m + 100, to_m=last_m + 200, max_frequency_hz=None)],
+            processing_folder,
+            workers=WORKERS,
+        )
+
+
+def test_a_fix_saves_the_line_and_is_said(
+    computed: tuple[Path, AssistantSession], tmp_path: Path
+) -> None:
+    processing_folder, run_folder, session = _copy(computed, tmp_path)
+    picked = _picked(run_folder)
+    (first_m, _), (second_m, _), (left_out_m, _) = picked[:3]
+
+    fixed = fix_picks(
+        session,
+        [
+            PickFix(from_m=first_m, to_m=second_m, max_frequency_hz=20.0),
+            PickFix(from_m=left_out_m, to_m=left_out_m, max_frequency_hz=None),
+        ],
+        processing_folder,
+        workers=WORKERS,
+    )
+
+    # The line along the windows, as PAC's picks page shows it, saved again.
+    assert load_product(run_folder, PseudoSections) is not None
+    cut = [
+        xmid_m
+        for xmid_m, _ in _windows(run_folder)
+        if first_m - MARGIN_M <= xmid_m <= second_m + MARGIN_M
+    ]
+    said = question_said(picks_question(fixed, processing_folder), fixed.fixes)
+    assert f"{len(cut)} picked again below 20 Hz" in said
+    assert f"left out: {left_out_m:g} m" in said
 
 
 def test_an_ended_session_keeps_no_records_of_its_sets(

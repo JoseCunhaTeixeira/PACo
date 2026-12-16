@@ -176,7 +176,7 @@ def start(
     afresh: Annotated[
         bool,
         Field(
-            description="True only if the user wants the line anew: its unfinished session kept."
+            description="True only if the user wants the line anew: its unfinished session ended."
         ),
     ] = False,
 ) -> Outcome:
@@ -198,7 +198,11 @@ def start(
         raise ValueError(f"Profile '{profile}' runs in {', '.join(modes)}, not in {mode}.")
     started = session.start(profile, mode, configured.processing_dir, afresh=afresh)
     LINES[_conversation(ctx)] = (profile, started.id)
-    return _asking(ctx, lambda line, _: line, cleaning=True)
+    return _asking(
+        ctx,
+        lambda line, _: session.end_replaced(line, configured.processing_dir) if afresh else line,
+        cleaning=True,
+    )
 
 
 @server.tool(annotations=ADDS)
@@ -296,12 +300,15 @@ def invert(
     ctx: Context,
     left_out_m: Annotated[
         list[float] | None,
-        Field(description="Only the windows the user left out, by their middles (m)."),
+        Field(
+            description="Only the windows the user left out, every one, by their middles (m): in "
+            "place of those left out before; [] for none."
+        ),
     ] = None,
 ) -> Outcome:
-    """Invert the line's mode 0 into Vs, alone, on every window with a curve but those left out:
-    the line's session then ends. Waits for it: the run's summary once it ends, else where it
-    stands (follow it with run_status)."""
+    """Invert the line's mode 0 into Vs, alone, on every window with a curve but those left out
+    (left out of the call: those left out before): the line's session then ends. Waits for it:
+    the run's summary once it ends, else where it stands (follow it with run_status)."""
     configured = get_settings()
     line = _session(ctx)
     run_folder = finishing.line_run_folder(line, configured.processing_dir)
@@ -314,7 +321,7 @@ def invert(
             ended = finishing.invert(
                 current,
                 configured.processing_dir,
-                left_out_m or (),
+                left_out_m,
                 workers=configured.workers,
                 stop=job.stop,
                 on_progress=job.tell,
@@ -359,7 +366,8 @@ def _asking(
     session and its profile), saved, then its next question asked (asking.next_question, at the
     user's own `values` where given, the cleaning said first where `cleaning`), in a job: waited
     for, the question once asked, else where it stands. The change is made in the job, so that a
-    job going refuses it (Busy) before it changes anything."""
+    job going refuses it (Busy) before it changes anything; a question refused or stopped leaves
+    the session as it was."""
     configured = get_settings()
     line = _session(ctx)
     profile_folder = folders.profile_folder(configured, line.profile)
@@ -373,18 +381,22 @@ def _asking(
         current = session.load(line.profile, line.id, configured.processing_dir)
         changed = change(current, line_profile)
         session.save(changed, configured.processing_dir)
-        _, asked = asking.next_question(
-            changed,
-            line_profile,
-            profile_folder,
-            configured.processing_dir,
-            values=values,
-            cleaning=cleaning,
-            workers=configured.workers,
-            stop=job.stop,
-            on_started=begun,
-            on_progress=job.tell,
-        )
+        try:
+            _, asked = asking.next_question(
+                changed,
+                line_profile,
+                profile_folder,
+                configured.processing_dir,
+                values=values,
+                cleaning=cleaning,
+                workers=configured.workers,
+                stop=job.stop,
+                on_started=begun,
+                on_progress=job.tell,
+            )
+        except Exception:
+            session.save(current, configured.processing_dir)
+            raise
         return asked
 
     JOBS.start(job, work)

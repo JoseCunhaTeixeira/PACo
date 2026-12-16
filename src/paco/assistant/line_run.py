@@ -44,7 +44,14 @@ from sigpipe.pipelines.steps.dispersion import DispersionPhaseShift
 from sigpipe.pipelines.steps.records import Mute, Shift
 from sigpipe.running.tasks import ProgressCallback, Stopped, check
 
-from paco.assistant.cleaning import SIGNAL, Cleaned, clean_records, kept_results
+from paco.assistant.cleaning import (
+    SIGNAL,
+    Cleaned,
+    LeftOut,
+    clean_records,
+    kept_results,
+    left_out_of,
+)
 from paco.assistant.line import cap_band, far_limit, raise_grids
 from paco.assistant.muting import line_trigger
 from paco.assistant.picking import each_window, pick_window
@@ -65,13 +72,15 @@ type Clean = Callable[[LineProcessing, float | None], tuple[Path, Cleaned]]
 class Prepared(Model):
     """A line's records ready for its windows: the processing the usual rules completed
     (`processing`), its records as last preprocessed (`records`, in `folder`'s records/) and what
-    the windows leave out of them (`exclusions`), the cleaning of the records unmuted (`unmuted`:
-    what G1 left out, the line's reach), and what the usual rules set, in words (`notes`)."""
+    the windows leave out of them (`exclusions`; `left_out`, what their cleaning left out and why,
+    the records the user keeps among them), the cleaning of the records unmuted (`unmuted`: what
+    G1 left out, the line's reach), and what the usual rules set, in words (`notes`)."""
 
     processing: LineProcessing
     records: tuple[RecordOutcome, ...]
     folder: Path
     exclusions: Exclusions
+    left_out: LeftOut
     unmuted: Cleaned
     notes: tuple[str, ...]
 
@@ -158,6 +167,7 @@ def prepare_records(
         exclusions=exclusions.replace(
             records=tuple(name for name in exclusions.records if name not in kept_records)
         ),
+        left_out=left_out_of(cleaned, profile),
         unmuted=unmuted,
         notes=notes,
     )

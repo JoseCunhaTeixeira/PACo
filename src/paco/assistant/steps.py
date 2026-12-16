@@ -106,6 +106,21 @@ KIND_LABELS: Mapping[StepName, Mapping[str | None, str]] = {
 }
 
 
+# The settings each step's rows set, by name, or by holder (a name's part before its dot): a step
+# any of whose settings the user gives is theirs, asked no more (step_of).
+STEP_SETTINGS: Mapping[StepName, frozenset[str]] = {
+    "window_length": frozenset({RECEIVER_COUNT_SETTING}),
+    "shots_used": frozenset({MIN_DISTANCE_SETTING, MAX_DISTANCE_SETTING}),
+    "mute": frozenset({"Mute"}),
+    "image_stacking": frozenset({"image_stacking"}),
+    "correlation_stacking": frozenset({"correlation_stacking"}),
+    "slicing": frozenset({"SliceSegments"}),
+    "segment_selection": frozenset({"segment_selection", "SelectionFK"}),
+    "whitening": frozenset({"whitening"}),
+    "normalization": frozenset({"normalization"}),
+}
+
+
 class Row(Model):
     """A row of a step's set: its `label` and its `detail`, a few words each, as the set shows
     them, and its `settings` (with_settings' names): those of the step, a usual rule it leaves in
@@ -204,6 +219,49 @@ def rows(step: StepName, line: LineFacts, kept: Mapping[str, object]) -> tuple[R
             )
 
 
+def step_of(name: str) -> StepName | None:
+    """The step whose rows set setting `name` (STEP_SETTINGS); None for one no step asks."""
+    holder = name.partition(".")[0]
+    return next(
+        (step for step, names in STEP_SETTINGS.items() if name in names or holder in names), None
+    )
+
+
+def given_row(step: StepName, line: LineFacts, settings: Mapping[str, object]) -> Row:
+    """`step`'s row as the user gave it, said with the settings in force on `line` (`settings`:
+    those kept and given): "yours" and what runs, its own settings none (those given stand over
+    every row)."""
+    match step:
+        case "window_length":
+            count = _number(settings[RECEIVER_COUNT_SETTING])
+            assert count is not None  # given: the step's one setting
+            length = _length_row(int(count), line)
+            return Row(label=f"yours, {length.label}", detail=length.detail, settings={})
+        case "shots_used":
+            what = _shots(settings)
+        case "mute":
+            what = _velocities(
+                _number(settings.get("Mute.min_velocity_m_per_s")),
+                _number(settings.get("Mute.max_velocity_m_per_s")),
+            )
+        case "slicing":
+            duration_s = _number(settings.get(SEGMENT_DURATION_SETTING))
+            what = "your segments" if duration_s is None else f"{duration_s:g} s"
+        case "segment_selection":
+            threshold = _number(settings.get(SELECTION_THRESHOLD_SETTING))
+            what = (
+                "Off"
+                if step in settings and settings[step] is None
+                else "your selection"
+                if threshold is None
+                else f"threshold {threshold:g}"
+            )
+        case "image_stacking" | "correlation_stacking" | "whitening" | "normalization":
+            kind = settings.get(step)
+            what = KIND_LABELS[step].get(kind if isinstance(kind, str) else None, str(kind))
+    return Row(label=f"yours, {what}", detail="", settings={})
+
+
 def own_rows(
     step: StepName, values: Sequence[float | str], line: LineFacts, kept: Mapping[str, object]
 ) -> tuple[Row, ...]:
@@ -266,6 +324,11 @@ def _numbers(
             raise ValueError(what_fits)
         numbers.append(number)
     return numbers
+
+
+def _number(value: object) -> float | None:
+    """`value` as a number; None for none."""
+    return float(value) if isinstance(value, float | int) else None
 
 
 def _kept_length_m(line: LineFacts, kept: Mapping[str, object]) -> float:
@@ -340,9 +403,10 @@ def _farthest_row(farthest_m: float) -> Row:
 
 def _shots(settings: Mapping[str, object]) -> str:
     """A row's shots as its detail says them: from the nearest to the farthest, m."""
-    nearest, farthest = settings.get(MIN_DISTANCE_SETTING), settings.get(MAX_DISTANCE_SETTING)
-    start = _metres(nearest) if isinstance(nearest, float) else "0 m"
-    end = _metres(farthest) if isinstance(farthest, float) else "the line's reach"
+    nearest = _number(settings.get(MIN_DISTANCE_SETTING))
+    farthest = _number(settings.get(MAX_DISTANCE_SETTING))
+    start = "0 m" if nearest is None else _metres(nearest)
+    end = "the line's reach" if farthest is None else _metres(farthest)
     return f"{start} to {end}"
 
 

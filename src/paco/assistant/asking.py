@@ -1,21 +1,24 @@
 """The assistant's asking, which PACo's asking tools run: a session's next question asked
 (next_question): its next step's set made at the places the kept length holds, a step left with a
-single row kept without asking; every step kept, its line computed and its picks asked. And the
-user's answers that change the session first: a row kept (keep_row), a step asked again
-(ask_step), settings given or records kept (give_line). What was done is said in a line."""
+single row, or one whose settings the user gave, kept without asking; every step kept, its line
+computed and its picks asked. And the user's answers that change the session first: a row kept
+(keep_row), a step asked again (ask_step), settings given or records kept (give_line). What was
+done is said in a line."""
 
 import threading
-from collections.abc import Callable, Mapping, Sequence
+from collections.abc import Callable, Collection, Mapping, Sequence
 from pathlib import Path
 
 from sigpipe.applications.line.processing import LineProcessing
 from sigpipe.objects.acquisition.profile import Profile
 
-from paco.assistant.finishing import compute_line, picks_question
+from paco.assistant.cleaning import LeftOut
+from paco.assistant.finishing import compute_line, in_stretch, picks_question
 from paco.assistant.line_run import OnProgress
 from paco.assistant.questions import Asked, Question, ask, asked_question, set_question
 from paco.assistant.session import (
     AssistantSession,
+    PickFix,
     back,
     give,
     keep,
@@ -34,10 +37,24 @@ from paco.assistant.steps import (
     LineFacts,
     Row,
     StepName,
+    given_row,
     line_facts,
     own_rows,
     rows,
+    step_of,
 )
+
+# Why the cleaning leaves a record or traces out, in a few words, by G1's flag.
+WHY: Mapping[str, str] = {
+    "record_too_short": "too short for a noise window",
+    "no_usable_band": "no usable band",
+    "low_snr": "too little signal",
+    "low_coherence": "noisy or scattered traces",
+    "inconsistent_trigger": "its trigger differs from trace to trace",
+    "dead_traces": "dead",
+    "clipped_traces": "clipped",
+    "nan_traces": "with NaN samples",
+}
 
 
 def next_question(
@@ -56,16 +73,18 @@ def next_question(
     """`session`'s next question asked on `profile`'s line (its records' files in
     `profile_folder`), on `workers` processes: its next step's set, of the rows at the user's own
     `values` (own_rows) or of the step's, rows the settings given make the same shown once, and a
-    step left with a single row kept without asking; every step kept, its line computed unless it
-    is (compute_line), then its picks. Saved, the session and the question's file (ask), with what
-    was done in a line, the records' cleaning first where `cleaning` (cleaning_said). `on_started`
-    is told a line's run once it starts, `on_progress` where the work stands; `stop`, once set,
-    stops it (Stopped). ValueError for `values` at the picks, or values that do not fit."""
+    step left with a single row, or one whose settings the user gave, kept without asking; every
+    step kept, its line computed unless it is (compute_line), then its picks. Saved, the session
+    and the question's file (ask), with what was done in a line: first what the records' cleaning
+    left out (cleaning_said), where `cleaning` or once it changed, and where `cleaning` the
+    trigger it moved. `on_started` is told a line's run once it starts, `on_progress` where the
+    work stands; `stop`, once set, stops it (Stopped). ValueError for `values` at the picks, or
+    values that do not fit."""
     line = line_facts(profile, profile_folder, session.mode)
     session, found, kept_alone = rows_to_ask(session, line, values)
-    said = list(kept_alone)
     step = next_step(session)
     trigger_s: float | None = None
+    cleaned = session.cleaning_said  # at the picks, as last said
     if step is not None:
         image_set = make_set(
             session_folder(session, processing_folder),
@@ -81,8 +100,9 @@ def next_question(
             stop=stop,
             on_progress=on_progress,
         )
-        session = session.replace(records_left_out=image_set.records_left_out)
+        session = session.replace(records_left_out=tuple(image_set.left_out.records))
         trigger_s = image_set.trigger_s
+        cleaned = cleaning_said(image_set.left_out, session.records_kept)
         question = set_question(session, image_set)
     else:
         if session.run is None:
@@ -97,11 +117,13 @@ def next_question(
                 on_progress=on_progress,
             )
         question = picks_question(session, processing_folder)
-    if cleaning:
-        left_out = [name for name in session.records_left_out if name not in session.records_kept]
-        said.insert(0, cleaning_said(left_out, trigger_s))
-    session, path = ask(session, question, processing_folder)
-    said.append(question_said(question))
+    said = [
+        cleaned if cleaning or cleaned != session.cleaning_said else "",
+        trigger_said(trigger_s) if cleaning and trigger_s is not None else "",
+        *kept_alone,
+        question_said(question, session.fixes),
+    ]
+    session, path = ask(session.replace(cleaning_said=cleaned), question, processing_folder)
     asked = Asked(
         question=path.relative_to(processing_folder).as_posix(),
         said=" ".join(one for one in said if one),
@@ -114,14 +136,20 @@ def rows_to_ask(
 ) -> tuple[AssistantSession, tuple[Row, ...], tuple[str, ...]]:
     """The rows to ask of `session`'s next step on `line`, at the user's own `values` (own_rows)
     or the step's, rows the settings given make the same once (distinct_rows); each step left with
-    a single row kept without asking: the session, the rows (none once every step is kept), and
-    each row kept so, said. ValueError for `values` once every step is kept, or values that do not
-    fit."""
+    a single row, or whose settings the user gave (given_row), kept without asking: the session,
+    the rows (none once every step is kept), and each row kept so, said. ValueError for `values`
+    once every step is kept, or values that do not fit."""
     if values is not None and next_step(session) is None:
         raise ValueError("Every step's row is kept: values are for a step's set, so name the step.")
     said: list[str] = []
     while (step := next_step(session)) is not None:
         kept = settings_of(session)
+        if any(step_of(name) == step for name in session.given):
+            yours = given_row(step, line, kept)
+            session = keep(session, yours)
+            detail = f" ({yours.detail})" if yours.detail else ""
+            said.append(f"{STEP_TITLES[step]}: {yours.label}{detail}.")
+            continue
         found = distinct_rows(
             session,
             rows(step, line, kept) if values is None else own_rows(step, values, line, kept),
@@ -159,8 +187,9 @@ def ask_step(
     session: AssistantSession, step: StepName | None, place_count: int | None
 ) -> AssistantSession:
     """`session` to ask `step` again (None: the step it asks), its row and every later step's
-    dropped (back), its sets `place_count` places wide where given. ValueError for a step not
-    asked yet, one not the method's, or too few places."""
+    dropped (back) and the settings the user gave of it taken back, its sets `place_count` places
+    wide where given. ValueError for a step not asked yet, one not the method's, or too few
+    places."""
     if place_count is not None:
         if place_count < MIN_PLACE_COUNT:
             raise ValueError(f"A set has {MIN_PLACE_COUNT} places or more, not {place_count}.")
@@ -174,7 +203,8 @@ def ask_step(
             f"{STEP_TITLES[step]} comes after {STEP_TITLES[asked]}: keep a row of "
             f"{STEP_TITLES[asked]} first."
         )
-    return back(session, step)
+    given = {name: value for name, value in session.given.items() if step_of(name) != step}
+    return back(session.replace(given=given), step)
 
 
 def give_line(
@@ -184,12 +214,19 @@ def give_line(
     receiver_spacing_m: float,
 ) -> AssistantSession:
     """`session` with `settings` given over every row (a window in metres as the receivers it
-    spans `receiver_spacing_m` apart: in_receivers) and `records_kept` kept though the cleaning
-    left them out, its line's run dropped where they change its processing (computed again).
-    ValueError for a setting sigpipe refuses, or a record the cleaning did not leave out."""
+    spans `receiver_spacing_m` apart: in_receivers), back at the first step kept whose settings
+    they give (back: theirs now, the later steps asked again), and `records_kept` kept though the
+    cleaning left them out, its line's run dropped where they change its processing (computed
+    again). ValueError for a setting sigpipe refuses, or a record the cleaning did not leave
+    out."""
     before = _line_of(session)
     if settings:
-        session = give(session, in_receivers(settings, receiver_spacing_m))
+        given = in_receivers(settings, receiver_spacing_m)
+        session = give(session, given)
+        steps = {step_of(name) for name in given}
+        again: StepName | None = next((one.step for one in session.kept if one.step in steps), None)
+        if again is not None:
+            session = back(session, again)
     if records_kept:
         session = keep_records(session, records_kept)
     if session.run is not None and _line_of(session) != before:
@@ -219,28 +256,58 @@ def distinct_rows(session: AssistantSession, found: Sequence[Row]) -> tuple[Row,
     return tuple(distinct)
 
 
-def cleaning_said(records_left_out: Sequence[str], trigger_s: float | None) -> str:
-    """What the records' cleaning did, in a line: the records it left out, and the trigger the
-    mutes run with where the files' triggers do not stand; empty where neither."""
+def cleaning_said(left_out: LeftOut, records_kept: Collection[str]) -> str:
+    """What the records' cleaning left out of the windows (`left_out`), in a line, each with why
+    (WHY), the records the user keeps (`records_kept`) not among them; empty where nothing."""
+    records = [
+        f"{name} ({WHY[why]})" for name, why in left_out.records.items() if name not in records_kept
+    ]
+    traces = [
+        f"{name} ({', '.join(f'{count} {WHY[why]}' for why, count in counts.items())})"
+        for name, counts in left_out.traces.items()
+    ]
     said: list[str] = []
-    if records_left_out:
-        *others, last = records_left_out
-        named = f"{', '.join(others)} and {last}" if others else last
-        said.append(f"The cleaning left out {named}: too little signal.")
-    if trigger_s is not None:
-        said.append(
-            f"The shots' trigger is moved to {trigger_s:g} s, where their first breaks are."
-        )
-    return " ".join(said)
+    if records:
+        said.append(_listed(records))
+    if traces:
+        said.append(f"the traces of {_listed(traces)}")
+    if left_out.receivers_m:
+        positions = _listed([f"{position_m:g} m" for position_m in left_out.receivers_m])
+        said.append(f"the receivers at {positions} (off the amplitude decay)")
+    return f"The cleaning left out {'; '.join(said)}." if said else ""
 
 
-def question_said(question: Question) -> str:
-    """A question in a line: its step and what it shows."""
+def trigger_said(trigger_s: float) -> str:
+    """The trigger the mutes run with, the files' not standing, in a line."""
+    return f"The shots' trigger is moved to {trigger_s:g} s, where their first breaks are."
+
+
+def question_said(question: Question, fixes: Sequence[PickFix] = ()) -> str:
+    """A question in a line: its step and what it shows; at the picks, how many windows the
+    stretches `fixes` cut picked again, and the windows left out."""
     head = f"{question.title}, step {question.step_number} of {question.step_count}"
-    if question.kind == "picks":
-        (row,) = question.rows
-        return f"{head}: the line is computed, {len(row.pictures)} windows picked."
-    return f"{head}: {len(question.rows)} rows at {len(question.places_m)} places."
+    if question.kind == "set":
+        return f"{head}: {len(question.rows)} rows at {len(question.places_m)} places."
+    (row,) = question.rows
+    picked_m = [
+        xmid_m
+        for xmid_m, picture in zip(question.places_m, row.pictures, strict=True)
+        if picture is not None
+    ]
+    said = [f"the line is computed, {len(row.pictures)} windows picked"]
+    for fix in fixes:
+        if fix.max_frequency_hz is not None:
+            count = sum(in_stretch(xmid_m, fix) for xmid_m in picked_m)
+            said.append(f"{count} picked again below {fix.max_frequency_hz:g} Hz")
+    if question.left_out_m:
+        said.append(f"left out: {_listed([f'{xmid_m:g} m' for xmid_m in question.left_out_m])}")
+    return f"{head}: {'; '.join(said)}."
+
+
+def _listed(items: Sequence[str]) -> str:
+    """ "a", "a and b", "a, b and c"."""
+    *others, last = items
+    return f"{', '.join(others)} and {last}" if others else last
 
 
 def _line_of(session: AssistantSession) -> tuple[LineProcessing, frozenset[str], tuple[str, ...]]:

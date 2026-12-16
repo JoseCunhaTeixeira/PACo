@@ -25,6 +25,7 @@ from paco import jobs, server
 from paco.agent.conversion import result_for_model
 from paco.agent.loop import Agent
 from paco.assistant import asking
+from paco.assistant.cleaning import LeftOut
 from paco.assistant.questions import Asked, Question
 from paco.assistant.record import read_assistant_record
 from paco.assistant.session import AssistantSession, keep, load, next_step, save, start
@@ -129,8 +130,9 @@ def _session(processing_folder: Path) -> AssistantSession:
 
 
 def test_a_whole_line_through_its_questions(pac: Path) -> None:
-    # Every window of the line but those at 4 and 6 m left out of the inversion: two inverted.
-    left_out_m = [float(xmid_m) for xmid_m in range(8, 47)]
+    # Every window of the line (its 24 receivers 2 m apart, 5 a window) but those at 4 and 6 m
+    # left out of the inversion: two inverted.
+    left_out_m = [float(xmid_m) for xmid_m in range(8, 43, 2)]
     model = ScriptedModel(
         asks_for(("start", {"profile": PROFILE, "mode": "active"})),
         *(asks_for(("keep", {"row": 1})) for _ in range(4)),
@@ -206,11 +208,13 @@ def test_more_places_and_a_given_setting_by_their_tools(pac: Path) -> None:
 def test_records_the_cleaning_left_out_are_kept_by_give(pac: Path) -> None:
     started = _asked(_call("start", {"profile": PROFILE, "mode": "active"}, "a"))
     left_out = _session(pac).records_left_out
-    assert left_out and left_out[0] in started.said
+    assert len(left_out) > 1 and left_out[0] in started.said
 
-    _asked(_call("give", {"records_kept": [left_out[0]]}, "a"))
+    kept = _asked(_call("give", {"records_kept": [left_out[0]]}, "a"))
 
     assert _session(pac).records_kept == (left_out[0],)
+    # The cleaning said again, changed: the record kept no more among those left out.
+    assert f"{left_out[0]} (" not in kept.said and f"{left_out[1]} (" in kept.said
     refused = _call("give", {"records_kept": ["1.mseed"]}, "a")
     assert refused.is_error and left_out[0] in result_for_model(refused)
 
@@ -238,20 +242,65 @@ def test_two_conversations_share_a_line_s_session(
     assert [one.step for one in _session(pac).kept] == ["window_length"]
 
 
+def test_a_fresh_start_refused_ends_nothing(pac: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    _asked(_call("start", {"profile": PROFILE, "mode": "active"}, "a"))
+    held = threading.Event()
+    monkeypatch.setattr(asking, "make_set", _held_back(asking.make_set, held))
+    monkeypatch.setattr(jobs, "WAIT_S", 0.2)
+    assert not _call("keep", {"row": 1}, "a").is_error
+
+    refused = _call("start", {"profile": PROFILE, "mode": "active", "afresh": True}, "b")
+
+    assert refused.is_error and "one job at a time" in result_for_model(refused)
+    assert not _session(pac).ended
+    held.set()
+    job = jobs.JOBS.last
+    assert job is not None and job.done.wait(TIMEOUT_S) and job.error is None
+    # Started afresh once nothing goes: the session it replaces ended.
+    monkeypatch.setattr(jobs, "WAIT_S", TIMEOUT_S)
+    _asked(_call("start", {"profile": PROFILE, "mode": "active", "afresh": True}, "b"))
+    assert _session(pac).ended
+
+
 def test_start_says_what_the_cleaning_did(pac: Path) -> None:
     started = _asked(_call("start", {"profile": PROFILE, "mode": "active"}, "a"))
-    # The stored line's cleaning leaves out its interior shots; their trigger is not measured.
+    # The stored line's cleaning leaves out its interior shots, each with why.
     for name in _session(pac).records_left_out:
-        assert name in started.said
+        assert f"{name} (" in started.said
 
-    both = asking.cleaning_said(("2.mseed", "3.mseed"), 0.05)
+    kept = _asked(_call("keep", {"row": 1}, "a"))
 
-    assert "2.mseed" in both and "3.mseed" in both and "0.05 s" in both
-    records = asking.cleaning_said(("2.mseed",), None)
-    trigger = asking.cleaning_said((), 0.05)
-    assert "2.mseed" in records and "0.05" not in records
-    assert "0.05 s" in trigger and "mseed" not in trigger
-    assert asking.cleaning_said((), None) == ""
+    # Said once while it stands.
+    assert "cleaning" not in kept.said
+
+
+def test_the_cleaning_is_said_with_why() -> None:
+    left_out = LeftOut(
+        records={"2.mseed": "low_snr", "3.mseed": "record_too_short"},
+        traces={"4.mseed": {"dead_traces": 2}},
+        receivers_m=(12.0, 13.5),
+    )
+
+    said = asking.cleaning_said(left_out, ())
+
+    assert "2.mseed (too little signal)" in said and "3.mseed (too short" in said
+    assert "4.mseed (2 dead)" in said and "12 m and 13.5 m" in said
+    # A record the user keeps is not said.
+    assert "2.mseed" not in asking.cleaning_said(left_out, ("2.mseed",))
+    assert asking.cleaning_said(LeftOut(), ()) == ""
+    assert "0.05 s" in asking.trigger_said(0.05)
+
+
+def test_a_refused_request_leaves_the_line_as_it_was(pac: Path) -> None:
+    _asked(_call("start", {"profile": PROFILE, "mode": "active"}, "a"))
+    _asked(_call("keep", {"row": 1}, "a"))
+    before = _session(pac)
+
+    # A window longer than the line: refused once the next set is made.
+    refused = _call("give", {"settings": {"windowing.receiver_count": 200}}, "a")
+
+    assert refused.is_error and "200" in result_for_model(refused)
+    assert _session(pac) == before
 
 
 def _line(receiver_count: int) -> LineFacts:
@@ -302,7 +351,7 @@ def test_rows_the_given_settings_make_the_same_are_shown_once(tmp_path: Path) ->
     _, shots, _ = asking.rows_to_ask(session, _line(96))
     nearest = {"windowing.min_distance_m": 6.0}
 
-    _, given, _ = asking.rows_to_ask(session.replace(given=nearest), _line(96))
+    given = asking.distinct_rows(session.replace(given=nearest), shots)
 
     # The farthest shot's rows alone: the nearest given over them.
     assert len(given) == len({row.settings.get("windowing.max_distance_m") for row in shots})
@@ -312,12 +361,67 @@ def test_rows_the_given_settings_do_not_fit_are_left_out(tmp_path: Path) -> None
     session = start(PROFILE, ProcessingMode.ACTIVE, tmp_path)
     session, every, _ = asking.rows_to_ask(session, _line(96))
     session = keep(session, every[0])
+    _, shots, _ = asking.rows_to_ask(session, _line(96))
     # A nearest shot at 30 m: the farthest at 20 m, 1/8 of the reach, cannot be.
     nearest = {"windowing.min_distance_m": 30.0}
 
-    _, given, _ = asking.rows_to_ask(session.replace(given=nearest), _line(96))
+    given = asking.distinct_rows(session.replace(given=nearest), shots)
 
     assert given and all(row.settings.get("windowing.max_distance_m") != 20.0 for row in given)
+
+
+def test_a_step_whose_setting_is_given_is_the_user_s(tmp_path: Path) -> None:
+    session = start(PROFILE, ProcessingMode.ACTIVE, tmp_path)
+    given = {
+        "windowing.receiver_count": 21,
+        "windowing.min_distance_m": 6.0,
+        "Mute.min_velocity_m_per_s": 100.0,
+        "Mute.max_velocity_m_per_s": 800.0,
+        "image_stacking": "StackImagesRoot",
+    }
+
+    kept, found, said = asking.rows_to_ask(session.replace(given=given), _line(96))
+
+    # Not asked: each kept as the user gave it, saying what runs.
+    assert next_step(kept) is None and found == ()
+    assert said == (
+        "Window length: yours, 21 receivers (30 m).",
+        "Shots used: yours, 6 m to the line's reach.",
+        "Mute: yours, 100 to 800 m/s.",
+        "Image stacking: yours, Root.",
+    )
+    assert kept.kept[0].row.label == "yours, 21 receivers"
+
+
+def test_a_setting_given_of_a_step_kept_asks_from_it_again(tmp_path: Path) -> None:
+    session = start(PROFILE, ProcessingMode.ACTIVE, tmp_path)
+    session, lengths, _ = asking.rows_to_ask(session, _line(96))
+    session = keep(session, lengths[0])
+    session, shots, _ = asking.rows_to_ask(session, _line(96))
+    session = keep(session, shots[0])
+
+    given = asking.give_line(session, {"windowing.length_m": 30}, (), 1.5)
+
+    # Back at the window length, now the user's; the shots asked again with it.
+    assert given.kept == () and given.given["windowing.receiver_count"] == 21
+    kept, found, said = asking.rows_to_ask(given, _line(96))
+    assert said == ("Window length: yours, 21 receivers (30 m).",)
+    assert next_step(kept) == "shots_used" and len(found) > 1
+    # A setting no step asks keeps the rows kept.
+    banded = asking.give_line(session, {"DispersionPhaseShift.max_frequency_hz": 40}, (), 1.5)
+    assert banded.kept == session.kept
+
+
+def test_asking_a_step_again_takes_back_what_was_given_of_it(tmp_path: Path) -> None:
+    given = {"windowing.receiver_count": 21, "DispersionPhaseShift.max_frequency_hz": 40}
+    session = start(PROFILE, ProcessingMode.ACTIVE, tmp_path).replace(given=given)
+    session, _, _ = asking.rows_to_ask(session, _line(96))
+
+    again = asking.ask_step(session, "window_length", None)
+
+    assert again.given == {"DispersionPhaseShift.max_frequency_hz": 40}
+    _, found, said = asking.rows_to_ask(again, _line(96))
+    assert len(found) > 1 and said == ()
 
 
 def test_no_values_are_refused(tmp_path: Path) -> None:

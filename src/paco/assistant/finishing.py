@@ -20,7 +20,7 @@ from sigpipe.objects.acquisition.profile import Profile
 from paco.assistant.inversion import invert_windows
 from paco.assistant.line_run import OnProgress, run_chosen
 from paco.assistant.picking import each_window, pick_window
-from paco.assistant.questions import Question, kept_views
+from paco.assistant.questions import Question, given_view, kept_views
 from paco.assistant.record import AssistantRun, run_failures, write_assistant_record
 from paco.assistant.session import (
     SESSIONS_FOLDER,
@@ -83,7 +83,7 @@ def picks_question(session: AssistantSession, processing_folder: Path) -> Questi
         step_count=len(steps) + 1,
         title="Picks",
         kept=kept_views(session),
-        given=session.given,
+        given=given_view(session),
         places_m=tuple(window.xmid_m for window in windows),
         rows=(
             SetRow(
@@ -94,6 +94,7 @@ def picks_question(session: AssistantSession, processing_folder: Path) -> Questi
             ),
         ),
         run=f"{session.profile}/{session.run}",
+        left_out_m=session.left_out_m,
     )
 
 
@@ -101,19 +102,19 @@ def fix_picks(
     session: AssistantSession, fixes: Sequence[PickFix], processing_folder: Path, *, workers: int
 ) -> AssistantSession:
     """`session`'s run with `fixes` applied, on `workers` processes: a stretch's windows picked
-    again below its `max_frequency_hz`, or left out of the inversion (None). The run held
-    meanwhile (computing). ValueError for a run being computed or in use on PAC's pages."""
+    again below its `max_frequency_hz`, or left out of the inversion (None); the line then saved
+    with its figures. The run held meanwhile (computing). ValueError for a stretch holding no
+    window (the nearest named), a run being computed or in use on PAC's pages."""
     run_folder = line_run_folder(session, processing_folder)
     windows = [window for window in _windows(run_folder) if window.status == "succeeded"]
     left_out = list(session.left_out_m)
     repicks: dict[str, Callable[[], bool]] = {}
     for fix in fixes:
-        low_m, high_m = sorted((fix.from_m, fix.to_m))  # a stretch given either way
-        within = [
-            window
-            for window in windows
-            if low_m - XMID_MARGIN_M <= window.xmid_m <= high_m + XMID_MARGIN_M
-        ]
+        within = [window for window in windows if in_stretch(window.xmid_m, fix)]
+        if not within:
+            low_m, high_m = sorted((fix.from_m, fix.to_m))
+            nearest = _nearest_said([window.xmid_m for window in windows], (low_m + high_m) / 2)
+            raise ValueError(f"No window's middle lies from {low_m:g} to {high_m:g} m: {nearest}.")
         if fix.max_frequency_hz is None:
             left_out += [window.xmid_m for window in within]
         else:
@@ -122,32 +123,47 @@ def fix_picks(
                 repicks[window.folder] = partial(pick_window, run_folder / window.folder, band_hz)
     with _held(run_folder):
         each_window(run_folder, repicks, workers)
+        save_line_figures(run_folder, save_line(run_folder))
     return session.replace(fixes=(*session.fixes, *fixes), left_out_m=tuple(sorted(set(left_out))))
+
+
+def in_stretch(xmid_m: float, fix: PickFix) -> bool:
+    """Whether a window's middle `xmid_m` lies in `fix`'s stretch, given either way."""
+    low_m, high_m = sorted((fix.from_m, fix.to_m))
+    return low_m - XMID_MARGIN_M <= xmid_m <= high_m + XMID_MARGIN_M
 
 
 def invert(
     session: AssistantSession,
     processing_folder: Path,
-    left_out_m: Sequence[float] = (),
+    left_out_m: Sequence[float] | None = None,
     *,
     workers: int,
     stop: threading.Event | None = None,
     on_progress: OnProgress | None = None,
 ) -> AssistantSession:
-    """Mode 0 of every window of `session`'s run with a curve inverted, but those left out (the
-    session's and `left_out_m`, by xmid), on `workers` processes, with the inversion's prior and
-    sampling as the user gave them (invert_windows: the bounds a window's curve gives where they
-    are not given, its chains run again where they do not converge unless the iterations are
-    given); the line then saved with its figures, the inversion's choices and every failure
-    recorded (assistant.json): `session` ended, its sets' records removed (the run keeps its
-    own; an ended session is never asked again). The run held meanwhile (computing). ValueError for
-    a run being computed or in use on PAC's pages; once `stop` is set, Stopped, the windows
-    inverted kept and the session not ended."""
+    """Mode 0 of every window of `session`'s run with a curve inverted, but those left out (by
+    xmid: `left_out_m`, every one, in place of the session's; None, the session's), on `workers`
+    processes, with the inversion's prior and sampling as the user gave them (invert_windows: the
+    bounds a window's curve gives where they are not given, its chains run again where they do not
+    converge unless the iterations are given); the line then saved with its figures, the
+    inversion's choices and every failure recorded (assistant.json): `session` ended, its sets'
+    records removed (the run keeps its own; an ended session is never asked again). The run held
+    meanwhile (computing). ValueError for a window left out that the run has not (the nearest
+    named), a run being computed or in use on PAC's pages; once `stop` is set, Stopped, the
+    windows inverted kept and the session not ended."""
     run_folder = line_run_folder(session, processing_folder)
-    left = sorted({*session.left_out_m, *left_out_m})
+    windows = _windows(run_folder)
+    xmids_m = [window.xmid_m for window in windows]
+    left = sorted(set(session.left_out_m if left_out_m is None else left_out_m))
+    for xmid_m in left:
+        if not any(abs(one - xmid_m) <= XMID_MARGIN_M for one in xmids_m):
+            raise ValueError(
+                f"No window's middle is at {xmid_m:g} m: {_nearest_said(xmids_m, xmid_m)}."
+            )
     units = [
         window.folder
-        for window in _windows(run_folder)
+        for window in windows
         if window.status == "succeeded"
         and not any(abs(window.xmid_m - xmid_m) <= XMID_MARGIN_M for xmid_m in left)
         and any(curve.mode == 0 for curve in load_curves(run_folder / window.folder))
@@ -190,6 +206,12 @@ def _windows(run_folder: Path) -> list[WindowOutcome]:
     """The run's windows, in order along the line."""
     manifest = RunManifest.load(run_folder / MANIFEST_FILE)
     return sorted(manifest.windows, key=lambda window: window.xmid_m)
+
+
+def _nearest_said(xmids_m: Sequence[float], place_m: float) -> str:
+    """The two windows' middles nearest `place_m` along the line, in a few words."""
+    nearest = sorted(sorted(xmids_m, key=lambda xmid_m: abs(xmid_m - place_m))[:2])
+    return f"the nearest windows are at {' and '.join(f'{xmid_m:g} m' for xmid_m in nearest)}"
 
 
 def _window_picture(run_folder: Path, window: WindowOutcome, folder: Path) -> Picture | None:

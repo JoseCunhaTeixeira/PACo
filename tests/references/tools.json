@@ -207,7 +207,7 @@
   },
   {
     "name": "invert",
-    "description": "Invert the line's mode 0 into Vs, alone, on every window with a curve but those left out:\nthe line's session then ends. Waits for it: the run's summary once it ends, else where it\nstands (follow it with run_status).",
+    "description": "Invert the line's mode 0 into Vs, alone, on every window with a curve but those left out\n(left out of the call: those left out before): the line's session then ends. Waits for it:\nthe run's summary once it ends, else where it stands (follow it with run_status).",
     "inputSchema": {
       "properties": {
         "left_out_m": {
@@ -223,7 +223,7 @@
             }
           ],
           "default": null,
-          "description": "Only the windows the user left out, by their middles (m).",
+          "description": "Only the windows the user left out, every one, by their middles (m): in place of those left out before; [] for none.",
           "title": "Left Out M"
         }
       },
@@ -421,7 +421,7 @@
         },
         "afresh": {
           "default": false,
-          "description": "True only if the user wants the line anew: its unfinished session kept.",
+          "description": "True only if the user wants the line anew: its unfinished session ended.",
           "title": "Afresh",
           "type": "boolean"
         }

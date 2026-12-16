@@ -15,6 +15,7 @@ from pathlib import Path
 import numpy as np
 from matplotlib import colormaps
 from matplotlib.image import imsave
+from pydantic import Field
 from sigpipe.algorithms.acquisition.windowing import build_windows
 from sigpipe.applications.line import folder as line_folder
 from sigpipe.applications.line.measuring import image_band
@@ -26,7 +27,7 @@ from sigpipe.objects.model import Model
 from sigpipe.pipelines.steps.files import Plot
 from sigpipe.running.tasks import check
 
-from paco.assistant.cleaning import Cleaned, clean_records
+from paco.assistant.cleaning import Cleaned, LeftOut, clean_records, left_out_of
 from paco.assistant.imaging import image_windows
 from paco.assistant.line_run import Clean, OnProgress, Prepared, line_trigger_s, prepare_records
 from paco.assistant.steps import STEP_TITLES, LineFacts, Row, StepName
@@ -68,15 +69,15 @@ class SetRow(Row):
 
 
 class ImageSet(Model):
-    """A step's rows imaged at the same places along the line (`places_m`); the records the
-    cleaning left out (`records_left_out`: G1's, those that failed to read not among them), which
-    the user may keep, and the line's trigger the mutes run with (`trigger_s`, line_trigger_s:
-    None where the files' triggers stand)."""
+    """A step's rows imaged at the same places along the line (`places_m`); what the records'
+    cleaning left out of their windows (`left_out`: their rows', or where the rows' cleanings
+    differ, the records' unmuted: G1's, whose records the user may keep), and the line's trigger
+    the mutes run with (`trigger_s`, line_trigger_s: None where the files' triggers stand)."""
 
     step: StepName
     places_m: tuple[float, ...]
     rows: tuple[SetRow, ...]
-    records_left_out: tuple[str, ...] = ()
+    left_out: LeftOut = Field(default_factory=LeftOut)
     trigger_s: float | None = None
 
 
@@ -136,6 +137,7 @@ def make_set(
     planned: list[tuple[Prepared, set[str], dict[str, Window]]] = []
     keys: list[list[str | None]] = []  # each row's pictures' keys, a place each (None: no window)
     unmuted: Cleaned | None = None  # the records' cleaning unmuted: every row's
+    left_outs: list[LeftOut] = []  # what each row's cleaning left out of its windows
     shown: list[Row] = []  # the rows some window of the line fits
     refused: ValueError | None = None
     for row in rows:
@@ -152,6 +154,7 @@ def make_set(
             processing, profile, clean, given=row_given, kept_records=kept_records
         )
         unmuted = unmuted or prepared.unmuted
+        left_outs.append(prepared.left_out)
         windows = build_windows(profile, prepared.processing.windowing)
         row_keys: list[str | None] = []
         to_make: dict[str, Window] = {}
@@ -170,6 +173,7 @@ def make_set(
     if not shown:
         assert refused is not None  # rows were given, each refused
         raise refused
+    assert unmuted is not None  # a row shown, its records cleaned
     total = sum(len(to_make) for _, _, to_make in planned)
     title = STEP_TITLES[step].lower()
 
@@ -193,8 +197,10 @@ def make_set(
             )
             for row, row_keys in zip(shown, keys, strict=True)
         ),
-        records_left_out=() if unmuted is None else _left_out(unmuted),
-        trigger_s=None if unmuted is None else line_trigger_s(unmuted, profile),
+        left_out=left_outs[0]
+        if all(one == left_outs[0] for one in left_outs)
+        else left_out_of(unmuted, profile),
+        trigger_s=line_trigger_s(unmuted, profile),
     )
 
 
@@ -301,12 +307,6 @@ def _picture_key(prepared: Prepared, window: Window) -> str:
         prepared.folder.name,
         prepared.exclusions.model_dump(mode="json"),
     )
-
-
-def _left_out(cleaned: Cleaned) -> tuple[str, ...]:
-    """The records `cleaned`'s cleaning left out, those that failed to read not among them."""
-    failed = {record.name for record in cleaned.records if record.status == "failed"}
-    return tuple(name for name in cleaned.settled.exclusions.records if name not in failed)
 
 
 def _picture(folder: Path, key: str) -> Picture | None:

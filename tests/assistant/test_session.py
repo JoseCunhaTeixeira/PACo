@@ -18,6 +18,7 @@ from paco.assistant.session import (
     SESSIONS_FOLDER,
     AssistantSession,
     back,
+    end_replaced,
     give,
     keep,
     keep_records,
@@ -30,7 +31,7 @@ from paco.assistant.session import (
     settings_of,
     start,
 )
-from paco.assistant.sets import ImageSet, make_set, places
+from paco.assistant.sets import RECORDS_FOLDER, ImageSet, make_set, places
 from paco.assistant.steps import LineFacts, line_facts, rows
 from paco.presets import preset
 from paco.settings import Settings
@@ -145,6 +146,11 @@ def test_a_question_file_holds_the_set(tmp_path: Path) -> None:
     assert [(one.title, one.label) for one in set_question(kept, image_set).kept] == [
         ("Window length", "13 receivers")
     ]
+    # The settings given that no step asks: a step's shows as its row kept.
+    given = {"windowing.receiver_count": 21, "DispersionPhaseShift.max_frequency_hz": 40}
+    assert set_question(kept.replace(given=given), image_set).given == {
+        "DispersionPhaseShift.max_frequency_hz": 40
+    }
 
 
 def test_later_sets_are_at_the_kept_length_s_places(tmp_path: Path) -> None:
@@ -159,17 +165,24 @@ def test_later_sets_are_at_the_kept_length_s_places(tmp_path: Path) -> None:
 def test_an_unended_session_is_resumed_and_afresh_starts_anew(tmp_path: Path) -> None:
     first = _kept_length(_session(tmp_path), 13)
     save(first, tmp_path)
+    # A set's preprocessed records, as the sets keep them while the line is asked.
+    (session_folder(first, tmp_path) / RECORDS_FOLDER / "0a1b").mkdir(parents=True)
 
     assert start("line", ACTIVE, tmp_path) == first
     # Another method's session is another.
-    assert start("line", ProcessingMode.PASSIVE_ACTIVE, tmp_path).id != first.id
+    other = start("line", ProcessingMode.PASSIVE_ACTIVE, tmp_path)
+    assert other.id != first.id
     fresh = start("line", ACTIVE, tmp_path, afresh=True)
     assert fresh.id != first.id and fresh.kept == ()
     assert start("line", ACTIVE, tmp_path) == fresh
-    # The latest not ended is resumed; none left, a new one.
+
+    assert end_replaced(fresh, tmp_path) == fresh
+    # The one it replaces ended, its sets' records removed; the other method's goes on.
+    assert load("line", first.id, tmp_path).ended
+    assert not (session_folder(first, tmp_path) / RECORDS_FOLDER).exists()
+    assert not load("line", other.id, tmp_path).ended
+    # None left unended, a new one.
     save(fresh.replace(ended=True), tmp_path)
-    assert start("line", ACTIVE, tmp_path) == first
-    save(first.replace(ended=True), tmp_path)
     assert start("line", ACTIVE, tmp_path).id not in (first.id, fresh.id)
 
 
@@ -198,11 +211,10 @@ def test_records_the_cleaning_left_out_can_be_kept(lines: Lines, tmp_path: Path)
 
     image_set, _ = made(session)
     # The stored line's cleaning leaves out some of its shots, keeps others.
-    left_out = image_set.records_left_out[0]
-    cleaned = next(
-        one.name for one in profile.records if one.name not in image_set.records_left_out
-    )
-    session = session.replace(records_left_out=image_set.records_left_out)
+    records_left_out = tuple(image_set.left_out.records)
+    left_out = records_left_out[0]
+    cleaned = next(one.name for one in profile.records if one.name not in records_left_out)
+    session = session.replace(records_left_out=records_left_out)
     with pytest.raises(ValueError, match=re.escape(cleaned)):
         keep_records(session, [cleaned])
 
@@ -212,7 +224,7 @@ def test_records_the_cleaning_left_out_can_be_kept(lines: Lines, tmp_path: Path)
     again, told = made(kept)
     # The windows imaged again, with the record.
     assert [stage for stage in told if stage.startswith("imaging")]
-    assert again.records_left_out == image_set.records_left_out
+    assert again.left_out == image_set.left_out
 
 
 def test_run_lists_ignore_the_assistant_folder(lines: Lines, tmp_path: Path) -> None:

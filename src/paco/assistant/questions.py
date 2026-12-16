@@ -15,7 +15,7 @@ from paco.assistant.session import (
     session_folder,
 )
 from paco.assistant.sets import ImageSet, SetRow
-from paco.assistant.steps import STEP_TITLES, STEPS, StepName
+from paco.assistant.steps import STEP_TITLES, STEPS, StepName, step_of
 
 # In a session's folder, its questions, a file each by number.
 QUESTIONS_FOLDER = "questions"
@@ -41,7 +41,8 @@ class Question(Model):
     processing folder): a set to keep a row of (`kind` "set", at `step`), or the line's picks
     ("picks", of run `run`: <profile>/<run id>); the step's place among the method's and the picks
     (`step_number` of `step_count`), its `title`, the rows kept before it and the settings the user
-    gave over every row (`given`, with_settings' names), and its rows' pictures at `places_m`."""
+    gave over every row that no step asks (`given`, with_settings' names: given_view), its rows'
+    pictures at `places_m`, and at the picks the windows left out (`left_out_m`, their middles)."""
 
     number: int
     kind: Literal["set", "picks"]
@@ -55,6 +56,7 @@ class Question(Model):
     places_m: tuple[float, ...]
     rows: tuple[SetRow, ...]
     run: str | None
+    left_out_m: tuple[float, ...] = ()
 
 
 def set_question(session: AssistantSession, image_set: ImageSet) -> Question:
@@ -69,7 +71,7 @@ def set_question(session: AssistantSession, image_set: ImageSet) -> Question:
         step_count=len(steps) + 1,  # the picks last
         title=STEP_TITLES[image_set.step],
         kept=kept_views(session),
-        given=session.given,
+        given=given_view(session),
         places_m=image_set.places_m,
         rows=image_set.rows,
         run=None,
@@ -92,6 +94,12 @@ def ask(
 def kept_views(session: AssistantSession) -> tuple[KeptView, ...]:
     """The rows kept at `session`'s steps, as a question lists them."""
     return tuple(KeptView(title=STEP_TITLES[one.step], label=one.row.label) for one in session.kept)
+
+
+def given_view(session: AssistantSession) -> dict[str, object]:
+    """The settings the user gave over every row of `session`'s line that no step asks, as a
+    question lists them: a step's shows as its row kept (step_of)."""
+    return {name: value for name, value in session.given.items() if step_of(name) is None}
 
 
 def asked_question(session: AssistantSession, processing_folder: Path) -> Question:
