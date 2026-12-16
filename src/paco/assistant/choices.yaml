@@ -1,0 +1,33 @@
+# What the assistant's sets try, a row each value. The file PACO_ASSISTANT_CHOICES_FILE names
+# (PAC's: data/settings/assistant_choices.yaml) gives any of these keys in its place.
+
+# Window length: window lengths, in receivers, tried shortest first, those up to half the line (a
+# line too short for any, the shortest that fits it, else the whole line).
+window_receiver_counts: [5, 7, 9, 11, 13, 15, 17, 21, 25, 33, 41, 47]
+
+# Shots used, active line: the farthest shot at the line's reach (null, the usual rule) or at these
+# fractions of the survey's reach ([numerator, denominator]); each with the nearest shot at none
+# (null) or these window lengths from the window's middle.
+reach_fractions: [null, [1, 8], [1, 4], [1, 2], [1, 1]]
+nearest_window_lengths: [null, 0.5, 1.0]
+
+# Shots used, passive-active line: the nearest and the farthest shot, in window lengths from the
+# window's middle, each nearest under each farthest.
+correlated_nearest_window_lengths: [0.0, 0.5, 1.0]
+correlated_farthest_window_lengths: [1.0, 2.0, 3.0, 4.0]
+
+# Mute: none; the standard, these velocities, m/s; the surface waves' cone read from the gathers,
+# widened by this factor's square each side, by this factor, and the tight cone (its median
+# velocity divided and multiplied by it).
+standard_mute_min_velocity_m_per_s: 80.0
+standard_mute_max_velocity_m_per_s: 1500.0
+mute_cone_widening: 1.5
+
+# Slicing, passive line: segments as long as the slowest wave takes to cross the window this many
+# times.
+segment_crossing_counts: [3, 5, 7, 10, 15]
+
+# Segment selection, passive line: off (null), or by the segments' f-k energy at these thresholds.
+selection_thresholds: [null, 0.05, 0.1, 0.2, 0.3, 0.4]
+
+# The stacking, whitening and normalization sets: every kind, always.

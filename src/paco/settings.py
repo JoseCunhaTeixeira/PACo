@@ -86,6 +86,9 @@ class Settings(BaseSettings):
     # PAC's user guide, a `## ` section a page of PAC (paco.guide), which the chat reads; PAC sets
     # it to its own. None: no guide (PACo's own image).
     guide_file: Path | None = None
+    # A file of the assistant's choices (paco/assistant/choices.yaml's keys), each it gives in
+    # place of PACo's; PAC sets it to its own. None: PACo's alone.
+    assistant_choices_file: Path | None = None
     # The worker processes a job takes, its windows computed in parallel (default_workers).
     workers: int = Field(default_factory=default_workers, ge=1)
 

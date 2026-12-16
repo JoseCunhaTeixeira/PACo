@@ -1,9 +1,9 @@
 """The muting's settings, from the shots' gathers: the surface waves' cone (sigpipe's
 surface_wave_cone: the interquartile range of the traces' envelope peaks, from the shot, and
 their median), and the mutes a line's mute step offers, from the least cutting to the most: no
-mute; the standard 80-1500 m/s mute; the cone widened by the square of WIDENING each side; the
-cone widened by WIDENING; and the tight cone, the median peak velocity divided and multiplied by
-WIDENING (strong refractions pull the peaks' fast quartile up; their median holds). And the line's
+mute; the standard mute; the cone widened by the square of the choices' widening each side; the
+cone widened by it; and the tight cone, the median peak velocity divided and multiplied by it
+(strong refractions pull the peaks' fast quartile up; their median holds). And the line's
 trigger, where the first breaks put the shots when G1 finds them off by more than its limit: a
 mute cuts around the shot. Active and passive-active lines: a passive line has no muting."""
 
@@ -26,6 +26,7 @@ from sigpipe.objects.records.cone import Cone
 from sigpipe.pipelines.steps.files import Plot, Save
 from sigpipe.pipelines.steps.records import Mute, Shift
 
+from paco.assistant.choices import choices
 from paco.assistant.cleaning import GateResult
 
 # From the least cutting to the most.
@@ -34,12 +35,6 @@ type Candidate = Literal["none", "standard", "wider", "cone", "tight"]
 # this many receiver spacings left out of it, their envelope peaks in the near field.
 CONE_RECORD_COUNT = 12
 CONE_MIN_OFFSET_SPACINGS = 3.0
-# The cone's interquartile range widened by this factor each side: the wave train's onset and tail
-# around its peaks; the wider candidate by its square; the tight one, the median peak velocity
-# divided and multiplied by it.
-WIDENING = 1.5
-# The standard mute's velocities, m/s.
-STANDARD_MUTE_M_PER_S = (80.0, 1_500.0)
 # The mute's width after its slow edge, s (the wave train's tail), and its taper, s.
 MUTE_PULSE_DURATION_S = 0.05
 MUTE_TAPER_S = 0.01
@@ -76,8 +71,9 @@ def mute_candidates(
     cone: Cone | None, sampling_frequency_hz: float
 ) -> dict[Candidate, Mute | None]:
     """Each candidate's mute, from the least cutting to the most: none, the standard, the wider
-    cone, the cone, the tight cone; without a `cone` (too few traces to read it), none and the
-    standard."""
+    cone, the cone, the tight cone, as the choices say them (the standard's velocities, the cone's
+    widening: its interquartile range widened so each side, the wave train's onset and tail around
+    its peaks); without a `cone` (too few traces to read it), none and the standard."""
 
     def mute(min_m_per_s: float, max_m_per_s: float) -> Mute:
         return Mute(
@@ -87,8 +83,13 @@ def mute_candidates(
             taper_sample_count=max(0, round(MUTE_TAPER_S * sampling_frequency_hz)),
         )
 
+    chosen = choices()
+    standard = mute(
+        chosen.standard_mute_min_velocity_m_per_s, chosen.standard_mute_max_velocity_m_per_s
+    )
+    widening = chosen.mute_cone_widening
     if cone is None:
-        return {"none": None, "standard": mute(*STANDARD_MUTE_M_PER_S)}
+        return {"none": None, "standard": standard}
     low, median, high = (
         cone.min_velocity_m_per_s,
         cone.median_velocity_m_per_s,
@@ -96,10 +97,10 @@ def mute_candidates(
     )
     return {
         "none": None,
-        "standard": mute(*STANDARD_MUTE_M_PER_S),
-        "wider": mute(low / WIDENING**2, high * WIDENING**2),
-        "cone": mute(low / WIDENING, high * WIDENING),
-        "tight": mute(median / WIDENING, median * WIDENING),
+        "standard": standard,
+        "wider": mute(low / widening**2, high * widening**2),
+        "cone": mute(low / widening, high * widening),
+        "tight": mute(median / widening, median * widening),
     }
 
 

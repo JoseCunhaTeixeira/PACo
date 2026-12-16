@@ -22,10 +22,9 @@ from sigpipe.objects.measures.limits import ImageLimits
 from sigpipe.objects.measures.report import ImageReport, report_path
 from sigpipe.pipelines.steps.dispersion import DispersionPhaseShift
 
+from paco.assistant.choices import choices
 from paco.assistant.settings import applied
 
-# The window lengths a line offers, in receivers, shortest first: those shorter than the line.
-WINDOW_RECEIVER_COUNTS = (5, 7, 9, 11, 13, 15, 17, 21, 25, 33, 41, 47)
 # The times a window's image is made again with the velocity grid it asks.
 GRID_FIX_COUNT = 2
 # A grid edge the ridge peaks on is moved by this factor: the lowest velocity divided, the
@@ -45,11 +44,12 @@ MAX_VELOCITY_SETTING = "DispersionPhaseShift.max_velocity_m_per_s"
 
 
 def ladder(line_receiver_count: int) -> tuple[int, ...]:
-    """The window lengths of WINDOW_RECEIVER_COUNTS a line of `line_receiver_count` receivers
-    offers, shortest first: those up to half its receivers, longer ones losing the lateral detail
-    the line was shot for; a line too short for any, the shortest that fits it, else the whole
-    line."""
-    fits = [count for count in WINDOW_RECEIVER_COUNTS if count <= line_receiver_count]
+    """The window lengths of the choices (window_receiver_counts) a line of `line_receiver_count`
+    receivers offers, shortest first: those up to half its receivers, longer ones losing the
+    lateral detail the line was shot for; a line too short for any, the shortest that fits it,
+    else the whole line."""
+    counts = choices().window_receiver_counts
+    fits = [count for count in counts if count <= line_receiver_count]
     half = tuple(count for count in fits if count <= line_receiver_count // 2)
     return half or tuple(fits[:1]) or (line_receiver_count,)
 

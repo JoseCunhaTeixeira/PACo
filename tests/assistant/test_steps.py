@@ -1,13 +1,27 @@
 """The assistant's steps, in the order of PAC's Computing page, and each step's rows: the values a
 set shows (rows), or those the user types (own_rows)."""
 
+import re
+from pathlib import Path
+
 import pytest
+import yaml
 from assistant_lines import Lines
 from sigpipe.applications.line.processing import ProcessingMode
 from sigpipe.objects.records.cone import Cone
 
+from paco.assistant.choices import Choices
 from paco.assistant.muting import mute_candidates, mute_settings
-from paco.assistant.steps import STEP_TITLES, STEPS, LineFacts, line_facts, own_rows, rows
+from paco.assistant.steps import (
+    STEP_TITLES,
+    STEPS,
+    LineFacts,
+    StepName,
+    line_facts,
+    own_rows,
+    rows,
+)
+from paco.settings import get_settings
 
 # The receivers' spacing of the lines below, m; a line's cone; its records' sampling, Hz.
 SPACING_M = 1.5
@@ -250,3 +264,68 @@ def test_a_line_s_facts_are_read_from_its_profile(lines: Lines) -> None:
     # A passive processing reads no shots.
     passive = line_facts(profile, folder, ProcessingMode.PASSIVE)
     assert (passive.survey_reach_m, passive.cone) == (None, None)
+
+
+# Each of the assistant's choices, a value a person may write in its place, and the set whose rows
+# it makes, on a line processed in that method.
+CHOICES: dict[str, tuple[object, StepName, ProcessingMode]] = {
+    "window_receiver_counts": ([9, 19], "window_length", ProcessingMode.ACTIVE),
+    "reach_fractions": ([[1, 3]], "shots_used", ProcessingMode.ACTIVE),
+    "nearest_window_lengths": ([2.0], "shots_used", ProcessingMode.ACTIVE),
+    "correlated_nearest_window_lengths": ([0.25], "shots_used", ProcessingMode.PASSIVE_ACTIVE),
+    "correlated_farthest_window_lengths": ([5.0], "shots_used", ProcessingMode.PASSIVE_ACTIVE),
+    "standard_mute_min_velocity_m_per_s": (100.0, "mute", ProcessingMode.ACTIVE),
+    "standard_mute_max_velocity_m_per_s": (1_200.0, "mute", ProcessingMode.ACTIVE),
+    "mute_cone_widening": (2.0, "mute", ProcessingMode.ACTIVE),
+    "segment_crossing_counts": ([4], "slicing", ProcessingMode.PASSIVE),
+    "selection_thresholds": ([0.5], "segment_selection", ProcessingMode.PASSIVE),
+}
+
+
+def _choose(monkeypatch: pytest.MonkeyPatch, tmp_path: Path, text: str) -> Path:
+    """The settings naming a file of `text` as the assistant's choices over PACo's: the file."""
+    path = tmp_path / "choices.yaml"
+    path.write_text(text, encoding="utf-8")
+    monkeypatch.setenv("PACO_ASSISTANT_CHOICES_FILE", str(path))
+    get_settings.cache_clear()
+    return path
+
+
+def test_every_choice_is_tried_below() -> None:
+    assert CHOICES.keys() == Choices.model_fields.keys()
+
+
+@pytest.mark.parametrize("name", CHOICES)
+def test_a_choice_a_file_gives_makes_its_sets_rows(
+    name: str, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    value, step, mode = CHOICES[name]
+    pacos = rows(step, _line(mode=mode), KEPT)
+
+    _choose(monkeypatch, tmp_path, yaml.safe_dump({name: value}))
+
+    assert rows(step, _line(mode=mode), KEPT) != pacos
+
+
+def test_a_file_of_a_few_choices_leaves_the_others_pacos(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    pacos = rows("shots_used", _line(), KEPT)
+
+    # A line commented out, PAC's way: PACo's.
+    _choose(
+        monkeypatch, tmp_path, "#reach_fractions: [[1, 3]]\nwindow_receiver_counts: [19, 9, 13]\n"
+    )
+
+    lengths = rows("window_length", _line(), {})
+    assert [row.label for row in lengths] == ["9 receivers", "13 receivers", "19 receivers"]
+    assert rows("shots_used", _line(), KEPT) == pacos
+
+
+def test_a_wrong_choice_is_refused_naming_its_file(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    path = _choose(monkeypatch, tmp_path, "window_receiver_counts: [2, 9]\n")
+
+    with pytest.raises(ValueError, match=f"{re.escape(str(path))}:\n- window_receiver_counts"):
+        rows("window_length", _line(), {})

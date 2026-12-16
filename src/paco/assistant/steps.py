@@ -14,6 +14,7 @@ from sigpipe.objects.acquisition.profile import Profile
 from sigpipe.objects.model import Model
 from sigpipe.objects.records.cone import Cone
 
+from paco.assistant.choices import MIN_WINDOW_RECEIVER_COUNT, choices
 from paco.assistant.line import MAX_DISTANCE_SETTING, MIN_DISTANCE_SETTING, ladder
 from paco.assistant.muting import Candidate, estimate_cone, mute_candidates, mute_settings
 from paco.assistant.settings import RECEIVER_COUNT_SETTING
@@ -61,21 +62,6 @@ STEP_TITLES: Mapping[StepName, str] = {
     "whitening": "Whitening",
     "normalization": "Normalization",
 }
-# The shortest window sigpipe's windowing takes (Windowing.receiver_count's bound), receivers.
-MIN_WINDOW_RECEIVER_COUNT = 3
-# An active line's shots used: the farthest at the line's reach (the usual rule), or at these
-# fractions of the survey's reach (numerator, denominator); each crossed with the nearest at none
-# or at these window lengths from the window's middle.
-REACH_FRACTIONS = ((1, 8), (1, 4), (1, 2), (1, 1))
-NEAREST_WINDOW_LENGTHS = (None, 0.5, 1.0)
-# A passive-active line's: the nearest and the farthest shot in window lengths from the window's
-# middle, the nearest under the farthest (1 to 2 the usual).
-CORRELATED_NEAREST_WINDOW_LENGTHS = (0.0, 0.5, 1.0)
-CORRELATED_FARTHEST_WINDOW_LENGTHS = (1.0, 2.0, 3.0, 4.0)
-# A passive line's segments: the slowest wave crossing the window this many times in one.
-SEGMENT_CROSSING_COUNTS = (3, 5, 7, 10, 15)
-# Its segments selected by their f-k energy at these thresholds, or none.
-SELECTION_THRESHOLDS = (0.05, 0.1, 0.2, 0.3, 0.4)
 SELECTION_THRESHOLD_SETTING = "SelectionFK.threshold"
 # The mutes, as their rows name them.
 MUTE_LABELS: Mapping[Candidate, str] = {
@@ -171,23 +157,26 @@ def line_facts(profile: Profile, profile_folder: Path, mode: ProcessingMode) -> 
 
 def rows(step: StepName, line: LineFacts, kept: Mapping[str, object]) -> tuple[Row, ...]:
     """The rows of `step`'s set on `line`, with the settings `kept` at the steps before (the
-    window length's: the preset's until kept)."""
+    window length's: the preset's until kept): the values the choices say (paco.assistant.choices),
+    the kinds of a stacking, a whitening or a normalization each one."""
     length_m = _kept_length_m(line, kept)
     match step:
         case "window_length":
             return tuple(_length_row(count, line) for count in ladder(line.receiver_count))
         case "shots_used" if line.mode == ProcessingMode.PASSIVE_ACTIVE:
+            chosen = choices()
             return tuple(
                 _correlated_row(nearest, farthest, length_m)
-                for nearest in CORRELATED_NEAREST_WINDOW_LENGTHS
-                for farthest in CORRELATED_FARTHEST_WINDOW_LENGTHS
+                for nearest in chosen.correlated_nearest_window_lengths
+                for farthest in chosen.correlated_farthest_window_lengths
                 if nearest < farthest
             )
         case "shots_used":
+            chosen = choices()
             found = (
                 _shots_row(fraction, nearest, line, length_m)
-                for fraction in (None, *REACH_FRACTIONS)
-                for nearest in NEAREST_WINDOW_LENGTHS
+                for fraction in chosen.reach_fractions
+                for nearest in chosen.nearest_window_lengths
             )
             return tuple(row for row in found if _nearest_below_farthest(row.settings))
         case "mute":
@@ -205,12 +194,14 @@ def rows(step: StepName, line: LineFacts, kept: Mapping[str, object]) -> tuple[R
         case "slicing":
             return tuple(
                 _slicing_row(segment_settings(length_m, line.shortest_record_s, crossings))
-                for crossings in SEGMENT_CROSSING_COUNTS
+                for crossings in choices().segment_crossing_counts
             )
         case "segment_selection":
-            return (
-                Row(label="Off", detail="every segment kept", settings={step: None}),
-                *(_selection_row(threshold) for threshold in SELECTION_THRESHOLDS),
+            return tuple(
+                Row(label="Off", detail="every segment kept", settings={step: None})
+                if threshold is None
+                else _selection_row(threshold)
+                for threshold in choices().selection_thresholds
             )
         case "image_stacking" | "correlation_stacking" | "whitening" | "normalization":
             return tuple(

@@ -83,6 +83,9 @@ It works in PAC's folders, which PAC sets: `PACO_RECORDS_DIR` (the field profile
 `PACO_WORKERS` is the processes a job takes: by default the cores less one, at most as many as half
 the memory holds at 1 GB each (a container's limits counted). `PACO_GUIDE_FILE` names PAC's user
 guide (a `## ` section a page), which `guide` reads: PAC sets it to its own; none by default.
+What the assistant's sets try (window lengths, shots, mutes, segments, thresholds) is in
+`src/paco/assistant/choices.yaml`; `PACO_ASSISTANT_CHOICES_FILE` names a file of any of its keys, each
+in its place (PAC sets it to its own, `data/settings/assistant_choices.yaml`); none by default.
 
 ## Docker
 
