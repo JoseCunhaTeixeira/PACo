@@ -44,9 +44,10 @@ LOOSER_MODE_RATIO = 1.2
 CURVE_RETRIES_PER_CHECK = 2
 CURVE_RETRIES = 2
 # The checks refusing a window, left out of the inversion unless the user takes it back: the air
-# wave at once, too few points or no curve once no re-pick comes. Sharpness and prominence
-# (not_a_wave, faint_ridge) mark only until the user agrees to their limits.
-REFUSING = frozenset({"air_wave", "too_few_points", "no_curve"})
+# wave at once, too few points or no curve once no re-pick comes, a faint ridge standing out
+# nowhere (its prominence under its limit; one standing out somewhere is re-picked there). Sharpness
+# (not_a_wave) only marks.
+REFUSING = frozenset({"air_wave", "too_few_points", "no_curve", "faint_ridge"})
 # Two frequencies within this of each other are one, Hz; a frequency within this of a tenth of a
 # Hz, in tenths, is on it.
 FREQUENCY_MARGIN_HZ = 1e-6

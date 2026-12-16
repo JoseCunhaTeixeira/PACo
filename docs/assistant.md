@@ -37,7 +37,8 @@ After the last step, the line is computed with the rows kept, and Auto-pick pick
 PACo then checks each curve as the original workflow did: where a check asks, it picks the window
 again (twice at most, never past a band the user gave), its neighbours' curve as a guide where it
 stands off the line; it marks what it finds and refuses a curve it cannot trust (the air wave, too
-few points, none). A refused window starts left out, until the user takes it back. The picks
+few points, none, a ridge standing out nowhere: its prominence under its limit; sharpness only
+marks). A refused window starts left out, until the user takes it back. The picks
 question shows every window with its check, those left out marked, and says in how many mode 0 is
 picked, how many were refused and picked again; a run deleted on PAC's pages is computed again when
 the picks are asked. The user picks by hand in PAC (a curve changed since the checks passes as
@@ -70,4 +71,6 @@ the run keeps its own), `windows/` (a set's windows, removed once drawn), `pictu
 and `questions/<n>.json` (each question, as PAC reads it). Starting the same line again resumes its
 session. The final run is a normal run folder, with `assistant.json` (the line's settings and where
 each came from, each curve's check and its file's digest, the inversion's choices, and what
-happened, in order).
+happened, in order). PAC's Visualization reads it: each curve's and model's marks a row of its
+Checks (a note yellow, a mark orange, a refusal red), and the run card's What was done (a step
+opening its set as it was asked) and Why these settings.

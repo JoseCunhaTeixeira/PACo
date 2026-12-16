@@ -129,17 +129,25 @@ def test_a_pick_off_its_data_is_re_picked_where_it_stands_out(window: Path) -> N
     assert curve.frequencies_hz.min() - 0.1 <= low_hz < high_hz <= curve.frequencies_hz.max() + 0.1
 
 
-def test_sharpness_and_prominence_only_mark_by_default(window: Path) -> None:
+def test_sharpness_marks_and_prominence_refuses(window: Path) -> None:
     faint = _with_failing(_with_failing(_report(window), "sharpness", 0.5), "prominence", 0.3)
+    # Its ridge standing out nowhere: no band of it as prominent as a limit this high.
+    nowhere = faint.replace(
+        measures=tuple(
+            one.replace(threshold=1e6) if one.name == "prominence" else one
+            for one in faint.measures
+        )
+    )
     curve = load_mode_0(window)
 
     marks = _judged(window, curve, PICKING, faint).marks
-    agreed = _judged(window, curve, PICKING, faint, REFUSING | {"not_a_wave", "faint_ridge"}).marks
+    refused = _judged(window, curve, PICKING, nowhere).marks
 
+    # Sharpness only marks; a faint ridge standing out somewhere is re-picked there, one standing
+    # out nowhere refused.
     assert {"not_a_wave", "faint_ridge"} <= {mark.check for mark in marks}
     assert not any(mark.refuses for mark in marks)
-    # Once agreed, sharpness refuses; a faint ridge standing out somewhere is re-picked there.
-    assert [mark.check for mark in agreed if mark.refuses] == ["not_a_wave"]
+    assert [mark.check for mark in refused if mark.refuses] == ["faint_ridge"]
 
 
 def test_a_given_band_holds_the_retry_back(window: Path) -> None:
