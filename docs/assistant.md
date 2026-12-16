@@ -71,6 +71,6 @@ the run keeps its own), `windows/` (a set's windows, removed once drawn), `pictu
 and `questions/<n>.json` (each question, as PAC reads it). Starting the same line again resumes its
 session. The final run is a normal run folder, with `assistant.json` (the line's settings and where
 each came from, each curve's check and its file's digest, the inversion's choices, and what
-happened, in order). PAC's Visualization reads it: each curve's and model's marks a row of its
-Checks (a note yellow, a mark orange, a refusal red), and the run card's What was done (a step
-opening its set as it was asked) and Why these settings.
+happened, in order, each with who decided it: PACo, or the user). PAC's Visualization reads it:
+each curve's and model's marks a row of its Checks (a note yellow, a mark orange, a refusal red),
+and the run card's History (where and who; a step opening its set as it was asked).

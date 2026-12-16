@@ -410,6 +410,7 @@ def test_a_step_with_one_row_is_kept_without_asking(tmp_path: Path) -> None:
     assert [(one.step, one.row.label) for one in kept.kept] == [("window_length", "5 receivers")]
     assert next_step(kept) == "shots_used" and len(found) > 1
     assert said == ("Window length kept: 5 receivers.",)
+    assert kept.history[-1].by == "paco"  # its one row PACo's
     # A step with rows to choose from is asked.
     assert asking.rows_to_ask(kept, _line(9)) == (kept, found, ())
 
@@ -421,12 +422,13 @@ def test_one_value_of_the_user_s_is_kept_without_asking(tmp_path: Path) -> None:
 
     assert [one.row.label for one in kept.kept] == ["17 receivers"]
     assert said == ("Window length kept: 17 receivers.",)
+    assert kept.history[-1].by == "user"  # its one row the user's value
 
 
 def test_rows_the_given_settings_make_the_same_are_shown_once(tmp_path: Path) -> None:
     session = start(PROFILE, ProcessingMode.ACTIVE, tmp_path)
     session, every, _ = asking.rows_to_ask(session, _line(96))
-    session = keep(session, every[0])
+    session = keep(session, every[0], "user")
     _, shots, _ = asking.rows_to_ask(session, _line(96))
     nearest = {"windowing.min_distance_m": 6.0}
 
@@ -439,7 +441,7 @@ def test_rows_the_given_settings_make_the_same_are_shown_once(tmp_path: Path) ->
 def test_rows_the_given_settings_do_not_fit_are_left_out(tmp_path: Path) -> None:
     session = start(PROFILE, ProcessingMode.ACTIVE, tmp_path)
     session, every, _ = asking.rows_to_ask(session, _line(96))
-    session = keep(session, every[0])
+    session = keep(session, every[0], "user")
     _, shots, _ = asking.rows_to_ask(session, _line(96))
     # A nearest shot at 30 m: the farthest at 20 m, 1/8 of the reach, cannot be.
     nearest = {"windowing.min_distance_m": 30.0}
@@ -470,14 +472,15 @@ def test_a_step_whose_setting_is_given_is_the_user_s(tmp_path: Path) -> None:
         "Image stacking: yours, Root.",
     )
     assert kept.kept[0].row.label == "yours, 21 receivers"
+    assert {event.by for event in kept.history if event.kind == "step"} == {"user"}
 
 
 def test_a_setting_given_of_a_step_kept_asks_from_it_again(tmp_path: Path) -> None:
     session = start(PROFILE, ProcessingMode.ACTIVE, tmp_path)
     session, lengths, _ = asking.rows_to_ask(session, _line(96))
-    session = keep(session, lengths[0])
+    session = keep(session, lengths[0], "user")
     session, shots, _ = asking.rows_to_ask(session, _line(96))
-    session = keep(session, shots[0])
+    session = keep(session, shots[0], "user")
 
     given = asking.give_line(session, {"windowing.length_m": 30}, (), 1.5)
 

@@ -43,10 +43,10 @@ def computed(
     facts = line_facts(profile, profile_folder, ProcessingMode.ACTIVE)
     session = start("line", ProcessingMode.ACTIVE, processing_folder)
     (length,) = [row for row in rows("window_length", facts, {}) if row.label == KEPT_LENGTH]
-    session = keep(session, length)
-    session = keep(session, rows("shots_used", facts, settings_of(session))[0])
-    session = keep(session, rows("mute", facts, settings_of(session))[1])  # the standard
-    session = keep(session, rows("image_stacking", facts, settings_of(session))[0])
+    session = keep(session, length, "user")
+    session = keep(session, rows("shots_used", facts, settings_of(session))[0], "user")
+    session = keep(session, rows("mute", facts, settings_of(session))[1], "user")  # the standard
+    session = keep(session, rows("image_stacking", facts, settings_of(session))[0], "user")
     session = give(
         session,
         {

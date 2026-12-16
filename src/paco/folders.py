@@ -45,7 +45,7 @@ from sigpipe.running.tasks import Stopped
 
 from paco.assistant.inversion import covering_silex_model
 from paco.assistant.line_run import PACKAGES, OnProgress
-from paco.assistant.record import Failure, read_assistant_record, run_failures
+from paco.assistant.record import Failure, Who, read_assistant_record, run_failures
 from paco.settings import Settings
 
 logger = logging.getLogger(__name__)
@@ -61,8 +61,8 @@ type RecordKind = Literal["field", "synthetic"]
 # How a run stands: being computed, or how it ended; "ended unexpectedly" where its end was never
 # written, its process killed.
 type RunState = Literal["running", "completed", "stopped", "failed", "ended unexpectedly"]
-# Who made a run: PACo's assistant, or a person on PAC's pages.
-type Maker = Literal["assistant", "PAC's pages"]
+# PAC's name in the versions of the runs its pages make (PAC's PACKAGES), case set aside.
+PAC_PACKAGE = "pac"
 # Why a run's soils are inverted with a Silex model.
 type SilexChosen = Literal["named by the user", "covering the most windows"]
 
@@ -87,7 +87,7 @@ class ListedRun(Model):
     windows finished."""
 
     run_id: str
-    made_by: Maker
+    made_by: Who | None  # run_maker
     started_at: datetime
     state: RunState
     window_count: int
@@ -105,7 +105,7 @@ class RunSummary(Model):
     mode: ProcessingMode
     state: RunState
     error: str | None
-    made_by: Maker
+    made_by: Who | None  # run_maker
     window_receiver_count: int
     window_length_m: float
     window_count: int
@@ -202,10 +202,14 @@ def runs(settings: Settings, profile: str) -> list[ListedRun]:
     return listed
 
 
-def run_maker(manifest: RunManifest) -> Maker:
-    """Who made the run of `manifest`: PACo's assistant where its versions name PACo's packages
-    (PACKAGES), as PAC's run card says it, else a person on PAC's pages."""
-    return "assistant" if set(PACKAGES) <= manifest.versions.keys() else "PAC's pages"
+def run_maker(manifest: RunManifest) -> Who | None:
+    """Who made the run of `manifest`, as PAC's run card says it: PACo where its versions name it
+    (PACKAGES; "paco" before 2026-12-10), else the user where they name PAC (on PAC's pages), else
+    none known (None: a run made by code, its versions sigpipe's alone)."""
+    named = {name.casefold() for name in manifest.versions}
+    if {name.casefold() for name in PACKAGES} <= named:
+        return "paco"
+    return "user" if PAC_PACKAGE in named else None
 
 
 def run_state(ended: RunEnd | None, computed: bool) -> RunState:

@@ -117,7 +117,11 @@ def compute_line(
         settings=line_settings(session),
         curves=checks,
         curve_digests=_digests(run_folder, checks),
-        history=(*session.history, event_now("line", computed), event_now("picks", _said(checks))),
+        history=(
+            *session.history,
+            event_now("line", computed, "paco"),
+            event_now("picks", _said(checks), "paco"),
+        ),
         session=f"{session.profile}/{SESSIONS_FOLDER}/{session.id}",
     )
     write_assistant_record(record, run_folder)
@@ -301,7 +305,7 @@ def fix_picks(
         }
         update_assistant_record(
             run_folder,
-            event_now("picks", f"Fixed: {'; '.join(said)}."),
+            event_now("picks", f"Fixed: {'; '.join(said)}.", "user"),
             curves={**record.curves, **checks},
             curve_digests={**digests, **_digests(run_folder, checks)},
         )
@@ -429,7 +433,7 @@ def invert(
     out = f" The {len(refused)} refused left out of the line's section." if refused else ""
     update_assistant_record(
         run_folder,
-        event_now("inversion", f"{said}. {_said(models, 'models', 'inverted again')}{out}"),
+        event_now("inversion", f"{said}. {_said(models, 'models', 'inverted again')}{out}", "paco"),
         windows=choices,
         models=models,
         model_digests=_digests(run_folder, models, RESULT_FILE),

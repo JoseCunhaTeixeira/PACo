@@ -210,7 +210,7 @@ def _run_folder(
     pac: Path, run_id: str, packages: tuple[str, ...] = PACKAGES, picked: bool = True
 ) -> Path:
     """A run of PROFILE in `pac`'s processing folder, ended, its three windows finished (FOLDERS),
-    each holding mode 0 where `picked`; made by the assistant, or by PAC's pages without
+    each holding mode 0 where `picked`; made by the assistant, or by code (sigpipe alone) without
     `packages`."""
     run_folder = pac / "processing" / PROFILE / run_id
     run_folder.mkdir(parents=True)
@@ -420,22 +420,37 @@ def test_a_job_stopped_before_it_kept_anything_says_so(
     )
 
 
+def _named(run_folder: Path, name: str) -> Path:
+    """`run_folder`, its manifest's versions naming `name` beside sigpipe, as the program that ran
+    it wrote them."""
+    manifest = RunManifest.load(run_folder / MANIFEST_FILE)
+    versions = {**manifest.versions, name: "1.0.0"}
+    manifest.replace(versions=versions).save(run_folder / MANIFEST_FILE)
+    return run_folder
+
+
 def test_runs_say_who_made_each_and_how_it_stands(pac: Path) -> None:
-    by_hand = _run_folder(pac, "20261214-100000-aaaa", packages=())
+    by_hand = _named(_run_folder(pac, "20261214-100000-aaaa", packages=()), "PAC")
     _run_folder(pac, "20261214-110000-bbbb")
+    # PACo's run from before 2026-12-10 (its name written "paco"), and a run made by code.
+    _named(_run_folder(pac, "20261214-090000-dddd", packages=()), "paco")
+    _run_folder(pac, "20261214-080000-eeee", packages=())
 
     with computing(_run_folder(pac, "20261214-120000-cccc")):
         listed = _listed(_call("runs", {"profile": PROFILE}))
 
+    # PACo's, the user's on PAC's pages, or no one's known.
     assert [(one["run_id"], one["made_by"], one["state"]) for one in listed] == [
-        ("20261214-120000-cccc", "assistant", "running"),
-        ("20261214-110000-bbbb", "assistant", "completed"),
-        ("20261214-100000-aaaa", "PAC's pages", "completed"),
+        ("20261214-120000-cccc", "paco", "running"),
+        ("20261214-110000-bbbb", "paco", "completed"),
+        ("20261214-100000-aaaa", "user", "completed"),
+        ("20261214-090000-dddd", "paco", "completed"),
+        ("20261214-080000-eeee", None, "completed"),
     ]
     assert all(one["window_count"] == len(FOLDERS) for one in listed)
     # A run with no job: its summary from its folder.
     summary = _answer(_call("run_status", {"run_id": by_hand.name}))
-    assert summary["made_by"] == "PAC's pages" and summary["mode_0_window_count"] == 3
+    assert summary["made_by"] == "user" and summary["mode_0_window_count"] == 3
     assert summary["informed_depth_range_m"] is None
     assert _listed(_call("runs", {"profile": DRAWING})) == []
     refused = _refusal(_call("runs", {"profile": "nowhere"}))

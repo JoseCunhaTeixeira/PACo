@@ -140,7 +140,9 @@ def next_question(
         question_said(question, session.fixes),
     ]
     if cleaned != session.cleaning_said:
-        session = happened(session, "cleaning", cleaned or "The cleaning leaves nothing out.")
+        session = happened(
+            session, "cleaning", cleaned or "The cleaning leaves nothing out.", "paco"
+        )
     session, path = ask(session.replace(cleaning_said=cleaned), question, processing_folder)
     asked = Asked(
         question=path.relative_to(processing_folder).as_posix(),
@@ -164,21 +166,22 @@ def rows_to_ask(
         kept = settings_of(session)
         if any(step_of(name) == step for name in session.given):
             yours = given_row(step, line, kept)
-            session = keep(session, yours)
+            session = keep(session, yours, "user")
             detail = f" ({yours.detail})" if yours.detail else ""
             said.append(f"{STEP_TITLES[step]}: {yours.label}{detail}.")
             continue
+        own = values is not None  # the user's, for this step alone
         found = distinct_rows(
             session,
-            rows(step, line, kept) if values is None else own_rows(step, values, line, kept),
+            own_rows(step, values, line, kept) if values is not None else rows(step, line, kept),
         )
-        values = None  # the user's, for this step alone
+        values = None
         if len(found) > 1:
             return session, found, tuple(said)
         if not found:  # values given, none
             raise ValueError(f"The {STEP_TITLES[step]} set needs a row: give its values.")
         (only,) = found
-        session = keep(session, only)
+        session = keep(session, only, "user" if own else "paco")
         said.append(f"{STEP_TITLES[step]} kept: {only.label}.")
     return session, (), tuple(said)
 
@@ -199,7 +202,7 @@ def keep_row(session: AssistantSession, row: int, processing_folder: Path) -> As
         raise ValueError(f"Row {row}: the set has rows 1 to {len(question.rows)}.")
     chosen = question.rows[row - 1]
     kept = Row(label=chosen.label, detail=chosen.detail, settings=chosen.settings)
-    return keep(session, kept, question_file(question))
+    return keep(session, kept, "user", question_file(question))
 
 
 def ask_step(

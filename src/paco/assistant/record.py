@@ -29,7 +29,10 @@ NOTES = frozenset(
 )
 # What an event of the session's history is: the cleaning said, a step's row kept, settings
 # given, the line computed, the picks checked, the line inverted, the models saved.
-type EventKind = Literal["cleaning", "step", "given", "line", "picks", "inversion", "models"]
+type EventKind = Literal["cleaning", "step", "given", "line", "picks", "inversion"]
+# Who decided what an event says: PACo, or the user (a row kept from a set, a value or a setting
+# given, a stretch to pick again).
+type Who = Literal["paco", "user"]
 
 
 class Choice(Model):
@@ -73,12 +76,14 @@ class WindowCheck(Model):
 
 
 class Event(Model):
-    """A moment of the session's history: when (`at`), what (`kind`), said in a line; a step's
-    question file (`question`, in the processing folder), for its set to open again."""
+    """A moment of the session's history: when (`at`), what (`kind`), said in a line, and who
+    decided it (`by`; None in a record from before it was said); a step's question file
+    (`question`, in the processing folder), for its set to open again."""
 
     at: datetime
     kind: EventKind
     said: str
+    by: Who | None = None
     question: str | None = None
 
 
@@ -134,9 +139,10 @@ def update_assistant_record(
     return record
 
 
-def event_now(kind: EventKind, said: str, question: str | None = None) -> Event:
-    """What happens now, of `kind`, said `said` (`question`: its step's question file)."""
-    return Event(at=datetime.now(UTC), kind=kind, said=said, question=question)
+def event_now(kind: EventKind, said: str, by: Who, question: str | None = None) -> Event:
+    """What happens now, of `kind`, said `said`, decided `by` (`question`: its step's question
+    file)."""
+    return Event(at=datetime.now(UTC), kind=kind, said=said, by=by, question=question)
 
 
 def written(value: object) -> str:

@@ -12,7 +12,7 @@ from pydantic import Field
 from sigpipe.applications.line.processing import LineProcessing, ProcessingMode
 from sigpipe.objects.model import Model
 
-from paco.assistant.record import Event, EventKind, event_now, written
+from paco.assistant.record import Event, EventKind, Who, event_now, written
 from paco.assistant.sets import PLACE_COUNT, RECORDS_FOLDER, places
 from paco.assistant.settings import RECEIVER_COUNT_SETTING, with_settings
 from paco.assistant.steps import STEP_TITLES, STEPS, LineFacts, Row, StepName, rows
@@ -127,15 +127,17 @@ def next_step(session: AssistantSession) -> StepName | None:
     return next((step for step in STEPS[session.mode] if step not in kept), None)
 
 
-def keep(session: AssistantSession, row: Row, question: str | None = None) -> AssistantSession:
-    """`session` with `row` kept at its next step, its history saying so (`question`: the step's
-    question file, in the processing folder, where its set was asked). ValueError once every step
-    is kept."""
+def keep(
+    session: AssistantSession, row: Row, by: Who, question: str | None = None
+) -> AssistantSession:
+    """`session` with `row` kept at its next step, its history saying so and who kept it (`by`;
+    `question`: the step's question file, in the processing folder, where its set was asked).
+    ValueError once every step is kept."""
     step = next_step(session)
     if step is None:
         raise ValueError("Every step's row is kept: go back to a step to choose it again.")
     kept = session.replace(kept=(*session.kept, Kept(step=step, row=row)))
-    return happened(kept, "step", f"{STEP_TITLES[step]}: {row.label}", question)
+    return happened(kept, "step", f"{STEP_TITLES[step]}: {row.label}", by, question)
 
 
 def back(session: AssistantSession, step: StepName) -> AssistantSession:
@@ -159,14 +161,14 @@ def give(session: AssistantSession, settings: Mapping[str, object]) -> Assistant
     given = {**session.given, **settings}
     with_settings(session.mode, settings_of(session.replace(given=given)))
     said = ", ".join(f"{name} {written(value)}" for name, value in settings.items())
-    return happened(session.replace(given=given), "given", said)
+    return happened(session.replace(given=given), "given", said, "user")
 
 
 def happened(
-    session: AssistantSession, kind: EventKind, said: str, question: str | None = None
+    session: AssistantSession, kind: EventKind, said: str, by: Who, question: str | None = None
 ) -> AssistantSession:
-    """`session` with what happens now in its history (event_now)."""
-    return session.replace(history=(*session.history, event_now(kind, said, question)))
+    """`session` with what happens now in its history, decided `by` (event_now)."""
+    return session.replace(history=(*session.history, event_now(kind, said, by, question)))
 
 
 def keep_records(session: AssistantSession, names: Sequence[str]) -> AssistantSession:

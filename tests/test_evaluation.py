@@ -370,7 +370,7 @@ def test_a_scenario_s_run_made_before_is_the_play_s_own_not_one_it_made(
     assert played.runs == ()
     (step,) = (one for one in played.transcript.steps if isinstance(one, ToolStep))
     (listed,) = json.loads(step.result)["result"]
-    assert listed["run_id"] == run.name and listed["made_by"] == "assistant"
+    assert listed["run_id"] == run.name and listed["made_by"] == "paco"
     assert judged(scenario, played).failures == (f"the answer does not say {run.name}",)
 
 

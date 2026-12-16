@@ -117,14 +117,15 @@ def test_the_line_record_starts_with_the_sessions_history(
 
     # The rows kept, the settings given, then the line computed.
     assert record is not None and record.session == f"line/assistant/{session.id}"
-    assert [event.kind for event in record.history] == [
-        "step",
-        "step",
-        "step",
-        "step",
-        "given",
-        "line",
-        "picks",
+    # Each said with who decided it: the user, or PACo.
+    assert [(event.kind, event.by) for event in record.history] == [
+        ("step", "user"),
+        ("step", "user"),
+        ("step", "user"),
+        ("step", "user"),
+        ("given", "user"),
+        ("line", "paco"),
+        ("picks", "paco"),
     ]
     assert record.history[0].said == f"Window length: {KEPT_LENGTH}"
     # Each setting of the line with its origin: yours, or a row's.
@@ -415,7 +416,7 @@ def test_the_picks_question_says_each_windows_check(
     assert [(state.verdict, state.marks, state.repicked) for state in question.windows] == [
         (check.verdict, check.marks, bool(check.retries)) for check in checks
     ]
-    assert record.history[-1].kind == "picks"
+    assert (record.history[-1].kind, record.history[-1].by) == ("picks", "paco")
     refused = sum(check.verdict == "refused" for check in checks)
     assert f"{refused} refused" in question_said(question)
 
@@ -452,7 +453,7 @@ def test_a_refused_window_inverted_anyway_is_recorded_as_taken_back(
 
     record = _record(run_folder)
     assert record.taken_back == (refused,)
-    assert record.history[-1].kind == "inversion"
+    assert (record.history[-1].kind, record.history[-1].by) == ("inversion", "paco")
 
 
 def test_a_hand_pick_after_the_checks_is_trusted(
@@ -532,6 +533,7 @@ def test_a_fixed_stretch_is_checked_again_within_the_users_band(
     states = picks_question(fixed, processing_folder).windows
     assert not any(mark.check == "by_hand" for state in states for mark in state.marks)
     assert record.history[-1].kind == "picks" and "below 20 Hz" in record.history[-1].said
+    assert record.history[-1].by == "user"  # the stretch the user asked to pick again
 
 
 def test_a_stopped_check_writes_no_record(

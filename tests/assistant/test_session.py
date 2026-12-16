@@ -70,7 +70,7 @@ def _kept_length(session: AssistantSession, count: int) -> AssistantSession:
     (row,) = [
         row for row in rows("window_length", _line(), {}) if row.label == f"{count} receivers"
     ]
-    return keep(session, row)
+    return keep(session, row, "user")
 
 
 def test_a_session_starts_at_the_first_step(tmp_path: Path) -> None:
@@ -91,8 +91,8 @@ def test_keeping_a_row_moves_to_the_next_step(tmp_path: Path) -> None:
 
 def test_going_back_drops_the_later_steps(tmp_path: Path) -> None:
     session = _kept_length(_session(tmp_path), 13)
-    session = keep(session, rows("shots_used", _line(), settings_of(session))[0])
-    session = keep(session, rows("mute", _line(), settings_of(session))[1])
+    session = keep(session, rows("shots_used", _line(), settings_of(session))[0], "user")
+    session = keep(session, rows("mute", _line(), settings_of(session))[1], "user")
     assert next_step(session) == "image_stacking"
 
     again = back(session, "shots_used")
@@ -108,8 +108,8 @@ def test_a_setting_not_chosen_yet_is_the_preset_s(tmp_path: Path) -> None:
 
     # Before the mute's step, the preset's: an active line's preset has none.
     assert processing(session).records.steps == preset(ACTIVE).records.steps
-    muted = keep(session, rows("shots_used", _line(), settings_of(session))[0])
-    muted = keep(muted, rows("mute", _line(), settings_of(muted))[1])
+    muted = keep(session, rows("shots_used", _line(), settings_of(session))[0], "user")
+    muted = keep(muted, rows("mute", _line(), settings_of(muted))[1], "user")
     assert len(processing(muted).records.steps) == len(preset(ACTIVE).records.steps) + 1
 
 
