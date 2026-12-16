@@ -12,9 +12,8 @@ from sigpipe.applications.line.folder import XMID_MARGIN_M, load_image
 from sigpipe.applications.line.manifest import MANIFEST_FILE, RunManifest
 from sigpipe.applications.line.picking import load_mode_0, save_pick
 
-from paco.assistant.checks.curves import NOTES
 from paco.assistant.checks.line import GAP_STEPS, GUIDE_POINT_COUNT, check_line_curves
-from paco.assistant.record import Mark, WindowCheck
+from paco.assistant.record import NOTES, Mark, WindowCheck
 from paco.assistant.session import AssistantSession
 
 # The window judged, the line's middle, and the line's step between windows (m).

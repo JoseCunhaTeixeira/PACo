@@ -20,6 +20,13 @@ type Origin = Literal["you", "row", "rules", "check"]
 # How a check judged a window's curve or model: passed, marked (shown, blocking nothing) or
 # refused (left out unless the user takes it back).
 type Verdict = Literal["passed", "marked", "refused"]
+# The marks shown with a curve or a model that leave it passed, as G3's and G4's notes did: points
+# in the aliasing zone or beyond the window's reach, velocity falling with wavelength; along the
+# line, a change shared with one side, no neighbours to judge it by. Every other mark marks it,
+# or refuses it.
+NOTES = frozenset(
+    {"aliasing_zone", "beyond_reach", "inverse_dispersion", "a_change", "no_neighbours"}
+)
 # What an event of the session's history is: the cleaning said, a step's row kept, settings
 # given, the line computed, the picks checked, the line inverted, the models saved.
 type EventKind = Literal["cleaning", "step", "given", "line", "picks", "inversion", "models"]

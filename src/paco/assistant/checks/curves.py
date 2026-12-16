@@ -29,7 +29,7 @@ from sigpipe.objects.measures.report import (
 
 from paco.assistant.checks.retries import Judgement, allowed, merged, same_setting
 from paco.assistant.picking import pick_window
-from paco.assistant.record import Mark, Retry, Verdict, WindowCheck
+from paco.assistant.record import NOTES, Mark, Retry, Verdict, WindowCheck
 
 # The lowest relative coherence a re-pick keeps more of the ridge with: points a tenth of their
 # mode's typical coherence are noise, not the ridge.
@@ -47,12 +47,6 @@ CURVE_RETRIES = 2
 # wave at once, too few points or no curve once no re-pick comes. Sharpness and prominence
 # (not_a_wave, faint_ridge) mark only until the user agrees to their limits.
 REFUSING = frozenset({"air_wave", "too_few_points", "no_curve"})
-# The marks shown with a curve that leave it passed, as G3's and G4's notes did: points in the
-# aliasing zone or beyond the window's reach, velocity falling with wavelength; along the line, a
-# change shared with one side, no neighbours to judge it by.
-NOTES = frozenset(
-    {"aliasing_zone", "beyond_reach", "inverse_dispersion", "a_change", "no_neighbours"}
-)
 # Two frequencies within this of each other are one, Hz; a frequency within this of a tenth of a
 # Hz, in tenths, is on it.
 FREQUENCY_MARGIN_HZ = 1e-6

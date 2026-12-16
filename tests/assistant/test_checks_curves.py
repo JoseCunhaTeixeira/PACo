@@ -19,10 +19,10 @@ from sigpipe.objects.dispersion.picking import Picking
 from sigpipe.objects.measures.limits import CurveLimits
 from sigpipe.objects.measures.report import CurveReport, ImageReport, report_path
 
-from paco.assistant.checks.curves import NOTES, REFUSING, check_window, judge_curve
+from paco.assistant.checks.curves import REFUSING, check_window, judge_curve
 from paco.assistant.checks.retries import Judgement
 from paco.assistant.line import PICKING
-from paco.assistant.record import Retry
+from paco.assistant.record import NOTES, Retry
 from paco.assistant.session import AssistantSession
 
 # The window the checks start from, the line's middle: its curve passes every check, its notes
