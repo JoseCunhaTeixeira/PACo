@@ -5,7 +5,7 @@ windows the user left out or took back; the session's history; and what failed. 
 as the line goes, read by PAC. sigpipe's run.json holds the run as any run (its processing: the
 settings the user chose), and sigpipe's reports the measures."""
 
-from datetime import datetime
+from datetime import UTC, datetime
 from pathlib import Path
 from typing import Literal
 
@@ -114,12 +114,23 @@ def write_assistant_record(run: AssistantRun, folder: Path) -> None:
     write_atomic(folder / ASSISTANT_FILE, run.model_dump_json(indent=2))
 
 
-def update_assistant_record(run_folder: Path, **changes: object) -> AssistantRun:
-    """The record of the run in `run_folder` with `changes` (AssistantRun's fields), the rest as
-    it holds them (a new record where it has none), written in its place: the record."""
-    record = (read_assistant_record(run_folder) or AssistantRun()).replace(**changes)
+def update_assistant_record(
+    run_folder: Path, event: Event | None = None, **changes: object
+) -> AssistantRun:
+    """The record of the run in `run_folder` with `changes` (AssistantRun's fields) and `event`
+    added to its history, the rest as it holds them (a new record where it has none), written in
+    its place: the record."""
+    record = read_assistant_record(run_folder) or AssistantRun()
+    if event is not None:
+        changes["history"] = (*record.history, event)
+    record = record.replace(**changes)
     write_assistant_record(record, run_folder)
     return record
+
+
+def event_now(kind: EventKind, said: str, question: str | None = None) -> Event:
+    """What happens now, of `kind`, said `said` (`question`: its step's question file)."""
+    return Event(at=datetime.now(UTC), kind=kind, said=said, question=question)
 
 
 def written(value: object) -> str:

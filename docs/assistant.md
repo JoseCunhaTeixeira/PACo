@@ -33,11 +33,16 @@ line's run stopped keeps the windows that had finished, and the line is computed
 
 ## The picks and the inversion
 
-After the last step, the line is computed with the rows kept, and Auto-pick picks every window. The
-picks question shows every window, those left out marked, and says in how many mode 0 is picked; a
-run deleted on PAC's pages is computed again when the picks are asked. The user picks by hand in
-PAC, cuts a stretch of the line's picks above a frequency (picked again below it), or leaves a
-stretch out; a stretch holding no window is refused. Then mode 0 is inverted into Vs on every window
+After the last step, the line is computed with the rows kept, and Auto-pick picks every window.
+PACo then checks each curve as the original workflow did: where a check asks, it picks the window
+again (twice at most, never past a band the user gave), its neighbours' curve as a guide where it
+stands off the line; it marks what it finds and refuses a curve it cannot trust (the air wave, too
+few points, none). A refused window starts left out, until the user takes it back. The picks
+question shows every window with its check, those left out marked, and says in how many mode 0 is
+picked, how many were refused and picked again; a run deleted on PAC's pages is computed again when
+the picks are asked. The user picks by hand in PAC (a curve saved after the checks passes as
+theirs), cuts a stretch of the line's picks above a frequency (picked again below it, and checked
+again), or leaves a stretch out; a stretch holding no window is refused. Then mode 0 is inverted into Vs on every window
 with a curve, but those left out: alone, with no question. The windows `invert` names are every one
 left out, in place of those before; a window the line has not, or nothing left to invert, is
 refused.
@@ -57,4 +62,5 @@ A line's session is in `data/processing/<profile>/assistant/<session id>/`: `ses
 kept and given), `records/` (the records cleaned for the sets, removed once the line is inverted:
 the run keeps its own), `windows/` (a set's windows, removed once drawn), `pictures/` (the images)
 and `questions/<n>.json` (each question, as PAC reads it). Starting the same line again resumes its
-session. The final run is a normal run folder, with `assistant.json` (the inversion's choices).
+session. The final run is a normal run folder, with `assistant.json` (the line's settings and where
+each came from, each curve's check, the inversion's choices, and what happened, in order).

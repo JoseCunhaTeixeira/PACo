@@ -303,8 +303,8 @@ def trigger_said(trigger_s: float) -> str:
 
 def question_said(question: Question, fixes: Sequence[PickFix] = ()) -> str:
     """A question in a line: its step and what it shows; at the picks, in how many windows mode 0
-    is picked, how many windows the stretches `fixes` cut picked again, and the windows left
-    out."""
+    is picked, how many the checks refused and picked again, how many windows the stretches
+    `fixes` cut picked again, and the windows left out."""
     head = f"{question.title}, step {question.step_number} of {question.step_count}"
     if question.kind == "set":
         return f"{head}: {len(question.rows)} rows at {len(question.places_m)} places."
@@ -318,6 +318,12 @@ def question_said(question: Question, fixes: Sequence[PickFix] = ()) -> str:
         f"the line is computed, mode 0 picked in {len(question.picked_m)} of "
         f"{len(row.pictures)} windows"
     ]
+    refused = sum(window.verdict == "refused" for window in question.windows)
+    repicked = sum(window.repicked for window in question.windows)
+    if refused:
+        said.append(f"{refused} refused by the checks")
+    if repicked:
+        said.append(f"{repicked} picked again by the checks")
     for fix in fixes:
         if fix.max_frequency_hz is not None:
             count = sum(in_stretch(xmid_m, fix) for xmid_m in imaged_m)

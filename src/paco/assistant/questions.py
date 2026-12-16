@@ -8,6 +8,7 @@ from typing import Literal
 from pydantic import Field
 from sigpipe.objects.model import Model
 
+from paco.assistant.record import Mark, Verdict
 from paco.assistant.session import (
     SESSIONS_FOLDER,
     AssistantSession,
@@ -36,14 +37,26 @@ class Asked(Model):
     said: str
 
 
+class WindowState(Model):
+    """A window at the picks as PACo's checks judged its curve (a WindowCheck), by its middle
+    (`xmid_m`): its verdict, what they found (`marks`, why), and whether they picked it again
+    (`repicked`). A curve picked by hand passes, marked by_hand."""
+
+    xmid_m: float
+    verdict: Verdict
+    marks: tuple[Mark, ...] = ()
+    repicked: bool = False
+
+
 class Question(Model):
     """A question to the user, the `number`-th of its session (`session`: its folder, in the
     processing folder): a set to keep a row of (`kind` "set", at `step`), or the line's picks
     ("picks", of run `run`: <profile>/<run id>); the step's place among the method's and the picks
     (`step_number` of `step_count`), its `title`, the rows kept before it and the settings the user
     gave over every row that no step asks (`given`, with_settings' names: given_view), its rows'
-    pictures at `places_m`, and at the picks the windows whose mode 0 is picked (`picked_m`) and
-    those left out (`left_out_m`), by their middles. A set whose row kept computes the line says
+    pictures at `places_m`, and at the picks the windows whose mode 0 is picked (`picked_m`),
+    those left out (`left_out_m`), by their middles, and each one's check (`windows`: the refused
+    start left out). A set whose row kept computes the line says
     so (`computes_line`): the last step's, or one whose every later step's setting the user gave
     (rows_to_ask keeps those without asking)."""
 
@@ -61,6 +74,7 @@ class Question(Model):
     run: str | None
     picked_m: tuple[float, ...] = ()
     left_out_m: tuple[float, ...] = ()
+    windows: tuple[WindowState, ...] = ()
     computes_line: bool = False
 
 

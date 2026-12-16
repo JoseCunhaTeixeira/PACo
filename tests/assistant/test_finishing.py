@@ -3,22 +3,32 @@ asked, a stretch picked again within a band or left out, a hand pick taken as it
 inverted alone on the windows not left out, its choices recorded."""
 
 import shutil
+import threading
 from pathlib import Path
 
 import numpy as np
 import pytest
-from assistant_lines import KEPT_LENGTH, WORKERS
+from assistant_lines import KEPT_LENGTH, WORKERS, Lines
 from sigpipe.applications.line.folder import load_image
 from sigpipe.applications.line.inversion import load_result
 from sigpipe.applications.line.manifest import RunManifest
-from sigpipe.applications.line.picking import PseudoSections, load_curves, remove_pick, save_pick
+from sigpipe.applications.line.picking import (
+    CURVES_FILE,
+    PseudoSections,
+    load_curves,
+    load_mode_0,
+    remove_pick,
+    save_pick,
+)
 from sigpipe.applications.line.products import load_product
 from sigpipe.pipelines.steps.records import Mute
+from sigpipe.running.tasks import Stopped
 
+from paco.assistant import finishing
 from paco.assistant.asking import question_said
-from paco.assistant.finishing import fix_picks, invert, picks_question
+from paco.assistant.finishing import compute_line, fix_picks, invert, picks_question
 from paco.assistant.questions import QUESTIONS_FOLDER
-from paco.assistant.record import read_assistant_record
+from paco.assistant.record import ASSISTANT_FILE, AssistantRun, read_assistant_record
 from paco.assistant.session import (
     AssistantSession,
     PickFix,
@@ -91,6 +101,7 @@ def test_the_line_record_starts_with_the_sessions_history(
         "step",
         "given",
         "line",
+        "picks",
     ]
     assert record.history[0].said == f"Window length: {KEPT_LENGTH}"
     # Each setting of the line with its origin: yours, or a row's.
@@ -206,7 +217,9 @@ def test_the_windows_left_out_at_the_inversion_are_in_place_of_those_before(
         processing_folder,
         workers=WORKERS,
     )
-    assert picks_question(fixed, processing_folder).left_out_m == pytest.approx([typed_m])
+    assert picks_question(fixed, processing_folder).left_out_m == pytest.approx(
+        sorted([typed_m, *_refused_m(run_folder)])
+    )
 
     ended = invert(fixed, processing_folder, _all_but(run_folder, picked[:2]), workers=WORKERS)
 
@@ -356,4 +369,163 @@ def test_a_stretch_given_backwards_is_the_same_stretch(
         workers=WORKERS,
     )
 
-    assert fixed.left_out_m == pytest.approx([first_m, second_m])
+    assert fixed.left_out_m == pytest.approx(sorted([first_m, second_m, *_refused_m(run_folder)]))
+
+
+def test_the_picks_question_says_each_windows_check(
+    computed: tuple[Path, AssistantSession],
+) -> None:
+    processing_folder, session = computed
+    assert session.run is not None
+    run_folder = processing_folder / "line" / session.run
+
+    question = picks_question(session, processing_folder)
+
+    # Each window as its checks judged it, in order along the line.
+    record = _record(run_folder)
+    checks = [record.curves[folder] for _, folder in _windows(run_folder)]
+    assert [state.xmid_m for state in question.windows] == pytest.approx(question.places_m)
+    assert [(state.verdict, state.marks, state.repicked) for state in question.windows] == [
+        (check.verdict, check.marks, bool(check.retries)) for check in checks
+    ]
+    assert record.history[-1].kind == "picks"
+    refused = sum(check.verdict == "refused" for check in checks)
+    assert f"{refused} refused" in question_said(question)
+
+
+def test_a_refused_window_starts_left_out(computed: tuple[Path, AssistantSession]) -> None:
+    processing_folder, session = computed
+    assert session.run is not None
+    run_folder = processing_folder / "line" / session.run
+
+    refused_m = _refused_m(run_folder)
+
+    # On the stored line, its last window: the air wave.
+    assert refused_m
+    assert session.left_out_m == pytest.approx(refused_m)
+    assert picks_question(session, processing_folder).left_out_m == pytest.approx(refused_m)
+
+
+def test_a_refused_window_inverted_anyway_is_recorded_as_taken_back(
+    computed: tuple[Path, AssistantSession], tmp_path: Path
+) -> None:
+    processing_folder, run_folder, session = _copy(computed, tmp_path)
+    refused_m = _refused_m(run_folder)[0]
+    (refused,) = [
+        folder for xmid_m, folder in _windows(run_folder) if abs(xmid_m - refused_m) <= MARGIN_M
+    ]
+
+    # It alone inverted: every other window left out, it taken back.
+    invert(
+        session, processing_folder, _all_but(run_folder, [(refused_m, refused)]), workers=WORKERS
+    )
+
+    record = _record(run_folder)
+    assert record.taken_back == (refused,)
+    assert record.history[-1].kind == "inversion"
+
+
+def test_a_hand_pick_after_the_checks_is_trusted(
+    computed: tuple[Path, AssistantSession], tmp_path: Path
+) -> None:
+    processing_folder, run_folder, session = _copy(computed, tmp_path)
+    refused_m = _refused_m(run_folder)[0]
+    (folder,) = [one for xmid_m, one in _windows(run_folder) if abs(xmid_m - refused_m) <= MARGIN_M]
+    # Picked by hand on PAC's picking page once checked: its curve saved after the checks'.
+    curve = load_mode_0(run_folder / folder)
+    hand = curve.replace(velocities_m_per_s=0.9 * curve.velocities_m_per_s)
+    save_pick(run_folder / folder, load_image(run_folder / folder), hand)
+
+    question = picks_question(session, processing_folder)
+
+    (state,) = [one for one in question.windows if abs(one.xmid_m - refused_m) <= MARGIN_M]
+    assert state.verdict == "passed" and [mark.check for mark in state.marks] == ["by_hand"]
+
+
+def test_a_curve_taken_out_by_hand_keeps_no_check(
+    computed: tuple[Path, AssistantSession], tmp_path: Path
+) -> None:
+    processing_folder, run_folder, session = _copy(computed, tmp_path)
+    (xmid_m, folder), *_ = _picked(run_folder)
+    # Mode 0 taken out on PAC's picking page once checked: nothing left to judge.
+    remove_pick(run_folder / folder, load_image(run_folder / folder), 0)
+
+    question = picks_question(session, processing_folder)
+
+    assert not any(abs(state.xmid_m - xmid_m) <= MARGIN_M for state in question.windows)
+
+
+def test_a_fixed_stretch_is_checked_again_within_the_users_band(
+    computed: tuple[Path, AssistantSession], tmp_path: Path
+) -> None:
+    processing_folder, run_folder, session = _copy(computed, tmp_path)
+    (first_m, first), (second_m, second) = _picked(run_folder)[:2]
+
+    fixed = fix_picks(
+        session,
+        [PickFix(from_m=first_m, to_m=second_m, max_frequency_hz=20.0)],
+        processing_folder,
+        workers=WORKERS,
+    )
+
+    # Their checks the new curves': PACo's re-pick, not taken for the user's.
+    record = _record(run_folder)
+    for folder in (first, second):
+        saved_ns = (run_folder / folder / CURVES_FILE).stat().st_mtime_ns
+        assert record.curves_saved_ns[folder] == saved_ns
+        # No retry changes the band the user gave.
+        bands = [
+            set(retry.settings) & {"min_frequency_hz", "max_frequency_hz"}
+            for retry in record.curves[folder].retries
+        ]
+        assert not any(bands)
+    states = picks_question(fixed, processing_folder).windows
+    assert not any(mark.check == "by_hand" for state in states for mark in state.marks)
+    assert record.history[-1].kind == "picks" and "below 20 Hz" in record.history[-1].said
+
+
+def test_a_stopped_check_writes_no_record(
+    computed: tuple[Path, AssistantSession],
+    tmp_path: Path,
+    lines: Lines,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    processing_folder, run_folder, session = _copy(computed, tmp_path)
+    (run_folder / ASSISTANT_FILE).unlink()
+    _, profile, profile_folder = lines["active"]
+    stop = threading.Event()
+
+    def computed_then_stopped(*_: object, **__: object) -> Path:
+        # The line computed, then stopped while its curves are checked.
+        stop.set()
+        return run_folder
+
+    monkeypatch.setattr(finishing, "run_chosen", computed_then_stopped)
+
+    with pytest.raises(Stopped):
+        compute_line(
+            session.replace(run=None),
+            profile,
+            profile_folder,
+            processing_folder,
+            workers=WORKERS,
+            stop=stop,
+        )
+
+    assert not (run_folder / ASSISTANT_FILE).exists()
+
+
+def _record(run_folder: Path) -> AssistantRun:
+    record = read_assistant_record(run_folder)
+    assert record is not None
+    return record
+
+
+def _refused_m(run_folder: Path) -> list[float]:
+    """The xmids of the run's windows its checks refused, in order."""
+    record = _record(run_folder)
+    return [
+        xmid_m
+        for xmid_m, folder in _windows(run_folder)
+        if folder in record.curves and record.curves[folder].verdict == "refused"
+    ]

@@ -6,14 +6,13 @@ questions beside), resumed by line and method until it ends."""
 
 import shutil
 from collections.abc import Iterator, Mapping, Sequence
-from datetime import UTC, datetime
 from pathlib import Path
 
 from pydantic import Field
 from sigpipe.applications.line.processing import LineProcessing, ProcessingMode
 from sigpipe.objects.model import Model
 
-from paco.assistant.record import Event, EventKind, written
+from paco.assistant.record import Event, EventKind, event_now, written
 from paco.assistant.sets import PLACE_COUNT, RECORDS_FOLDER, places
 from paco.assistant.settings import RECEIVER_COUNT_SETTING, with_settings
 from paco.assistant.steps import STEP_TITLES, STEPS, LineFacts, Row, StepName, rows
@@ -166,9 +165,8 @@ def give(session: AssistantSession, settings: Mapping[str, object]) -> Assistant
 def happened(
     session: AssistantSession, kind: EventKind, said: str, question: str | None = None
 ) -> AssistantSession:
-    """`session` with what happened now in its history."""
-    event = Event(at=datetime.now(UTC), kind=kind, said=said, question=question)
-    return session.replace(history=(*session.history, event))
+    """`session` with what happens now in its history (event_now)."""
+    return session.replace(history=(*session.history, event_now(kind, said, question)))
 
 
 def keep_records(session: AssistantSession, names: Sequence[str]) -> AssistantSession:
