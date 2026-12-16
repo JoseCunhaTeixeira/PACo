@@ -43,7 +43,9 @@ class Question(Model):
     (`step_number` of `step_count`), its `title`, the rows kept before it and the settings the user
     gave over every row that no step asks (`given`, with_settings' names: given_view), its rows'
     pictures at `places_m`, and at the picks the windows whose mode 0 is picked (`picked_m`) and
-    those left out (`left_out_m`), by their middles."""
+    those left out (`left_out_m`), by their middles. A set whose row kept computes the line says
+    so (`computes_line`): the last step's, or one whose every later step's setting the user gave
+    (rows_to_ask keeps those without asking)."""
 
     number: int
     kind: Literal["set", "picks"]
@@ -59,11 +61,13 @@ class Question(Model):
     run: str | None
     picked_m: tuple[float, ...] = ()
     left_out_m: tuple[float, ...] = ()
+    computes_line: bool = False
 
 
 def set_question(session: AssistantSession, image_set: ImageSet) -> Question:
     """`session`'s next question: keep a row of `image_set`."""
     steps = STEPS[session.mode]
+    later = steps[steps.index(image_set.step) + 1 :]
     return Question(
         number=session.question_count + 1,
         kind="set",
@@ -77,6 +81,7 @@ def set_question(session: AssistantSession, image_set: ImageSet) -> Question:
         places_m=image_set.places_m,
         rows=image_set.rows,
         run=None,
+        computes_line=all(any(step_of(name) == step for name in session.given) for step in later),
     )
 
 

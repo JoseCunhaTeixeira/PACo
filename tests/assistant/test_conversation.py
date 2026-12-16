@@ -28,10 +28,11 @@ from paco.agent.loop import Agent
 from paco.assistant import asking
 from paco.assistant.cleaning import LeftOut
 from paco.assistant.finishing import compute_line
-from paco.assistant.questions import Asked, Question
+from paco.assistant.questions import Asked, Question, set_question
 from paco.assistant.record import read_assistant_record
 from paco.assistant.session import AssistantSession, keep, load, next_step, save, start
-from paco.assistant.steps import LineFacts
+from paco.assistant.sets import ImageSet
+from paco.assistant.steps import LineFacts, StepName
 from paco.settings import get_settings
 
 # The profile the tests take through its steps, a field one.
@@ -515,3 +516,23 @@ def test_a_mode_the_profile_does_not_run_is_refused(pac: Path) -> None:
     assert refused.is_error and "active, passive-active" in result_for_model(refused)
     # No session started for it.
     assert sorted(path.name for path in (pac / PROFILE / "assistant").iterdir()) == ["1"]
+
+
+def test_the_set_that_computes_the_line_says_so(tmp_path: Path) -> None:
+    session = start(PROFILE, ProcessingMode.ACTIVE, tmp_path)
+
+    def computes(step: StepName, given: dict[str, object]) -> bool:
+        image_set = ImageSet(step=step, places_m=(), rows=())
+        return set_question(session.replace(given=given), image_set).computes_line
+
+    # The last step's row computes the line; the first's asks the next step.
+    assert computes("image_stacking", {}) and not computes("window_length", {})
+    # Every later step's setting given, the first step's row computes the line; one left, not.
+    later: dict[str, object] = {
+        "windowing.min_distance_m": 6.0,
+        "Mute.min_velocity_m_per_s": 100.0,
+        "image_stacking": "StackImagesRoot",
+    }
+    assert computes("window_length", later)
+    del later["image_stacking"]
+    assert not computes("window_length", later)
