@@ -12,6 +12,7 @@ from pathlib import Path
 from sigpipe.applications.line.processing import LineProcessing
 from sigpipe.objects.acquisition.profile import Profile
 
+from paco.assistant.choices import MIN_PLACE_COUNT
 from paco.assistant.cleaning import LeftOut
 from paco.assistant.finishing import compute_line, in_stretch, line_run_folder, picks_question
 from paco.assistant.line_run import OnProgress
@@ -37,7 +38,7 @@ from paco.assistant.session import (
     set_places,
     settings_of,
 )
-from paco.assistant.sets import MIN_PLACE_COUNT, make_set
+from paco.assistant.sets import make_set
 from paco.assistant.settings import INVERSION_HOLDERS, in_receivers
 from paco.assistant.steps import (
     STEP_TITLES,

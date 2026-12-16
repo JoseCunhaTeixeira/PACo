@@ -13,6 +13,8 @@ from paco.settings import get_settings
 CHOICES_FILE = Path(__file__).with_name("choices.yaml")
 # The shortest window sigpipe's windowing takes (Windowing.receiver_count's bound), receivers.
 MIN_WINDOW_RECEIVER_COUNT = 3
+# The fewest places a set shows its rows at.
+MIN_PLACE_COUNT = 2
 
 
 def _shortest_first(counts: tuple[int, ...]) -> tuple[int, ...]:
@@ -23,6 +25,7 @@ class Choices(Model):
     """What the assistant's sets try, a row each value of a list (choices.yaml's keys, each said
     there), null a step's usual rule or none; no list empty, a set needing a row."""
 
+    place_count: Annotated[int, Field(ge=MIN_PLACE_COUNT)]
     window_receiver_counts: Annotated[
         tuple[Annotated[int, Field(ge=MIN_WINDOW_RECEIVER_COUNT)], ...],
         Field(min_length=1),

@@ -12,8 +12,9 @@ from pydantic import Field
 from sigpipe.applications.line.processing import LineProcessing, ProcessingMode
 from sigpipe.objects.model import Model
 
+from paco.assistant.choices import choices
 from paco.assistant.record import Event, EventKind, Who, event_now, written
-from paco.assistant.sets import PLACE_COUNT, RECORDS_FOLDER, places
+from paco.assistant.sets import RECORDS_FOLDER, places
 from paco.assistant.settings import RECEIVER_COUNT_SETTING, with_settings
 from paco.assistant.steps import STEP_TITLES, STEPS, LineFacts, Row, StepName, rows
 
@@ -39,8 +40,8 @@ class PickFix(Model):
 
 
 class AssistantSession(Model):
-    """A line's session (`profile`, processed in `mode`): the places its sets show
-    (`place_count`), the rows kept at each step, in order (`kept`), the settings the user gave
+    """A line's session (`profile`, processed in `mode`): the places its sets show where the user
+    asked (`place_count`; None, the choices'), the rows kept at each step, in order (`kept`), the settings the user gave
     over every row (`given`: with_settings' names), the picks fixed (`fixes`) and the windows left
     out (`left_out_m`, their middles), the records the cleaning left out (`records_left_out`) and
     those the user keeps (`records_kept`), what the cleaning left out as last said
@@ -51,7 +52,7 @@ class AssistantSession(Model):
     id: str
     profile: str
     mode: ProcessingMode
-    place_count: int = PLACE_COUNT
+    place_count: int | None = None
     kept: tuple[Kept, ...] = ()
     given: dict[str, object] = Field(default_factory=dict)
     fixes: tuple[PickFix, ...] = ()
@@ -209,7 +210,8 @@ def set_places(session: AssistantSession, line: LineFacts) -> tuple[float, ...]:
     else:
         count = processing(session).windowing.receiver_count
     assert isinstance(count, int)
-    return places(line, count, session.place_count)
+    asked = session.place_count
+    return places(line, count, choices().place_count if asked is None else asked)
 
 
 def _unended(

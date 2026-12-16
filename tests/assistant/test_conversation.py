@@ -37,7 +37,7 @@ from paco.settings import get_settings
 
 # The profile the tests take through its steps, a field one.
 PROFILE = "line"
-# The places a test's sets show: few, for speed (the default is PLACE_COUNT).
+# The places a test's sets show: few, for speed (the default is choices.yaml's place_count).
 PLACE_COUNT = 3
 # How long a test waits for what a thread does, s: far over what it takes.
 TIMEOUT_S = 60.0

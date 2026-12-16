@@ -1,6 +1,10 @@
 # What the assistant's sets try, a row each value. The file PACO_ASSISTANT_CHOICES_FILE names
 # (PAC's: data/settings/assistant_choices.yaml) gives any of these keys in its place.
 
+# Places: where each set shows its rows along the line, evenly spread from its first window to its
+# last (a line holding fewer windows, each once); 2 or more.
+place_count: 12
+
 # Window length: window lengths, in receivers, tried shortest first, those up to half the line (a
 # line too short for any, the shortest that fits it, else the whole line).
 window_receiver_counts: [5, 7, 9, 11, 13, 15, 17, 21, 25, 33, 41, 47]

@@ -266,8 +266,8 @@ def test_a_line_s_facts_are_read_from_its_profile(lines: Lines) -> None:
     assert (passive.survey_reach_m, passive.cone) == (None, None)
 
 
-# Each of the assistant's choices, a value a person may write in its place, and the set whose rows
-# it makes, on a line processed in that method.
+# Each of the assistant's choices of rows, a value a person may write in its place, and the set
+# whose rows it makes, on a line processed in that method.
 CHOICES: dict[str, tuple[object, StepName, ProcessingMode]] = {
     "window_receiver_counts": ([9, 19], "window_length", ProcessingMode.ACTIVE),
     "reach_fractions": ([[1, 3]], "shots_used", ProcessingMode.ACTIVE),
@@ -291,8 +291,12 @@ def _choose(monkeypatch: pytest.MonkeyPatch, tmp_path: Path, text: str) -> Path:
     return path
 
 
+# The choice of where the sets show their rows, not which: test_session's places follow it.
+PLACES = "place_count"
+
+
 def test_every_choice_is_tried_below() -> None:
-    assert CHOICES.keys() == Choices.model_fields.keys()
+    assert CHOICES.keys() == Choices.model_fields.keys() - {PLACES}
 
 
 @pytest.mark.parametrize("name", CHOICES)

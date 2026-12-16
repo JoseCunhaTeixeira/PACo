@@ -27,14 +27,12 @@ from sigpipe.objects.model import Model
 from sigpipe.pipelines.steps.files import Plot
 from sigpipe.running.tasks import check
 
+from paco.assistant.choices import MIN_PLACE_COUNT
 from paco.assistant.cleaning import Cleaned, LeftOut, clean_records, left_out_of
 from paco.assistant.imaging import image_windows
 from paco.assistant.line_run import Clean, OnProgress, Prepared, line_trigger_s, prepare_records
 from paco.assistant.steps import STEP_TITLES, LineFacts, Row, StepName
 
-# The places a set's rows are imaged at, unless the user asks for more or fewer; the fewest.
-PLACE_COUNT = 12
-MIN_PLACE_COUNT = 2
 # A picture's largest side, pixels.
 MAX_PICTURE_PX = 320
 # The colours of PAC's dispersion images (PAC's plots/colormaps.ts), on each frequency's energies
@@ -81,7 +79,7 @@ class ImageSet(Model):
     trigger_s: float | None = None
 
 
-def places(line: LineFacts, receiver_count: int, count: int = PLACE_COUNT) -> tuple[float, ...]:
+def places(line: LineFacts, receiver_count: int, count: int) -> tuple[float, ...]:
     """`count` places along `line`, evenly spread from its first window of `receiver_count`
     receivers to its last (sliding a receiver), each a window's middle: its middle receiver (an
     odd count), or midway between its two middle ones; fewer where the line holds fewer windows.

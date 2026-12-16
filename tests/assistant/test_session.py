@@ -36,7 +36,7 @@ from paco.assistant.session import (
 from paco.assistant.sets import RECORDS_FOLDER, ImageSet, make_set, places
 from paco.assistant.steps import LineFacts, line_facts, rows
 from paco.presets import preset
-from paco.settings import Settings
+from paco.settings import Settings, get_settings
 
 ACTIVE = ProcessingMode.ACTIVE
 
@@ -159,9 +159,29 @@ def test_later_sets_are_at_the_kept_length_s_places(tmp_path: Path) -> None:
     session = _session(tmp_path)
     line = _line()
 
-    assert set_places(session, line) == places(line, 5)
-    assert set_places(_kept_length(session, 13), line) == places(line, 13)
+    assert set_places(session, line) == places(line, 5, 12)
+    assert set_places(_kept_length(session, 13), line) == places(line, 13, 12)
+
+
+def test_a_lines_places_are_the_choices_until_it_asks_its_own(tmp_path: Path) -> None:
+    session = _session(tmp_path)
+    line = _line()
+
+    # A session started takes no count of its own: its sets read the choices' (choices.yaml's 12).
+    assert session.place_count is None
+    assert len(set_places(session, line)) == 12
     assert len(set_places(session.replace(place_count=6), line)) == 6
+
+
+def test_a_lines_places_follow_the_choices_file(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # The settings' choices file says 5: the next set reads it, the line asking none of its own.
+    (tmp_path / "choices.yaml").write_text("place_count: 5\n", encoding="utf-8")
+    monkeypatch.setenv("PACO_ASSISTANT_CHOICES_FILE", str(tmp_path / "choices.yaml"))
+    get_settings.cache_clear()
+
+    assert len(set_places(_session(tmp_path), _line())) == 5
 
 
 def test_a_session_that_cannot_be_read_is_never_resumed(tmp_path: Path) -> None:

@@ -87,7 +87,7 @@ def test_places_spread_evenly_on_receivers(lines: Lines) -> None:
     _, profile, folder = lines["active"]
     facts = line_facts(profile, folder, ProcessingMode.ACTIVE)
 
-    found = places(facts, 5)
+    found = places(facts, 5, 12)
 
     assert len(found) == 12
     assert all(left < right for left, right in pairwise(found))
@@ -97,6 +97,16 @@ def test_places_spread_evenly_on_receivers(lines: Lines) -> None:
     )
     # The first and the last windows of 5 receivers 2 m apart, from 0 m to 46 m.
     assert (found[0], found[-1]) == (pytest.approx(4.0), pytest.approx(42.0))
+
+
+def test_a_line_holding_fewer_windows_than_places_shows_each_window_once(lines: Lines) -> None:
+    _, profile, folder = lines["active"]
+    facts = line_facts(profile, folder, ProcessingMode.ACTIVE)
+
+    # 24 receivers 2 m apart: 4 windows of 21 receivers, for 12 places asked.
+    found = places(facts, 21, 12)
+
+    assert found == pytest.approx((20.0, 22.0, 24.0, 26.0))
 
 
 def test_fewer_than_two_places_are_refused(lines: Lines) -> None:
