@@ -15,6 +15,7 @@ from functools import partial
 from pathlib import Path
 
 from sigpipe.applications.line.folder import XMID_MARGIN_M, computing, load_image
+from sigpipe.applications.line.inversion import RESULT_FILE
 from sigpipe.applications.line.manifest import MANIFEST_FILE, RunManifest, WindowOutcome
 from sigpipe.applications.line.picking import CURVES_FILE, load_curves
 from sigpipe.applications.line.products import save_line, save_line_figures
@@ -52,8 +53,6 @@ from paco.assistant.sets import PICTURES_FOLDER, RECORDS_FOLDER, Picture, SetRow
 from paco.assistant.settings import with_settings
 from paco.assistant.steps import STEP_TITLES, STEPS
 
-# The setting whose value the user gives makes the chains' iterations theirs: none run again.
-ITERATIONS_SETTING = "sampling.iteration_count"
 # A typed fix's band, the user's: no check's re-pick changes it.
 BAND = frozenset({"min_frequency_hz", "max_frequency_hz"})
 # A curve changed since PACo's checks (PAC's picking page, the picking popup): the user's, passed.
@@ -272,13 +271,13 @@ def _fixed(folder: Path, picking: Picking) -> WindowCheck:
     return check_window(folder, picking, BAND)
 
 
-def _digests(run_folder: Path, folders: Iterable[str]) -> dict[str, str]:
-    """The curves of `folders`, run `run_folder`'s windows, as PACo saved them: their file's
-    digest (_digest), those holding one."""
+def _digests(run_folder: Path, folders: Iterable[str], file: str = CURVES_FILE) -> dict[str, str]:
+    """The curves (or the `file` of another stage) of `folders`, run `run_folder`'s windows, as
+    PACo saved them: their file's digest (_digest), those holding one."""
     return {
         folder: digest
         for folder in folders
-        if (digest := _digest(run_folder / folder / CURVES_FILE)) is not None
+        if (digest := _digest(run_folder / folder / file)) is not None
     }
 
 
@@ -288,13 +287,15 @@ def _digest(path: Path) -> str | None:
     return hashlib.sha256(path.read_bytes()).hexdigest() if path.exists() else None
 
 
-def _said(checks: Mapping[str, WindowCheck]) -> str:
-    """What the checks found, in a line."""
+def _said(
+    checks: Mapping[str, WindowCheck], kind: str = "curves", redone: str = "picked again"
+) -> str:
+    """What the checks of the `kind` found, in a line, those `redone` (retried) counted."""
     verdicts = [check.verdict for check in checks.values()]
-    repicked = sum(bool(check.retries) for check in checks.values())
+    retried = sum(bool(check.retries) for check in checks.values())
     return (
-        f"The curves checked: {verdicts.count('passed')} passed, {verdicts.count('marked')} "
-        f"marked, {verdicts.count('refused')} refused, {repicked} picked again."
+        f"The {kind} checked: {verdicts.count('passed')} passed, {verdicts.count('marked')} "
+        f"marked, {verdicts.count('refused')} refused, {retried} {redone}."
     )
 
 
@@ -316,10 +317,11 @@ def invert(
     """Mode 0 of every window of `session`'s run with a curve inverted, but those left out (by
     xmid: `left_out_m`, every one; None, as the picks start: left_out_now), on `workers`
     processes, with the inversion's prior and sampling as the user gave them (invert_windows: the
-    bounds a window's curve gives where they are not given, its chains run again where they do not
-    converge unless the iterations are given); the line then saved with its figures, the
-    inversion's choices, the windows left out, the refused ones inverted anyway (taken back) and
-    the inversions that failed added to the run's record (assistant.json): `session` ended, its
+    bounds a window's curve gives where they are not given; each model checked, inverted again as
+    its checks ask, never changing a setting the user gave, then along the line); the line then
+    saved with its figures, the inversion's choices, the models' checks and their files' digests,
+    the windows left out, the refused ones inverted anyway (taken back) and the inversions that
+    failed added to the run's record (assistant.json): `session` ended, its
     sets' records removed (the run keeps its own; an ended session is never asked again). The run held
     meanwhile (computing). ValueError for a window left out that the run has not (the nearest
     named), nothing left to invert, a run being computed or in use on PAC's pages; once `stop` is
@@ -359,14 +361,14 @@ def invert(
 
     with _held(run_folder):
         try:
-            choices, failures = invert_windows(
+            choices, models, failures = invert_windows(
                 run_folder,
                 units,
                 workers,
                 stop,
                 settings.prior,
                 settings.sampling,
-                retry=ITERATIONS_SETTING not in session.given,
+                frozenset(session.given),
                 on_progress=told,
             )
         finally:
@@ -378,8 +380,10 @@ def invert(
     )
     update_assistant_record(
         run_folder,
-        event_now("inversion", f"{said}."),
+        event_now("inversion", f"{said}. {_said(models, 'models', 'inverted again')}"),
         windows=choices,
+        models=models,
+        model_digests=_digests(run_folder, models, RESULT_FILE),
         left_out=left_out,
         taken_back=taken_back,
         failures=failures,

@@ -39,8 +39,14 @@ from sigpipe.pipelines.steps.records import (
     WhitenOnebitApodized,
 )
 
-from paco.assistant import inversion
 from paco.presets import preset
+
+# The layers the data choose, each bound left out found from the window's curve, Vp/Vs sigpipe's
+# 1.77 (mode 0's fit barely tells one ratio from another); sigpipe's sampling. All sigpipe's
+# defaults: on the tuning lines, the chains of 466 of 478 windows converged, the other 12 (thin
+# layers: too few independent samples) once run twice as long.
+PRIOR = FreeLayers()
+SAMPLING = Sampling()
 
 # Where a setting the user does not give is set, by a step's row or a usual rule: once for the
 # whole line (every processing setting: every record and window on the same), or at each window
@@ -132,7 +138,7 @@ def with_settings(mode: ProcessingMode, settings: Mapping[str, object]) -> LineS
     (_inserted). ValueError, a line a problem: an unknown holder or field, a
     step of another kind than the preset's (its steps are fixed), a value sigpipe refuses, a new
     step missing a required field."""
-    processing, prior, sampling = preset(mode), inversion.PRIOR, inversion.SAMPLING
+    processing, prior, sampling = preset(mode), PRIOR, SAMPLING
     holders = _holders(mode)
     problems: list[str] = []
     fields: dict[str, dict[str, object]] = {}
@@ -330,7 +336,7 @@ def _holders(mode: ProcessingMode) -> dict[str, Model | type[Step]]:
     added = (FilterIIR,) if mode == ProcessingMode.PASSIVE else ADDED_STEPS
     for kind in added:
         holders.setdefault(kind.__name__, kind)
-    return holders | {"prior": inversion.PRIOR, "sampling": inversion.SAMPLING}
+    return holders | {"prior": PRIOR, "sampling": SAMPLING}
 
 
 def _kind(holder: Model | type[Step]) -> type[Model]:

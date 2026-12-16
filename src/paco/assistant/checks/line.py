@@ -3,7 +3,12 @@ qc/g4_profile.py and docs/gates/G4.md): each window's curve of mode 0 against it
 either side (sigpipe's neighbourhoods). A curve off neighbours that agree with each other, and
 fitting no side, is picked again along their median curve (Picking.guide_points), then checked
 again (check_window); a change shared with one side, and a curve with no neighbours to judge it
-by, are notes. A hand curve is a neighbour, never judged."""
+by, are notes. A hand curve is a neighbour, never judged.
+
+Then the models, as the original's G6 compared them (qc/g6_models.py and docs/gates/G6.md):
+each window's Vs at the line's round depths, down to where its data inform it, against its
+neighbours on either side. A model off neighbours that agree is another model fitting the same data where its curve
+fits its neighbours', a change in the ground where the curves change too: kept, either way."""
 
 import itertools
 import threading
@@ -12,19 +17,26 @@ from functools import partial
 from pathlib import Path
 
 import numpy as np
+from sigpipe.algorithms.dispersion.resolution import longest_reached_wavelength
 from sigpipe.algorithms.measures.line import (
     Neighbourhood,
     Series,
     curve_series,
     median_series,
+    model_series,
     neighbourhoods,
 )
+from sigpipe.algorithms.measures.model import report_depths
 from sigpipe.applications.line.folder import XMID_MARGIN_M
+from sigpipe.applications.line.inversion import load_model_report, load_result
 from sigpipe.applications.line.manifest import MANIFEST_FILE, RunManifest
 from sigpipe.applications.line.picking import load_curves
+from sigpipe.objects.dispersion.dispersion import DispersionCurve
 from sigpipe.objects.dispersion.picking import Picking
+from sigpipe.objects.measures.report import ModelReport
 
 from paco.assistant.checks.curves import CURVE_RETRIES, check_window, percent_text, verdict_of
+from paco.assistant.checks.models import DEPTH_MARGIN_M
 from paco.assistant.checks.retries import merged
 from paco.assistant.line import PICKING
 from paco.assistant.picking import each_window, pick_window
@@ -35,8 +47,9 @@ NEIGHBOUR_COUNT = 4
 # The median relative misfit to a side's median curve, over the wavelengths they share, at most:
 # beyond it the curve is off that side, whose own curves agree within half of it.
 LINE_MISFIT = 0.15
-# Wavelengths shared with a side's median, to compare at all.
+# Wavelengths shared with a side's median, to compare at all; depths, for the models.
 CURVE_SHARED_COUNT = 3
+MODEL_SHARED_COUNT = 2
 # Neighbours are the windows within this many of the line's steps: across a gap, none.
 GAP_STEPS = 3.0
 # The points of the neighbours' median curve a re-pick follows.
@@ -85,6 +98,57 @@ def check_line_curves(
             marks = (*check.marks, mark)
             checked[series.unit] = check.replace(verdict=verdict_of(marks), marks=marks)
     return checked
+
+
+def check_line_models(run_folder: Path, units: Sequence[str]) -> dict[str, tuple[Mark, ...]]:
+    """The models of `units`, windows of run `run_folder` inverted and not refused, compared
+    along the line (G6): each one's Vs at the line's round depths (line_depths; sigpipe's
+    model_series), down to where its data inform it and its half-space may start, against its
+    neighbours on either side, as the curves (neighbourhoods); their curves compared so too. One
+    off neighbours that agree, fitting no side, is non_unique where its curve fits its
+    neighbours' (another model fits the same data), a_change where its curve is off too (a change
+    in the ground); a change shared with one side is a_change, no neighbours to judge it by
+    no_neighbours. The windows marked, their marks."""
+    xmids_m = _xmids(run_folder)
+    step_m = _line_step(xmids_m.values())
+    max_distance_m = GAP_STEPS * step_m if step_m > 0 else None
+    picked = {
+        unit: curve
+        for unit in sorted(units, key=lambda one: xmids_m[one])
+        if (curve := next((one for one in load_curves(run_folder / unit) if one.mode == 0), None))
+    }
+    depths_m = line_depths(picked.values())
+    models: list[Series] = []
+    curves: list[Series] = []
+    for unit, curve in picked.items():
+        report, result = load_model_report(run_folder / unit), load_result(run_folder / unit)
+        if report is None or result is None:
+            continue
+        model = _informed(model_series(unit, xmids_m[unit], result, depths_m), report)
+        if model is not None:
+            models.append(model)
+            curves.append(curve_series(unit, xmids_m[unit], curve))
+    found = neighbourhoods(models, NEIGHBOUR_COUNT, LINE_MISFIT, MODEL_SHARED_COUNT, max_distance_m)
+    by_curve = neighbourhoods(
+        curves, NEIGHBOUR_COUNT, LINE_MISFIT, CURVE_SHARED_COUNT, max_distance_m
+    )
+    marks: dict[str, tuple[Mark, ...]] = {}
+    for model, near, curve_near in zip(models, found, by_curve, strict=True):
+        if (mark := _model_mark(near, curve_near)) is not None:
+            marks[model.unit] = (mark,)
+    return marks
+
+
+def line_depths(curves: Iterable[DispersionCurve]) -> tuple[float, ...]:
+    """Where a line's models are compared, as G6 compared them (the original's line_depths,
+    sigpipe's report_depths): round depths down to half the median of the `curves`' longest
+    wavelengths, each curve's up to its window's reach (longest_reached_wavelength)."""
+    longest_m: list[float] = []
+    for curve in curves:
+        own_m = float(np.max(curve.velocities_m_per_s / curve.frequencies_hz))
+        reach_m = longest_reached_wavelength(curve.acquisition)
+        longest_m.append(own_m if reach_m is None else min(own_m, reach_m))
+    return report_depths(longest_m)
 
 
 def median_guide(series: Sequence[Series]) -> tuple[tuple[float, float], ...]:
@@ -166,6 +230,45 @@ def _mark(near: Neighbourhood) -> Mark | None:
             return Mark(check="no_neighbours", said="No neighbours that agree to judge it by.")
         case _:
             return None
+
+
+def _informed(series: Series, report: ModelReport) -> Series | None:
+    """A window's model `series`, its Vs by depth, down to where its data inform it and its
+    half-space may start, as its `report` says them (G6's); None where nothing is left."""
+    informed_m = report.informed_depth_m
+    deepest_m = (
+        report.model_depth_m if informed_m is None else min(informed_m, report.model_depth_m)
+    )
+    kept = series.coordinates <= deepest_m + DEPTH_MARGIN_M
+    if not kept.any():
+        return None
+    return series.replace(coordinates=series.coordinates[kept], values=series.values[kept])
+
+
+def _model_mark(near: Neighbourhood, curve_near: Neighbourhood) -> Mark | None:
+    """What a model's neighbourhood says of it, its curve's (`curve_near`) telling an outlier
+    another model fitting the same data from a change in the ground; None where it fits."""
+    match near.standing:
+        case "outlier" if curve_near.standing == "fits":
+            said = (
+                f"{percent_text(near.worst)} off its neighbours {near.where}, while its curve fits "
+                "theirs: another model fits the same data."
+            )
+            return Mark(check="non_unique", said=said)
+        case "outlier" if curve_near.standing == "no_neighbours":
+            said = (
+                f"{percent_text(near.worst)} off its neighbours {near.where}; its curve has no "
+                "neighbours that agree to say whether the change is real."
+            )
+            return Mark(check="no_neighbours", said=said)
+        case "outlier":
+            said = (
+                f"{percent_text(near.worst)} off its neighbours {near.where}, and its curve too: a "
+                "change in the ground."
+            )
+            return Mark(check="a_change", said=said)
+        case _:
+            return _mark(near)
 
 
 def _xmids(run_folder: Path) -> dict[str, float]:

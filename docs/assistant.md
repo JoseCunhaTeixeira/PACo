@@ -45,7 +45,11 @@ theirs), cuts a stretch of the line's picks above a frequency (picked again belo
 again), or leaves a stretch out; a stretch holding no window is refused. Then mode 0 is inverted into Vs on every window
 with a curve, but those left out: alone, with no question. The windows `invert` names are every one
 left out, in place of those before; a window the line has not, or nothing left to invert, is
-refused.
+refused. PACo checks each model as the original workflow did: where a check asks, it inverts the
+window again (six times at most: its chains twice as long, twice; a Vs bound its posterior piles at
+widened; two layers more, up to ten; never a setting the user gave); it marks what it finds, a model
+off its neighbours along the line among them, and refuses a model it cannot trust (no mode 0 at
+some picks, the data informing no depth, a misfit).
 
 ## The tools
 

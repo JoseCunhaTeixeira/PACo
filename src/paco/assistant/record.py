@@ -87,8 +87,8 @@ class AssistantRun(Model):
     """The assistant's record of a run, every window by folder (xmid_<x>): the line's settings
     with their origins (`settings`); each inverted window's choices (`windows`: its
     inversion's); each window's curve and model as the checks judged them (`curves`, `models`),
-    and each curve's file as PACo saved it (`curve_digests`, its content's SHA-256: one changed
-    since is the user's, a copy of the run keeping it); the windows the user left out of the inversion (`left_out`), the refused curves
+    and each curve's and model's file as PACo saved it (`curve_digests`, `model_digests`, its
+    content's SHA-256: one changed since is the user's, a copy of the run keeping it); the windows the user left out of the inversion (`left_out`), the refused curves
     they inverted anyway (`taken_back`), the models they left out of the line's section or kept
     though refused (`models_left_out`, `models_kept`); the session's history and its folder
     (`session`: <profile>/assistant/<id>); and the windows whose inversion failed (`failures`;
@@ -100,6 +100,7 @@ class AssistantRun(Model):
     curves: dict[str, WindowCheck] = Field(default_factory=dict)
     curve_digests: dict[str, str] = Field(default_factory=dict)
     models: dict[str, WindowCheck] = Field(default_factory=dict)
+    model_digests: dict[str, str] = Field(default_factory=dict)
     left_out: tuple[str, ...] = ()
     taken_back: tuple[str, ...] = ()
     models_left_out: tuple[str, ...] = ()

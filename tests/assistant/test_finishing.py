@@ -11,7 +11,7 @@ import numpy as np
 import pytest
 from assistant_lines import KEPT_LENGTH, WORKERS, Lines
 from sigpipe.applications.line.folder import load_image
-from sigpipe.applications.line.inversion import load_result
+from sigpipe.applications.line.inversion import RESULT_FILE, load_result
 from sigpipe.applications.line.manifest import RunManifest
 from sigpipe.applications.line.picking import (
     CURVES_FILE,
@@ -25,11 +25,18 @@ from sigpipe.applications.line.products import load_product
 from sigpipe.pipelines.steps.records import Mute
 from sigpipe.running.tasks import Stopped
 
-from paco.assistant import finishing
+from paco.assistant import finishing, inversion
 from paco.assistant.asking import question_said
+from paco.assistant.checks.retries import Judgement
 from paco.assistant.finishing import compute_line, fix_picks, invert, picks_question
 from paco.assistant.questions import QUESTIONS_FOLDER
-from paco.assistant.record import ASSISTANT_FILE, AssistantRun, read_assistant_record
+from paco.assistant.record import (
+    ASSISTANT_FILE,
+    AssistantRun,
+    Mark,
+    Retry,
+    read_assistant_record,
+)
 from paco.assistant.session import (
     AssistantSession,
     PickFix,
@@ -355,6 +362,10 @@ def test_the_inversion_record_keeps_its_choices(
     assert "sampling.iteration_count" not in {choice.setting for choice in choices}
     # Every other window left out by the user, as PAC's pages show it.
     assert record.left_out == tuple(one for _, one in _windows(run_folder) if one != folder)
+    # Its model's check, and its file as PACo saved it: one inverted again since is the user's.
+    assert set(record.models) == {folder}
+    saved = (run_folder / folder / RESULT_FILE).read_bytes()
+    assert record.model_digests == {folder: hashlib.sha256(saved).hexdigest()}
 
 
 def test_a_stretch_given_backwards_is_the_same_stretch(
@@ -553,3 +564,27 @@ def _refused_m(run_folder: Path) -> list[float]:
         for xmid_m, folder in _windows(run_folder)
         if folder in record.curves and record.curves[folder].verdict == "refused"
     ]
+
+
+def test_a_stopped_reinversion_keeps_the_windows_finished(
+    computed: tuple[Path, AssistantSession], tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    processing_folder, run_folder, session = _copy(computed, tmp_path)
+    before = read_assistant_record(run_folder)
+    stop = threading.Event()
+
+    def judged(*_: object) -> Judgement:
+        # Every model asks a wider bound, the stop set as they are judged: the re-inversions
+        # stopped.
+        stop.set()
+        retry = Retry(checks=("at_vs_bound",), settings={"prior.min_shear_velocity_m_per_s": 10.0})
+        return Judgement(marks=(Mark(check="at_vs_bound", said="Piled."),), retries=(retry,))
+
+    monkeypatch.setattr(inversion, "judge_model", judged)
+
+    with pytest.raises(Stopped):
+        invert(session, processing_folder, workers=WORKERS, stop=stop)
+
+    # Each window's first inversion kept, the record as it was: nothing said of the inversion.
+    assert any(load_result(run_folder / folder) is not None for _, folder in _picked(run_folder))
+    assert read_assistant_record(run_folder) == before

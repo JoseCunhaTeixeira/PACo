@@ -1,20 +1,24 @@
-"""The windows' inversions as the assistant's record says them (a window failed, or whose chains did
-not converge; the user's bounds and iterations), and the Silex model the petrophysical inversion is
-asked with: the one covering the most windows."""
+"""The windows' inversions as the assistant's record says them (a window failed, or inverted again
+as its model's checks ask, within their bounds: never past the retries, never changing a setting
+the user gave), and the Silex model the petrophysical inversion is asked with: the one covering
+the most windows."""
 
 from collections.abc import Sequence
 from pathlib import Path
 
 import pytest
-from sigpipe.applications.line.inversion import OnWindow
+from assistant_lines import passing, with_bounds
+from sigpipe.applications.line.inversion import OnWindow, load_model_report
 from sigpipe.applications.line.manifest import InversionOutcome
 from sigpipe.objects.inversion.inversion import FreeLayers, InversionResult, Sampling
 from sigpipe.objects.inversion.silex import RangeGap, SilexCard
-from sigpipe.objects.measures.report import ModelReport
+from sigpipe.objects.measures.report import BoundFraction, ModelReport
 
 from paco.assistant import inversion
-from paco.assistant.inversion import PRIOR, RETRY_FACTOR, covering_silex_model, invert_windows
-from paco.assistant.record import Failure
+from paco.assistant.checks.models import LONGER_RUN_FACTOR, MODEL_RETRIES, WIDEN_LOW
+from paco.assistant.inversion import covering_silex_model, invert_windows
+from paco.assistant.record import Failure, Mark
+from paco.assistant.settings import PRIOR, SAMPLING
 
 # What each model's trained range leaves out of each window's mode 0 (sigpipe's range_gaps).
 COVERAGE: dict[str, dict[str, tuple[RangeGap, ...]]] = {
@@ -23,51 +27,97 @@ COVERAGE: dict[str, dict[str, tuple[RangeGap, ...]]] = {
     "three": {"xmid_5.00": (), "xmid_7.00": (), "xmid_9.00": ()},
     "none": {"xmid_5.00": ("starts_late",), "xmid_7.00": ("too_slow",), "xmid_9.00": ("too_fast",)},
 }
+# The bounds a window's curve gives, where the prior leaves them out.
+BOUND_NAMES = (
+    "min_shear_velocity_m_per_s",
+    "max_shear_velocity_m_per_s",
+    "min_depth_m",
+    "max_depth_m",
+)
+FOUND = FreeLayers(
+    min_shear_velocity_m_per_s=60.0,
+    max_shear_velocity_m_per_s=900.0,
+    min_depth_m=0.5,
+    max_depth_m=20.0,
+)
 
 
-def test_a_window_whose_chains_did_not_converge_is_inverted_again_and_a_failure_recorded(
-    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
-) -> None:
-    calls: list[tuple[tuple[str, ...], int]] = []
-    told: list[tuple[int, int]] = []
+@pytest.fixture
+def report(inverted: tuple[Path, str]) -> ModelReport:
+    """The short inversion's report, holding nothing a check finds."""
+    run_folder, unit = inverted
+    saved = load_model_report(run_folder / unit)
+    assert saved is not None
+    return passing(saved)
 
-    # xmid_7.00's chains do not converge, and its second inversion fails; xmid_9.00's fails.
-    def inverting(
-        _run_folder: Path, units: Sequence[str], _prior: object, sampling: Sampling, *_: object,
-        on_window: OnWindow, **__: object,
+
+class Inverting:
+    """invert_line stood in for: each call's windows, prior and sampling kept, each window's
+    result as its chains would have run them (the bounds the prior leaves out, FOUND's), the
+    windows in `failing` failing at the calls (counted from 1) they name."""
+
+    def __init__(self, failing: dict[str, set[int]] | None = None) -> None:
+        self.calls: list[tuple[tuple[str, ...], FreeLayers, Sampling]] = []
+        self.ran: dict[str, InversionResult] = {}
+        self.failing = failing or {}
+
+    def __call__(
+        self, _run_folder: Path, units: Sequence[str], prior: FreeLayers, sampling: Sampling,
+        *_: object, on_window: OnWindow | None = None, **__: object,
     ) -> tuple[InversionOutcome, ...]:  # fmt: skip
-        calls.append((tuple(units), sampling.iteration_count))
-        outcomes = (
-            (InversionOutcome(unit="xmid_7.00", error_type="RuntimeError", message="lost"),)
-            if len(calls) > 1
-            else (
-                InversionOutcome(unit="xmid_5.00", duration_s=1.0),
-                InversionOutcome(unit="xmid_7.00", duration_s=1.0),
-                InversionOutcome(unit="xmid_9.00", error_type="ValueError", message="no curve"),
+        self.calls.append((tuple(units), prior, sampling))
+        found = {
+            name: getattr(FOUND, name) if getattr(prior, name) is None else getattr(prior, name)
+            for name in BOUND_NAMES
+        }
+        outcomes = []
+        for unit in units:
+            if len(self.calls) in self.failing.get(unit, set()):
+                outcomes.append(
+                    InversionOutcome(unit=unit, error_type="RuntimeError", message="lost")
+                )
+                continue
+            self.ran[unit] = InversionResult.model_construct(
+                prior=prior.replace(**found), sampling=sampling
             )
-        )
+            outcomes.append(InversionOutcome(unit=unit, duration_s=1.0))
         for done, outcome in enumerate(outcomes, 1):
-            on_window(done, len(outcomes), outcome)
-        return outcomes
+            if on_window is not None:
+                on_window(done, len(outcomes), outcome)
+        return tuple(outcomes)
+
+
+def stand_in(
+    monkeypatch: pytest.MonkeyPatch, inverting: Inverting, reports: dict[str, ModelReport]
+) -> None:
+    """invert_line stood in by `inverting`, each window's report `reports`' and its result
+    `inverting`'s; the models along the line not compared (check_line_models' own tests)."""
 
     def reported(folder: Path) -> ModelReport:
-        return ModelReport.model_construct(converged=folder.name != "xmid_7.00")
+        return reports[folder.name]
 
-    def loaded(_folder: Path) -> InversionResult:
-        return result
+    def loaded(folder: Path) -> InversionResult:
+        return inverting.ran[folder.name]
 
-    bounds = FreeLayers(
-        min_shear_velocity_m_per_s=60.0,
-        max_shear_velocity_m_per_s=900.0,
-        min_depth_m=0.5,
-        max_depth_m=20.0,
-    )
-    result = InversionResult.model_construct(prior=bounds, sampling=inversion.SAMPLING)
+    def uncompared(*_: object) -> dict[str, tuple[Mark, ...]]:
+        return {}
+
     monkeypatch.setattr(inversion, "invert_line", inverting)
     monkeypatch.setattr(inversion, "load_model_report", reported)
     monkeypatch.setattr(inversion, "load_result", loaded)
+    monkeypatch.setattr(inversion, "check_line_models", uncompared)
 
-    choices, failures = invert_windows(
+
+def test_a_window_whose_chains_did_not_converge_is_inverted_again_and_a_failure_recorded(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, report: ModelReport
+) -> None:
+    # xmid_7.00's chains do not converge, and its second inversion fails; xmid_9.00's fails.
+    told: list[tuple[int, int]] = []
+    inverting = Inverting({"xmid_7.00": {2}, "xmid_9.00": {1}})
+    unconverged = report.model_copy(update={"converged": False})
+    stand_in(monkeypatch, inverting, {"xmid_5.00": report, "xmid_7.00": unconverged})
+
+    choices, checks, failures = invert_windows(
         tmp_path,
         ["xmid_5.00", "xmid_7.00", "xmid_9.00"],
         1,
@@ -76,63 +126,84 @@ def test_a_window_whose_chains_did_not_converge_is_inverted_again_and_a_failure_
 
     # Each inversion told as it finished, the one done again among those to do.
     assert told == [(1, 3), (2, 3), (3, 3), (4, 4)]
-    iterations = inversion.SAMPLING.iteration_count
-    assert calls == [
+    iterations = SAMPLING.iteration_count
+    assert [(units, sampling.iteration_count) for units, _, sampling in inverting.calls] == [
         (("xmid_5.00", "xmid_7.00", "xmid_9.00"), iterations),
-        (("xmid_7.00",), RETRY_FACTOR * iterations),
+        (("xmid_7.00",), LONGER_RUN_FACTOR * iterations),
     ]
     # Its first inversion kept, said not converged; the one that failed has no choices.
-    assert set(choices) == {"xmid_5.00", "xmid_7.00"}
+    assert set(choices) == set(checks) == {"xmid_5.00", "xmid_7.00"}
     assert choices["xmid_7.00"][-1].why == "the default: its chains did not converge"
     assert choices["xmid_5.00"][-1].why == "the default: its chains converged"
+    assert checks["xmid_5.00"].verdict == "passed"
+    assert [mark.check for mark in checks["xmid_7.00"].marks] == ["not_converged"]
     assert failures == (
         Failure(where="xmid_7.00", error="inverted again: RuntimeError: lost"),
-        Failure(where="xmid_9.00", error="ValueError: no curve"),
+        Failure(where="xmid_9.00", error="RuntimeError: lost"),
     )
 
 
-def test_the_users_iterations_invert_no_window_again_and_their_bounds_are_every_windows(
-    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+def test_given_iterations_hold_the_longer_run_back(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, report: ModelReport
 ) -> None:
     # xmid_7.00's chains do not converge, its iterations the user's: not inverted again. Each
     # window inverted with the user's deepest interface: no choice made for it, nor for the
     # iterations.
-    calls: list[tuple[object, Sampling]] = []
-
-    def inverting(
-        _run_folder: Path, units: Sequence[str], prior: object, sampling: Sampling, *_: object,
-        **__: object,
-    ) -> tuple[InversionOutcome, ...]:  # fmt: skip
-        calls.append((prior, sampling))
-        return tuple(InversionOutcome(unit=unit, duration_s=1.0) for unit in units)
-
-    def reported(folder: Path) -> ModelReport:
-        return ModelReport.model_construct(converged=folder.name != "xmid_7.00")
-
-    def loaded(_folder: Path) -> InversionResult:
-        return result
-
+    inverting = Inverting()
+    unconverged = report.model_copy(update={"converged": False})
+    stand_in(monkeypatch, inverting, {"xmid_5.00": report, "xmid_7.00": unconverged})
     prior = PRIOR.replace(max_depth_m=12.0)
     sampling = Sampling(iteration_count=50_000)
-    bounds = prior.replace(
-        min_shear_velocity_m_per_s=60.0, max_shear_velocity_m_per_s=900.0, min_depth_m=0.5
-    )
-    result = InversionResult.model_construct(prior=bounds, sampling=sampling)
-    monkeypatch.setattr(inversion, "invert_line", inverting)
-    monkeypatch.setattr(inversion, "load_model_report", reported)
-    monkeypatch.setattr(inversion, "load_result", loaded)
 
-    choices, failures = invert_windows(
-        tmp_path, ["xmid_5.00", "xmid_7.00"], 1, prior=prior, sampling=sampling, retry=False
+    choices, checks, failures = invert_windows(
+        tmp_path,
+        ["xmid_5.00", "xmid_7.00"],
+        1,
+        prior=prior,
+        sampling=sampling,
+        given=frozenset({"prior.max_depth_m", "sampling.iteration_count"}),
     )
 
-    assert calls == [(prior, sampling)] and failures == ()
+    assert [(prior, sampling) for _, prior, sampling in inverting.calls] == [(prior, sampling)]
+    assert failures == ()
+    assert [mark.check for mark in checks["xmid_7.00"].marks] == ["not_converged", "held_back"]
+    assert "sampling.iteration_count" in checks["xmid_7.00"].marks[-1].said
     for unit in ("xmid_5.00", "xmid_7.00"):
-        assert [(choice.setting, choice.value) for choice in choices[unit]] == [
-            ("prior.min_shear_velocity_m_per_s", "60"),
-            ("prior.max_shear_velocity_m_per_s", "900"),
-            ("prior.min_depth_m", "0.5"),
+        assert [(choice.setting, choice.value, choice.origin) for choice in choices[unit]] == [
+            ("prior.min_shear_velocity_m_per_s", "60", "rules"),
+            ("prior.max_shear_velocity_m_per_s", "900", "rules"),
+            ("prior.min_depth_m", "0.5", "rules"),
         ]
+
+
+def test_six_reinversions_at_most(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, report: ModelReport
+) -> None:
+    # The posterior piles at the top layer's least Vs however far it is widened.
+    inverting = Inverting()
+    piled = with_bounds(
+        report,
+        BoundFraction(
+            parameter="shear_velocity_m_per_s_of_top_layer", bound="min", value=1.0, fraction=0.5
+        ),
+    )
+    stand_in(monkeypatch, inverting, {"xmid_5.00": piled})
+
+    choices, checks, _ = invert_windows(tmp_path, ["xmid_5.00"], 1)
+
+    assert len(inverting.calls) == 1 + MODEL_RETRIES
+    (check,) = checks.values()
+    assert len(check.retries) == MODEL_RETRIES
+    assert all(retry.checks == ("at_vs_bound",) for retry in check.retries)
+    assert [mark.check for mark in check.marks] == ["at_vs_bound"]
+    # Widened each time from the bound before, the last said as the check's.
+    widened = 60.0
+    for _ in range(MODEL_RETRIES):
+        widened = round(WIDEN_LOW * widened)
+    (bound,) = [
+        one for one in choices["xmid_5.00"] if one.setting == "prior.min_shear_velocity_m_per_s"
+    ]
+    assert (bound.value, bound.origin) == (f"{widened:g}", "check")
 
 
 @pytest.fixture

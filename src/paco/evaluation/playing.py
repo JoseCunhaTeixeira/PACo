@@ -18,7 +18,7 @@ from sigpipe.objects.inversion.inversion import Sampling
 
 from paco import folders, jobs, prompts, server
 from paco.agent.loop import Agent
-from paco.assistant import inversion
+from paco.assistant import settings as assistant_settings
 from paco.evaluation.checks import Play
 from paco.evaluation.report import Report, judged, scenario_report, write_report
 from paco.evaluation.scenarios import BY_NAME, FIELD_PROFILE, SCENARIOS, SYNTHETIC_PROFILE, Scenario
@@ -53,7 +53,7 @@ async def play(scenario: Scenario, model: ChatModel, folder: Path) -> Play:
     error: str | None = None
     with (
         patch.dict(os.environ, pac_folders(folder)),
-        patch.object(inversion, "SAMPLING", QUICK_SAMPLING),
+        patch.object(assistant_settings, "SAMPLING", QUICK_SAMPLING),
     ):
         get_settings.cache_clear()
         try:
