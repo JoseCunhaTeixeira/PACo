@@ -44,6 +44,7 @@ runs one job at a time.
 ## Where it lives
 
 A line's session is in `data/processing/<profile>/assistant/<session id>/`: `session.json` (what
-was kept and given), `records/` (the records cleaned for the sets), `windows/` (the windows imaged),
-`pictures/` (the images) and `questions/<n>.json` (each question, as PAC reads it). Starting the same line again resumes its
+was kept and given), `records/` (the records cleaned for the sets, removed once the line is
+inverted: the run keeps its own), `windows/` (the windows imaged), `pictures/` (the images) and
+`questions/<n>.json` (each question, as PAC reads it). Starting the same line again resumes its
 session. The final run is a normal run folder, with `assistant.json` (the inversion's choices).

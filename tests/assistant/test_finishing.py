@@ -16,6 +16,7 @@ from sigpipe.applications.line.processing import ProcessingMode
 from sigpipe.pipelines.steps.records import Mute
 
 from paco.assistant.finishing import compute_line, fix_picks, invert, picks_question
+from paco.assistant.questions import QUESTIONS_FOLDER
 from paco.assistant.record import read_assistant_record
 from paco.assistant.session import (
     AssistantSession,
@@ -23,9 +24,11 @@ from paco.assistant.session import (
     give,
     keep,
     save,
+    session_folder,
     settings_of,
     start,
 )
+from paco.assistant.sets import RECORDS_FOLDER
 from paco.assistant.steps import line_facts, rows
 
 # How far two frequencies may differ and be the same, Hz; two positions, m.
@@ -179,6 +182,28 @@ def test_a_stretch_left_out_is_not_inverted(
     assert load_result(run_folder / left_out) is None
     assert load_result(run_folder / inverted) is not None
     assert inverted_m not in ended.left_out_m
+
+
+def test_an_ended_session_keeps_no_records_of_its_sets(
+    computed: tuple[Path, AssistantSession], tmp_path: Path
+) -> None:
+    # A set's preprocessed records, as the sets keep them while the line is asked (a copy of the
+    # records a row's preprocessing made, by its key), beside a question.
+    processing_folder, run_folder, session = _copy(computed, tmp_path)
+    folder = session_folder(session, processing_folder)
+    (folder / RECORDS_FOLDER / "0a1b").mkdir(parents=True)
+    (folder / RECORDS_FOLDER / "0a1b" / "1.mseed").write_bytes(b"preprocessed")
+    (folder / QUESTIONS_FOLDER).mkdir(exist_ok=True)
+    (folder / QUESTIONS_FOLDER / "1.json").write_text("{}")
+
+    ended = invert(
+        session, processing_folder, _all_but(run_folder, _picked(run_folder)[:1]), workers=WORKERS
+    )
+
+    # Gone with the session's end (the run keeps its own records); its questions kept.
+    assert ended.ended
+    assert not (folder / RECORDS_FOLDER).exists()
+    assert (folder / QUESTIONS_FOLDER / "1.json").is_file()
 
 
 def test_a_hand_pick_is_what_the_inversion_takes(

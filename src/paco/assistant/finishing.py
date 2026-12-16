@@ -5,6 +5,7 @@ choices recorded (assistant.json). Hand picks PAC's picking page saved are the w
 the inversion takes them as they are."""
 
 import contextlib
+import shutil
 import threading
 from collections.abc import Callable, Generator, Sequence
 from functools import partial
@@ -29,7 +30,7 @@ from paco.assistant.session import (
     session_folder,
     settings_of,
 )
-from paco.assistant.sets import PICTURES_FOLDER, Picture, SetRow, draw_picture
+from paco.assistant.sets import PICTURES_FOLDER, RECORDS_FOLDER, Picture, SetRow, draw_picture
 from paco.assistant.settings import with_settings
 from paco.assistant.steps import STEPS
 
@@ -138,7 +139,8 @@ def invert(
     sampling as the user gave them (invert_windows: the bounds a window's curve gives where they
     are not given, its chains run again where they do not converge unless the iterations are
     given); the line then saved with its figures, the inversion's choices and every failure
-    recorded (assistant.json): `session` ended. The run held meanwhile (computing). ValueError for
+    recorded (assistant.json): `session` ended, its sets' records removed (the run keeps its
+    own; an ended session is never asked again). The run held meanwhile (computing). ValueError for
     a run being computed or in use on PAC's pages; once `stop` is set, Stopped, the windows
     inverted kept and the session not ended."""
     run_folder = line_run_folder(session, processing_folder)
@@ -173,6 +175,7 @@ def invert(
     manifest = RunManifest.load(run_folder / MANIFEST_FILE)
     record = AssistantRun(windows=choices, failures=(*run_failures(manifest), *failures))
     write_assistant_record(record, run_folder)
+    shutil.rmtree(session_folder(session, processing_folder) / RECORDS_FOLDER, ignore_errors=True)
     return session.replace(left_out_m=tuple(left), ended=True)
 
 
