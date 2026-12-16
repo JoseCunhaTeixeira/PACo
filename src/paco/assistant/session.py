@@ -1,20 +1,22 @@
 """The assistant's session with a line: the rows the user kept at each step of the method's (STEPS),
 the settings they gave, the records they keep though the cleaning left them out, the picks they
-fixed and the windows they left out, the line's run once computed. On disk in the profile's
-processing folder (<processing>/<profile>/assistant/<id>/session.json, its sets and questions
-beside), resumed by line and method until it ends."""
+fixed and the windows they left out, the line's run once computed, and its history. On disk in
+the profile's processing folder (<processing>/<profile>/assistant/<id>/session.json, its sets and
+questions beside), resumed by line and method until it ends."""
 
 import shutil
 from collections.abc import Iterator, Mapping, Sequence
+from datetime import UTC, datetime
 from pathlib import Path
 
 from pydantic import Field
 from sigpipe.applications.line.processing import LineProcessing, ProcessingMode
 from sigpipe.objects.model import Model
 
+from paco.assistant.record import Event, EventKind, written
 from paco.assistant.sets import PLACE_COUNT, RECORDS_FOLDER, places
 from paco.assistant.settings import RECEIVER_COUNT_SETTING, with_settings
-from paco.assistant.steps import STEPS, LineFacts, Row, StepName, rows
+from paco.assistant.steps import STEP_TITLES, STEPS, LineFacts, Row, StepName, rows
 
 # In a profile's processing folder, its sessions, a folder each; in a session's, its file.
 SESSIONS_FOLDER = "assistant"
@@ -44,7 +46,8 @@ class AssistantSession(Model):
     out (`left_out_m`, their middles), the records the cleaning left out (`records_left_out`) and
     those the user keeps (`records_kept`), what the cleaning left out as last said
     (`cleaning_said`), the questions asked (`question_count`), the line's run once computed (`run`,
-    its id), and whether it ended."""
+    its id), whether it ended, and its history (`history`: the cleaning said, the rows kept, the
+    settings given), which the run's record takes."""
 
     id: str
     profile: str
@@ -60,6 +63,7 @@ class AssistantSession(Model):
     question_count: int = 0
     run: str | None = None
     ended: bool = False
+    history: tuple[Event, ...] = ()
 
 
 def sessions_folder(profile: str, processing_folder: Path) -> Path:
@@ -124,12 +128,15 @@ def next_step(session: AssistantSession) -> StepName | None:
     return next((step for step in STEPS[session.mode] if step not in kept), None)
 
 
-def keep(session: AssistantSession, row: Row) -> AssistantSession:
-    """`session` with `row` kept at its next step. ValueError once every step is kept."""
+def keep(session: AssistantSession, row: Row, question: str | None = None) -> AssistantSession:
+    """`session` with `row` kept at its next step, its history saying so (`question`: the step's
+    question file, in the processing folder, where its set was asked). ValueError once every step
+    is kept."""
     step = next_step(session)
     if step is None:
         raise ValueError("Every step's row is kept: go back to a step to choose it again.")
-    return session.replace(kept=(*session.kept, Kept(step=step, row=row)))
+    kept = session.replace(kept=(*session.kept, Kept(step=step, row=row)))
+    return happened(kept, "step", f"{STEP_TITLES[step]}: {row.label}", question)
 
 
 def back(session: AssistantSession, step: StepName) -> AssistantSession:
@@ -152,7 +159,16 @@ def give(session: AssistantSession, settings: Mapping[str, object]) -> Assistant
     problem on a line of its own, for a setting sigpipe refuses."""
     given = {**session.given, **settings}
     with_settings(session.mode, settings_of(session.replace(given=given)))
-    return session.replace(given=given)
+    said = ", ".join(f"{name} {written(value)}" for name, value in settings.items())
+    return happened(session.replace(given=given), "given", said)
+
+
+def happened(
+    session: AssistantSession, kind: EventKind, said: str, question: str | None = None
+) -> AssistantSession:
+    """`session` with what happened now in its history."""
+    event = Event(at=datetime.now(UTC), kind=kind, said=said, question=question)
+    return session.replace(history=(*session.history, event))
 
 
 def keep_records(session: AssistantSession, names: Sequence[str]) -> AssistantSession:

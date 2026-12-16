@@ -15,12 +15,20 @@ from sigpipe.objects.acquisition.profile import Profile
 from paco.assistant.cleaning import LeftOut
 from paco.assistant.finishing import compute_line, in_stretch, line_run_folder, picks_question
 from paco.assistant.line_run import OnProgress
-from paco.assistant.questions import Asked, Question, ask, asked_question, set_question
+from paco.assistant.questions import (
+    Asked,
+    Question,
+    ask,
+    asked_question,
+    question_file,
+    set_question,
+)
 from paco.assistant.session import (
     AssistantSession,
     PickFix,
     back,
     give,
+    happened,
     keep,
     keep_records,
     next_step,
@@ -131,6 +139,8 @@ def next_question(
         "The line's run was deleted: computed again." if deleted else "",
         question_said(question, session.fixes),
     ]
+    if cleaned != session.cleaning_said:
+        session = happened(session, "cleaning", cleaned or "The cleaning leaves nothing out.")
     session, path = ask(session.replace(cleaning_said=cleaned), question, processing_folder)
     asked = Asked(
         question=path.relative_to(processing_folder).as_posix(),
@@ -188,7 +198,8 @@ def keep_row(session: AssistantSession, row: int, processing_folder: Path) -> As
     if not 1 <= row <= len(question.rows):
         raise ValueError(f"Row {row}: the set has rows 1 to {len(question.rows)}.")
     chosen = question.rows[row - 1]
-    return keep(session, Row(label=chosen.label, detail=chosen.detail, settings=chosen.settings))
+    kept = Row(label=chosen.label, detail=chosen.detail, settings=chosen.settings)
+    return keep(session, kept, question_file(question))
 
 
 def ask_step(

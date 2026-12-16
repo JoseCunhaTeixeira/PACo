@@ -21,18 +21,26 @@ from paco.assistant.inversion import invert_windows
 from paco.assistant.line_run import OnProgress, run_chosen
 from paco.assistant.picking import each_window, pick_window
 from paco.assistant.questions import Question, given_view, kept_views
-from paco.assistant.record import AssistantRun, run_failures, write_assistant_record
+from paco.assistant.record import (
+    AssistantRun,
+    Choice,
+    Origin,
+    update_assistant_record,
+    write_assistant_record,
+    written,
+)
 from paco.assistant.session import (
     SESSIONS_FOLDER,
     AssistantSession,
     PickFix,
+    happened,
     processing,
     session_folder,
     settings_of,
 )
 from paco.assistant.sets import PICTURES_FOLDER, RECORDS_FOLDER, Picture, SetRow, draw_picture
 from paco.assistant.settings import with_settings
-from paco.assistant.steps import STEPS
+from paco.assistant.steps import STEP_TITLES, STEPS
 
 # The setting whose value the user gives makes the chains' iterations theirs: none run again.
 ITERATIONS_SETTING = "sampling.iteration_count"
@@ -51,7 +59,9 @@ def compute_line(
 ) -> AssistantSession:
     """`session`'s line computed with the rows kept and the settings given (run_chosen), the usual
     rules applied to the rest, the records the user keeps in its windows, in a new run of
-    `profile`'s in `processing_folder`: `session` with its run, its earlier picks' fixes gone."""
+    `profile`'s in `processing_folder`, its record started (assistant.json: the line's settings
+    with their origins and the session's history): `session` with its run, its earlier picks'
+    fixes gone."""
     run_folder = run_chosen(
         processing(session),
         profile,
@@ -64,7 +74,30 @@ def compute_line(
         on_started=on_started,
         on_progress=on_progress,
     )
+    manifest = RunManifest.load(run_folder / MANIFEST_FILE)
+    said = f"The line computed: run {run_folder.name}, {len(manifest.windows)} windows."
+    record = AssistantRun(
+        settings=line_settings(session),
+        history=happened(session, "line", said).history,
+        session=f"{session.profile}/{SESSIONS_FOLDER}/{session.id}",
+    )
+    write_assistant_record(record, run_folder)
     return session.replace(run=run_folder.name, fixes=(), left_out_m=())
+
+
+def line_settings(session: AssistantSession) -> tuple[Choice, ...]:
+    """Each setting of `session`'s line (settings_of) with its origin: the user's own, or the
+    row kept that sets it (why: the step and the row)."""
+    origins: dict[str, tuple[Origin, str]] = {}
+    for kept in session.kept:
+        for name in kept.row.settings:
+            origins[name] = ("row", f"{STEP_TITLES[kept.step]}: {kept.row.label}")
+    for name in session.given:
+        origins[name] = ("you", "your setting")
+    return tuple(
+        Choice(setting=name, value=written(value), why=origins[name][1], origin=origins[name][0])
+        for name, value in settings_of(session).items()
+    )
 
 
 def picks_question(session: AssistantSession, processing_folder: Path) -> Question:
@@ -149,8 +182,8 @@ def invert(
     processes, with the inversion's prior and sampling as the user gave them (invert_windows: the
     bounds a window's curve gives where they are not given, its chains run again where they do not
     converge unless the iterations are given); the line then saved with its figures, the
-    inversion's choices, the windows left out and every failure recorded (assistant.json): `session` ended, its sets'
-    records removed (the run keeps its own; an ended session is never asked again). The run held
+    inversion's choices, the windows left out and the inversions that failed added to the run's
+    record (assistant.json): `session` ended, its sets' records removed (the run keeps its own; an ended session is never asked again). The run held
     meanwhile (computing). ValueError for a window left out that the run has not (the nearest
     named), nothing left to invert, a run being computed or in use on PAC's pages; once `stop` is
     set, Stopped, the windows inverted kept and the session not ended."""
@@ -195,11 +228,7 @@ def invert(
             )
         finally:
             save_line_figures(run_folder, save_line(run_folder))
-    manifest = RunManifest.load(run_folder / MANIFEST_FILE)
-    record = AssistantRun(
-        windows=choices, left_out=left_out, failures=(*run_failures(manifest), *failures)
-    )
-    write_assistant_record(record, run_folder)
+    update_assistant_record(run_folder, windows=choices, left_out=left_out, failures=failures)
     shutil.rmtree(session_folder(session, processing_folder) / RECORDS_FOLDER, ignore_errors=True)
     return session.replace(left_out_m=tuple(left), ended=True)
 

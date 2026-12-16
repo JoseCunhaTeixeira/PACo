@@ -22,7 +22,12 @@ from sigpipe.applications.line.folder import (
     computing,
     window_folder,
 )
-from sigpipe.applications.line.manifest import PetroOutcome, WindowOutcome
+from sigpipe.applications.line.manifest import (
+    MANIFEST_FILE,
+    PetroOutcome,
+    RunManifest,
+    WindowOutcome,
+)
 from sigpipe.applications.line.picking import CURVES_FILE
 from sigpipe.applications.line.processing import ProcessingMode
 from sigpipe.applications.line.runner import write_manifest
@@ -39,6 +44,7 @@ from paco import folders, jobs, server, stopping
 from paco.agent.conversion import result_for_model
 from paco.assistant import inversion
 from paco.assistant.line_run import PACKAGES
+from paco.assistant.record import AssistantRun, Failure, write_assistant_record
 from paco.presets import preset
 from paco.settings import Settings, get_settings
 
@@ -221,6 +227,23 @@ def _run_folder(
         ended="completed",
     )  # fmt: skip
     return run_folder
+
+
+def test_a_runs_failures_are_its_manifests_and_its_inversions(pac: Path) -> None:
+    run_folder = _run_folder(pac, "20261216-100000-aaaa")
+    manifest = RunManifest.load(run_folder / MANIFEST_FILE)
+    failed = manifest.windows[0].replace(status="failed", error="RunError: no shot")
+    manifest.replace(windows=(failed, *manifest.windows[1:])).save(run_folder / MANIFEST_FILE)
+    # Its record started with the line, before any inversion: the run's failure, as it stands.
+    write_assistant_record(AssistantRun(session=f"{PROFILE}/assistant/1"), run_folder)
+
+    assert [one.where for one in folders.run_summary(run_folder).failures] == [FOLDERS[0]]
+    # Inverted, a window's inversion failed too; a record written before the checks held the
+    # run's failures as well: each said once.
+    run = Failure(where=FOLDERS[0], error="RunError: no shot")
+    inverted = Failure(where=FOLDERS[1], error="RuntimeError: no chain")
+    write_assistant_record(AssistantRun(failures=(run, inverted)), run_folder)
+    assert folders.run_summary(run_folder).failures == (run, inverted)
 
 
 def test_the_profiles_are_listed_field_then_synthetic_with_their_modes(pac: Path) -> None:

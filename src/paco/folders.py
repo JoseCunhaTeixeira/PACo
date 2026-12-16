@@ -218,8 +218,8 @@ def run_state(ended: RunEnd | None, computed: bool) -> RunState:
 
 def run_summary(run_folder: Path) -> RunSummary:
     """The summary of the run in `run_folder`, read from what it saved: its manifest, the
-    assistant's record where it holds one (read_assistant_record: once inverted), its windows'
-    curves and their inversions' reports; nothing computed again."""
+    assistant's record where it holds one (read_assistant_record: its inversions' failures), its
+    windows' curves and their inversions' reports; nothing computed again."""
     computed = being_computed(run_folder)
     manifest = RunManifest.load(run_folder / MANIFEST_FILE)
     record = read_assistant_record(run_folder)
@@ -227,8 +227,11 @@ def run_summary(run_folder: Path) -> RunSummary:
     measured = [one for window in windows if (one := load_inversion_measures(window)) is not None]
     length_m = window_length(run_folder)
     assert length_m is not None  # its manifest read above
-    # Its record says the inversions' too, once inverted; its run.json, as it stands.
-    failures = record.failures if record is not None else run_failures(manifest)
+    # Its run.json's, as it stands, and the inversions' its record says (an older record holds
+    # its run.json's too, said once).
+    failures = run_failures(manifest)
+    if record is not None:
+        failures += tuple(one for one in record.failures if one not in failures)
     # Its profile as PAC files its runs: <profile>/<run_id>.
     profile = run_folder.parent.name
     return RunSummary(

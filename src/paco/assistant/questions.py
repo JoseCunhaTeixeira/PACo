@@ -90,12 +90,17 @@ def ask(
 ) -> tuple[AssistantSession, Path]:
     """`question` written in `session`'s folder (questions/<number>.json), the session counting
     it, saved: the session and the question's file."""
-    path = session_folder(session, processing_folder) / QUESTIONS_FOLDER / f"{question.number}.json"
+    path = processing_folder / question_file(question)
     path.parent.mkdir(parents=True, exist_ok=True)
     question.save(path)
     session = session.replace(question_count=question.number)
     save(session, processing_folder)
     return session, path
+
+
+def question_file(question: Question) -> str:
+    """`question`'s file, in the processing folder: <session folder>/questions/<number>.json."""
+    return f"{question.session}/{QUESTIONS_FOLDER}/{question.number}.json"
 
 
 def kept_views(session: AssistantSession) -> tuple[KeptView, ...]:

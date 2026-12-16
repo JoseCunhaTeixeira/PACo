@@ -110,6 +110,33 @@ def test_the_line_is_computed_with_the_kept_rows(computed: tuple[Path, Assistant
     assert (mute.min_velocity_m_per_s, mute.max_velocity_m_per_s) == (80.0, 1_500.0)
 
 
+def test_the_line_record_starts_with_the_sessions_history(
+    computed: tuple[Path, AssistantSession],
+) -> None:
+    processing_folder, session = computed
+    assert session.run is not None
+
+    record = read_assistant_record(processing_folder / "line" / session.run)
+
+    # The rows kept, the settings given, then the line computed.
+    assert record is not None and record.session == f"line/assistant/{session.id}"
+    assert [event.kind for event in record.history] == [
+        "step",
+        "step",
+        "step",
+        "step",
+        "given",
+        "line",
+    ]
+    assert record.history[0].said == f"Window length: {KEPT_LENGTH}"
+    # Each setting of the line with its origin: yours, or a row's.
+    origins = {one.setting: (one.value, one.origin) for one in record.settings}
+    assert origins["sampling.iteration_count"] == ("1_500", "you")
+    assert origins["windowing.receiver_count"] == ("9", "row")
+    why = {one.setting: one.why for one in record.settings}
+    assert why["windowing.receiver_count"] == f"Window length: {KEPT_LENGTH}"
+
+
 def test_the_picks_question_shows_every_window(
     computed: tuple[Path, AssistantSession], tmp_path: Path
 ) -> None:
