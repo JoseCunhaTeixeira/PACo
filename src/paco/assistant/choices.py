@@ -3,9 +3,9 @@ the settings name (assistant_choices_file, PAC's own) gives any of its keys in i
 each set: a file changed holds from the next set on."""
 
 from pathlib import Path
-from typing import Annotated, Self
+from typing import Annotated
 
-from pydantic import AfterValidator, Field, PositiveInt, model_validator
+from pydantic import AfterValidator, Field, PositiveInt, ValidationInfo, field_validator
 from sigpipe.objects.model import Model, NonNegative, Positive, load_yaml
 
 from paco.settings import get_settings
@@ -45,13 +45,15 @@ class Choices(Model):
         tuple[Annotated[float, Field(gt=0, le=1)] | None, ...], Field(min_length=1)
     ]
 
-    @model_validator(mode="after")
-    def _standard_mute_slow_under_fast(self) -> Self:
-        if self.standard_mute_min_velocity_m_per_s >= self.standard_mute_max_velocity_m_per_s:
-            raise ValueError(
-                "standard_mute_min_velocity_m_per_s lies under standard_mute_max_velocity_m_per_s"
-            )
-        return self
+    @field_validator("standard_mute_max_velocity_m_per_s")
+    @classmethod
+    def _standard_mute_fast_over_slow(cls, fastest: float, info: ValidationInfo) -> float:
+        """The standard mute's fastest over its slowest, refused at the fastest's key: said beside
+        the two (the slowest, refused on its own, is left to its own reason)."""
+        slowest = info.data.get("standard_mute_min_velocity_m_per_s")
+        if slowest is not None and fastest <= slowest:
+            raise ValueError("Input should be greater than the slowest")
+        return fastest
 
 
 def choices() -> Choices:

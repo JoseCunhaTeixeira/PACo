@@ -82,8 +82,8 @@ class ImageSet(Model):
 def places(line: LineFacts, receiver_count: int, count: int) -> tuple[float, ...]:
     """`count` places along `line`, evenly spread from its first window of `receiver_count`
     receivers to its last (sliding a receiver), each a window's middle: its middle receiver (an
-    odd count), or midway between its two middle ones; fewer where the line holds fewer windows.
-    ValueError for fewer than 2 places, or a window longer than the line."""
+    odd count), or midway between its two middle ones; each window once where the line holds
+    fewer windows. ValueError for fewer than 2 places, or a window longer than the line."""
     if count < MIN_PLACE_COUNT:
         raise ValueError(f"A set has {MIN_PLACE_COUNT} places or more, not {count}.")
     window_count = line.receiver_count - receiver_count + 1
@@ -93,7 +93,9 @@ def places(line: LineFacts, receiver_count: int, count: int) -> tuple[float, ...
             f"{line.receiver_count}."
         )
     positions_m = line.receiver_positions_m
-    starts = sorted({round(one) for one in np.linspace(0, window_count - 1, count)})
+    # Each window once at most: a count over the line's windows costs no more than its windows.
+    spread = np.linspace(0, window_count - 1, min(count, window_count))
+    starts = sorted({round(one) for one in spread})
     middles = [start + (receiver_count - 1) / 2 for start in starts]
     return tuple(
         (positions_m[math.floor(middle)] + positions_m[math.ceil(middle)]) / 2 for middle in middles

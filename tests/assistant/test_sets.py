@@ -109,6 +109,16 @@ def test_a_line_holding_fewer_windows_than_places_shows_each_window_once(lines: 
     assert found == pytest.approx((20.0, 22.0, 24.0, 26.0))
 
 
+def test_a_count_far_over_the_lines_windows_costs_no_more_than_its_windows(lines: Lines) -> None:
+    _, profile, folder = lines["active"]
+    facts = line_facts(profile, folder, ProcessingMode.ACTIVE)
+
+    # The same 4 windows, for a count mistyped a million million: as cheap as 4.
+    found = places(facts, 21, 10**12)
+
+    assert found == pytest.approx((20.0, 22.0, 24.0, 26.0))
+
+
 def test_fewer_than_two_places_are_refused(lines: Lines) -> None:
     _, profile, folder = lines["active"]
 
