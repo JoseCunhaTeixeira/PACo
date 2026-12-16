@@ -40,7 +40,7 @@ stands off the line; it marks what it finds and refuses a curve it cannot trust 
 few points, none). A refused window starts left out, until the user takes it back. The picks
 question shows every window with its check, those left out marked, and says in how many mode 0 is
 picked, how many were refused and picked again; a run deleted on PAC's pages is computed again when
-the picks are asked. The user picks by hand in PAC (a curve saved after the checks passes as
+the picks are asked. The user picks by hand in PAC (a curve changed since the checks passes as
 theirs), cuts a stretch of the line's picks above a frequency (picked again below it, and checked
 again), or leaves a stretch out; a stretch holding no window is refused. Then mode 0 is inverted into Vs on every window
 with a curve, but those left out: alone, with no question. The windows `invert` names are every one
@@ -63,4 +63,5 @@ kept and given), `records/` (the records cleaned for the sets, removed once the 
 the run keeps its own), `windows/` (a set's windows, removed once drawn), `pictures/` (the images)
 and `questions/<n>.json` (each question, as PAC reads it). Starting the same line again resumes its
 session. The final run is a normal run folder, with `assistant.json` (the line's settings and where
-each came from, each curve's check, the inversion's choices, and what happened, in order).
+each came from, each curve's check and its file's digest, the inversion's choices, and what
+happened, in order).

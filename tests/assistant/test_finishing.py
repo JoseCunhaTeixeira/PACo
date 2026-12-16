@@ -2,6 +2,7 @@
 asked, a stretch picked again within a band or left out, a hand pick taken as it is, and mode 0
 inverted alone on the windows not left out, its choices recorded."""
 
+import hashlib
 import shutil
 import threading
 from pathlib import Path
@@ -447,6 +448,24 @@ def test_a_hand_pick_after_the_checks_is_trusted(
     assert not any(abs(one - refused_m) <= MARGIN_M for one in question.left_out_m)
 
 
+def test_a_run_copied_without_its_files_times_keeps_its_checks(
+    computed: tuple[Path, AssistantSession], tmp_path: Path
+) -> None:
+    processing_folder, session = computed
+    # Copied as cp -r or scp -r copy: every file written anew, none of its times kept.
+    shutil.copytree(processing_folder, tmp_path / "processing", copy_function=shutil.copy)
+    assert session.run is not None
+    run_folder = tmp_path / "processing" / "line" / session.run
+
+    question = picks_question(session, tmp_path / "processing")
+
+    # PACo's checks as they were: none taken for the user's.
+    checks = _record(run_folder).curves
+    assert [(state.verdict, state.marks) for state in question.windows] == [
+        (checks[folder].verdict, checks[folder].marks) for _, folder in _windows(run_folder)
+    ]
+
+
 def test_a_curve_taken_out_by_hand_keeps_no_check(
     computed: tuple[Path, AssistantSession], tmp_path: Path
 ) -> None:
@@ -476,8 +495,8 @@ def test_a_fixed_stretch_is_checked_again_within_the_users_band(
     # Their checks the new curves': PACo's re-pick, not taken for the user's.
     record = _record(run_folder)
     for folder in (first, second):
-        saved_ns = (run_folder / folder / CURVES_FILE).stat().st_mtime_ns
-        assert record.curves_saved_ns[folder] == saved_ns
+        saved = hashlib.sha256((run_folder / folder / CURVES_FILE).read_bytes()).hexdigest()
+        assert record.curve_digests[folder] == saved
         # No retry changes the band the user gave.
         bands = [
             set(retry.settings) & {"min_frequency_hz", "max_frequency_hz"}

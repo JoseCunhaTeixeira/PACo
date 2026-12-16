@@ -4,9 +4,10 @@ out until the user takes them back), its picks asked, every window's (picks_ques
 of the line picked again within a band, and checked again, or left out (fix_picks), and mode 0
 inverted alone on every window with a curve not left out (invert), its choices recorded
 (assistant.json). Hand picks PAC's picking page saved are the windows' curves, so the inversion
-takes them as they are; one saved after PACo's checks passes as the user's."""
+takes them as they are; one changed since PACo's checks passes as the user's."""
 
 import contextlib
+import hashlib
 import shutil
 import threading
 from collections.abc import Callable, Generator, Iterable, Mapping, Sequence
@@ -55,7 +56,7 @@ from paco.assistant.steps import STEP_TITLES, STEPS
 ITERATIONS_SETTING = "sampling.iteration_count"
 # A typed fix's band, the user's: no check's re-pick changes it.
 BAND = frozenset({"min_frequency_hz", "max_frequency_hz"})
-# A curve saved after PACo's checks (PAC's picking page, the picking popup): the user's, passed.
+# A curve changed since PACo's checks (PAC's picking page, the picking popup): the user's, passed.
 BY_HAND = WindowCheck(verdict="passed", marks=(Mark(check="by_hand", said="Picked by you"),))
 
 
@@ -113,7 +114,7 @@ def compute_line(
     record = AssistantRun(
         settings=line_settings(session),
         curves=checks,
-        curves_saved_ns=_saved_ns(run_folder, checks),
+        curve_digests=_digests(run_folder, checks),
         history=(*session.history, event_now("line", computed), event_now("picks", _said(checks))),
         session=f"{session.profile}/{SESSIONS_FOLDER}/{session.id}",
     )
@@ -199,14 +200,13 @@ def left_out_now(
 
 def standing_checks(run_folder: Path, record: AssistantRun | None) -> dict[str, WindowCheck]:
     """Each window's check as it stands, by folder: its `record`'s (`curves`) while its curves
-    are as PACo saved them (`curves_saved_ns`, the file's time); else, changed by the user (PAC's
+    are as PACo saved them (`curve_digests`, their content's); else, changed by the user (PAC's
     picking page), BY_HAND where mode 0 is picked, nothing where it is not."""
     record = record or AssistantRun()
     standing: dict[str, WindowCheck] = {}
     for window in _windows(run_folder):
-        path = run_folder / window.folder / CURVES_FILE
-        saved_ns = path.stat().st_mtime_ns if path.exists() else None
-        if window.folder in record.curves and saved_ns == record.curves_saved_ns.get(window.folder):
+        digest = _digest(run_folder / window.folder / CURVES_FILE)
+        if window.folder in record.curves and digest == record.curve_digests.get(window.folder):
             standing[window.folder] = record.curves[window.folder]
         elif _picked(run_folder, window):
             standing[window.folder] = BY_HAND
@@ -251,14 +251,16 @@ def fix_picks(
         checks = each_window(run_folder, repicks, workers)
         save_line_figures(run_folder, save_line(run_folder))
         record = read_assistant_record(run_folder) or AssistantRun()
-        saved_ns = {
-            folder: ns for folder, ns in record.curves_saved_ns.items() if folder not in checks
+        digests = {
+            folder: digest
+            for folder, digest in record.curve_digests.items()
+            if folder not in checks
         }
         update_assistant_record(
             run_folder,
             event_now("picks", f"Fixed: {'; '.join(said)}."),
             curves={**record.curves, **checks},
-            curves_saved_ns={**saved_ns, **_saved_ns(run_folder, checks)},
+            curve_digests={**digests, **_digests(run_folder, checks)},
         )
     return session.replace(fixes=(*session.fixes, *fixes), left_out_m=tuple(sorted(set(left_out))))
 
@@ -270,14 +272,20 @@ def _fixed(folder: Path, picking: Picking) -> WindowCheck:
     return check_window(folder, picking, BAND)
 
 
-def _saved_ns(run_folder: Path, folders: Iterable[str]) -> dict[str, int]:
-    """When PACo saved the curves of `folders`, run `run_folder`'s windows: their file's time
-    (ns), those holding one."""
+def _digests(run_folder: Path, folders: Iterable[str]) -> dict[str, str]:
+    """The curves of `folders`, run `run_folder`'s windows, as PACo saved them: their file's
+    digest (_digest), those holding one."""
     return {
-        folder: path.stat().st_mtime_ns
+        folder: digest
         for folder in folders
-        if (path := run_folder / folder / CURVES_FILE).exists()
+        if (digest := _digest(run_folder / folder / CURVES_FILE)) is not None
     }
+
+
+def _digest(path: Path) -> str | None:
+    """The SHA-256 of the file at `path`'s content (a copy of it the same), None where there is
+    none."""
+    return hashlib.sha256(path.read_bytes()).hexdigest() if path.exists() else None
 
 
 def _said(checks: Mapping[str, WindowCheck]) -> str:
