@@ -1,12 +1,16 @@
 """The assistant's test lines: the stored ones (tests/stored_lines) as `made_lines` copies them,
-read once a session."""
+read once a session; the noisy one computed with its rows kept."""
 
 from pathlib import Path
 
 import pytest
-from assistant_lines import Lines
+from assistant_lines import KEPT_LENGTH, SHORT_SAMPLING, WORKERS, Lines
+from sigpipe.applications.line.processing import ProcessingMode
 from sigpipe.io.profile_folder import read_profile
 
+from paco.assistant.finishing import compute_line
+from paco.assistant.session import AssistantSession, give, keep, save, settings_of, start
+from paco.assistant.steps import line_facts, rows
 from paco.synthetic.truth import load_truth
 
 
@@ -18,3 +22,31 @@ def lines(made_lines: dict[str, Path]) -> Lines:
         name: (load_truth(folder), read_profile(folder), folder)
         for name, folder in made_lines.items()
     }
+
+
+@pytest.fixture(scope="session")
+def computed(
+    lines: Lines, tmp_path_factory: pytest.TempPathFactory
+) -> tuple[Path, AssistantSession]:
+    """The stored line computed once with its rows kept (the window length of KEPT_LENGTH, then
+    each step's first, the standard mute), in a processing folder of its own: the folder and the
+    session. Read only: a test changing it copies it first."""
+    _, profile, profile_folder = lines["active"]
+    processing_folder = tmp_path_factory.mktemp("computed") / "processing"
+    facts = line_facts(profile, profile_folder, ProcessingMode.ACTIVE)
+    session = start("line", ProcessingMode.ACTIVE, processing_folder)
+    (length,) = [row for row in rows("window_length", facts, {}) if row.label == KEPT_LENGTH]
+    session = keep(session, length)
+    session = keep(session, rows("shots_used", facts, settings_of(session))[0])
+    session = keep(session, rows("mute", facts, settings_of(session))[1])  # the standard
+    session = keep(session, rows("image_stacking", facts, settings_of(session))[0])
+    session = give(
+        session,
+        {
+            "sampling.iteration_count": SHORT_SAMPLING.iteration_count,
+            "sampling.chain_count": SHORT_SAMPLING.chain_count,
+        },
+    )
+    session = compute_line(session, profile, profile_folder, processing_folder, workers=WORKERS)
+    save(session, processing_folder)
+    return processing_folder, session

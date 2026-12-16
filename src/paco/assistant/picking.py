@@ -1,6 +1,7 @@
 """Each window's mode 0 as the assistant picks it, as PAC's Auto-pick picks: the tracker (sigpipe's
-pick_modes, its picking's defaults) on the window's image, within a band where one is asked (its
-columns outside not searched), the curve saved for PAC's picking page; no check rejects it."""
+pick_modes) on the window's image with its picking's defaults, or the settings a check's re-pick
+or a typed fix asks (a band: its columns outside not searched), the curve saved for PAC's picking
+page."""
 
 import threading
 from collections.abc import Callable, Mapping
@@ -9,6 +10,7 @@ from pathlib import Path
 
 from sigpipe.applications.line.folder import load_image
 from sigpipe.applications.line.picking import load_curves, remove_pick, save_pick
+from sigpipe.objects.dispersion.picking import Picking
 from sigpipe.running.scheduling import start_worker
 from sigpipe.running.stopping import finished
 from sigpipe.running.tasks import check
@@ -17,16 +19,11 @@ from sigpipe.running.workers import one_thread_each
 from paco.assistant.line import PICKING, picked_mode_0
 
 
-def pick_window(folder: Path, band_hz: tuple[float, float] | None = None) -> bool:
-    """Mode 0 of the image in window folder `folder` picked by the tracker (PICKING), within
-    `band_hz` where given, and saved there in place of its curve of mode 0; where it picks none,
-    that curve removed. Whether it picked one."""
+def pick_window(folder: Path, picking: Picking = PICKING) -> bool:
+    """Mode 0 of the image in window folder `folder` picked by the tracker with `picking`, and
+    saved there in place of its curve of mode 0; where it picks none, that curve removed.
+    Whether it picked one."""
     image = load_image(folder)
-    picking = (
-        PICKING
-        if band_hz is None
-        else PICKING.replace(min_frequency_hz=band_hz[0], max_frequency_hz=band_hz[1])
-    )
     curve = picked_mode_0(image, picking)
     if curve is not None:
         save_pick(folder, image, curve)

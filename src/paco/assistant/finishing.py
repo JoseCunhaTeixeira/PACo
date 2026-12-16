@@ -18,6 +18,7 @@ from sigpipe.applications.line.products import save_line, save_line_figures
 from sigpipe.objects.acquisition.profile import Profile
 
 from paco.assistant.inversion import invert_windows
+from paco.assistant.line import PICKING
 from paco.assistant.line_run import OnProgress, run_chosen
 from paco.assistant.picking import each_window, pick_window
 from paco.assistant.questions import Question, given_view, kept_views
@@ -153,9 +154,9 @@ def fix_picks(
         if fix.max_frequency_hz is None:
             left_out += [window.xmid_m for window in within]
         else:
-            band_hz = (0.0, fix.max_frequency_hz)
+            picking = PICKING.replace(min_frequency_hz=0.0, max_frequency_hz=fix.max_frequency_hz)
             for window in within:
-                repicks[window.folder] = partial(pick_window, run_folder / window.folder, band_hz)
+                repicks[window.folder] = partial(pick_window, run_folder / window.folder, picking)
     with _held(run_folder):
         each_window(run_folder, repicks, workers)
         save_line_figures(run_folder, save_line(run_folder))

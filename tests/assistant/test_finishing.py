@@ -7,64 +7,28 @@ from pathlib import Path
 
 import numpy as np
 import pytest
-from assistant_lines import SHORT_SAMPLING, WORKERS, Lines
+from assistant_lines import KEPT_LENGTH, WORKERS
 from sigpipe.applications.line.folder import load_image
 from sigpipe.applications.line.inversion import load_result
 from sigpipe.applications.line.manifest import RunManifest
 from sigpipe.applications.line.picking import PseudoSections, load_curves, remove_pick, save_pick
-from sigpipe.applications.line.processing import ProcessingMode
 from sigpipe.applications.line.products import load_product
 from sigpipe.pipelines.steps.records import Mute
 
 from paco.assistant.asking import question_said
-from paco.assistant.finishing import compute_line, fix_picks, invert, picks_question
+from paco.assistant.finishing import fix_picks, invert, picks_question
 from paco.assistant.questions import QUESTIONS_FOLDER
 from paco.assistant.record import read_assistant_record
 from paco.assistant.session import (
     AssistantSession,
     PickFix,
-    give,
-    keep,
-    save,
     session_folder,
-    settings_of,
-    start,
 )
 from paco.assistant.sets import RECORDS_FOLDER
-from paco.assistant.steps import line_facts, rows
 
 # How far two frequencies may differ and be the same, Hz; two positions, m.
 MARGIN_HZ = 1e-6
 MARGIN_M = 1e-6
-# The rows kept: the window length of 9 receivers, then each step's first, the standard mute.
-KEPT_LENGTH = "9 receivers"
-
-
-@pytest.fixture(scope="module")
-def computed(
-    lines: Lines, tmp_path_factory: pytest.TempPathFactory
-) -> tuple[Path, AssistantSession]:
-    """The stored line computed once with its rows kept, in a processing folder of its own: the
-    folder and the session."""
-    _, profile, profile_folder = lines["active"]
-    processing_folder = tmp_path_factory.mktemp("finishing") / "processing"
-    facts = line_facts(profile, profile_folder, ProcessingMode.ACTIVE)
-    session = start("line", ProcessingMode.ACTIVE, processing_folder)
-    (length,) = [row for row in rows("window_length", facts, {}) if row.label == KEPT_LENGTH]
-    session = keep(session, length)
-    session = keep(session, rows("shots_used", facts, settings_of(session))[0])
-    session = keep(session, rows("mute", facts, settings_of(session))[1])  # the standard
-    session = keep(session, rows("image_stacking", facts, settings_of(session))[0])
-    session = give(
-        session,
-        {
-            "sampling.iteration_count": SHORT_SAMPLING.iteration_count,
-            "sampling.chain_count": SHORT_SAMPLING.chain_count,
-        },
-    )
-    session = compute_line(session, profile, profile_folder, processing_folder, workers=WORKERS)
-    save(session, processing_folder)
-    return processing_folder, session
 
 
 def _copy(
