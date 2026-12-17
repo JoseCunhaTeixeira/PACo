@@ -79,6 +79,12 @@ def session_folder(session: AssistantSession, processing_folder: Path) -> Path:
     return sessions_folder(session.profile, processing_folder) / session.id
 
 
+def session_name(session: AssistantSession) -> str:
+    """`session`'s folder in the processing folder, as its questions name it:
+    <profile>/assistant/<id>."""
+    return f"{session.profile}/{SESSIONS_FOLDER}/{session.id}"
+
+
 def start(
     profile: str, mode: ProcessingMode, processing_folder: Path, *, afresh: bool = False
 ) -> AssistantSession:

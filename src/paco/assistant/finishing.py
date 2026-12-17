@@ -42,11 +42,11 @@ from paco.assistant.record import (
     written,
 )
 from paco.assistant.session import (
-    SESSIONS_FOLDER,
     AssistantSession,
     PickFix,
     processing,
     session_folder,
+    session_name,
     settings_of,
 )
 from paco.assistant.sets import PICTURES_FOLDER, RECORDS_FOLDER, Picture, SetRow, draw_picture
@@ -122,7 +122,7 @@ def compute_line(
             event_now("line", computed, "paco"),
             event_now("picks", _said(checks), "paco"),
         ),
-        session=f"{session.profile}/{SESSIONS_FOLDER}/{session.id}",
+        session=session_name(session),
     )
     write_assistant_record(record, run_folder)
     return session.replace(run=run_folder.name, fixes=(), left_out_m=())
@@ -156,7 +156,7 @@ def picks_question(session: AssistantSession, processing_folder: Path) -> Questi
     return Question(
         number=session.question_count + 1,
         kind="picks",
-        session=f"{session.profile}/{SESSIONS_FOLDER}/{session.id}",
+        session=session_name(session),
         step=None,
         step_number=len(steps) + 1,
         step_count=len(steps) + 1,

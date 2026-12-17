@@ -1,6 +1,7 @@
 """The assistant's questions as files (ask): a set to choose a row of, or the line's picks; each in
 its session's folder (questions/<number>.json), which PAC's choosing page reads. What a tool that
-asks answers (Asked): the question's file and a line said to the user."""
+asks answers (Asked): the question's file and a line said to the user. What the user's answer on
+the choosing page names (Answering): its question, and the row kept or the windows left out."""
 
 from pathlib import Path
 from typing import Literal
@@ -10,10 +11,10 @@ from sigpipe.objects.model import Model
 
 from paco.assistant.record import Mark, Verdict
 from paco.assistant.session import (
-    SESSIONS_FOLDER,
     AssistantSession,
     save,
     session_folder,
+    session_name,
 )
 from paco.assistant.sets import ImageSet, SetRow
 from paco.assistant.steps import STEP_TITLES, STEPS, StepName, step_of
@@ -35,6 +36,16 @@ class Asked(Model):
 
     question: str
     said: str
+
+
+class Answering(Model):
+    """What the user's answer on the choosing page names, which a turn carries to the tools: the
+    question it answers (`question`, its file as question_file names it), and the row kept (from
+    1) or the windows left out at the picks (`left_out_m`, their middles); neither for a remark."""
+
+    question: str
+    row: int | None = None
+    left_out_m: tuple[float, ...] | None = None
 
 
 class WindowState(Model):
@@ -85,7 +96,7 @@ def set_question(session: AssistantSession, image_set: ImageSet) -> Question:
     return Question(
         number=session.question_count + 1,
         kind="set",
-        session=f"{session.profile}/{SESSIONS_FOLDER}/{session.id}",
+        session=session_name(session),
         step=image_set.step,
         step_number=steps.index(image_set.step) + 1,
         step_count=len(steps) + 1,  # the picks last
@@ -114,7 +125,17 @@ def ask(
 
 def question_file(question: Question) -> str:
     """`question`'s file, in the processing folder: <session folder>/questions/<number>.json."""
-    return f"{question.session}/{QUESTIONS_FOLDER}/{question.number}.json"
+    return _numbered_file(question.session, question.number)
+
+
+def waiting_file(session: AssistantSession) -> str:
+    """The file of the question `session` waits on, its last asked, as question_file names it."""
+    return _numbered_file(session_name(session), session.question_count)
+
+
+def _numbered_file(session: str, number: int) -> str:
+    """The file of question `number` of the session whose folder is `session`."""
+    return f"{session}/{QUESTIONS_FOLDER}/{number}.json"
 
 
 def kept_views(session: AssistantSession) -> tuple[KeptView, ...]:

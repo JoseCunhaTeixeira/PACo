@@ -13,9 +13,9 @@ import anyio
 import pytest
 from assistant_lines import SHORT_SAMPLING, WORKERS, Lines
 from mcp import Client
-from mcp.types import CallToolResult
+from mcp.types import CallToolResult, RequestParamsMeta
 from scripted_model import ScriptedModel, asks_for, says
-from sigpipe.applications.line.folder import window_folder
+from sigpipe.applications.line.folder import XMID_MARGIN_M, window_folder
 from sigpipe.applications.line.inversion import load_result
 from sigpipe.applications.line.manifest import MANIFEST_FILE, RunManifest
 from sigpipe.applications.line.processing import ProcessingMode
@@ -29,11 +29,12 @@ from paco.agent.loop import Agent
 from paco.assistant import asking
 from paco.assistant.cleaning import LeftOut
 from paco.assistant.finishing import compute_line
-from paco.assistant.questions import Asked, Question, set_question
+from paco.assistant.questions import Answering, Asked, Question, set_question
 from paco.assistant.record import read_assistant_record
 from paco.assistant.session import AssistantSession, keep, load, next_step, save, start
 from paco.assistant.sets import ImageSet, SetRow
 from paco.assistant.steps import LineFacts, Row, StepName
+from paco.server import STALE_ANSWER
 from paco.settings import get_settings
 
 # The profile the tests take through its steps, a field one.
@@ -97,13 +98,18 @@ def _converse(model: ScriptedModel, *messages: str) -> tuple[list[str], list[str
     return anyio.run(conversation), asked
 
 
-def _call(tool: str, arguments: dict[str, Any], conversation: str) -> CallToolResult:
+def _call(
+    tool: str, arguments: dict[str, Any], conversation: str, answering: Answering | None = None
+) -> CallToolResult:
     """A call of `tool` on PACo's server, in memory, in `conversation` (its id, as the chat's
-    calls carry it)."""
+    calls carry it), in a turn answering the user's choice `answering` where given."""
+    meta: RequestParamsMeta = {"conversation": conversation}
+    if answering is not None:
+        meta["answering"] = answering.model_dump(mode="json")
 
     async def call() -> CallToolResult:
         async with Client(server.server) as client:
-            return await client.call_tool(tool, arguments, meta={"conversation": conversation})
+            return await client.call_tool(tool, arguments, meta=meta)
 
     return anyio.run(call)
 
@@ -263,6 +269,67 @@ def test_a_fresh_start_refused_ends_nothing(pac: Path, monkeypatch: pytest.Monke
     # Started afresh once nothing goes: the session it replaces ended.
     monkeypatch.setattr(jobs, "WAIT_S", TIMEOUT_S)
     _asked(_call("start", {"profile": PROFILE, "mode": "active", "afresh": True}, "b"))
+    assert _session(pac).ended
+
+
+def test_a_choice_on_an_earlier_question_is_refused(pac: Path) -> None:
+    first = _asked(_call("start", {"profile": PROFILE, "mode": "active"}, "a"))
+    second = _asked(_call("ask_again", {}, "a"))
+    before = _session(pac)
+    assert before.question_count == 2
+
+    refused = _call("keep", {"row": 4}, "a", Answering(question=first.question, row=4))
+
+    assert refused.is_error and STALE_ANSWER in result_for_model(refused)
+    assert _session(pac) == before
+    _asked(_call("keep", {"row": 4}, "a", Answering(question=second.question, row=4)))
+    assert [one.row.label for one in _session(pac).kept] == ["11 receivers"]
+
+
+def test_two_chats_on_one_line_never_keep_on_each_other_s_question(pac: Path) -> None:
+    first = _asked(_call("start", {"profile": PROFILE, "mode": "active"}, "a"))
+    second = _asked(_call("start", {"profile": PROFILE, "mode": "active"}, "b"))
+    # B keeps on the question waiting: the next step asked.
+    _asked(_call("keep", {"row": 1}, "b", Answering(question=second.question, row=1)))
+    before = _session(pac)
+    assert before.question_count == 3
+
+    # A's choice on a question no longer waiting, its own or B's: refused, nothing changed.
+    for question in (first.question, second.question):
+        refused = _call("keep", {"row": 2}, "a", Answering(question=question, row=2))
+        assert refused.is_error and STALE_ANSWER in result_for_model(refused)
+    assert _session(pac) == before
+
+
+def test_a_row_other_than_the_user_s_is_refused(pac: Path) -> None:
+    _asked(_call("start", {"profile": PROFILE, "mode": "active"}, "a"))
+    second = _asked(_call("ask_again", {}, "a"))
+    answering = Answering(question=second.question, row=4)
+
+    refused = _call("keep", {"row": 5}, "a", answering)
+
+    assert refused.is_error
+    assert "Row 5 is not the user's choice: row 4." in result_for_model(refused)
+    assert _session(pac).kept == ()
+    _asked(_call("keep", {"row": 4}, "a", answering))
+    assert [one.row.label for one in _session(pac).kept] == ["11 receivers"]
+
+
+def test_an_invert_other_than_the_user_s_is_refused(pac: Path) -> None:
+    _at_the_last_step(pac)
+    picks = _asked(_call("keep", {"row": 1}, "a"))
+    # Every window but those at 4 and 6 m left out by the user.
+    left_out_m = [float(xmid_m) for xmid_m in range(8, 43, 2)]
+    answering = Answering(question=picks.question, left_out_m=tuple(left_out_m))
+
+    refused = _call("invert", {"left_out_m": left_out_m[1:]}, "a", answering)
+
+    assert refused.is_error and "not the user's choice" in result_for_model(refused)
+    assert not _session(pac).ended
+    # The user's windows, each within the margin.
+    within_m = [xmid_m + XMID_MARGIN_M / 2 for xmid_m in left_out_m]
+    inverted = _call("invert", {"left_out_m": within_m}, "a", answering)
+    assert not inverted.is_error, result_for_model(inverted)
     assert _session(pac).ended
 
 

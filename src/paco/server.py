@@ -10,7 +10,7 @@ http://<PACO_HOST>:<PACO_PORT>/mcp, by default http://127.0.0.1:8002/mcp, this m
 
 import functools
 import itertools
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
 from typing import Annotated, Any, cast
 
 import anyio.from_thread
@@ -21,7 +21,7 @@ from mcp.server.mcpserver.exceptions import ToolError
 from mcp.server.transport_security import TransportSecuritySettings
 from mcp.types import ToolAnnotations
 from pydantic import Field
-from sigpipe.applications.line.folder import find_run
+from sigpipe.applications.line.folder import XMID_MARGIN_M, find_run
 from sigpipe.applications.line.manifest import RunManifest
 from sigpipe.applications.line.processing import MODES, ProcessingMode
 from sigpipe.io.profile_folder import read_profile
@@ -30,7 +30,7 @@ from sigpipe.running.tasks import Stopped
 
 from paco import folders, logs, prompts, stopping
 from paco.assistant import asking, finishing, session
-from paco.assistant.questions import Asked
+from paco.assistant.questions import Answering, Asked, waiting_file
 from paco.assistant.session import AssistantSession, PickFix
 from paco.assistant.settings import settings_schema
 from paco.assistant.steps import StepName
@@ -61,6 +61,9 @@ ASKING_TOOLS = frozenset({"start", "keep", "ask_again", "give", "fix_picks"})
 # Each conversation's line, by the id the chat's calls carry (their meta's "conversation"; a client
 # without one, ""): its profile and its session's id.
 LINES: dict[str, tuple[str, str]] = {}
+# Why a turn answering a question its line no longer waits on changes nothing (another chat on the
+# line, or a page that showed an earlier question).
+STALE_ANSWER = "That choice was made on an earlier question: choose again on the question shown."
 
 
 def _tool_errors[**P, R](tool: Callable[P, R]) -> Callable[P, R]:
@@ -220,7 +223,13 @@ def start(
         return asking.give_line(line, settings or {}, (), line_profile.receiver_spacing_m)
 
     # A session that asked before resumes: said first.
-    return _asking(ctx, begin, cleaning=True, said_first=RESUMED if started.question_count else "")
+    return _asking(
+        ctx,
+        begin,
+        cleaning=True,
+        said_first=RESUMED if started.question_count else "",
+        taking_up=True,
+    )
 
 
 @server.tool(annotations=ADDS)
@@ -232,6 +241,9 @@ def keep(
     """Keep a row of the set asked last, for the whole line: the next step asked; after the last,
     the line computed and its picks asked. Waits for it: the question once asked, else where it
     stands."""
+    answering = _answering(ctx)
+    if answering is not None and answering.row is not None and row != answering.row:
+        raise ValueError(f"Row {row} is not the user's choice: row {answering.row}.")
     configured = get_settings()
     return _asking(ctx, lambda line, _: asking.keep_row(line, row, configured.processing_dir))
 
@@ -322,12 +334,23 @@ def invert(
     the run's summary once it ends, else where it stands (follow it with run_status)."""
     configured = get_settings()
     line = _session(ctx)
+    answering = _answering(ctx)
+    # The windows the user left out on the choosing page: theirs where the call leaves them out.
+    if answering is not None and answering.left_out_m is not None:
+        if left_out_m is None:
+            left_out_m = list(answering.left_out_m)
+        elif not _same_windows(left_out_m, answering.left_out_m):
+            raise ValueError(
+                f"Leaving out {_windows_said(left_out_m)} is not the user's choice: "
+                f"{_windows_said(answering.left_out_m)}."
+            )
     run_folder = finishing.line_run_folder(line, configured.processing_dir)
     job = Job(f"the inversion of profile {line.profile}'s line")
     job.begin(run_folder.name, run_folder)
 
     def work() -> RunSummary:
         current = session.load(line.profile, line.id, configured.processing_dir)
+        _check_answered(current, answering)
         try:
             ended = finishing.invert(
                 current,
@@ -353,6 +376,36 @@ def _conversation(ctx: Context) -> str:
     return str(meta.get("conversation", ""))
 
 
+def _answering(ctx: Context) -> Answering | None:
+    """What the user's answer on PAC's choosing page names, which the calling turn carries (its
+    meta's "answering"); None for a message typed in the chat, or a client that sends none."""
+    meta = ctx.request_context.meta or {}
+    found = meta.get("answering")
+    return None if found is None else Answering.model_validate(found)
+
+
+def _check_answered(line: AssistantSession, answering: Answering | None) -> None:
+    """ValueError (STALE_ANSWER) for an answer to a question other than the one `line` waits on."""
+    if answering is not None and answering.question != waiting_file(line):
+        raise ValueError(STALE_ANSWER)
+
+
+def _same_windows(xmids_m: Sequence[float], others_m: Sequence[float]) -> bool:
+    """Whether two lists of windows' middles name the same windows, each within XMID_MARGIN_M."""
+
+    def among(xmid_m: float, found_m: Sequence[float]) -> bool:
+        return any(abs(xmid_m - one) <= XMID_MARGIN_M for one in found_m)
+
+    return all(among(one, others_m) for one in xmids_m) and all(
+        among(one, xmids_m) for one in others_m
+    )
+
+
+def _windows_said(xmids_m: Sequence[float]) -> str:
+    """ "8, 10 m", or "none"."""
+    return f"{', '.join(f'{one:g}' for one in sorted(xmids_m))} m" if xmids_m else "none"
+
+
 def _session(ctx: Context) -> AssistantSession:
     """The session of the line the calling conversation took up, as last saved. ValueError for a
     conversation that started none, or one whose session ended."""
@@ -373,15 +426,19 @@ def _asking(
     values: list[float | str] | None = None,
     cleaning: bool = False,
     said_first: str = "",
+    taking_up: bool = False,
 ) -> Outcome:
     """The calling conversation's line `change`d as its session last saved (`change` given the
     session and its profile), saved, then its next question asked (asking.next_question, at the
     user's own `values` where given, the cleaning said first where `cleaning`), `said_first`
     said before all, in a job: waited for, the question once asked, else where it stands. The
-    change is made in the job, so that a job going refuses it (Busy) before it changes anything;
-    a question refused or stopped leaves the session as it was."""
+    change is made in the job, so that a job going refuses it (Busy) before it changes anything,
+    and so does a turn answering a question the session no longer waits on (STALE_ANSWER), unless
+    `taking_up` (start: a line taken up, resumed or anew, answers no question); a question refused
+    or stopped leaves the session as it was."""
     configured = get_settings()
     line = _session(ctx)
+    answering = None if taking_up else _answering(ctx)
     profile_folder = folders.profile_folder(configured, line.profile)
     line_profile = read_profile(profile_folder, line.profile)
     job = Job(f"the next step of profile {line.profile}'s line")
@@ -391,6 +448,7 @@ def _asking(
 
     def work() -> Asked:
         current = session.load(line.profile, line.id, configured.processing_dir)
+        _check_answered(current, answering)
         changed = change(current, line_profile)
         session.save(changed, configured.processing_dir)
         try:

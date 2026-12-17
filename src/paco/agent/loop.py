@@ -21,7 +21,7 @@ from sigpipe.objects.model import Model
 from paco import logs, prompts
 from paco.agent.conversion import result_for_model, tools_for_model
 from paco.agent.record import ModelStep, Step, ToolStep, Transcript
-from paco.assistant.questions import Asked
+from paco.assistant.questions import Answering, Asked
 from paco.jobs import Running
 from paco.llm.protocol import ChatModel, Ending, Reply, ToolCall
 from paco.llm.settings import LOCAL_CONTEXT, ModelSettings
@@ -136,8 +136,10 @@ class Agent:
             client, model, tools, client.instructions, on_event, limits, asking_tools, on_question
         )
 
-    async def answer(self, question: str) -> str:
-        """The answer to `question`: the model's, after every tool call it asked for.
+    async def answer(self, question: str, answering: Answering | None = None) -> str:
+        """The answer to `question`: the model's, after every tool call it asked for, each call
+        carrying `answering` (what the user's answer on PAC's choosing page names) in its meta,
+        for this turn alone.
 
         An answer that does not end (the host stopped it, or it failed) leaves in the
         conversation the question and one line saying so, none of the calls it had made: the
@@ -147,6 +149,8 @@ class Agent:
         logs.CONVERSATION.set(str(self.meta["conversation"]))
         logs.TURN.set(self.meta["turn"])
         self.messages.append({"role": "user", "content": question})
+        if answering is not None:
+            self.meta["answering"] = answering.model_dump(mode="json")
         try:
             return await self._turn()
         except BaseException as error:
@@ -159,6 +163,8 @@ class Agent:
             self.messages.append({"role": "user", "content": question})
             self.messages.append({"role": "assistant", "content": said})
             raise
+        finally:
+            self.meta.pop("answering", None)
 
     async def _turn(self) -> str:
         """The model's calls and their results until it answers, within the answer's caps; a
