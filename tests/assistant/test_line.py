@@ -69,9 +69,22 @@ def test_the_images_band_is_capped_at_the_records_usable_band_never_widened() ->
     )
     assert settings == {"DispersionPhaseShift.min_frequency_hz": 5.0}
     assert any("kept as given" in note for note in notes)
-    # The preset's band wholly under the usable band: the one case it is widened, to its top.
+    # The band set wholly under the usable band: widened, to its top.
     settings, _ = cap_band(_band(0.0, 3.0), usable, nyquist_frequency_hz=500.0)
     assert settings["DispersionPhaseShift.max_frequency_hz"] == 40.0
+
+
+def test_a_band_set_wholly_above_the_usable_band_comes_down_to_it() -> None:
+    # The choices' lowest over a line's usable top (a passive line's low band): cut, the band
+    # would be empty; its bottom comes down to the usable band's, as a band under it goes up.
+    usable = [(4.0, 35.0), (5.0, 40.0), (6.0, 45.0), None]
+    settings, notes = cap_band(_band(50.0, 100.0), usable, nyquist_frequency_hz=500.0)
+
+    assert settings == {
+        "DispersionPhaseShift.max_frequency_hz": 40.0,
+        "DispersionPhaseShift.min_frequency_hz": 5.0,
+    }
+    assert any("lies above" in note for note in notes)
 
 
 def _image(minimum_m_per_s: float = 10.0) -> DispersionImage:

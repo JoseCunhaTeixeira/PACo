@@ -137,15 +137,17 @@ def next_question(
             )
         question = picks_question(session, processing_folder)
     before = session.cleaning_left_out
-    # Its records in another order unchanged: what it holds compared where known, else its line.
-    changed = told != before if before is not None else cleaned != session.cleaning_said
-    cleaning_line = ""
-    if cleaning:  # the line started or resumed: whole
-        cleaning_line = cleaned
-    elif changed and told is not None:  # else its change alone, never the whole again as if new
-        cleaning_line = cleaning_change_said(before, told)
+    if before is not None and told is not None:
+        # What it holds against what was said of it, as cleaning_change_said compares them: its
+        # records in any order, its receivers' positions within their margin.
+        change = cleaning_change_said(before, told)
+        changed = bool(change)
+    else:  # a session saved before what the cleaning held was kept: its line compared
+        changed = cleaned != session.cleaning_said
+        change = cleaned if changed else ""
     said = [
-        cleaning_line,
+        # The line started or resumed: whole; else its change alone, never the whole again as new.
+        cleaned if cleaning else change,
         trigger_said(trigger_s) if cleaning and trigger_s is not None else "",
         *kept_alone,
         "The line's run was deleted: computed again." if deleted else "",

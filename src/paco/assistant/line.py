@@ -71,9 +71,11 @@ def cap_band(
 ) -> tuple[dict[str, float | None], tuple[str, ...]]:
     """The images' band within the records' median usable band (G1's) and below Nyquist: the
     settings that cap `dispersion`'s (none when it fits), and notes. The median, not the worst
-    record: one record's narrow band would narrow the whole line's. Never widened, except where the
-    band the line starts from (start_of: the choices') lies wholly below the usable band; an edge
-    the user gave (`given`, the settings' names) stays as given, said."""
+    record: one record's narrow band would narrow the whole line's. Never widened, except where,
+    cut, it would be empty (the band the line starts from, start_of: the choices', wholly below or
+    above the usable band): its top up to the usable band's, or, its bottom over that, its bottom
+    down to the usable band's; an edge the user gave (`given`, the settings' names) stays as given,
+    said."""
     known = [band for band in usable_bands_hz if band is not None]
     low_hz = float(np.median([band[0] for band in known])) if known else 0.0
     high_hz = min(
@@ -113,14 +115,21 @@ def cap_band(
     capped_high_hz = settings.get(MAX_FREQUENCY_SETTING, start_high_hz)
     capped_low_hz = settings.get(MIN_FREQUENCY_SETTING, start_low_hz)
     assert capped_high_hz is not None and capped_low_hz is not None  # a band's edges
-    if MAX_FREQUENCY_SETTING not in given and capped_high_hz <= capped_low_hz:
-        # The band set lies wholly below what the records keep usable: capped, it would be
-        # empty. The one case the band is widened: up to the usable band's top.
-        settings[MAX_FREQUENCY_SETTING] = round(high_hz, 1)
-        notes.append(
-            f"{MAX_FREQUENCY_SETTING} {start_high_hz:g} Hz lies below the records' median "
-            f"usable band ({usable}): set to {high_hz:.1f}."
-        )
+    if capped_high_hz <= capped_low_hz:
+        # Cut, the band would be empty. The one case it is widened: its top up to the usable
+        # band's, or, its bottom over that (the band set wholly above it), its bottom down to it.
+        if MAX_FREQUENCY_SETTING not in given and capped_low_hz < high_hz:
+            settings[MAX_FREQUENCY_SETTING] = round(high_hz, 1)
+            notes.append(
+                f"{MAX_FREQUENCY_SETTING} {start_high_hz:g} Hz lies below the records' median "
+                f"usable band ({usable}): set to {high_hz:.1f}."
+            )
+        elif MIN_FREQUENCY_SETTING not in given and capped_low_hz >= high_hz:
+            settings[MIN_FREQUENCY_SETTING] = round(low_hz, 1)
+            notes.append(
+                f"{MIN_FREQUENCY_SETTING} {start_low_hz:g} Hz lies above the records' median "
+                f"usable band ({usable}): set to {low_hz:.1f}."
+            )
     return settings, tuple(notes)
 
 

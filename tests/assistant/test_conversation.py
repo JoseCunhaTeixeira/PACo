@@ -19,6 +19,7 @@ from sigpipe.applications.line.folder import window_folder
 from sigpipe.applications.line.inversion import load_result
 from sigpipe.applications.line.manifest import MANIFEST_FILE, RunManifest
 from sigpipe.applications.line.processing import ProcessingMode
+from sigpipe.objects.coordinate import POSITION_MARGIN_M
 from sigpipe.objects.records.cone import Cone
 from sigpipe.running.tasks import Stopped
 
@@ -394,12 +395,14 @@ def test_a_cleaning_changed_is_said_as_its_change() -> None:
     assert asking.cleaning_change_said(CHANGED_LEFT_OUT, CHANGED_LEFT_OUT) == ""
 
 
-def test_a_sessions_cleaning_is_said_whole_once_then_only_as_it_changes(
-    lines: Lines, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
+def _said_over(
+    cleanings: Sequence[LeftOut], lines: Lines, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> tuple[list[str], AssistantSession]:
+    """What the assistant says at each set of an active line's session, each set's cleaning the
+    next of `cleanings` (its rows the step's, nothing imaged, the first row kept each time), and
+    the session after."""
     _, profile, folder = lines["active"]
-    # Each set's cleaning in turn, its rows the step's, nothing imaged.
-    cleanings = iter((FIRST_LEFT_OUT, FIRST_LEFT_OUT, CHANGED_LEFT_OUT, CHANGED_LEFT_OUT))
+    left_outs = iter(cleanings)
     shown: list[Sequence[Row]] = []
 
     def made(
@@ -420,21 +423,33 @@ def test_a_sessions_cleaning_is_said_whole_once_then_only_as_it_changes(
                 SetRow(label=row.label, detail=row.detail, settings=row.settings, pictures=pictures)
                 for row in rows
             ),
-            left_out=next(cleanings),
+            left_out=next(left_outs),
         )
 
     monkeypatch.setattr(asking, "make_set", made)
     session = start(PROFILE, ProcessingMode.ACTIVE, tmp_path)
     said: list[str] = []
-    for index in range(4):
+    for index in range(len(cleanings)):
         if index:
             session = keep(session, shown[-1][0], "user")
         session, asked = asking.next_question(
             session, profile, folder, tmp_path, cleaning=index == 0, workers=WORKERS
         )
         said.append(asked.said)
+    assert len(shown) == len(cleanings)  # a set each call, none of the steps kept without asking
+    return said, session
 
-    assert len(shown) == 4  # a set each call, none of the four steps kept without asking
+
+def test_a_sessions_cleaning_is_said_whole_once_then_only_as_it_changes(
+    lines: Lines, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    said, _ = _said_over(
+        (FIRST_LEFT_OUT, FIRST_LEFT_OUT, CHANGED_LEFT_OUT, CHANGED_LEFT_OUT),
+        lines,
+        tmp_path,
+        monkeypatch,
+    )
+
     whole = asking.cleaning_said(FIRST_LEFT_OUT, ())
     assert said[0].startswith(whole)
     assert "cleaning" not in said[1] and "cleaning" not in said[3]
@@ -442,6 +457,17 @@ def test_a_sessions_cleaning_is_said_whole_once_then_only_as_it_changes(
     # Said whole once: never again as if new.
     assert sum(whole in one for one in said) == 1
     assert not any(asking.cleaning_said(CHANGED_LEFT_OUT, ()) in one for one in said)
+
+
+def test_receivers_found_again_within_the_margin_are_no_change(
+    lines: Lines, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # The same receiver, its position read within POSITION_MARGIN_M: nothing said, no history.
+    moved = FIRST_LEFT_OUT.replace(receivers_m=(45.0 + POSITION_MARGIN_M / 2,))
+    said, session = _said_over((FIRST_LEFT_OUT, moved), lines, tmp_path, monkeypatch)
+
+    assert "cleaning" not in said[1]
+    assert [event.kind for event in session.history].count("cleaning") == 1
 
 
 def test_a_refused_request_leaves_the_line_as_it_was(pac: Path) -> None:
