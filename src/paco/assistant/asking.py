@@ -11,6 +11,7 @@ from pathlib import Path
 
 from sigpipe.applications.line.processing import LineProcessing
 from sigpipe.objects.acquisition.profile import Profile
+from sigpipe.objects.coordinate import POSITION_MARGIN_M
 
 from paco.assistant.choices import MIN_PLACE_COUNT
 from paco.assistant.cleaning import LeftOut
@@ -94,7 +95,8 @@ def next_question(
     session, found, kept_alone = rows_to_ask(session, line, values)
     step = next_step(session)
     trigger_s: float | None = None
-    cleaned = session.cleaning_said  # at the picks, as last said
+    # At the picks, the cleaning as last said.
+    cleaned, told = session.cleaning_said, session.cleaning_left_out
     deleted = False
     if step is not None:
         image_set = make_set(
@@ -113,7 +115,8 @@ def next_question(
         )
         session = session.replace(records_left_out=tuple(image_set.left_out.records))
         trigger_s = image_set.trigger_s
-        cleaned = cleaning_said(image_set.left_out, session.records_kept)
+        told = cleaning_told(image_set.left_out, session.records_kept)
+        cleaned = cleaning_said(told, ())
         question = set_question(session, image_set)
     else:
         if session.run is not None:
@@ -133,18 +136,28 @@ def next_question(
                 on_progress=on_progress,
             )
         question = picks_question(session, processing_folder)
+    before = session.cleaning_left_out
+    # Its records in another order unchanged: what it holds compared where known, else its line.
+    changed = told != before if before is not None else cleaned != session.cleaning_said
+    cleaning_line = ""
+    if cleaning:  # the line started or resumed: whole
+        cleaning_line = cleaned
+    elif changed and told is not None:  # else its change alone, never the whole again as if new
+        cleaning_line = cleaning_change_said(before, told)
     said = [
-        cleaned if cleaning or cleaned != session.cleaning_said else "",
+        cleaning_line,
         trigger_said(trigger_s) if cleaning and trigger_s is not None else "",
         *kept_alone,
         "The line's run was deleted: computed again." if deleted else "",
         question_said(question, session.fixes),
     ]
-    if cleaned != session.cleaning_said:
+    if changed:
         session = happened(
             session, "cleaning", cleaned or "The cleaning leaves nothing out.", "paco"
         )
-    session, path = ask(session.replace(cleaning_said=cleaned), question, processing_folder)
+    session, path = ask(
+        session.replace(cleaning_said=cleaned, cleaning_left_out=told), question, processing_folder
+    )
     asked = Asked(
         question=path.relative_to(processing_folder).as_posix(),
         said=" ".join(one for one in said if one),
@@ -279,25 +292,77 @@ def distinct_rows(session: AssistantSession, found: Sequence[Row]) -> tuple[Row,
     return tuple(distinct)
 
 
+def cleaning_told(left_out: LeftOut, records_kept: Collection[str]) -> LeftOut:
+    """What of the records' cleaning (`left_out`) is said: the records the user keeps
+    (`records_kept`) taken out."""
+    return left_out.replace(
+        records={name: why for name, why in left_out.records.items() if name not in records_kept}
+    )
+
+
 def cleaning_said(left_out: LeftOut, records_kept: Collection[str]) -> str:
     """What the records' cleaning left out of the windows (`left_out`), in a line, each with why
     (WHY), the records the user keeps (`records_kept`) not among them; empty where nothing."""
-    records = [
-        f"{name} ({WHY[why]})" for name, why in left_out.records.items() if name not in records_kept
+    said = _left_out_parts(cleaning_told(left_out, records_kept))
+    return f"The cleaning left out {'; '.join(said)}." if said else ""
+
+
+def cleaning_change_said(before: LeftOut | None, after: LeftOut) -> str:
+    """What the records' cleaning leaves out (`after`, as cleaning_told says it) against what was
+    said of it (`before`, None where nothing was): whole where nothing was left out before, else
+    what it now leaves out too and what no longer, in a line; empty where nothing changed. A fact
+    is said once: never the whole again as if new."""
+    if before is None or before == LeftOut():
+        return cleaning_said(after, ())
+    now = LeftOut(
+        records={
+            name: why for name, why in after.records.items() if before.records.get(name) != why
+        },
+        traces={
+            name: counts
+            for name, counts in after.traces.items()
+            if before.traces.get(name) != counts
+        },
+        receivers_m=tuple(one for one in after.receivers_m if not _among(one, before.receivers_m)),
+    )
+    back = [
+        *(name for name in before.records if name not in after.records),
+        *(f"the traces of {name}" for name in before.traces if name not in after.traces),
     ]
+    receivers_back = [one for one in before.receivers_m if not _among(one, after.receivers_m)]
+    if receivers_back:
+        back.append(f"the receivers at {_listed([f'{one:g} m' for one in receivers_back])}")
+    said_now = "; ".join(_left_out_parts(now))
+    no_longer = _listed(back, conjunction="or") if back else ""
+    if said_now and no_longer:
+        return f"The cleaning now leaves out {said_now} too, and no longer {no_longer}."
+    if said_now:
+        return f"The cleaning now leaves out {said_now} too."
+    return f"The cleaning no longer leaves out {no_longer}." if no_longer else ""
+
+
+def _left_out_parts(left_out: LeftOut) -> list[str]:
+    """What `left_out` holds, a part each kind (its records, their traces, the receivers), each
+    with why (WHY)."""
+    records = [f"{name} ({WHY[why]})" for name, why in left_out.records.items()]
     traces = [
         f"{name} ({', '.join(f'{count} {WHY[why]}' for why, count in counts.items())})"
         for name, counts in left_out.traces.items()
     ]
-    said: list[str] = []
+    parts: list[str] = []
     if records:
-        said.append(_listed(records))
+        parts.append(_listed(records))
     if traces:
-        said.append(f"the traces of {_listed(traces)}")
+        parts.append(f"the traces of {_listed(traces)}")
     if left_out.receivers_m:
         positions = _listed([f"{position_m:g} m" for position_m in left_out.receivers_m])
-        said.append(f"the receivers at {positions} (off the amplitude decay)")
-    return f"The cleaning left out {'; '.join(said)}." if said else ""
+        parts.append(f"the receivers at {positions} (off the amplitude decay)")
+    return parts
+
+
+def _among(position_m: float, positions_m: Sequence[float]) -> bool:
+    """Whether `position_m` is one of `positions_m`, within POSITION_MARGIN_M."""
+    return any(abs(position_m - one) <= POSITION_MARGIN_M for one in positions_m)
 
 
 def trigger_said(trigger_s: float) -> str:
@@ -337,10 +402,10 @@ def question_said(question: Question, fixes: Sequence[PickFix] = ()) -> str:
     return f"{head}: {'; '.join(said)}."
 
 
-def _listed(items: Sequence[str]) -> str:
-    """ "a", "a and b", "a, b and c"."""
+def _listed(items: Sequence[str], *, conjunction: str = "and") -> str:
+    """ "a", "a and b", "a, b and c" (`conjunction` in place of "and")."""
     *others, last = items
-    return f"{', '.join(others)} and {last}" if others else last
+    return f"{', '.join(others)} {conjunction} {last}" if others else last
 
 
 def _line_of(session: AssistantSession) -> tuple[LineProcessing, frozenset[str], tuple[str, ...]]:

@@ -5,7 +5,7 @@ profile)."""
 
 import shutil
 import threading
-from collections.abc import Callable, Iterator
+from collections.abc import Callable, Iterator, Sequence
 from pathlib import Path
 from typing import Any
 
@@ -31,8 +31,8 @@ from paco.assistant.finishing import compute_line
 from paco.assistant.questions import Asked, Question, set_question
 from paco.assistant.record import read_assistant_record
 from paco.assistant.session import AssistantSession, keep, load, next_step, save, start
-from paco.assistant.sets import ImageSet
-from paco.assistant.steps import LineFacts, StepName
+from paco.assistant.sets import ImageSet, SetRow
+from paco.assistant.steps import LineFacts, Row, StepName
 from paco.settings import get_settings
 
 # The profile the tests take through its steps, a field one.
@@ -216,8 +216,8 @@ def test_records_the_cleaning_left_out_are_kept_by_give(pac: Path) -> None:
     kept = _asked(_call("give", {"records_kept": [left_out[0]]}, "a"))
 
     assert _session(pac).records_kept == (left_out[0],)
-    # The cleaning said again, changed: the record kept no more among those left out.
-    assert f"{left_out[0]} (" not in kept.said and f"{left_out[1]} (" in kept.said
+    # The cleaning's change alone: the record kept back in, those still left out not said again.
+    assert f"no longer leaves out {left_out[0]}" in kept.said and left_out[1] not in kept.said
     refused = _call("give", {"records_kept": ["1.mseed"]}, "a")
     assert refused.is_error and left_out[0] in result_for_model(refused)
 
@@ -368,6 +368,80 @@ def test_the_cleaning_is_said_with_why() -> None:
     assert "2.mseed" not in asking.cleaning_said(left_out, ("2.mseed",))
     assert asking.cleaning_said(LeftOut(), ()) == ""
     assert "0.05 s" in asking.trigger_said(0.05)
+
+
+# What the cleaning left out at a first set, and once the rows kept changed it (as at a line's
+# image stacking: one record left out more, one record and a receiver taken back).
+FIRST_LEFT_OUT = LeftOut(records={"101.dat": "low_snr", "130.dat": "low_snr"}, receivers_m=(45.0,))
+CHANGED_LEFT_OUT = LeftOut(records={"101.dat": "low_snr", "133.dat": "low_coherence"})
+
+
+def test_a_cleaning_changed_is_said_as_its_change() -> None:
+    said = asking.cleaning_change_said(FIRST_LEFT_OUT, CHANGED_LEFT_OUT)
+
+    assert said == (
+        "The cleaning now leaves out 133.dat (noisy or scattered traces) too, and no longer "
+        "130.dat or the receivers at 45 m."
+    )
+    # Nothing said before, or nothing left out then: said whole. Nothing left out now: what came
+    # back. Unchanged: nothing.
+    whole = asking.cleaning_said(CHANGED_LEFT_OUT, ())
+    assert asking.cleaning_change_said(None, CHANGED_LEFT_OUT) == whole
+    assert asking.cleaning_change_said(LeftOut(), CHANGED_LEFT_OUT) == whole
+    assert asking.cleaning_change_said(FIRST_LEFT_OUT, LeftOut()) == (
+        "The cleaning no longer leaves out 101.dat, 130.dat or the receivers at 45 m."
+    )
+    assert asking.cleaning_change_said(CHANGED_LEFT_OUT, CHANGED_LEFT_OUT) == ""
+
+
+def test_a_sessions_cleaning_is_said_whole_once_then_only_as_it_changes(
+    lines: Lines, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _, profile, folder = lines["active"]
+    # Each set's cleaning in turn, its rows the step's, nothing imaged.
+    cleanings = iter((FIRST_LEFT_OUT, FIRST_LEFT_OUT, CHANGED_LEFT_OUT, CHANGED_LEFT_OUT))
+    shown: list[Sequence[Row]] = []
+
+    def made(
+        _folder: Path,
+        step: StepName,
+        rows: Sequence[Row],
+        _processing_of: object,
+        places_m: Sequence[float],
+        *_: object,
+        **__: object,
+    ) -> ImageSet:
+        shown.append(rows)
+        pictures = (None,) * len(places_m)
+        return ImageSet(
+            step=step,
+            places_m=tuple(places_m),
+            rows=tuple(
+                SetRow(label=row.label, detail=row.detail, settings=row.settings, pictures=pictures)
+                for row in rows
+            ),
+            left_out=next(cleanings),
+        )
+
+    monkeypatch.setattr(asking, "make_set", made)
+    session = start(PROFILE, ProcessingMode.ACTIVE, tmp_path)
+    said: list[str] = []
+    for index in range(4):
+        if index:
+            session = keep(session, shown[-1][0], "user")
+        session, asked = asking.next_question(
+            session, profile, folder, tmp_path, cleaning=index == 0, workers=WORKERS
+        )
+        said.append(asked.said)
+
+    assert len(shown) == 4  # a set each call, none of the four steps kept without asking
+    whole = asking.cleaning_said(FIRST_LEFT_OUT, ())
+    assert said[0].startswith(whole)
+    assert "cleaning" not in said[1] and "cleaning" not in said[3]
+    assert said[2].startswith(asking.cleaning_change_said(FIRST_LEFT_OUT, CHANGED_LEFT_OUT))
+    # Said whole once: never again as if new.
+    assert sum(whole in one for one in said) == 1
+    assert not any(asking.cleaning_said(CHANGED_LEFT_OUT, ()) in one for one in said)
 
 
 def test_a_refused_request_leaves_the_line_as_it_was(pac: Path) -> None:

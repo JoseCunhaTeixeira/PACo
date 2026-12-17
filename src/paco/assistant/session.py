@@ -13,6 +13,7 @@ from sigpipe.applications.line.processing import LineProcessing, ProcessingMode
 from sigpipe.objects.model import Model
 
 from paco.assistant.choices import choices
+from paco.assistant.cleaning import LeftOut
 from paco.assistant.record import Event, EventKind, Who, event_now, written
 from paco.assistant.sets import RECORDS_FOLDER, places
 from paco.assistant.settings import RECEIVER_COUNT_SETTING, with_settings
@@ -45,9 +46,10 @@ class AssistantSession(Model):
     over every row (`given`: with_settings' names), the picks fixed (`fixes`) and the windows left
     out (`left_out_m`, their middles), the records the cleaning left out (`records_left_out`) and
     those the user keeps (`records_kept`), what the cleaning left out as last said
-    (`cleaning_said`), the questions asked (`question_count`), the line's run once computed (`run`,
-    its id), whether it ended, and its history (`history`: the cleaning said, the rows kept, the
-    settings given), which the run's record takes."""
+    (`cleaning_said`, its line; `cleaning_left_out`, what it held, None where not known), the
+    questions asked (`question_count`), the line's run once computed (`run`, its id), whether it
+    ended, and its history (`history`: the cleaning said, the rows kept, the settings given), which
+    the run's record takes."""
 
     id: str
     profile: str
@@ -60,6 +62,7 @@ class AssistantSession(Model):
     records_left_out: tuple[str, ...] = ()
     records_kept: tuple[str, ...] = ()
     cleaning_said: str = ""
+    cleaning_left_out: LeftOut | None = None
     question_count: int = 0
     run: str | None = None
     ended: bool = False

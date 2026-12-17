@@ -15,7 +15,8 @@ assistant never chooses for the user.
 A setting keeps the preset's value until its step. Never asked, unless the user asks for it:
 filtering is off, the band and the velocities follow the usual rules, a window slides one
 receiver, the trigger is corrected, and the records are cleaned by G1's rule. The assistant says
-what the cleaning left out and why (records, traces, receivers), again whenever it changes.
+what the cleaning left out and why (records, traces, receivers); once it changes, only what
+changed (what it now leaves out too, and what no longer).
 
 ## A set
 
