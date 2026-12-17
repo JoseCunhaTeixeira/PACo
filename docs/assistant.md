@@ -13,8 +13,9 @@ assistant never chooses for the user.
 | Passive | 1 Window length, 2 Slicing, 3 Segment selection, 4 Whitening, 5 Normalization, 6 Correlation stacking, then the picks |
 
 A setting keeps the preset's value until its step. Never asked, unless the user asks for it:
-filtering is off, the band and the velocities follow the usual rules, a window slides one
-receiver, the trigger is corrected, and the records are cleaned by G1's rule. The assistant says
+filtering is off, the images' band and phase velocities are the choices' (choices.yaml), the band
+cut to the records' usable band, a window slides one receiver, the trigger is corrected, and the
+records are cleaned by G1's rule. The assistant says
 what the cleaning left out and why (records, traces, receivers); once it changes, only what
 changed (what it now leaves out too, and what no longer).
 

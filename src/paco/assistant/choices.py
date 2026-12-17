@@ -15,6 +15,12 @@ CHOICES_FILE = Path(__file__).with_name("choices.yaml")
 MIN_WINDOW_RECEIVER_COUNT = 3
 # The fewest places a set shows its rows at.
 MIN_PLACE_COUNT = 2
+# Each pair's highest, by key: its lowest's key, and the word that names the lowest.
+HIGHEST_OVER = {
+    "standard_mute_max_velocity_m_per_s": ("standard_mute_min_velocity_m_per_s", "slowest"),
+    "image_max_frequency_hz": ("image_min_frequency_hz", "lowest"),
+    "image_max_velocity_m_per_s": ("image_min_velocity_m_per_s", "slowest"),
+}
 
 
 def _shortest_first(counts: tuple[int, ...]) -> tuple[int, ...]:
@@ -22,8 +28,9 @@ def _shortest_first(counts: tuple[int, ...]) -> tuple[int, ...]:
 
 
 class Choices(Model):
-    """What the assistant's sets try, a row each value of a list (choices.yaml's keys, each said
-    there), null a step's usual rule or none; no list empty, a set needing a row."""
+    """What the assistant's sets try, a row each value of a list, and what every set takes
+    (choices.yaml's keys, each said there), null a step's usual rule or none; no list empty, a set
+    needing a row."""
 
     place_count: Annotated[int, Field(ge=MIN_PLACE_COUNT)]
     window_receiver_counts: Annotated[
@@ -44,16 +51,22 @@ class Choices(Model):
     selection_thresholds: Annotated[
         tuple[Annotated[float, Field(gt=0, le=1)] | None, ...], Field(min_length=1)
     ]
+    image_min_frequency_hz: NonNegative
+    image_max_frequency_hz: Positive
+    image_min_velocity_m_per_s: Positive
+    image_max_velocity_m_per_s: Positive
 
-    @field_validator("standard_mute_max_velocity_m_per_s")
+    @field_validator(*HIGHEST_OVER)
     @classmethod
-    def _standard_mute_fast_over_slow(cls, fastest: float, info: ValidationInfo) -> float:
-        """The standard mute's fastest over its slowest, refused at the fastest's key: said beside
-        the two (the slowest, refused on its own, is left to its own reason)."""
-        slowest = info.data.get("standard_mute_min_velocity_m_per_s")
-        if slowest is not None and fastest <= slowest:
-            raise ValueError("Input should be greater than the slowest")
-        return fastest
+    def _highest_over_lowest(cls, highest: float, info: ValidationInfo) -> float:
+        """A pair's highest over its lowest (HIGHEST_OVER), refused at the highest's key: said
+        beside the two (the lowest, refused on its own, is left to its own reason)."""
+        assert info.field_name is not None  # a field's validator
+        key, word = HIGHEST_OVER[info.field_name]
+        lowest = info.data.get(key)
+        if lowest is not None and highest <= lowest:
+            raise ValueError(f"Input should be greater than the {word}")
+        return highest
 
 
 def choices() -> Choices:

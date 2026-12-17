@@ -55,13 +55,20 @@ def memory_bytes() -> int | None:
     return min(known) if known else None
 
 
+def memory_workers() -> int | None:
+    """The workers half the memory holds at WORKER_MEMORY_BYTES each (memory_bytes), at least one;
+    None where the memory is not known."""
+    memory = memory_bytes()
+    return None if memory is None else max(1, memory // 2 // WORKER_MEMORY_BYTES)
+
+
 def default_workers() -> int:
     """The worker processes a run takes unless PACO_WORKERS says: the cores less one (core_count),
-    as many as half the memory holds at WORKER_MEMORY_BYTES each (memory_bytes), at least one."""
+    no more than the memory holds (memory_workers), at least one."""
     workers = (core_count() or 1) - 1
-    memory = memory_bytes()
+    memory = memory_workers()
     if memory is not None:
-        workers = min(workers, memory // 2 // WORKER_MEMORY_BYTES)
+        workers = min(workers, memory)
     return max(1, workers)
 
 

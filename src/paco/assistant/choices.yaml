@@ -34,4 +34,11 @@ segment_crossing_counts: [3, 5, 7, 10, 15]
 # Segment selection, passive line: off (null), or by the segments' f-k energy at these thresholds.
 selection_thresholds: [null, 0.05, 0.1, 0.2, 0.3, 0.4]
 
+# Dispersion images, every set's: their band, Hz, cut to each line's usable band as the records'
+# cleaning measures it, and their phase velocities, m/s.
+image_min_frequency_hz: 0.0
+image_max_frequency_hz: 100.0
+image_min_velocity_m_per_s: 1.0
+image_max_velocity_m_per_s: 1000.0
+
 # The stacking, whitening and normalization sets: every kind, always.

@@ -291,12 +291,19 @@ def _choose(monkeypatch: pytest.MonkeyPatch, tmp_path: Path, text: str) -> Path:
     return path
 
 
-# The choice of where the sets show their rows, not which: test_session's places follow it.
-PLACES = "place_count"
+# The choices not of which rows a set shows: where it shows them (test_session's places follow
+# it), and what every set's images span (test_settings: the line starts from them).
+NOT_OF_ROWS = {
+    "place_count",
+    "image_min_frequency_hz",
+    "image_max_frequency_hz",
+    "image_min_velocity_m_per_s",
+    "image_max_velocity_m_per_s",
+}
 
 
 def test_every_choice_is_tried_below() -> None:
-    assert CHOICES.keys() == Choices.model_fields.keys() - {PLACES}
+    assert CHOICES.keys() == Choices.model_fields.keys() - NOT_OF_ROWS
 
 
 @pytest.mark.parametrize("name", CHOICES)

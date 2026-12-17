@@ -2,11 +2,14 @@
 the whole line, a step PAC's pages add where they add it, each value checked by sigpipe, every
 problem said on a line of its own; the schema saying where what is not given is set."""
 
+from pathlib import Path
+
 import pytest
 from sigpipe.applications.line.processing import ProcessingMode
 from sigpipe.pipelines.steps.dispersion import DispersionPhaseShift
 from sigpipe.pipelines.steps.records import FilterIIR, Mute, Shift
 
+from paco.assistant.line import MAX_FREQUENCY_SETTING, MIN_FREQUENCY_SETTING, cap_band
 from paco.assistant.settings import (
     CHOSEN_AT,
     FIXED,
@@ -16,6 +19,7 @@ from paco.assistant.settings import (
     with_settings,
 )
 from paco.presets import preset
+from paco.settings import get_settings
 
 
 def test_settings_apply_to_the_preset_for_the_whole_line() -> None:
@@ -41,6 +45,39 @@ def test_settings_apply_to_the_preset_for_the_whole_line() -> None:
         "prior.max_depth_m": "30",
         "sampling.iteration_count": "50000",
     }
+
+
+def test_the_images_start_from_the_choices_band_and_velocities_never_given(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    (tmp_path / "choices.yaml").write_text(
+        "image_min_frequency_hz: 5.0\nimage_max_frequency_hz: 40.0\n"
+        "image_min_velocity_m_per_s: 50.0\nimage_max_velocity_m_per_s: 2000.0\n",
+        encoding="utf-8",
+    )
+    monkeypatch.setenv("PACO_ASSISTANT_CHOICES_FILE", str(tmp_path / "choices.yaml"))
+    get_settings.cache_clear()
+
+    chosen = with_settings(ProcessingMode.ACTIVE, {})
+
+    imaging = chosen.processing.windows.first(DispersionPhaseShift)
+    assert imaging is not None
+    assert (imaging.min_frequency_hz, imaging.max_frequency_hz) == (5.0, 40.0)
+    assert (imaging.min_velocity_m_per_s, imaging.max_velocity_m_per_s) == (50.0, 2_000.0)
+    # The line's start, not the user's: none given, the usual rule still cuts the band to the
+    # records' usable band.
+    assert chosen.given == {}
+    assert cap_band(imaging, [(10.0, 30.0)], 500.0)[0] == {
+        MAX_FREQUENCY_SETTING: 30.0,
+        MIN_FREQUENCY_SETTING: 10.0,
+    }
+    # What the chat's model is told the line starts from.
+    assert settings_schema(ProcessingMode.ACTIVE)[MAX_FREQUENCY_SETTING]["preset"] == 40.0
+    # A value given in the chat stands over the choices'.
+    given = with_settings(ProcessingMode.ACTIVE, {MAX_FREQUENCY_SETTING: 60})
+    assert given.processing.windows.first(DispersionPhaseShift) == imaging.replace(
+        max_frequency_hz=60.0
+    )
 
 
 def test_a_shift_a_mute_and_a_filter_go_where_pacs_pages_put_them() -> None:

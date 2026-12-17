@@ -21,6 +21,7 @@ from sigpipe.objects.model import Model
 from sigpipe.pipelines.pipeline import Pipeline, SigpipeStep
 from sigpipe.pipelines.step import Step
 from sigpipe.pipelines.steps.dispersion import (
+    DispersionPhaseShift,
     StackImagesLinear,
     StackImagesRidgeEntropy,
     StackImagesRoot,
@@ -39,6 +40,7 @@ from sigpipe.pipelines.steps.records import (
     WhitenOnebitApodized,
 )
 
+from paco.assistant.choices import choices
 from paco.presets import preset
 
 # The layers the data choose, each bound left out found from the window's curve, Vp/Vs sigpipe's
@@ -131,14 +133,31 @@ class LineSettings(Model):
     given: dict[str, str]
 
 
+def start_of(mode: ProcessingMode) -> LineProcessing:
+    """The processing the assistant starts a line in `mode` from: the preset (paco.presets), its
+    images' band and phase velocities the choices' (choices.yaml), never given: the usual rules
+    still cut the band to the records' usable band (cap_band)."""
+    images = choices()
+    return _applied(
+        preset(mode),
+        DispersionPhaseShift.__name__,
+        {
+            "min_frequency_hz": images.image_min_frequency_hz,
+            "max_frequency_hz": images.image_max_frequency_hz,
+            "min_velocity_m_per_s": images.image_min_velocity_m_per_s,
+            "max_velocity_m_per_s": images.image_max_velocity_m_per_s,
+        },
+    )
+
+
 def with_settings(mode: ProcessingMode, settings: Mapping[str, object]) -> LineSettings:
-    """The `mode`'s preset (paco.presets) and the inversion's prior and sampling (PRIOR and
-    SAMPLING), with `settings` ("<holder>.<field>": value) for the whole line, each value checked
-    by sigpipe's model of its holder; a step PAC's pages add inserted where they insert it
-    (_inserted). ValueError, a line a problem: an unknown holder or field, a
-    step of another kind than the preset's (its steps are fixed), a value sigpipe refuses, a new
-    step missing a required field."""
-    processing, prior, sampling = preset(mode), PRIOR, SAMPLING
+    """The processing the assistant starts a line in `mode` from (start_of) and the inversion's
+    prior and sampling (PRIOR and SAMPLING), with `settings` ("<holder>.<field>": value) for the
+    whole line, each value checked by sigpipe's model of its holder; a step PAC's pages add
+    inserted where they insert it (_inserted). ValueError, a line a problem: an unknown holder or
+    field, a step of another kind than the preset's (its steps are fixed), a value sigpipe refuses,
+    a new step missing a required field."""
+    processing, prior, sampling = start_of(mode), PRIOR, SAMPLING
     holders = _holders(mode)
     problems: list[str] = []
     fields: dict[str, dict[str, object]] = {}
@@ -259,7 +278,8 @@ def settings_schema(mode: ProcessingMode) -> dict[str, dict[str, object]]:
     """Each setting a user may give in `mode`, by name (<holder>.<field>): its JSON Schema as
     sigpipe's model of its holder has it (its type, its bounds, its unit in its description), its
     value in the mode's preset (`preset`; a step PAC's pages add, its value once added) and, where
-    a step's rows or a usual rule set it unless it is given, where (`chosen`: line or window)."""
+    a step's rows or a usual rule set it unless it is given, where (`chosen`: line or window).
+    The preset's values the line's start's (start_of)."""
     schema: dict[str, dict[str, object]] = {}
     for holder, current in _holders(mode).items():
         kind = _kind(current)
@@ -278,15 +298,15 @@ def settings_schema(mode: ProcessingMode) -> dict[str, dict[str, object]]:
             if name == RECEIVER_COUNT_SETTING:
                 schema[LENGTH_SETTING] = _LENGTH_ENTRY
     processing = preset(mode)
-    for name, choices in KIND_CHOICES.items():
+    for name, kinds in KIND_CHOICES.items():
         held = [
             type(step).__name__
             for step in (*processing.records.steps, *processing.windows.steps)
-            if isinstance(step, choices)
+            if isinstance(step, kinds)
         ]
         if held:
             schema[name] = {
-                "enum": [*(one.__name__ for one in choices), None],
+                "enum": [*(one.__name__ for one in kinds), None],
                 "description": f"the {name.replace('_', ' ')} step's kind; null: left out",
                 "preset": held[0],
                 "chosen": CHOSEN_AT[name],
@@ -326,7 +346,7 @@ def _holders(mode: ProcessingMode) -> dict[str, Model | type[Step]]:
     """What holds the settings a user may give in `mode`, by holder: the line's windowing, the
     first step of each kind of the preset's records and windows (its file steps aside), each step
     PAC's pages add that it lacks (a kind, to build), the inversion's prior and its sampling."""
-    processing = preset(mode)
+    processing = start_of(mode)
     holders: dict[str, Model | type[Step]] = {"windowing": processing.windowing}
     for step in (*processing.records.steps, *processing.windows.steps):
         if not isinstance(step, FILE_STEPS):

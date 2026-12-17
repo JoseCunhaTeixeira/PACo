@@ -72,8 +72,8 @@ def cap_band(
     """The images' band within the records' median usable band (G1's) and below Nyquist: the
     settings that cap `dispersion`'s (none when it fits), and notes. The median, not the worst
     record: one record's narrow band would narrow the whole line's. Never widened, except where the
-    preset's band lies wholly below the usable band; an edge the user gave (`given`, the settings'
-    names) stays as given, said."""
+    band the line starts from (start_of: the choices') lies wholly below the usable band; an edge
+    the user gave (`given`, the settings' names) stays as given, said."""
     known = [band for band in usable_bands_hz if band is not None]
     low_hz = float(np.median([band[0] for band in known])) if known else 0.0
     high_hz = min(
@@ -83,42 +83,42 @@ def cap_band(
     if high_hz <= low_hz:
         return {}, (
             f"The records' median usable band is empty ({low_hz:.1f} to {high_hz:.1f} Hz): the "
-            "band stays the preset's.",
+            "band stays uncut.",
         )
     usable = f"{low_hz:.1f}-{high_hz:.1f} Hz"
-    preset_low_hz, preset_high_hz = dispersion.min_frequency_hz, dispersion.max_frequency_hz
+    start_low_hz, start_high_hz = dispersion.min_frequency_hz, dispersion.max_frequency_hz
     settings: dict[str, float | None] = {}
     notes: list[str] = []
     for setting, value_hz, outside in (
-        (MAX_FREQUENCY_SETTING, preset_high_hz, preset_high_hz > high_hz),
-        (MIN_FREQUENCY_SETTING, preset_low_hz, preset_low_hz < low_hz),
+        (MAX_FREQUENCY_SETTING, start_high_hz, start_high_hz > high_hz),
+        (MIN_FREQUENCY_SETTING, start_low_hz, start_low_hz < low_hz),
     ):
         if setting in given and outside:
             notes.append(
                 f"{setting} {value_hz:g} Hz, as given, lies outside the records' median usable "
                 f"band ({usable}): kept as given."
             )
-    if preset_high_hz > high_hz and MAX_FREQUENCY_SETTING not in given:
+    if start_high_hz > high_hz and MAX_FREQUENCY_SETTING not in given:
         settings[MAX_FREQUENCY_SETTING] = round(high_hz, 1)
         notes.append(
-            f"{MAX_FREQUENCY_SETTING} {preset_high_hz:g} Hz is above the records' median usable "
+            f"{MAX_FREQUENCY_SETTING} {start_high_hz:g} Hz is above the records' median usable "
             f"band (up to {high_hz:.1f} Hz): set to {high_hz:.1f}."
         )
-    if preset_low_hz < low_hz and MIN_FREQUENCY_SETTING not in given:
+    if start_low_hz < low_hz and MIN_FREQUENCY_SETTING not in given:
         settings[MIN_FREQUENCY_SETTING] = round(low_hz, 1)
         notes.append(
-            f"{MIN_FREQUENCY_SETTING} {preset_low_hz:g} Hz is below the records' median usable "
+            f"{MIN_FREQUENCY_SETTING} {start_low_hz:g} Hz is below the records' median usable "
             f"band (from {low_hz:.1f} Hz): set to {low_hz:.1f}."
         )
-    capped_high_hz = settings.get(MAX_FREQUENCY_SETTING, preset_high_hz)
-    capped_low_hz = settings.get(MIN_FREQUENCY_SETTING, preset_low_hz)
+    capped_high_hz = settings.get(MAX_FREQUENCY_SETTING, start_high_hz)
+    capped_low_hz = settings.get(MIN_FREQUENCY_SETTING, start_low_hz)
     assert capped_high_hz is not None and capped_low_hz is not None  # a band's edges
     if MAX_FREQUENCY_SETTING not in given and capped_high_hz <= capped_low_hz:
-        # The preset's band lies wholly below what the records keep usable: capped, it would be
+        # The band set lies wholly below what the records keep usable: capped, it would be
         # empty. The one case the band is widened: up to the usable band's top.
         settings[MAX_FREQUENCY_SETTING] = round(high_hz, 1)
         notes.append(
-            f"{MAX_FREQUENCY_SETTING} {preset_high_hz:g} Hz lies below the records' median "
+            f"{MAX_FREQUENCY_SETTING} {start_high_hz:g} Hz lies below the records' median "
             f"usable band ({usable}): set to {high_hz:.1f}."
         )
     return settings, tuple(notes)

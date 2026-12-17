@@ -4,7 +4,7 @@ as the machine's cores less one and its memory allow."""
 import pytest
 
 from paco import settings
-from paco.settings import WORKER_MEMORY_BYTES, Settings, default_workers
+from paco.settings import WORKER_MEMORY_BYTES, Settings, default_workers, memory_workers
 
 GIGABYTE = 1_000_000_000
 
@@ -32,6 +32,17 @@ def test_workers_are_as_many_as_half_the_memory_holds(monkeypatch: pytest.Monkey
     # Memory not known: the cores alone.
     monkeypatch.setattr(settings, "memory_bytes", lambda: None)
     assert default_workers() == 15
+
+
+def test_the_memory_holds_the_workers_half_of_it_holds(monkeypatch: pytest.MonkeyPatch) -> None:
+    # 8 GB: 4 workers of a gigabyte in half of it, PAC's caution over them.
+    monkeypatch.setattr(settings, "memory_bytes", lambda: 8 * GIGABYTE)
+    assert memory_workers() == 4
+    # Less than a worker's memory in half of it: one still, as a run takes.
+    monkeypatch.setattr(settings, "memory_bytes", lambda: GIGABYTE)
+    assert memory_workers() == 1
+    monkeypatch.setattr(settings, "memory_bytes", lambda: None)
+    assert memory_workers() is None
 
 
 def test_paco_workers_sets_the_workers(monkeypatch: pytest.MonkeyPatch) -> None:
