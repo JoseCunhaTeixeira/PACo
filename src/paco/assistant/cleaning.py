@@ -466,8 +466,8 @@ class Cleaned(Model):
 
 
 class LeftOut(Model):
-    """What a line's records' cleaning leaves out of its windows, by the name of G1's flag that
-    left it out (why): records (`records`, by file name: why; those that failed to read not among
+    """What a line's records' cleaning leaves out of its windows, by the name of the flag that left
+    it out (why): records (`records`, by file name: why; those that failed to read not among
     them), traces (`traces`, by file name: how many, by why) and the receivers left out of every
     record (`receivers_m`, their positions along the line, m)."""
 

@@ -55,7 +55,7 @@ class Job:
         self.what = what
         self.conversation = conversation
         self.profile = profile
-        self.kind = kind
+        self.kind: JobKind = kind
         self.run_id: str | None = None
         self.run_folder: Path | None = None
         self.stop = threading.Event()
