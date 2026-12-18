@@ -59,7 +59,8 @@ def test_an_air_wave_is_refused_without_a_retry(window: Path) -> None:
 
     assert checked.verdict == "refused" and checked.retries == ()
     (air,) = [mark for mark in checked.marks if mark.check == "air_wave"]
-    assert air.refuses and "62 %" in air.said
+    # A share of its wavelength range: each point weighs the metres it covers.
+    assert air.refuses and air.said.startswith("62 % of its wavelength range")
 
 
 def test_a_mode_jump_cuts_the_band_at_the_jump(window: Path) -> None:
@@ -85,15 +86,19 @@ def test_a_cut_band_halves_the_corridor_next(window: Path) -> None:
     )
 
 
-def test_too_few_points_are_resampled_finer_before_looser_rules(window: Path) -> None:
+def test_too_few_points_are_re_picked_at_a_finer_fraction(window: Path) -> None:
     curve = load_mode_0(window)
-    short = _report(window).replace(wavelengths_m=np.array([4.0, 5.0, 6.0]))
-    few = _with_failing(short, "curve_points", 3)
+    # 6 to 10 m holds 6 wavelengths 10 % apart, under 8: 9 steps of 5 % hold 8 at least.
+    short = _report(window).replace(wavelengths_m=np.linspace(6.0, 10.0, 6))
+    few = _with_failing(short, "curve_points", 6, threshold=8)
 
-    # 2 m of wavelength resampled for 4 points at least; over the line's whole span, a looser
-    # mode rule; with it already, more of the ridge.
     (retry,) = _judged(window, curve, PICKING, few).retries
-    assert retry.settings == {"wavelength_step_m": 0.4}
+    assert retry.settings == {"wavelength_step_fraction": 0.05}
+    # 6 to 6.1 m holds none at 1 %, the finest: never finer, a looser mode rule.
+    narrow = few.replace(wavelengths_m=np.array([6.0, 6.1]))
+    (retry,) = _judged(window, curve, PICKING, narrow).retries
+    assert retry.settings == {"min_mode_ratio": 1.2}
+    # Over the line's whole span, a looser mode rule; with it already, more of the ridge.
     wide = _with_failing(_report(window), "curve_points", 3)
     (retry,) = _judged(window, curve, PICKING, wide).retries
     assert retry.settings == {"min_mode_ratio": 1.2}
@@ -193,10 +198,13 @@ def _report(folder: Path) -> CurveReport:
     return CurveReport.load(report_path(folder / CURVES_FILE))
 
 
-def _with_failing(report: CurveReport, name: str, value: float) -> CurveReport:
-    """`report` with its measure `name` failing at `value`."""
+def _with_failing(
+    report: CurveReport, name: str, value: float, threshold: float | None = None
+) -> CurveReport:
+    """`report` with its measure `name` failing at `value`, its limit `threshold` where given."""
+    limit = {} if threshold is None else {"threshold": threshold}
     measures = tuple(
-        one.replace(value=value, passed=False) if one.name == name else one
+        one.replace(value=value, passed=False, **limit) if one.name == name else one
         for one in report.measures
     )
     return report.replace(measures=measures)

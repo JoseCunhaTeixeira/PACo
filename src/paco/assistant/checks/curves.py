@@ -15,7 +15,11 @@ from sigpipe.algorithms.measures.pick import constant_wavelength_start, strong_b
 from sigpipe.applications.line.folder import IMAGE_FILE, load_image
 from sigpipe.applications.line.picking import CURVES_FILE, load_curves
 from sigpipe.objects.dispersion.dispersion import DispersionCurve, DispersionImage
-from sigpipe.objects.dispersion.picking import REACHED_WAVELENGTH_IN_WINDOW_LENGTHS, Picking
+from sigpipe.objects.dispersion.picking import (
+    FINEST_STEP_FRACTION,
+    REACHED_WAVELENGTH_IN_WINDOW_LENGTHS,
+    Picking,
+)
 from sigpipe.objects.measures.limits import CurveLimits
 from sigpipe.objects.measures.report import (
     CurveReport,
@@ -36,8 +40,6 @@ from paco.assistant.record import NOTES, Mark, Retry, Verdict, WindowCheck
 COHERENCE_FLOOR = 0.1
 # More of the ridge: the relative coherence this fraction of the pick's.
 MORE_OF_THE_RIDGE_FRACTION = 0.6
-# m: the finest wavelength step a curve with too few points is resampled at.
-FINEST_STEP_M = 0.1
 # The looser mode rule a re-pick finds a faint mode with (Picking.min_mode_ratio).
 LOOSER_MODE_RATIO = 1.2
 # A window's re-picks: at most so many a check asks, and in all.
@@ -121,12 +123,13 @@ def judge_curve(
     if "aliased_fraction" in failed:
         value, _ = _measured(measures, "aliased_fraction")
         said = (
-            f"{percent_text(value)} of its points under twice the receiver spacing: maybe aliased."
+            f"{percent_text(value)} of its wavelength range under twice the receiver spacing: "
+            "maybe aliased."
         )
         found.append((Mark(check="aliasing_zone", said=said), None))
     if report.beyond_reach_fraction is not None and report.beyond_reach_fraction > 0:
         said = (
-            f"{percent_text(report.beyond_reach_fraction)} of its points beyond "
+            f"{percent_text(report.beyond_reach_fraction)} of its wavelength range beyond "
             f"{REACHED_WAVELENGTH_IN_WINDOW_LENGTHS:g} window lengths."
         )
         found.append((Mark(check="beyond_reach", said=said), None))
@@ -158,7 +161,10 @@ def judge_curve(
     if "air_wave_fraction" in failed:
         value, _ = _measured(measures, "air_wave_fraction")
         low_m_per_s, high_m_per_s = CurveLimits().air_wave_band_m_per_s
-        said = f"{percent_text(value)} of its points at {low_m_per_s:g}-{high_m_per_s:g} m/s: the air wave."
+        said = (
+            f"{percent_text(value)} of its wavelength range at {low_m_per_s:g}-{high_m_per_s:g} "
+            "m/s: the air wave."
+        )
         found.append((Mark(check="air_wave", said=said, refuses="air_wave" in refusing), None))
     if "trend" in failed:
         said = (
@@ -280,17 +286,24 @@ def _mode_jump(
 
 
 def _more_points(report: CurveReport, picking: Picking, min_point_count: float) -> dict[str, float]:
-    """The re-pick that gives a curve with too few points more, as G3's: resampled finer, where
-    its wavelengths span enough for `min_point_count` at a step no finer than FINEST_STEP_M (the
-    resampling's grid starts and ends on whole steps: two more steps than points); else a looser
-    mode rule, or more of the ridge (_looser)."""
+    """The re-pick that gives a curve with too few points more, as G3's: resampled finer, at the
+    largest fraction, a whole number of FINEST_STEP_FRACTION, at which its wavelengths' span
+    holds `min_point_count` points (the resampling's grid starts and ends on whole steps: a step
+    more than points), where that is below the picking's; else a looser mode rule, or more of
+    the ridge (_looser)."""
     wavelengths_m = report.wavelengths_m
-    span_m = (
-        float(np.ptp(wavelengths_m)) if wavelengths_m is not None and wavelengths_m.size else 0.0
+    if wavelengths_m is None or wavelengths_m.size < 2:
+        return _looser(picking)
+    # The span holds log(longest / shortest) / log(1 + fraction) steps: min_point_count + 1.
+    ratio = float(np.max(wavelengths_m) / np.min(wavelengths_m))
+    largest = ratio ** (1 / (min_point_count + 1)) - 1
+    count = math.floor(largest / FINEST_STEP_FRACTION)
+    fraction = round(count * FINEST_STEP_FRACTION, 6)
+    finer = fraction < picking.wavelength_step_fraction and not same_setting(
+        fraction, picking.wavelength_step_fraction
     )
-    step_m = math.floor(span_m / (min_point_count + 1) / FINEST_STEP_M) * FINEST_STEP_M
-    if FINEST_STEP_M <= step_m < picking.wavelength_step_m:
-        return {"wavelength_step_m": round(step_m, 3)}
+    if count >= 1 and finer:
+        return {"wavelength_step_fraction": fraction}
     return _looser(picking)
 
 
