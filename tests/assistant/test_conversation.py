@@ -27,12 +27,21 @@ from sigpipe.running.tasks import Stopped
 from paco import jobs, server
 from paco.agent.conversion import result_for_model
 from paco.agent.loop import Agent
-from paco.assistant import asking
+from paco.assistant import asking, finishing
 from paco.assistant.cleaning import LeftOut
-from paco.assistant.finishing import compute_line
+from paco.assistant.finishing import StoppedInversion, compute_line
 from paco.assistant.questions import Answering, Asked, Question, set_question
 from paco.assistant.record import read_assistant_record
-from paco.assistant.session import AssistantSession, give, keep, load, next_step, save, start
+from paco.assistant.session import (
+    AssistantSession,
+    give,
+    keep,
+    load,
+    next_step,
+    save,
+    sessions_folder,
+    start,
+)
 from paco.assistant.sets import ImageSet, Lowered, Picture, SetRow
 from paco.assistant.steps import SELECTION_THRESHOLD_SETTING, LineFacts, Row, StepName, rows
 from paco.server import STALE_ANSWER
@@ -248,6 +257,8 @@ def test_two_conversations_share_a_line_s_session(
 
     held.set()
     assert refused.is_error and "one job at a time" in result_for_model(refused)
+    # A set has no run: no tool to follow or stop it named.
+    assert "run_status" not in result_for_model(refused)
     job = jobs.JOBS.last
     assert job is not None and job.done.wait(TIMEOUT_S) and job.error is None
     assert [one.step for one in _session(pac).kept] == ["window_length"]
@@ -264,6 +275,8 @@ def test_a_fresh_start_refused_ends_nothing(pac: Path, monkeypatch: pytest.Monke
 
     assert refused.is_error and "one job at a time" in result_for_model(refused)
     assert not _session(pac).ended
+    # Nor does it leave a session of its own, which a plain start would resume.
+    assert _session_ids(pac) == ["1"]
     held.set()
     job = jobs.JOBS.last
     assert job is not None and job.done.wait(TIMEOUT_S) and job.error is None
@@ -271,6 +284,26 @@ def test_a_fresh_start_refused_ends_nothing(pac: Path, monkeypatch: pytest.Monke
     monkeypatch.setattr(jobs, "WAIT_S", TIMEOUT_S)
     _asked(_call("start", {"profile": PROFILE, "mode": "active", "afresh": True}, "b"))
     assert _session(pac).ended
+
+
+def _session_ids(processing_folder: Path) -> list[str]:
+    """The line's sessions, by id."""
+    return sorted(path.name for path in sessions_folder(PROFILE, processing_folder).iterdir())
+
+
+def test_a_refused_start_leaves_the_conversation_on_its_line(pac: Path) -> None:
+    first = _asked(_call("start", {"profile": PROFILE, "mode": "active"}, "a"))
+
+    # The line in its other mode, with a setting no step has: refused.
+    refused = _call(
+        "start", {"profile": PROFILE, "mode": "passive-active", "settings": {"nope.x": 1}}, "a"
+    )
+
+    assert refused.is_error and "nope.x" in result_for_model(refused)
+    assert _session_ids(pac) == ["1"]
+    # The next choice is the first line's.
+    kept = _asked(_call("keep", {"row": 1}, "a"))
+    assert kept.question.split("/questions/")[0] == first.question.split("/questions/")[0]
 
 
 def test_a_choice_on_an_earlier_question_is_refused(pac: Path) -> None:
@@ -281,7 +314,9 @@ def test_a_choice_on_an_earlier_question_is_refused(pac: Path) -> None:
 
     refused = _call("keep", {"row": 4}, "a", Answering(question=first.question, row=4))
 
-    assert refused.is_error and STALE_ANSWER in result_for_model(refused)
+    # The question waiting shown again, nothing changed.
+    shown = _asked(refused)
+    assert shown.question == second.question and shown.said.startswith(STALE_ANSWER)
     assert _session(pac) == before
     _asked(_call("keep", {"row": 4}, "a", Answering(question=second.question, row=4)))
     assert [one.row.label for one in _session(pac).kept] == ["11 receivers"]
@@ -291,15 +326,31 @@ def test_two_chats_on_one_line_never_keep_on_each_other_s_question(pac: Path) ->
     first = _asked(_call("start", {"profile": PROFILE, "mode": "active"}, "a"))
     second = _asked(_call("start", {"profile": PROFILE, "mode": "active"}, "b"))
     # B keeps on the question waiting: the next step asked.
-    _asked(_call("keep", {"row": 1}, "b", Answering(question=second.question, row=1)))
+    third = _asked(_call("keep", {"row": 1}, "b", Answering(question=second.question, row=1)))
     before = _session(pac)
     assert before.question_count == 3
 
-    # A's choice on a question no longer waiting, its own or B's: refused, nothing changed.
+    # A's choice on a question no longer waiting, its own or B's: refused, the question waiting
+    # shown to A, nothing changed.
     for question in (first.question, second.question):
-        refused = _call("keep", {"row": 2}, "a", Answering(question=question, row=2))
-        assert refused.is_error and STALE_ANSWER in result_for_model(refused)
+        shown = _asked(_call("keep", {"row": 2}, "a", Answering(question=question, row=2)))
+        assert shown.question == third.question and shown.said.startswith(STALE_ANSWER)
     assert _session(pac) == before
+
+
+def test_an_invert_on_an_earlier_question_shows_the_question_waiting(pac: Path) -> None:
+    first = _asked(_call("start", {"profile": PROFILE, "mode": "active"}, "a"))
+    second = _asked(_call("ask_again", {}, "a"))
+    save(_session(pac).replace(run="r1"), pac)
+    (pac / PROFILE / "r1").mkdir()
+    before = _session(pac)
+
+    answering = Answering(question=first.question, left_out_m=())
+    shown = _asked(_call("invert", {}, "a", answering))
+
+    assert shown.question == second.question and shown.said.startswith(STALE_ANSWER)
+    assert _session(pac) == before
+    assert "invert" in server.ASKING_TOOLS  # the chat shows the question it answers
 
 
 def test_a_row_other_than_the_user_s_is_refused(pac: Path) -> None:
@@ -420,6 +471,23 @@ def test_a_line_run_stopped_says_what_it_kept(pac: Path, monkeypatch: pytest.Mon
     assert refused.is_error and "windows that had finished" in said and "none kept" not in said
     # The row kept taken back: the last set asked again.
     assert _session(pac) == before
+
+
+def test_a_stopped_inversion_says_what_it_kept(pac: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    _asked(_call("start", {"profile": PROFILE, "mode": "active"}, "a"))
+    save(_session(pac).replace(run="r1"), pac)
+    (pac / PROFILE / "r1").mkdir()
+
+    def stopped(*_: object, **__: object) -> AssistantSession:
+        raise Stopped(StoppedInversion(windows=("xmid_1.00", "xmid_2.00")))
+
+    monkeypatch.setattr(finishing, "invert", stopped)
+
+    refused = _call("invert", {}, "a")
+
+    said = result_for_model(refused)
+    assert refused.is_error and "stopped: run r1 keeps the 2 windows inverted" in said
+    assert not _session(pac).ended
 
 
 def test_the_cleaning_is_said_with_why() -> None:

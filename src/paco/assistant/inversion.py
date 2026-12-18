@@ -13,6 +13,7 @@ model the one covering the most windows' mode 0 (covering_silex_model)."""
 import threading
 from collections.abc import Callable, Iterable, Mapping, Sequence
 from pathlib import Path
+from typing import cast
 
 from sigpipe.applications.line.inversion import (
     OnWindow,
@@ -20,6 +21,7 @@ from sigpipe.applications.line.inversion import (
     load_model_report,
     load_result,
 )
+from sigpipe.applications.line.manifest import InversionOutcome
 from sigpipe.applications.line.petro import silex_model_coverage
 from sigpipe.objects.inversion.inversion import (
     FASTEST_PICK_FACTOR,
@@ -30,6 +32,7 @@ from sigpipe.objects.inversion.inversion import (
     Sampling,
 )
 from sigpipe.objects.inversion.silex import SilexCard
+from sigpipe.running.tasks import Stopped
 
 from paco.assistant.checks.curves import verdict_of
 from paco.assistant.checks.line import check_line_models
@@ -57,6 +60,11 @@ ITERATIONS = "sampling.iteration_count"
 LAYERS = "prior.max_layer_count"
 
 
+# What invert_windows returns: each inverted window's choices and check, by folder, and the
+# windows that failed.
+type Inverted = tuple[dict[str, tuple[Choice, ...]], dict[str, WindowCheck], tuple[Failure, ...]]
+
+
 def invert_windows(
     run_folder: Path,
     units: Sequence[str],
@@ -66,7 +74,7 @@ def invert_windows(
     sampling: Sampling = SAMPLING,
     given: frozenset[str] = frozenset(),
     on_progress: Callable[[str], None] | None = None,
-) -> tuple[dict[str, tuple[Choice, ...]], dict[str, WindowCheck], tuple[Failure, ...]]:
+) -> Inverted:
     """The mode 0 of each window folder of `units` in `run_folder` inverted on `workers`
     processes (the module says how), with `prior` (each bound it leaves None found from the
     window's curve) and `sampling`; each model checked (judge_model) and inverted again while its
@@ -76,29 +84,34 @@ def invert_windows(
     inverted window's choices and check, by folder, and the windows that failed (a re-inversion
     failing, its window keeps the inversion before). `on_progress` is told where they stand as
     each finishes, of its pass's: the windows inverted, then, a pass each, those inverted again as
-    their checks ask. Stopped once `stop` is set, as sigpipe's invert_line: the windows finished
-    keep their inversion."""
+    their checks ask. Once `stop` is set, as sigpipe's invert_line, the windows finished keep
+    their inversion: those inverted, judged, and Stopped raised with what would be returned of
+    them (Inverted), without the line's checks."""
     done: dict[str, tuple[Retry, ...]] = {}
     checks: dict[str, WindowCheck] = {}
     failures: list[Failure] = []
     asked: dict[str, tuple[Retry, ...]] = dict.fromkeys(units, ())
     stage = "inverting the windows for Vs"
-    while asked:
+    halted = False
+    while asked and not halted:
         this_pass, asked = asked, {}
         finished = 0  # of this pass
         groups: dict[tuple[tuple[str, float], ...], list[str]] = {}
         for unit, retries in this_pass.items():
             groups.setdefault(tuple(sorted(merged(retries).items())), []).append(unit)
         for settings, group in groups.items():
-            outcomes = invert_line(
-                run_folder,
-                group,
-                *_with(prior, sampling, dict(settings)),
-                MODES,
-                workers,
-                on_window=_told(on_progress, stage, finished, len(this_pass)),
-                stop=stop,
-            )
+            try:
+                outcomes = invert_line(
+                    run_folder,
+                    group,
+                    *_with(prior, sampling, dict(settings)),
+                    MODES,
+                    workers,
+                    on_window=_told(on_progress, stage, finished, len(this_pass)),
+                    stop=stop,
+                )
+            except Stopped as stopped:
+                outcomes, halted = cast(tuple[InversionOutcome, ...], stopped.kept), True
             finished += len(group)
             for outcome in outcomes:
                 unit = outcome.unit
@@ -111,16 +124,22 @@ def invert_windows(
                 checks[unit], attempt = _checked(run_folder / unit, given, done[unit])
                 if attempt is not None:
                     asked[unit] = (*done[unit], attempt)
+            if halted:
+                break
         stage = "inverting again the windows the checks ask"
-    compared = [unit for unit, check in checks.items() if check.verdict != "refused"]
-    for unit, marks in check_line_models(run_folder, compared).items():
-        check = checks[unit]
-        checks[unit] = check.replace(
-            verdict=verdict_of((*check.marks, *marks)), marks=(*check.marks, *marks)
-        )
+    if not halted:
+        compared = [unit for unit, check in checks.items() if check.verdict != "refused"]
+        for unit, marks in check_line_models(run_folder, compared).items():
+            check = checks[unit]
+            checks[unit] = check.replace(
+                verdict=verdict_of((*check.marks, *marks)), marks=(*check.marks, *marks)
+            )
     choices = {unit: _choices(run_folder / unit, prior, given, done[unit]) for unit in checks}
     order = {unit: index for index, unit in enumerate(units)}
-    return choices, checks, tuple(sorted(failures, key=lambda failure: order[failure.where]))
+    inverted = choices, checks, tuple(sorted(failures, key=lambda failure: order[failure.where]))
+    if halted:
+        raise Stopped(inverted)
+    return inverted
 
 
 def covering_silex_model(run_folder: Path, cards: Iterable[SilexCard]) -> SilexCard | None:

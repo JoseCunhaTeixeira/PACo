@@ -30,13 +30,13 @@ from sigpipe.running.tasks import Stopped
 
 from paco import folders, logs, prompts, stopping
 from paco.assistant import asking, finishing, session
-from paco.assistant.questions import Answering, Asked, waiting_file
+from paco.assistant.questions import Answering, Asked, Question, waiting_file
 from paco.assistant.session import AssistantSession, PickFix
 from paco.assistant.settings import settings_schema
 from paco.assistant.steps import StepName
 from paco.folders import RunSummary, SoilsSummary
 from paco.guide import section
-from paco.jobs import JOBS, Job, Running, wait
+from paco.jobs import JOBS, Busy, Job, Running, wait
 from paco.settings import Settings, get_settings
 
 # The jobs draw the line's figures in this process, from their threads: never a GUI backend.
@@ -57,12 +57,12 @@ RunId = Annotated[str, Field(description="A run's id, as runs gives it.")]
 # else where it stands.
 type Outcome = RunSummary | SoilsSummary | Asked | Running
 # The tools that ask the user, each answering a question (Asked) that ends the chat's turn.
-ASKING_TOOLS = frozenset({"start", "keep", "ask_again", "give", "fix_picks"})
+ASKING_TOOLS = frozenset({"start", "keep", "ask_again", "give", "fix_picks", "invert"})
 # Each conversation's line, by the id the chat's calls carry (their meta's "conversation"; a client
 # without one, ""): its profile and its session's id.
 LINES: dict[str, tuple[str, str]] = {}
 # Why a turn answering a question its line no longer waits on changes nothing (another chat on the
-# line, or a page that showed an earlier question).
+# line, or a page that showed an earlier question): said with that question, shown again.
 STALE_ANSWER = "That choice was made on an earlier question: choose again on the question shown."
 
 
@@ -214,22 +214,45 @@ def start(
                 )
     elif mode not in modes:
         raise ValueError(f"Profile '{profile}' runs in {', '.join(modes)}, not in {mode}.")
-    started = session.start(profile, mode, configured.processing_dir, afresh=afresh)
-    LINES[_conversation(ctx)] = (profile, started.id)
+    conversation = _conversation(ctx)
+    taken = LINES.get(conversation)
+    resumed = None if afresh else session.unfinished(profile, mode, configured.processing_dir)
+    # The settings checked before anything is made: one refused leaves the conversation on the
+    # line it had, and the line's sessions as they were.
+    asking.give_line(
+        resumed if resumed is not None else AssistantSession(id="", profile=profile, mode=mode),
+        settings or {},
+        (),
+        line_profile.receiver_spacing_m,
+    )
+    started = (
+        resumed if resumed is not None else session.new(profile, mode, configured.processing_dir)
+    )
+    LINES[conversation] = (profile, started.id)
 
     def begin(line: AssistantSession, line_profile: Profile) -> AssistantSession:
-        if afresh:
-            line = session.end_replaced(line, configured.processing_dir)
-        return asking.give_line(line, settings or {}, (), line_profile.receiver_spacing_m)
+        given = asking.give_line(line, settings or {}, (), line_profile.receiver_spacing_m)
+        return session.end_replaced(given, configured.processing_dir) if afresh else given
 
-    # A session that asked before resumes: said first.
-    return _asking(
-        ctx,
-        begin,
-        cleaning=True,
-        said_first=RESUMED if started.question_count else "",
-        taking_up=True,
-    )
+    try:
+        # A session that asked before resumes: said first.
+        return _asking(
+            ctx,
+            begin,
+            cleaning=True,
+            said_first=RESUMED if started.question_count else "",
+            taking_up=True,
+        )
+    except Busy:
+        # Refused, a job going: the conversation back on the line it had, and a session made for
+        # this start gone, so that a plain start resumes the one it would have.
+        if taken is None:
+            LINES.pop(conversation, None)
+        else:
+            LINES[conversation] = taken
+        if resumed is None:
+            session.discard(started, configured.processing_dir)
+        raise
 
 
 @server.tool(annotations=ADDS)
@@ -348,22 +371,20 @@ def invert(
     job = Job(f"the inversion of profile {line.profile}'s line")
     job.begin(run_folder.name, run_folder)
 
-    def work() -> RunSummary:
+    def work() -> RunSummary | Asked:
         current = session.load(line.profile, line.id, configured.processing_dir)
-        _check_answered(current, answering)
-        try:
-            ended = finishing.invert(
-                current,
-                configured.processing_dir,
-                left_out_m,
-                workers=configured.workers,
-                stop=job.stop,
-                on_progress=job.tell,
-            )
-        except Stopped:
-            pass  # the windows inverted kept: the session goes on
-        else:
-            session.save(ended, configured.processing_dir)
+        if (waiting := _stale(current, answering)) is not None:
+            return waiting
+        # Stopped, the windows inverted kept: the session goes on.
+        ended = finishing.invert(
+            current,
+            configured.processing_dir,
+            left_out_m,
+            workers=configured.workers,
+            stop=job.stop,
+            on_progress=job.tell,
+        )
+        session.save(ended, configured.processing_dir)
         return folders.run_summary(run_folder)
 
     JOBS.start(job, work)
@@ -384,10 +405,17 @@ def _answering(ctx: Context) -> Answering | None:
     return None if found is None else Answering.model_validate(found)
 
 
-def _check_answered(line: AssistantSession, answering: Answering | None) -> None:
-    """ValueError (STALE_ANSWER) for an answer to a question other than the one `line` waits on."""
-    if answering is not None and answering.question != waiting_file(line):
+def _stale(line: AssistantSession, answering: Answering | None) -> Asked | None:
+    """For an answer to a question other than the one `line` waits on, that question asked again,
+    said with STALE_ANSWER (ValueError where it waits on none); None for an answer to it, or a
+    turn answering none."""
+    if answering is None or answering.question == waiting_file(line):
+        return None
+    if not line.question_count:
         raise ValueError(STALE_ANSWER)
+    question = Question.load(get_settings().processing_dir / waiting_file(line))
+    said = asking.question_said(question, line.fixes)
+    return Asked(question=waiting_file(line), said=f"{STALE_ANSWER} {said}")
 
 
 def _same_windows(xmids_m: Sequence[float], others_m: Sequence[float]) -> bool:
@@ -433,9 +461,9 @@ def _asking(
     user's own `values` where given, the cleaning said first where `cleaning`), `said_first`
     said before all, in a job: waited for, the question once asked, else where it stands. The
     change is made in the job, so that a job going refuses it (Busy) before it changes anything,
-    and so does a turn answering a question the session no longer waits on (STALE_ANSWER), unless
-    `taking_up` (start: a line taken up, resumed or anew, answers no question); a question refused
-    or stopped leaves the session as it was."""
+    and a turn answering a question the session no longer waits on changes nothing, that question
+    shown again (_stale), unless `taking_up` (start: a line taken up, resumed or anew, answers no
+    question); a question refused or stopped leaves the session as it was."""
     configured = get_settings()
     line = _session(ctx)
     answering = None if taking_up else _answering(ctx)
@@ -448,7 +476,8 @@ def _asking(
 
     def work() -> Asked:
         current = session.load(line.profile, line.id, configured.processing_dir)
-        _check_answered(current, answering)
+        if (waiting := _stale(current, answering)) is not None:
+            return waiting
         changed = change(current, line_profile)
         session.save(changed, configured.processing_dir)
         try:
@@ -477,8 +506,8 @@ def _waited(job: Job, ctx: Context) -> Outcome:
     """`job` waited for (paco.jobs.wait), its windows reported to the caller as they finish, the
     stop of the answer this call runs in stopping it: its outcome once it ended (its work's), else
     where it stands. Its error raised: a ValueError (a setting, the line's check, a Silex model
-    refused) said to the model; a line's run stopped said with the windows it keeps, else that
-    nothing was kept."""
+    refused) said to the model; a line's run or an inversion stopped said with the windows it
+    keeps, else that nothing was kept."""
 
     told = itertools.count(1)  # MCP's progress grows with each notification
 
@@ -496,6 +525,11 @@ def _waited(job: Job, ctx: Context) -> Outcome:
             raise ToolError(
                 f"{job.what.capitalize()} stopped: run {kept.run_id} keeps the {finished} windows "
                 "that had finished; the line is computed anew when asked again."
+            )
+        if isinstance(kept, finishing.StoppedInversion) and kept.windows:
+            raise ToolError(
+                f"{job.what.capitalize()} stopped: run {job.run_id} keeps the {len(kept.windows)} "
+                "windows inverted, each checked; invert again to invert them all."
             )
         raise ToolError(f"{job.what.capitalize()} stopped before any window finished: none kept.")
     if job.error is not None:

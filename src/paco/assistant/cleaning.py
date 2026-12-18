@@ -434,11 +434,14 @@ SIGNAL = SignalThresholds()
 class Settled(Model):
     """The line's records once G1 settled them: what the windows leave out (`exclusions`), G1's
     latest result on each record it judged and on the line (`results`: by file name, LINE's
-    last), and the usable band of each record it kept (`usable_bands_hz`, by file name: None where
-    it has none)."""
+    last), the traces its judgements of each record left out (`traces_by_flag`: by file name, by
+    the flag that left them out, which a record judged again without them raises no more), and
+    the usable band of each record it kept (`usable_bands_hz`, by file name: None where it has
+    none)."""
 
     exclusions: Exclusions
     results: dict[str, GateResult]
+    traces_by_flag: dict[str, dict[str, tuple[int, ...]]] = Field(default_factory=dict)
     usable_bands_hz: dict[str, tuple[float, float] | None]
 
 
@@ -486,16 +489,9 @@ def left_out_of(cleaned: Cleaned, profile: Profile) -> LeftOut:
         if name not in failed
     }
     traces = {
-        name: counts
-        for name, result in results.items()
-        if name != LINE and name not in left_out
-        if (
-            counts := {
-                flag.name: len(flag.action.traces)
-                for flag in result.flags
-                if isinstance(flag.action, ExcludeTraces)
-            }
-        )
+        name: {flag: len(left) for flag, left in by_flag.items()}
+        for name, by_flag in cleaned.settled.traces_by_flag.items()
+        if name not in left_out
     }
     receivers = sorted(
         {
@@ -564,6 +560,7 @@ def settle_records(
     left_out = exclusions or Exclusions()
     # Each record's latest result: a record G1 left out keeps the one that left it out.
     results: dict[str, GateResult] = {}
+    traces_by_flag: dict[str, dict[str, tuple[int, ...]]] = {}
     while True:
         judged: dict[str, GateResult] = {}
         for outcome in measured:
@@ -607,6 +604,8 @@ def settle_records(
             for flag in result.flags:
                 if isinstance(flag.action, ExcludeTraces):
                     left_out = left_out.with_traces(name, flag.action.traces)
+                    by_flag = traces_by_flag.setdefault(name, {})
+                    by_flag[flag.name] = (*by_flag.get(flag.name, ()), *flag.action.traces)
                 elif isinstance(flag.action, ExcludeRecord):
                     left_out = left_out.with_record(name)
         if left_out == before:
@@ -620,6 +619,7 @@ def settle_records(
     return Settled(
         exclusions=left_out,
         results={**results, LINE: line},
+        traces_by_flag=traces_by_flag,
         usable_bands_hz={name: results[name].kept.band_hz for name in kept},
     )
 

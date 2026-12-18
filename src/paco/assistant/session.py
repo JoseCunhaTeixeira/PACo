@@ -88,13 +88,22 @@ def session_name(session: AssistantSession) -> str:
 def start(
     profile: str, mode: ProcessingMode, processing_folder: Path, *, afresh: bool = False
 ) -> AssistantSession:
-    """The latest session of `profile` in `mode` not ended, unless `afresh`; else a new one, saved
-    in a folder of its own (those it replaces end with end_replaced)."""
+    """The latest session of `profile` in `mode` not ended (unfinished), unless `afresh`; else a
+    new one (new; those it replaces end with end_replaced)."""
+    resumed = None if afresh else unfinished(profile, mode, processing_folder)
+    return resumed if resumed is not None else new(profile, mode, processing_folder)
+
+
+def unfinished(
+    profile: str, mode: ProcessingMode, processing_folder: Path
+) -> AssistantSession | None:
+    """The latest session of `profile` in `mode` not ended; None without one."""
+    return next(_unended(profile, mode, processing_folder), None)
+
+
+def new(profile: str, mode: ProcessingMode, processing_folder: Path) -> AssistantSession:
+    """A new session of `profile` in `mode`, saved in a folder of its own."""
     folder = sessions_folder(profile, processing_folder)
-    if not afresh:
-        latest = next(_unended(profile, mode, processing_folder), None)
-        if latest is not None:
-            return latest
     while True:
         session_id = str(max(map(int, _session_ids(folder)), default=0) + 1)
         try:
@@ -105,6 +114,11 @@ def start(
     session = AssistantSession(id=session_id, profile=profile, mode=mode)
     save(session, processing_folder)
     return session
+
+
+def discard(session: AssistantSession, processing_folder: Path) -> None:
+    """`session`, made for a start refused before it asked anything: its folder removed."""
+    shutil.rmtree(session_folder(session, processing_folder), ignore_errors=True)
 
 
 def end_replaced(session: AssistantSession, processing_folder: Path) -> AssistantSession:

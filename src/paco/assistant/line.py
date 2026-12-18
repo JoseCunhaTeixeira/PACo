@@ -41,6 +41,8 @@ MIN_FREQUENCY_SETTING = "DispersionPhaseShift.min_frequency_hz"
 MAX_FREQUENCY_SETTING = "DispersionPhaseShift.max_frequency_hz"
 MIN_VELOCITY_SETTING = "DispersionPhaseShift.min_velocity_m_per_s"
 MAX_VELOCITY_SETTING = "DispersionPhaseShift.max_velocity_m_per_s"
+# The velocity grid's edges, which raise_grids moves unless the user gave them.
+GRID_EDGES = frozenset({MIN_VELOCITY_SETTING, MAX_VELOCITY_SETTING})
 
 
 def ladder(line_receiver_count: int) -> tuple[int, ...]:

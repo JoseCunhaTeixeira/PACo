@@ -37,6 +37,7 @@ from paco.assistant.asking import question_said
 from paco.assistant.checks.retries import Judgement
 from paco.assistant.finishing import (
     INVERTED_BY_HAND,
+    StoppedInversion,
     compute_line,
     fix_picks,
     invert,
@@ -136,6 +137,34 @@ def test_the_line_record_starts_with_the_sessions_history(
     assert why["windowing.receiver_count"] == f"Window length: {KEPT_LENGTH}"
 
 
+def test_the_line_s_history_says_its_failed_windows(
+    computed: tuple[Path, AssistantSession],
+    lines: Lines,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    processing_folder, run_folder, session = _copy(computed, tmp_path)
+    # The line's run with a window failed, as its runner leaves one.
+    manifest = RunManifest.load(run_folder / "run.json")
+    failed, *others = manifest.windows
+    failed = failed.replace(status="failed", error="NoSegmentSelected: none kept.")
+    manifest.replace(windows=(failed, *others)).save(run_folder / "run.json")
+
+    def ran(*_: object, **__: object) -> Path:
+        return run_folder  # the run as its runner left it
+
+    monkeypatch.setattr(finishing, "run_chosen", ran)
+    _, profile, profile_folder = lines["active"]
+
+    computed_again = compute_line(
+        session, profile, profile_folder, processing_folder, workers=WORKERS
+    )
+
+    assert computed_again.run == run_folder.name
+    (said,) = [event.said for event in _record(run_folder).history if event.kind == "line"]
+    assert said.endswith(f"{len(manifest.windows)} windows, 1 failed.")
+
+
 def test_the_picks_question_shows_every_window(
     computed: tuple[Path, AssistantSession], tmp_path: Path
 ) -> None:
@@ -171,6 +200,8 @@ def test_a_window_that_failed_says_why_at_the_picks(
     errors = dict(zip(question.places_m, row.errors, strict=True))
     assert errors.pop(failed.xmid_m) == why
     assert set(errors.values()) == {None}
+    # Said with the picks, as a set says it.
+    assert f"1 of {len(row.errors)} windows failed: {why}" in question_said(question)
 
 
 def test_the_picks_say_in_how_many_windows_mode_0_is_picked(
@@ -618,12 +649,47 @@ def test_a_stopped_reinversion_keeps_the_windows_finished(
 
     monkeypatch.setattr(inversion, "judge_model", judged)
 
-    with pytest.raises(Stopped):
+    with pytest.raises(Stopped) as stopped:
         invert(session, processing_folder, workers=WORKERS, stop=stop)
 
-    # Each window's first inversion kept, the record as it was: nothing said of the inversion.
-    assert any(load_result(run_folder / folder) is not None for _, folder in _picked(run_folder))
-    assert read_assistant_record(run_folder) == before
+    # Each window's first inversion kept, and recorded with its check: the record's inversion
+    # said stopped, its windows those first inverted.
+    inverted = {
+        folder for _, folder in _picked(run_folder) if load_result(run_folder / folder) is not None
+    }
+    record = _record(run_folder)
+    assert isinstance(stopped.value.kept, StoppedInversion)
+    assert inverted and set(stopped.value.kept.windows) == set(record.models) == inverted
+    assert before is not None and record.history[: len(before.history)] == before.history
+    assert "stopped" in record.history[-1].said
+
+
+def test_a_stopped_inversion_records_the_windows_it_inverted(
+    computed: tuple[Path, AssistantSession], tmp_path: Path
+) -> None:
+    processing_folder, run_folder, session = _copy(computed, tmp_path)
+    inverted = _picked(run_folder)[:3]
+    stop = threading.Event()
+
+    # Stopped as the first window ends.
+    with pytest.raises(Stopped) as stopped:
+        invert(
+            session,
+            processing_folder,
+            _all_but(run_folder, inverted),
+            workers=WORKERS,
+            stop=stop,
+            on_progress=lambda _: stop.set(),
+        )
+
+    # The windows it inverted said, each checked as PACo's, not the user's.
+    assert isinstance(stopped.value.kept, StoppedInversion)
+    kept = stopped.value.kept.windows
+    assert kept and set(kept) <= {folder for _, folder in inverted}
+    record = _record(run_folder)
+    assert set(record.models) == set(kept)
+    assert standing_models(run_folder, record) == {folder: record.models[folder] for folder in kept}
+    assert "stopped" in record.history[-1].said
 
 
 def test_a_refused_model_is_left_out_of_the_lines_section(

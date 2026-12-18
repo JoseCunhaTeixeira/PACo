@@ -31,6 +31,7 @@ from sigpipe.running.tasks import check
 from paco.assistant.choices import MIN_PLACE_COUNT
 from paco.assistant.cleaning import Cleaned, LeftOut, clean_records, left_out_of
 from paco.assistant.imaging import image_windows
+from paco.assistant.line import GRID_EDGES
 from paco.assistant.line_run import Clean, OnProgress, Prepared, line_trigger_s, prepare_records
 from paco.assistant.steps import STEP_TITLES, LineFacts, Row, StepName
 
@@ -261,7 +262,7 @@ def _made(
             if window is None:
                 row_keys.append(None)
                 continue
-            key = _picture_key(prepared, window)
+            key = _picture_key(prepared, window, row_given)
             row_keys.append(key)
             if _picture(folder, key) is None:
                 to_make[key] = window
@@ -421,14 +422,17 @@ def _image(
         shutil.rmtree(windows_folder, ignore_errors=True)
 
 
-def _picture_key(prepared: Prepared, window: Window) -> str:
+def _picture_key(prepared: Prepared, window: Window, given: Collection[str]) -> str:
     """The key of `window`'s picture with `prepared`'s processing, on its records (their key, its
-    records' folder's name) without what their exclusions leave out."""
+    records' folder's name) without what their exclusions leave out, the grid's edges of the
+    settings `given` never raised (raise_grids; none given, a key as before they counted)."""
+    edges = sorted(set(given) & GRID_EDGES)
     return _key(
         prepared.processing.model_dump(mode="json"),
         window.xmid_m,
         prepared.folder.name,
         prepared.exclusions.model_dump(mode="json"),
+        *([edges] if edges else []),
     )
 
 

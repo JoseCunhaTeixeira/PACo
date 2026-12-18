@@ -154,16 +154,18 @@ def with_settings(mode: ProcessingMode, settings: Mapping[str, object]) -> LineS
     """The processing the assistant starts a line in `mode` from (start_of) and the inversion's
     prior and sampling (PRIOR and SAMPLING), with `settings` ("<holder>.<field>": value) for the
     whole line, each value checked by sigpipe's model of its holder; a step PAC's pages add
-    inserted where they insert it (_inserted). ValueError, a line a problem: an unknown holder or
-    field, a step of another kind than the preset's (its steps are fixed), a value sigpipe refuses,
-    a new step missing a required field."""
+    inserted where they insert it (_inserted). ValueError, a line a problem: a setting the
+    assistant fixes (FIXED), an unknown holder or field, a step of another kind than the preset's
+    (its steps are fixed), a value sigpipe refuses, a new step missing a required field."""
     processing, prior, sampling = start_of(mode), PRIOR, SAMPLING
     holders = _holders(mode)
     problems: list[str] = []
     fields: dict[str, dict[str, object]] = {}
     for name, value in settings.items():
         holder, _, field = name.partition(".")
-        if name in KIND_CHOICES:
+        if name in FIXED:
+            problems.append(f"{name}: fixed by the assistant, which picks Rayleigh waves.")
+        elif name in KIND_CHOICES:
             try:
                 processing = _with_kind(processing, name, value, mode)
             except ValueError as problem:

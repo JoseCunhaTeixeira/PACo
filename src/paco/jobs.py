@@ -96,9 +96,14 @@ class Jobs:
         with self._lock:
             going = self.last
             if going is not None and not going.done.is_set():
+                follow = (
+                    "It has no run to follow: wait for it to end, or stop it where it was asked."
+                    if going.run_id is None
+                    else "Follow it with run_status or stop it with stop_run."
+                )
                 raise Busy(
                     f"PACo runs one job at a time, and {going.what} is going{_standing(going)}. "
-                    "Follow it with run_status or stop it with stop_run."
+                    + follow
                 )
             self.last = job
         context = contextvars.copy_context()

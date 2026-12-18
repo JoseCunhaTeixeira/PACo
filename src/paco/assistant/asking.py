@@ -381,7 +381,7 @@ def trigger_said(trigger_s: float) -> str:
 def question_said(question: Question, fixes: Sequence[PickFix] = ()) -> str:
     """A question in a line: its step and what it shows; at the picks, in how many windows mode 0
     is picked, how many the checks refused and picked again, how many windows the stretches
-    `fixes` cut picked again, and the windows left out."""
+    `fixes` cut picked again, and the windows left out; how many windows failed, and why."""
     head = f"{question.title}, step {question.step_number} of {question.step_count}"
     if question.kind == "set":
         said = f"{head}: {len(question.rows)} rows at {len(question.places_m)} places."
@@ -408,12 +408,13 @@ def question_said(question: Question, fixes: Sequence[PickFix] = ()) -> str:
             said.append(f"{count} picked again below {fix.max_frequency_hz:g} Hz")
     if question.left_out_m:
         said.append(f"left out: {_listed([f'{xmid_m:g} m' for xmid_m in question.left_out_m])}")
-    return f"{head}: {'; '.join(said)}."
+    said_all = f"{head}: {'; '.join(said)}."
+    return f"{said_all} {failed}" if (failed := _failures_said(question.rows)) else said_all
 
 
 def _failures_said(rows: Sequence[SetRow]) -> str:
-    """How many of a set's windows (`rows`' places holding a picture or an error) failed, and the
-    first reason: "1 of 4 windows failed: <why>."; "" where none did."""
+    """How many of a question's windows (`rows`' places holding a picture or an error) failed,
+    and the first reason: "1 of 4 windows failed: <why>."; "" where none did."""
     failed = [error for row in rows for error in row.errors if error is not None]
     if not failed:
         return ""

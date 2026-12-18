@@ -13,18 +13,26 @@ import threading
 from collections.abc import Callable, Collection, Generator, Iterable, Mapping, Sequence
 from functools import partial
 from pathlib import Path
+from typing import cast
 
 from sigpipe.applications.line.folder import XMID_MARGIN_M, computing, load_image
-from sigpipe.applications.line.inversion import RESULT_FILE, is_inverted, save_section_left_out
+from sigpipe.applications.line.inversion import (
+    RESULT_FILE,
+    is_inverted,
+    load_section_left_out,
+    save_section_left_out,
+)
 from sigpipe.applications.line.manifest import MANIFEST_FILE, RunManifest, WindowOutcome
 from sigpipe.applications.line.picking import CURVES_FILE, load_curves
 from sigpipe.applications.line.products import save_line, save_line_figures
 from sigpipe.objects.acquisition.profile import Profile
 from sigpipe.objects.dispersion.picking import Picking
+from sigpipe.objects.model import Model
+from sigpipe.running.tasks import Stopped
 
 from paco.assistant.checks.curves import check_window
 from paco.assistant.checks.line import check_line_curves
-from paco.assistant.inversion import invert_windows
+from paco.assistant.inversion import Inverted, invert_windows
 from paco.assistant.line import PICKING
 from paco.assistant.line_run import OnProgress, run_chosen
 from paco.assistant.picking import each_window, pick_window
@@ -32,6 +40,7 @@ from paco.assistant.questions import Question, WindowState, given_view, kept_vie
 from paco.assistant.record import (
     AssistantRun,
     Choice,
+    Failure,
     Mark,
     Origin,
     WindowCheck,
@@ -59,6 +68,14 @@ from paco.assistant.sets import (
 )
 from paco.assistant.settings import with_settings
 from paco.assistant.steps import STEP_TITLES, STEPS
+
+
+class StoppedInversion(Model):
+    """What a stopped inversion kept: the windows it inverted (`windows`, by folder), each
+    recorded with its check."""
+
+    windows: tuple[str, ...]
+
 
 # A typed fix's band, the user's: no check's re-pick changes it.
 BAND = frozenset({"min_frequency_hz", "max_frequency_hz"})
@@ -119,7 +136,10 @@ def compute_line(
         checks = check_line_curves(run_folder, checks, (), frozenset(), workers, stop)
         if any(check.retries for check in checks.values()):
             save_line_figures(run_folder, save_line(run_folder))
-    computed = f"The line computed: run {run_folder.name}, {len(windows)} windows."
+    failed = sum(window.status == "failed" for window in windows)
+    computed = f"The line computed: run {run_folder.name}, {len(windows)} windows" + (
+        f", {failed} failed." if failed else "."
+    )
     record = AssistantRun(
         settings=line_settings(session),
         curves=checks,
@@ -388,7 +408,8 @@ def invert(
     run keeps its own; an ended session is never asked again). The run held meanwhile
     (computing). ValueError for a window left out that the run has not (the nearest
     named), nothing left to invert, a run being computed or in use on PAC's pages; once `stop` is
-    set, Stopped, the windows inverted kept and the session not ended."""
+    set, Stopped with the windows inverted (StoppedInversion), each kept and recorded with its
+    check (_record_stopped), the session not ended."""
     run_folder = line_run_folder(session, processing_folder)
     windows = _windows(run_folder)
     standing = standing_checks(run_folder, read_assistant_record(run_folder))
@@ -419,16 +440,21 @@ def invert(
     settings = with_settings(session.mode, settings_of(session))
     with _held(run_folder):
         try:
-            choices, models, failures = invert_windows(
-                run_folder,
-                units,
-                workers,
-                stop,
-                settings.prior,
-                settings.sampling,
-                frozenset(session.given),
-                on_progress=on_progress,
-            )
+            try:
+                choices, models, failures = invert_windows(
+                    run_folder,
+                    units,
+                    workers,
+                    stop,
+                    settings.prior,
+                    settings.sampling,
+                    frozenset(session.given),
+                    on_progress=on_progress,
+                )
+            except Stopped as stopped:
+                inverted = cast(Inverted, stopped.kept)
+                _record_stopped(run_folder, len(units), *inverted)
+                raise Stopped(StoppedInversion(windows=tuple(inverted[1]))) from None
             refused = [unit for unit, check in models.items() if check.verdict == "refused"]
             save_section_left_out(run_folder, refused)
         finally:
@@ -451,6 +477,31 @@ def invert(
     )
     shutil.rmtree(session_folder(session, processing_folder) / RECORDS_FOLDER, ignore_errors=True)
     return session.replace(left_out_m=tuple(left), ended=True)
+
+
+def _record_stopped(
+    run_folder: Path,
+    unit_count: int,
+    choices: Mapping[str, tuple[Choice, ...]],
+    models: Mapping[str, WindowCheck],
+    failures: Sequence[Failure],
+) -> None:
+    """An inversion of `unit_count` windows of `run_folder` stopped, said in its record with the
+    windows it inverted before (their `choices`, their `models`' checks and digests, the
+    `failures`) over those the record held, the refused left out of the line's section."""
+    record = read_assistant_record(run_folder) or AssistantRun()
+    refused = {unit for unit, check in models.items() if check.verdict == "refused"}
+    save_section_left_out(run_folder, load_section_left_out(run_folder) | refused)
+    ended = {*models, *(failure.where for failure in failures)}
+    said = f"The inversion stopped: {len(models)} of {unit_count} windows inverted. "
+    update_assistant_record(
+        run_folder,
+        event_now("inversion", said + _said(models, "models", "inverted again"), "paco"),
+        windows={**record.windows, **choices},
+        models={**record.models, **models},
+        model_digests={**record.model_digests, **_digests(run_folder, models, RESULT_FILE)},
+        failures=(*(one for one in record.failures if one.where not in ended), *failures),
+    )
 
 
 def line_run_folder(session: AssistantSession, processing_folder: Path) -> Path:

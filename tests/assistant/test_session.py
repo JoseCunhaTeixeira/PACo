@@ -130,6 +130,12 @@ def test_an_unknown_setting_is_refused(tmp_path: Path) -> None:
         give(_session(tmp_path), {"Mutee.min_velocity_m_per_s": 80.0})
 
 
+def test_a_setting_the_assistant_fixes_is_refused(tmp_path: Path) -> None:
+    # The waves it picks are Rayleigh waves, PAC's: not a setting to give.
+    with pytest.raises(ValueError, match=r"DispersionPhaseShift\.wave_type"):
+        give(_session(tmp_path), {"DispersionPhaseShift.wave_type": "love"})
+
+
 def test_a_question_file_holds_the_set(tmp_path: Path) -> None:
     session = _session(tmp_path)
     image_set = ImageSet(step="window_length", places_m=(4.0, 42.0), rows=())

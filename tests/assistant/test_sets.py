@@ -2,7 +2,7 @@
 the images with their extents, a row's window that does not fit a place left empty, nothing made
 twice (the records of each records' processing, the pictures)."""
 
-from collections.abc import Callable, Mapping, Sequence
+from collections.abc import Callable, Collection, Mapping, Sequence
 from itertools import pairwise
 from pathlib import Path
 
@@ -15,6 +15,7 @@ from sigpipe.io.profile_folder import read_profile
 from sigpipe.objects.acquisition.profile import Profile
 from sigpipe.objects.dispersion.dispersion import DispersionImage
 
+from paco.assistant.line import MAX_VELOCITY_SETTING
 from paco.assistant.sets import (
     MAX_PICTURE_PX,
     PICTURES_FOLDER,
@@ -51,10 +52,12 @@ def _set(
     kept: Mapping[str, object] | None = None,
     told: list[str] | None = None,
     fallbacks: Sequence[Row] = (),
+    given: Collection[str] = (),
 ) -> ImageSet:
     """The set of `step`'s rows `row_indices` on `line` (its profile and folder), at `place_count`
     places for the longest of them (the kept length where they set none), its progress told into
-    `told`, its segment selection lowered to `fallbacks` where it keeps no segment."""
+    `told`, its segment selection lowered to `fallbacks` where it keeps no segment, the settings
+    `given` the user's."""
     profile, profile_folder = line
     kept = kept or {}
     facts = line_facts(profile, profile_folder, mode)
@@ -73,6 +76,7 @@ def _set(
         workers=WORKERS,
         on_progress=None if told is None else told.append,
         selection_fallbacks=fallbacks,
+        given=given,
     )
 
 
@@ -255,6 +259,25 @@ def test_a_picture_made_before_is_not_made_again(lines: Lines, tmp_path: Path) -
     assert {
         path: path.stat().st_mtime_ns for path in (tmp_path / PICTURES_FOLDER).iterdir()
     } == made
+
+
+def test_a_picture_made_with_a_grid_edge_given_is_its_own(lines: Lines, tmp_path: Path) -> None:
+    told: list[str] = []
+    _set(tmp_path, _stored(lines), "window_length", slice(0, 1), 2)
+
+    # The highest velocity given, the value the line starts from: the same processing, but an
+    # edge PACo no longer raises, so another picture.
+    _set(
+        tmp_path,
+        _stored(lines),
+        "window_length",
+        slice(0, 1),
+        2,
+        told=told,
+        given={MAX_VELOCITY_SETTING},
+    )
+
+    assert _imaged(told)
 
 
 def test_a_mute_set_processes_each_mute_s_records_once(lines: Lines, tmp_path: Path) -> None:

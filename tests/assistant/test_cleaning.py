@@ -1,19 +1,23 @@
 """The records' cleaning, G1's rule: each flag raised by a report built to raise it, the action and
 verdict it gives; each record measured within the line's reach."""
 
+import shutil
 from pathlib import Path
 
 import numpy as np
+import obspy
 from assistant_lines import WORKERS, Lines
 from sigpipe.applications.line.measuring import measured_reach_m, record_reports
 from sigpipe.applications.line.processing import ProcessingMode
 from sigpipe.applications.line.runner import preprocess_records
+from sigpipe.io.profile_folder import read_profile
 from sigpipe.objects.acquisition.acquisition import LinearAcquisition
 from sigpipe.objects.coordinate import Coordinate
 from sigpipe.objects.measures.report import DirectWave, SignalReport, number_text
 from sigpipe.objects.records.stream import Stream
 
 from paco.assistant.cleaning import (
+    Cleaned,
     ExcludeRecord,
     ExcludeTraces,
     Flag,
@@ -21,6 +25,7 @@ from paco.assistant.cleaning import (
     Override,
     SignalThresholds,
     judge_signal,
+    left_out_of,
     settle_records,
 )
 from paco.presets import preset
@@ -130,3 +135,24 @@ def test_g1_measures_each_record_within_the_lines_reach(lines: Lines, tmp_path: 
     snr = next(one for one in settled.results[first.name].measures if one.name == "snr_db")
     assert snr.over is not None
     assert f"within {number_text(reach_m)} m of the source" in snr.over
+
+
+def test_the_traces_g1_left_out_are_said_once_it_judged_their_record_again(
+    lines: Lines, tmp_path: Path
+) -> None:
+    # A trace of a record dead in its file: left out, then the record judged again without it.
+    folder = tmp_path / "line"
+    shutil.copytree(lines["active"][2], folder)
+    raw = obspy.read(str(folder / "5.mseed"))
+    raw[10].data[:] = 0
+    raw.write(str(folder / "5.mseed"), format="MSEED")
+    profile = read_profile(folder)
+    processing = preset(ProcessingMode.ACTIVE)
+    records = preprocess_records(processing, profile, folder, tmp_path / "run", WORKERS)
+    reach_m = 44.0  # within the shots' reach, as a line measures it
+
+    settled = settle_records(tmp_path / "run", processing, profile, records, reach_m=reach_m)
+
+    assert settled.exclusions.traces["5.mseed"] == (10,)
+    cleaned = Cleaned(records=records, settled=settled, reach_m=reach_m)
+    assert left_out_of(cleaned, profile).traces["5.mseed"] == {"dead_traces": 1}
