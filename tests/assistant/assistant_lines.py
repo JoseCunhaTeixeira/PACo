@@ -1,14 +1,20 @@
 """What the assistant's tests share (conftest's `lines` reads the stored lines' copies,
 `made_lines`): the lines' type, their receivers' count, the cores a run takes, the inversions'
 sampling, the window length the computed line keeps, and a model's report edited to hold what
-the checks find (passing, then with_bounds)."""
+the checks find (passing, then with_bounds), and the preset's segment selection set
+(selection_at)."""
 
 from pathlib import Path
 
+import pytest
+from sigpipe.applications.line.processing import LineProcessing, ProcessingMode
 from sigpipe.objects.acquisition.profile import Profile
 from sigpipe.objects.inversion.inversion import Sampling
 from sigpipe.objects.measures.report import BoundFraction, ModelReport
+from sigpipe.pipelines.steps.records import SelectionFK
 
+from paco.assistant import settings
+from paco.presets import preset
 from paco.synthetic.truth import LineTruth
 
 # Each line's truth, its profile and its folder, by name.
@@ -20,6 +26,21 @@ RECEIVER_COUNT, WORKERS = 24, 2
 SHORT_SAMPLING = Sampling(iteration_count=1_500, chain_count=2)
 # The window length kept on the computed line (conftest's `computed`), its row's label.
 KEPT_LENGTH = "9 receivers"
+
+
+def selection_at(monkeypatch: pytest.MonkeyPatch, threshold: float) -> None:
+    """The preset's segment selection at `threshold` where with_settings reads it: a threshold
+    kept beside Off is refused ("SelectionFK: the line's processing has no such step")."""
+
+    def preset_at(mode: ProcessingMode) -> LineProcessing:
+        processing = preset(mode)
+        steps = tuple(
+            step.replace(threshold=threshold) if isinstance(step, SelectionFK) else step
+            for step in processing.windows.steps
+        )
+        return processing.replace(windows=processing.windows.replace(steps=steps))
+
+    monkeypatch.setattr(settings, "preset", preset_at)
 
 
 def passing(report: ModelReport) -> ModelReport:

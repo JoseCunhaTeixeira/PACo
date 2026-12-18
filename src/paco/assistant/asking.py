@@ -12,6 +12,7 @@ from pathlib import Path
 from sigpipe.applications.line.processing import LineProcessing
 from sigpipe.objects.acquisition.profile import Profile
 from sigpipe.objects.coordinate import POSITION_MARGIN_M
+from sigpipe.pipelines.steps.records import SelectionFK
 
 from paco.assistant.choices import MIN_PLACE_COUNT
 from paco.assistant.cleaning import LeftOut
@@ -39,9 +40,10 @@ from paco.assistant.session import (
     set_places,
     settings_of,
 )
-from paco.assistant.sets import SetRow, make_set
-from paco.assistant.settings import INVERSION_HOLDERS, in_receivers
+from paco.assistant.sets import Lowered, SetRow, make_set, window_count
+from paco.assistant.settings import INVERSION_HOLDERS, in_receivers, with_settings
 from paco.assistant.steps import (
+    SELECTION_THRESHOLD_SETTING,
     STEP_TITLES,
     STEPS,
     LineFacts,
@@ -54,6 +56,8 @@ from paco.assistant.steps import (
     step_of,
 )
 
+# How far two segment selection thresholds may differ and be the same.
+THRESHOLD_MARGIN = 1e-9
 # Why the cleaning leaves a record or traces out, in a few words, by G1's flag.
 WHY: Mapping[str, str] = {
     "record_too_short": "too short for a noise window",
@@ -110,6 +114,7 @@ def next_question(
             workers=workers,
             given=set(settings_of(session)),
             kept_records=session.records_kept,
+            selection_fallbacks=selection_fallbacks(session, step, line),
             stop=stop,
             on_progress=on_progress,
         )
@@ -151,6 +156,7 @@ def next_question(
         trigger_said(trigger_s) if cleaning and trigger_s is not None else "",
         *kept_alone,
         "The line's run was deleted: computed again." if deleted else "",
+        lowered_said(question.lowered) if question.lowered is not None else "",
         question_said(question, session.fixes),
     ]
     if changed:
@@ -409,17 +415,46 @@ def _failures_said(rows: Sequence[SetRow]) -> str:
     """How many of a set's windows (`rows`' places holding a picture or an error) failed, and the
     first reason: "1 of 4 windows failed: <why>."; "" where none did."""
     failed = [error for row in rows for error in row.errors if error is not None]
-    window_count = sum(
-        picture is not None or error is not None
-        for row in rows
-        for picture, error in zip(
-            row.pictures, row.errors or (None,) * len(row.pictures), strict=True
-        )
-    )
     if not failed:
         return ""
     first = failed[0] if failed[0].endswith(".") else f"{failed[0]}."
-    return f"{len(failed)} of {window_count} windows failed: {first}"
+    return f"{len(failed)} of {window_count(rows)} windows failed: {first}"
+
+
+def selection_fallbacks(
+    session: AssistantSession, step: StepName, line: LineFacts
+) -> tuple[Row, ...]:
+    """The Segment selection rows `step`'s set on `line` falls back to where the line's selection
+    keeps no segment in some window (make_set): none unless the method selects segments after
+    `step` and nothing of that step is set (kept or given: with_settings refuses a selection's
+    setting beside the selection off); else the step's rows below the line's threshold, highest
+    first, Off last."""
+    steps = STEPS[session.mode]
+    settings = settings_of(session)
+    if "segment_selection" not in steps[steps.index(step) + 1 :] or any(
+        step_of(name) == "segment_selection" for name in settings
+    ):
+        return ()
+    selection = with_settings(session.mode, settings).processing.windows.first(SelectionFK)
+    assert selection is not None  # the method's preset selects segments
+    lower: list[tuple[float, Row]] = []
+    off: list[Row] = []
+    for row in rows("segment_selection", line, settings):
+        threshold = row.settings.get(SELECTION_THRESHOLD_SETTING)
+        if threshold is None:
+            off.append(row)
+        elif isinstance(threshold, float) and threshold < selection.threshold - THRESHOLD_MARGIN:
+            lower.append((threshold, row))
+    return (*(row for _, row in sorted(lower, key=lambda one: -one[0])), *off)
+
+
+def lowered_said(lowered: Lowered) -> str:
+    """A set made with a lower segment selection than its line's (Lowered), said."""
+    return (
+        f"Segment selection {lowered.row.label.lower()} for this set: threshold "
+        f"{lowered.threshold:g} kept no segment in {lowered.failed_count} of "
+        f"{lowered.window_count} windows."
+    )
 
 
 def _listed(items: Sequence[str], *, conjunction: str = "and") -> str:

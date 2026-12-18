@@ -2,13 +2,13 @@
 the images with their extents, a row's window that does not fit a place left empty, nothing made
 twice (the records of each records' processing, the pictures)."""
 
-from collections.abc import Callable, Mapping
+from collections.abc import Callable, Mapping, Sequence
 from itertools import pairwise
 from pathlib import Path
 
 import numpy as np
 import pytest
-from assistant_lines import WORKERS, Lines
+from assistant_lines import WORKERS, Lines, selection_at
 from matplotlib.image import imread
 from sigpipe.applications.line.processing import LineProcessing, ProcessingMode
 from sigpipe.io.profile_folder import read_profile
@@ -26,10 +26,11 @@ from paco.assistant.sets import (
     places,
 )
 from paco.assistant.settings import with_settings
-from paco.assistant.steps import Row, StepName, line_facts, rows
+from paco.assistant.steps import SELECTION_THRESHOLD_SETTING, Row, StepName, line_facts, rows
 
-# How far two positions may differ and be the same, m.
+# How far two positions may differ and be the same, m; two thresholds.
 MARGIN_M = 1e-6
+THRESHOLD_MARGIN = 1e-9
 
 
 def _processing_of(
@@ -49,10 +50,11 @@ def _set(
     mode: ProcessingMode = ProcessingMode.ACTIVE,
     kept: Mapping[str, object] | None = None,
     told: list[str] | None = None,
+    fallbacks: Sequence[Row] = (),
 ) -> ImageSet:
     """The set of `step`'s rows `row_indices` on `line` (its profile and folder), at `place_count`
     places for the longest of them (the kept length where they set none), its progress told into
-    `told`."""
+    `told`, its segment selection lowered to `fallbacks` where it keeps no segment."""
     profile, profile_folder = line
     kept = kept or {}
     facts = line_facts(profile, profile_folder, mode)
@@ -70,7 +72,38 @@ def _set(
         profile_folder,
         workers=WORKERS,
         on_progress=None if told is None else told.append,
+        selection_fallbacks=fallbacks,
     )
+
+
+def _passive(test_records_dir: Path) -> tuple[Profile, Path]:
+    """The passive test line's profile and folder."""
+    folder = test_records_dir / "test_passive_profile"
+    return read_profile(folder), folder
+
+
+def _passive_set(
+    folder: Path, line: tuple[Profile, Path], fallbacks: Sequence[Row] = ()
+) -> ImageSet:
+    """The window length set of windows of 5 receivers on the passive `line`, at 2 places, its
+    segment selection lowered to `fallbacks` where it keeps no segment."""
+    kept = {"windowing.receiver_count": 5}
+    mode = ProcessingMode.PASSIVE
+    return _set(
+        folder, line, "window_length", slice(0, 1), 2, mode=mode, kept=kept, fallbacks=fallbacks
+    )
+
+
+def _selections(line: tuple[Profile, Path]) -> dict[str, Row]:
+    """The segment selection's rows on the passive `line`, by label."""
+    return {
+        row.label: row
+        for row in rows("segment_selection", line_facts(*line, ProcessingMode.PASSIVE), {})
+    }
+
+
+def _every_picture_made(image_set: ImageSet) -> bool:
+    return all(picture is not None for row in image_set.rows for picture in row.pictures)
 
 
 def _stored(lines: Lines) -> tuple[Profile, Path]:
@@ -273,13 +306,12 @@ def test_each_recipe_s_sets_are_made(
 
 
 def test_a_window_that_fails_says_why(test_records_dir: Path, tmp_path: Path) -> None:
-    passive = test_records_dir / "test_passive_profile"
     # A threshold no segment passes: every window's selection keeps none.
     kept = {"windowing.receiver_count": 5, "SelectionFK.threshold": 1.0}
 
     made = _set(
         tmp_path,
-        (read_profile(passive), passive),
+        _passive(test_records_dir),
         "window_length",
         slice(0, 1),
         2,
@@ -291,6 +323,60 @@ def test_a_window_that_fails_says_why(test_records_dir: Path, tmp_path: Path) ->
     assert row.pictures == (None, None) and len(row.errors) == 2
     for error in row.errors:
         assert error is not None and error.startswith("The FK selection kept none of")
+
+
+def test_a_set_lowers_its_selection_where_it_kept_no_segment(
+    test_records_dir: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    line = _passive(test_records_dir)
+    selections = _selections(line)
+    selection_at(monkeypatch, 1.0)  # no segment passes it
+
+    made = _passive_set(tmp_path, line, (selections["Threshold 0.2"], selections["Off"]))
+
+    assert made.lowered is not None and made.lowered.row.label == "Threshold 0.2"
+    assert abs(made.lowered.threshold - 1.0) <= THRESHOLD_MARGIN
+    assert made.lowered.failed_count == made.lowered.window_count == 2
+    assert _every_picture_made(made)
+    # Keeping a row keeps its own settings, never the lowered threshold.
+    assert all(SELECTION_THRESHOLD_SETTING not in row.settings for row in made.rows)
+
+    off = _passive_set(tmp_path, line, (selections["Off"],))
+
+    assert off.lowered is not None and off.lowered.row.label == "Off"
+    assert _every_picture_made(off)
+
+
+def test_a_set_keeps_the_line_s_selection_where_it_keeps_segments(
+    test_records_dir: Path, tmp_path: Path
+) -> None:
+    line = _passive(test_records_dir)
+    selections = _selections(line)
+
+    made = _passive_set(tmp_path, line, (selections["Threshold 0.1"], selections["Off"]))
+
+    assert made.lowered is None
+    assert _every_picture_made(made)
+
+
+def test_a_set_lowers_nothing_for_another_failure(test_records_dir: Path, tmp_path: Path) -> None:
+    profile, folder = _passive(test_records_dir)
+    selections = _selections((profile, folder))
+    # Its second receiver moved half a spacing: the first window's f-k selection refuses its
+    # uneven receivers, which no lower threshold mends.
+    receivers = list(profile.receivers)
+    receivers[1] = receivers[1].replace(x_m=receivers[1].x_m + profile.receiver_spacing_m / 2)
+    uneven = profile.replace(receivers=tuple(receivers))
+
+    made = _passive_set(
+        tmp_path, (uneven, folder), (selections["Threshold 0.1"], selections["Off"])
+    )
+
+    assert made.lowered is None
+    (row,) = made.rows
+    first, last = row.errors
+    assert first is not None and first.startswith("The FK selection needs evenly spaced receivers")
+    assert last is None and row.pictures[-1] is not None
 
 
 def test_a_question_saved_before_opens() -> None:

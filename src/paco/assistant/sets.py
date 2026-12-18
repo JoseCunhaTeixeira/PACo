@@ -9,7 +9,7 @@ import json
 import math
 import shutil
 import threading
-from collections.abc import Callable, Collection, Sequence
+from collections.abc import Callable, Collection, Mapping, Sequence
 from pathlib import Path
 
 import numpy as np
@@ -25,6 +25,7 @@ from sigpipe.objects.acquisition.window import Window
 from sigpipe.objects.dispersion.dispersion import DispersionImage
 from sigpipe.objects.model import Model
 from sigpipe.pipelines.steps.files import Plot
+from sigpipe.pipelines.steps.records import NoSegmentSelected, SelectionFK
 from sigpipe.running.tasks import check
 
 from paco.assistant.choices import MIN_PLACE_COUNT
@@ -44,6 +45,9 @@ RECORDS_FOLDER = "records"
 PICTURES_FOLDER = "pictures"
 WINDOWS_FOLDER = "windows"
 CLEANED_FILE = "cleaned.json"
+# A window's failure as sigpipe gives it (WindowOutcome.error) where its segment selection kept no
+# segment.
+NO_SEGMENT_ERROR = f"{NoSegmentSelected.__name__}: "
 
 
 class Picture(Model):
@@ -69,17 +73,30 @@ class SetRow(Row):
     errors: tuple[str | None, ...] = ()
 
 
+class Lowered(Model):
+    """A set made with a lower segment selection than its line's: the Segment selection row it
+    was made with (`row`), the line's threshold (`threshold`), and in how many of the set's
+    windows that threshold kept no segment (`failed_count` of `window_count`)."""
+
+    row: Row
+    threshold: float
+    failed_count: int
+    window_count: int
+
+
 class ImageSet(Model):
     """A step's rows imaged at the same places along the line (`places_m`); what the records'
     cleaning left out of their windows (`left_out`: their rows', or where the rows' cleanings
-    differ, the records' unmuted: G1's, whose records the user may keep), and the line's trigger
-    the mutes run with (`trigger_s`, line_trigger_s: None where the files' triggers stand)."""
+    differ, the records' unmuted: G1's, whose records the user may keep), the line's trigger the
+    mutes run with (`trigger_s`, line_trigger_s: None where the files' triggers stand), and the
+    segment selection it was made with where the line's kept no segment (`lowered`)."""
 
     step: StepName
     places_m: tuple[float, ...]
     rows: tuple[SetRow, ...]
     left_out: LeftOut = Field(default_factory=LeftOut)
     trigger_s: float | None = None
+    lowered: Lowered | None = None
 
 
 def failure_said(error: str) -> str:
@@ -87,6 +104,18 @@ def failure_said(error: str) -> str:
     the user: its message; the whole where no message follows the type."""
     _, _, message = error.partition(": ")
     return message.strip() or error.strip()
+
+
+def window_count(rows: Sequence[SetRow]) -> int:
+    """The windows of a set's `rows`: their places holding a picture or an error (a window that
+    fits, imaged or failed)."""
+    return sum(
+        picture is not None or error is not None
+        for row in rows
+        for picture, error in zip(
+            row.pictures, row.errors or (None,) * len(row.pictures), strict=True
+        )
+    )
 
 
 def places(line: LineFacts, receiver_count: int, count: int) -> tuple[float, ...]:
@@ -124,6 +153,7 @@ def make_set(
     workers: int,
     given: Collection[str] = (),
     kept_records: Collection[str] = (),
+    selection_fallbacks: Sequence[Row] = (),
     stop: threading.Event | None = None,
     on_progress: OnProgress | None = None,
 ) -> ImageSet:
@@ -137,13 +167,70 @@ def make_set(
     none fitting, the first's ValueError raised. What is on disk already is not made again.
     `on_progress` is told the records preprocessed and the windows imaged, n of the set's to
     image; `stop`, once set, stops the set (Stopped). A window that fails says why (SetRow.errors),
-    imaged again when asked again."""
+    imaged again when asked again. Where the line's segment selection kept no segment in some
+    window (NoSegmentSelected), the set is made again with the next of `selection_fallbacks`
+    (Segment selection rows) over every row's settings, as given, its rows keeping their own
+    (`lowered`, counted on the line's)."""
 
     def told(stage: str) -> None:
         if on_progress is not None:
             on_progress(stage)
 
     clean = _cleaner(folder, profile, profile_folder, workers, stop, told)
+
+    def made(
+        processing_of: Callable[[Row], LineProcessing], given: Collection[str]
+    ) -> tuple[ImageSet, dict[str, str]]:
+        return _made(
+            folder, step, rows, processing_of, places_m, profile, clean,
+            workers=workers, given=given, kept_records=kept_records, stop=stop, told=told,
+        )  # fmt: skip
+
+    image_set, errors = made(processing_of, given)
+    failed_count, line_window_count = _no_segment_count(errors), window_count(image_set.rows)
+    lowered: Row | None = None
+    fallbacks = iter(selection_fallbacks)
+    while _no_segment_count(errors) and (fallback := next(fallbacks, None)) is not None:
+        check(stop)
+        told(
+            f"imaging the {STEP_TITLES[step].lower()} set again, segment selection "
+            f"{fallback.label.lower()}"
+        )
+        image_set, errors = made(
+            _with_settings(processing_of, fallback.settings), {*given, *fallback.settings}
+        )
+        lowered = fallback
+    if lowered is None:
+        return image_set
+    selection = processing_of(rows[0]).windows.first(SelectionFK)
+    assert selection is not None  # a window's selection kept no segment
+    return image_set.replace(
+        lowered=Lowered(
+            row=lowered,
+            threshold=selection.threshold,
+            failed_count=failed_count,
+            window_count=line_window_count,
+        )
+    )
+
+
+def _made(
+    folder: Path,
+    step: StepName,
+    rows: Sequence[Row],
+    processing_of: Callable[[Row], LineProcessing],
+    places_m: Sequence[float],
+    profile: Profile,
+    clean: Clean,
+    *,
+    workers: int,
+    given: Collection[str],
+    kept_records: Collection[str],
+    stop: threading.Event | None,
+    told: OnProgress,
+) -> tuple[ImageSet, dict[str, str]]:
+    """make_set's set made once with `processing_of` each row and the settings `given`, and its
+    failed windows' errors, as sigpipe gives them (WindowOutcome.error), by their pictures' keys."""
     within_m = profile.receiver_spacing_m / 2 + line_folder.XMID_MARGIN_M
     planned: list[tuple[Prepared, set[str], dict[str, Window]]] = []
     keys: list[list[str | None]] = []  # each row's pictures' keys, a place each (None: no window)
@@ -199,7 +286,7 @@ def make_set(
                 folder, prepared, row_given, to_make, profile, workers, stop, counted(done)
             )
             done += len(to_make)
-    return ImageSet(
+    image_set = ImageSet(
         step=step,
         places_m=tuple(places_m),
         rows=tuple(
@@ -219,6 +306,19 @@ def make_set(
         else left_out_of(unmuted, profile),
         trigger_s=line_trigger_s(unmuted, profile),
     )
+    return image_set, errors
+
+
+def _with_settings(
+    processing_of: Callable[[Row], LineProcessing], settings: Mapping[str, object]
+) -> Callable[[Row], LineProcessing]:
+    """`processing_of` each row with `settings` over its own."""
+    return lambda row: processing_of(row.replace(settings={**row.settings, **settings}))
+
+
+def _no_segment_count(errors: Mapping[str, str]) -> int:
+    """How many of the windows' `errors` (sigpipe's) say their segment selection kept none."""
+    return sum(error.startswith(NO_SEGMENT_ERROR) for error in errors.values())
 
 
 def draw_picture(image: DispersionImage, folder: Path, file: str, *, xmid_m: float) -> Picture:

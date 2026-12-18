@@ -16,7 +16,7 @@ from paco.assistant.session import (
     session_folder,
     session_name,
 )
-from paco.assistant.sets import ImageSet, SetRow
+from paco.assistant.sets import ImageSet, Lowered, SetRow
 from paco.assistant.steps import STEP_TITLES, STEPS, StepName, step_of
 
 # In a session's folder, its questions, a file each by number.
@@ -69,7 +69,8 @@ class Question(Model):
     those left out (`left_out_m`), by their middles, and each one's check (`windows`: the refused
     start left out). A set whose row kept computes the line says
     so (`computes_line`): the last step's, or one whose every later step's setting the user gave
-    (rows_to_ask keeps those without asking)."""
+    (rows_to_ask keeps those without asking); a set made with a lower segment selection than the
+    line's says which (`lowered`, ImageSet's)."""
 
     number: int
     kind: Literal["set", "picks"]
@@ -87,6 +88,7 @@ class Question(Model):
     left_out_m: tuple[float, ...] = ()
     windows: tuple[WindowState, ...] = ()
     computes_line: bool = False
+    lowered: Lowered | None = None
 
 
 def set_question(session: AssistantSession, image_set: ImageSet) -> Question:
@@ -107,6 +109,7 @@ def set_question(session: AssistantSession, image_set: ImageSet) -> Question:
         rows=image_set.rows,
         run=None,
         computes_line=all(any(step_of(name) == step for name in session.given) for step in later),
+        lowered=image_set.lowered,
     )
 
 

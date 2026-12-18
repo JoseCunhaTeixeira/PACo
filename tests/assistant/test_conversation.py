@@ -11,7 +11,7 @@ from typing import Any
 
 import anyio
 import pytest
-from assistant_lines import SHORT_SAMPLING, WORKERS, Lines
+from assistant_lines import SHORT_SAMPLING, WORKERS, Lines, selection_at
 from mcp import Client
 from mcp.types import CallToolResult, RequestParamsMeta
 from scripted_model import ScriptedModel, asks_for, says
@@ -19,6 +19,7 @@ from sigpipe.applications.line.folder import XMID_MARGIN_M, window_folder
 from sigpipe.applications.line.inversion import load_result
 from sigpipe.applications.line.manifest import MANIFEST_FILE, RunManifest
 from sigpipe.applications.line.processing import ProcessingMode
+from sigpipe.io.profile_folder import read_profile
 from sigpipe.objects.coordinate import POSITION_MARGIN_M
 from sigpipe.objects.records.cone import Cone
 from sigpipe.running.tasks import Stopped
@@ -31,9 +32,9 @@ from paco.assistant.cleaning import LeftOut
 from paco.assistant.finishing import compute_line
 from paco.assistant.questions import Answering, Asked, Question, set_question
 from paco.assistant.record import read_assistant_record
-from paco.assistant.session import AssistantSession, keep, load, next_step, save, start
-from paco.assistant.sets import ImageSet, Picture, SetRow
-from paco.assistant.steps import LineFacts, Row, StepName
+from paco.assistant.session import AssistantSession, give, keep, load, next_step, save, start
+from paco.assistant.sets import ImageSet, Lowered, Picture, SetRow
+from paco.assistant.steps import SELECTION_THRESHOLD_SETTING, LineFacts, Row, StepName, rows
 from paco.server import STALE_ANSWER
 from paco.settings import get_settings
 
@@ -567,6 +568,84 @@ def _line(receiver_count: int) -> LineFacts:
         sampling_frequency_hz=1_000.0,
         shortest_record_s=2.0,
     )
+
+
+def test_selection_fallbacks_only_over_the_preset_s_threshold(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    passive = _line(9).replace(mode=ProcessingMode.PASSIVE, survey_reach_m=None, cone=None)
+    session = start(PROFILE, ProcessingMode.PASSIVE, tmp_path)
+
+    fallbacks = asking.selection_fallbacks(session, "window_length", passive)
+
+    assert [row.label for row in fallbacks] == ["Threshold 0.1", "Threshold 0.05", "Off"]
+    assert asking.selection_fallbacks(session, "segment_selection", passive) == ()
+    for given in ({SELECTION_THRESHOLD_SETTING: 0.3}, {"SelectionFK.min_velocity_m_per_s": 50.0}):
+        assert asking.selection_fallbacks(give(session, given), "window_length", passive) == ()
+    kept = session
+    for step in ("window_length", "slicing", "segment_selection"):
+        kept = keep(kept, rows(step, passive, {})[0], "user")
+    assert asking.selection_fallbacks(kept, "window_length", passive) == ()
+    active = start(PROFILE, ProcessingMode.ACTIVE, tmp_path / "active")
+    assert asking.selection_fallbacks(active, "window_length", _line(9)) == ()
+    choices_file = tmp_path / "choices.yaml"
+    choices_file.write_text("selection_thresholds: [0.3, 0.4]\n", encoding="utf-8")
+    monkeypatch.setenv("PACO_ASSISTANT_CHOICES_FILE", str(choices_file))
+    get_settings.cache_clear()
+    assert asking.selection_fallbacks(session, "window_length", passive) == ()
+
+
+def test_a_set_s_lowered_selection_is_said_before_it(
+    test_records_dir: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    folder = test_records_dir / "test_passive_profile"
+    # One window length (kept without asking), 2 places: the slicing set's 2 rows, 4 windows.
+    choices_file = tmp_path / "choices.yaml"
+    choices_file.write_text(
+        "window_receiver_counts: [5]\nplace_count: 2\nsegment_crossing_counts: [3, 5]\n"
+        "selection_thresholds: [null, 0.2]\n",
+        encoding="utf-8",
+    )
+    monkeypatch.setenv("PACO_ASSISTANT_CHOICES_FILE", str(choices_file))
+    get_settings.cache_clear()
+    selection_at(monkeypatch, 1.0)  # no segment passes it
+    processing_folder = tmp_path / "processing"
+    session = start(folder.name, ProcessingMode.PASSIVE, processing_folder)
+
+    _, asked = asking.next_question(
+        session, read_profile(folder), folder, processing_folder, workers=WORKERS
+    )
+
+    question = Question.load(processing_folder / asked.question)
+    assert question.step == "slicing"
+    assert question.lowered is not None and question.lowered.row.label == "Threshold 0.2"
+    lowered, said = asking.lowered_said(question.lowered), asking.question_said(question)
+    assert asked.said.endswith(f"{lowered} {said}")
+
+
+def test_a_lowered_set_is_said() -> None:
+    rows_by_label = {
+        "Threshold 0.1": Row(
+            label="Threshold 0.1",
+            detail="by f-k energy",
+            settings={SELECTION_THRESHOLD_SETTING: 0.1},
+        ),
+        "Off": Row(label="Off", detail="every segment kept", settings={"segment_selection": None}),
+    }
+
+    said = {
+        label: asking.lowered_said(
+            Lowered(row=row, threshold=0.2, failed_count=7, window_count=120)
+        )
+        for label, row in rows_by_label.items()
+    }
+
+    assert said == {
+        "Threshold 0.1": "Segment selection threshold 0.1 for this set: threshold 0.2 kept no "
+        "segment in 7 of 120 windows.",
+        "Off": "Segment selection off for this set: threshold 0.2 kept no segment in 7 of 120 "
+        "windows.",
+    }
 
 
 def test_a_step_with_one_row_is_kept_without_asking(tmp_path: Path) -> None:
