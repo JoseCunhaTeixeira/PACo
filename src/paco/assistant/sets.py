@@ -61,9 +61,12 @@ class Picture(Model):
 class SetRow(Row):
     """A row of a set as the user sees it, its step's Row (its label, detail and settings, which
     keeping it keeps) with its pictures, one a place, None where its window does not fit (past the
-    line's end, or no shot within its distances) or failed."""
+    line's end, or no shot within its distances) or failed; and why each window failed (`errors`,
+    a place each, failure_said's; None where it imaged or no window fits; none in a question saved
+    before they were kept)."""
 
     pictures: tuple[Picture | None, ...]
+    errors: tuple[str | None, ...] = ()
 
 
 class ImageSet(Model):
@@ -77,6 +80,13 @@ class ImageSet(Model):
     rows: tuple[SetRow, ...]
     left_out: LeftOut = Field(default_factory=LeftOut)
     trigger_s: float | None = None
+
+
+def failure_said(error: str) -> str:
+    """A window's failure as sigpipe gives it (WindowOutcome.error: "<type>: <message>") said to
+    the user: its message; the whole where no message follows the type."""
+    _, _, message = error.partition(": ")
+    return message.strip() or error.strip()
 
 
 def places(line: LineFacts, receiver_count: int, count: int) -> tuple[float, ...]:
@@ -126,7 +136,8 @@ def make_set(
     it, within half a receiver spacing. A row no window of the line fits (check_line) is left out;
     none fitting, the first's ValueError raised. What is on disk already is not made again.
     `on_progress` is told the records preprocessed and the windows imaged, n of the set's to
-    image; `stop`, once set, stops the set (Stopped)."""
+    image; `stop`, once set, stops the set (Stopped). A window that fails says why (SetRow.errors),
+    imaged again when asked again."""
 
     def told(stage: str) -> None:
         if on_progress is not None:
@@ -181,9 +192,12 @@ def make_set(
         return lambda done, _: told(f"imaging the {title} set: {before + done} of {total}")
 
     done = 0
+    errors: dict[str, str] = {}  # the failed windows' errors, sigpipe's, by their pictures' keys
     for prepared, row_given, to_make in planned:
         if to_make:
-            _image(folder, prepared, row_given, to_make, profile, workers, stop, counted(done))
+            errors |= _image(
+                folder, prepared, row_given, to_make, profile, workers, stop, counted(done)
+            )
             done += len(to_make)
     return ImageSet(
         step=step,
@@ -194,6 +208,9 @@ def make_set(
                 detail=row.detail,
                 settings=row.settings,
                 pictures=tuple(None if key is None else _picture(folder, key) for key in row_keys),
+                errors=tuple(
+                    failure_said(errors[key]) if key in errors else None for key in row_keys
+                ),
             )
             for row, row_keys in zip(shown, keys, strict=True)
         ),
@@ -268,9 +285,10 @@ def _image(
     workers: int,
     stop: threading.Event | None,
     on_progress: Callable[[int, int], None],
-) -> None:
+) -> dict[str, str]:
     """A row's windows `to_make` (by their pictures' keys) imaged in the set's `folder`, a picture
-    drawn of each that succeeded, the windows removed after."""
+    drawn of each that succeeded, the windows removed after: the failed ones' errors, as sigpipe
+    gives them (WindowOutcome.error), by their keys."""
     windows_folder = folder / WINDOWS_FOLDER / _key(prepared.processing.model_dump(mode="json"))
     try:
         _, outcomes = image_windows(
@@ -286,14 +304,19 @@ def _image(
             on_progress=on_progress,
             stop=stop,
         )
-        succeeded = {outcome.folder for outcome in outcomes if outcome.status == "succeeded"}
+        by_folder = {outcome.folder: outcome for outcome in outcomes}
+        errors: dict[str, str] = {}
         for key, window in to_make.items():
             window_name = line_folder.window_folder(window.xmid_m)
-            if window_name in succeeded:
+            outcome = by_folder.get(window_name)
+            if outcome is not None and outcome.status == "succeeded":
                 image = line_folder.load_image(windows_folder / window_name)
                 file = f"{PICTURES_FOLDER}/{key}.png"
                 picture = draw_picture(image, folder, file, xmid_m=window.xmid_m)
                 picture.save(folder / PICTURES_FOLDER / f"{key}.json")
+            elif outcome is not None and outcome.error is not None:
+                errors[key] = outcome.error
+        return errors
     finally:
         shutil.rmtree(windows_folder, ignore_errors=True)
 

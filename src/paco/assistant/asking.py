@@ -39,7 +39,7 @@ from paco.assistant.session import (
     set_places,
     settings_of,
 )
-from paco.assistant.sets import make_set
+from paco.assistant.sets import SetRow, make_set
 from paco.assistant.settings import INVERSION_HOLDERS, in_receivers
 from paco.assistant.steps import (
     STEP_TITLES,
@@ -378,7 +378,8 @@ def question_said(question: Question, fixes: Sequence[PickFix] = ()) -> str:
     `fixes` cut picked again, and the windows left out."""
     head = f"{question.title}, step {question.step_number} of {question.step_count}"
     if question.kind == "set":
-        return f"{head}: {len(question.rows)} rows at {len(question.places_m)} places."
+        said = f"{head}: {len(question.rows)} rows at {len(question.places_m)} places."
+        return f"{said} {failed}" if (failed := _failures_said(question.rows)) else said
     (row,) = question.rows
     imaged_m = [
         xmid_m
@@ -402,6 +403,23 @@ def question_said(question: Question, fixes: Sequence[PickFix] = ()) -> str:
     if question.left_out_m:
         said.append(f"left out: {_listed([f'{xmid_m:g} m' for xmid_m in question.left_out_m])}")
     return f"{head}: {'; '.join(said)}."
+
+
+def _failures_said(rows: Sequence[SetRow]) -> str:
+    """How many of a set's windows (`rows`' places holding a picture or an error) failed, and the
+    first reason: "1 of 4 windows failed: <why>."; "" where none did."""
+    failed = [error for row in rows for error in row.errors if error is not None]
+    window_count = sum(
+        picture is not None or error is not None
+        for row in rows
+        for picture, error in zip(
+            row.pictures, row.errors or (None,) * len(row.pictures), strict=True
+        )
+    )
+    if not failed:
+        return ""
+    first = failed[0] if failed[0].endswith(".") else f"{failed[0]}."
+    return f"{len(failed)} of {window_count} windows failed: {first}"
 
 
 def _listed(items: Sequence[str], *, conjunction: str = "and") -> str:

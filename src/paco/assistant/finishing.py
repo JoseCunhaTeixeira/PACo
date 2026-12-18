@@ -49,7 +49,14 @@ from paco.assistant.session import (
     session_name,
     settings_of,
 )
-from paco.assistant.sets import PICTURES_FOLDER, RECORDS_FOLDER, Picture, SetRow, draw_picture
+from paco.assistant.sets import (
+    PICTURES_FOLDER,
+    RECORDS_FOLDER,
+    Picture,
+    SetRow,
+    draw_picture,
+    failure_said,
+)
 from paco.assistant.settings import with_settings
 from paco.assistant.steps import STEP_TITLES, STEPS
 
@@ -145,9 +152,9 @@ def line_settings(session: AssistantSession) -> tuple[Choice, ...]:
 
 def picks_question(session: AssistantSession, processing_folder: Path) -> Question:
     """`session`'s next question: the picks of its run, every window's picture in order along the
-    line (None for a window that failed), each drawn once (PAC draws the curves over it), the
-    windows whose mode 0 is picked, each window's check as it stands (standing_checks), and the
-    windows left out (left_out_now)."""
+    line (None for a window that failed, its error saying why), each drawn once (PAC draws the
+    curves over it), the windows whose mode 0 is picked, each window's check as it stands
+    (standing_checks), and the windows left out (left_out_now)."""
     run_folder = line_run_folder(session, processing_folder)
     folder = session_folder(session, processing_folder)
     windows = _windows(run_folder)
@@ -170,6 +177,12 @@ def picks_question(session: AssistantSession, processing_folder: Path) -> Questi
                 detail=f"{len(windows)} windows",
                 settings={},
                 pictures=tuple(_window_picture(run_folder, window, folder) for window in windows),
+                errors=tuple(
+                    failure_said(window.error)
+                    if window.status == "failed" and window.error is not None
+                    else None
+                    for window in windows
+                ),
             ),
         ),
         run=f"{session.profile}/{session.run}",

@@ -154,6 +154,25 @@ def test_the_picks_question_shows_every_window(
     assert (question.step_number, question.step_count) == (5, 5)
 
 
+def test_a_window_that_failed_says_why_at_the_picks(
+    computed: tuple[Path, AssistantSession], tmp_path: Path
+) -> None:
+    processing_folder, run_folder, session = _copy(computed, tmp_path)
+    # A window failed, as the run's manifest says one did.
+    manifest = RunManifest.load(run_folder / "run.json")
+    failed, *others = manifest.windows
+    why = "The FK selection kept none of the 30 segments (|FK ratio| > 0.2). Lower its threshold."
+    failed = failed.replace(status="failed", error=f"NoSegmentSelected: {why}")
+    manifest.replace(windows=(failed, *others)).save(run_folder / "run.json")
+
+    question = picks_question(session, processing_folder)
+
+    (row,) = question.rows
+    errors = dict(zip(question.places_m, row.errors, strict=True))
+    assert errors.pop(failed.xmid_m) == why
+    assert set(errors.values()) == {None}
+
+
 def test_the_picks_say_in_how_many_windows_mode_0_is_picked(
     computed: tuple[Path, AssistantSession], tmp_path: Path
 ) -> None:

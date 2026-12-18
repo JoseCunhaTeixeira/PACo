@@ -20,6 +20,7 @@ from paco.assistant.sets import (
     PICTURES_FOLDER,
     RECORDS_FOLDER,
     ImageSet,
+    SetRow,
     draw_picture,
     make_set,
     places,
@@ -269,6 +270,33 @@ def test_each_recipe_s_sets_are_made(
         told: list[str] = []
         _set(tmp_path, line, step, indices, 2, mode=mode, kept=kept_here, told=told)
         assert _imaged(told) == []
+
+
+def test_a_window_that_fails_says_why(test_records_dir: Path, tmp_path: Path) -> None:
+    passive = test_records_dir / "test_passive_profile"
+    # A threshold no segment passes: every window's selection keeps none.
+    kept = {"windowing.receiver_count": 5, "SelectionFK.threshold": 1.0}
+
+    made = _set(
+        tmp_path,
+        (read_profile(passive), passive),
+        "window_length",
+        slice(0, 1),
+        2,
+        mode=ProcessingMode.PASSIVE,
+        kept=kept,
+    )
+
+    (row,) = made.rows
+    assert row.pictures == (None, None) and len(row.errors) == 2
+    for error in row.errors:
+        assert error is not None and error.startswith("The FK selection kept none of")
+
+
+def test_a_question_saved_before_opens() -> None:
+    saved = {"label": "5 receivers", "detail": "", "settings": {}, "pictures": [None]}
+
+    assert SetRow.model_validate(saved).errors == ()
 
 
 def test_a_row_no_window_fits_is_left_out(lines: Lines, tmp_path: Path) -> None:

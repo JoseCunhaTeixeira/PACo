@@ -32,7 +32,7 @@ from paco.assistant.finishing import compute_line
 from paco.assistant.questions import Answering, Asked, Question, set_question
 from paco.assistant.record import read_assistant_record
 from paco.assistant.session import AssistantSession, keep, load, next_step, save, start
-from paco.assistant.sets import ImageSet, SetRow
+from paco.assistant.sets import ImageSet, Picture, SetRow
 from paco.assistant.steps import LineFacts, Row, StepName
 from paco.server import STALE_ANSWER
 from paco.settings import get_settings
@@ -686,6 +686,37 @@ def test_a_mode_the_profile_does_not_run_is_refused(pac: Path) -> None:
     assert refused.is_error and "active, passive-active" in result_for_model(refused)
     # No session started for it.
     assert sorted(path.name for path in (pac / PROFILE / "assistant").iterdir()) == ["1"]
+
+
+def test_a_set_says_how_many_windows_failed_and_why(tmp_path: Path) -> None:
+    session = start(PROFILE, ProcessingMode.ACTIVE, tmp_path)
+    why = "The FK selection kept none of the 30 segments (|FK ratio| > 0.2). Lower its threshold."
+
+    def picture(xmid_m: float) -> Picture:
+        return Picture(
+            file=f"pictures/{xmid_m:g}.png",
+            xmid_m=xmid_m,
+            min_frequency_hz=5.0,
+            max_frequency_hz=60.0,
+            min_velocity_m_per_s=50.0,
+            max_velocity_m_per_s=600.0,
+        )
+
+    rows = (
+        SetRow(label="5 receivers", detail="", settings={}, pictures=(picture(4), picture(8))),
+        SetRow(
+            label="7 receivers",
+            detail="",
+            settings={},
+            pictures=(None, picture(8)),
+            errors=(why, None),
+        ),
+    )
+    image_set = ImageSet(step="window_length", places_m=(4.0, 8.0), rows=rows)
+
+    said = asking.question_said(set_question(session, image_set))
+
+    assert said.endswith(f"2 rows at 2 places. 1 of 4 windows failed: {why}")
 
 
 def test_the_set_that_computes_the_line_says_so(tmp_path: Path) -> None:
