@@ -6,20 +6,21 @@ left out of the line's section."""
 import hashlib
 import shutil
 import threading
+import time
 from collections.abc import Sequence
 from pathlib import Path
 
 import numpy as np
 import pytest
 from assistant_lines import KEPT_LENGTH, WORKERS, Lines
-from sigpipe.applications.line.folder import load_image
+from sigpipe.applications.line.folder import being_computed, computing, load_image
 from sigpipe.applications.line.inversion import (
     RESULT_FILE,
     InversionSection,
     load_result,
     load_section_left_out,
 )
-from sigpipe.applications.line.manifest import RunManifest
+from sigpipe.applications.line.manifest import MANIFEST_FILE, RunManifest
 from sigpipe.applications.line.picking import (
     CURVES_FILE,
     PseudoSections,
@@ -170,8 +171,16 @@ def test_the_picks_question_shows_every_window(
     computed: tuple[Path, AssistantSession], tmp_path: Path
 ) -> None:
     processing_folder, run_folder, session = _copy(computed, tmp_path)
+    # The middles as an arc length leaves them, a hair off their round values.
+    manifest = RunManifest.load(run_folder / MANIFEST_FILE)
+    noisy = tuple(window.replace(xmid_m=window.xmid_m + 3e-15) for window in manifest.windows)
+    manifest.replace(windows=noisy).save(run_folder / MANIFEST_FILE)
 
     question = picks_question(session, processing_folder)
+
+    # Written without the floats' noise.
+    written = question.model_dump_json()
+    assert "000000000" not in written and "999999999" not in written
 
     windows = _windows(run_folder)
     assert (question.kind, question.step, question.run) == ("picks", None, f"line/{session.run}")
@@ -199,10 +208,12 @@ def test_a_window_that_failed_says_why_at_the_picks(
 
     (row,) = question.rows
     errors = dict(zip(question.places_m, row.errors, strict=True))
-    assert errors.pop(failed.xmid_m) == why
+    # In the page's words: its step as the pages name it.
+    said = "Segment selection kept no segment."
+    assert errors.pop(failed.xmid_m) == said
     assert set(errors.values()) == {None}
     # Said with the picks, as a set says it.
-    assert f"1 of {len(row.errors)} windows failed: {why}" in question_said(question)
+    assert f"1 of {len(row.errors)} windows failed: {said}" in question_said(question)
 
 
 def test_the_picks_say_in_how_many_windows_mode_0_is_picked(
@@ -358,9 +369,61 @@ def test_a_fix_saves_the_line_and_is_said(
         for xmid_m, _ in _windows(run_folder)
         if first_m - MARGIN_M <= xmid_m <= second_m + MARGIN_M
     ]
-    said = question_said(picks_question(fixed, processing_folder), fixed.fixes)
-    assert f"{len(cut)} picked again below 20 Hz" in said
+    said = question_said(picks_question(fixed, processing_folder))
+    assert f"Picked again below 20 Hz, your band: {len(cut)} windows" in said
     assert f"left out: {left_out_m:g} m" in said
+
+
+def test_a_fix_whose_band_holds_nothing_keeps_the_curves(
+    computed: tuple[Path, AssistantSession], tmp_path: Path
+) -> None:
+    # Below 0.5 Hz no image holds a ridge: the curves stay, said so, none refused.
+    processing_folder, run_folder, session = _copy(computed, tmp_path)
+    picked = _picked(run_folder)
+    (first_m, first), (second_m, second) = picked[:2]
+    before = {folder: load_mode_0(run_folder / folder) for folder in (first, second)}
+
+    fixed = fix_picks(
+        session,
+        [PickFix(from_m=first_m, to_m=second_m, max_frequency_hz=0.5)],
+        processing_folder,
+        workers=WORKERS,
+    )
+
+    assert {folder: load_mode_0(run_folder / folder) for folder in before} == before
+    question = picks_question(fixed, processing_folder)
+    said = question_said(question)
+    assert "Nothing below 0.5 Hz to pick again, its curve kept: 2 windows" in said
+    kept = [one for one in question.windows if abs(one.xmid_m - first_m) <= MARGIN_M]
+    assert kept and kept[0].verdict != "refused"
+
+
+def test_only_the_fixes_standing_are_said(
+    computed: tuple[Path, AssistantSession], tmp_path: Path
+) -> None:
+    # The same stretch fixed twice: the second fix stands, the first is no longer said.
+    processing_folder, run_folder, session = _copy(computed, tmp_path)
+    (first_m, _), (second_m, _) = _picked(run_folder)[:2]
+    for max_frequency_hz in (20.0, 25.0):
+        session = fix_picks(
+            session,
+            [PickFix(from_m=first_m, to_m=second_m, max_frequency_hz=max_frequency_hz)],
+            processing_folder,
+            workers=WORKERS,
+        )
+
+    said = question_said(picks_question(session, processing_folder))
+
+    assert "below 25 Hz" in said and "below 20 Hz" not in said
+
+
+def test_a_fix_of_no_stretch_is_refused(
+    computed: tuple[Path, AssistantSession], tmp_path: Path
+) -> None:
+    processing_folder, _, session = _copy(computed, tmp_path)
+
+    with pytest.raises(ValueError, match="No stretch given"):
+        fix_picks(session, [], processing_folder, workers=WORKERS)
 
 
 def test_an_ended_session_keeps_no_records_of_its_sets(
@@ -590,7 +653,7 @@ def test_a_fixed_stretch_is_checked_again_within_the_users_band(
     assert record.history[-1].by == "user"  # the stretch the user asked to pick again
 
 
-def test_a_stopped_check_writes_no_record(
+def test_a_line_stopped_while_checked_records_the_choices_that_made_it(
     computed: tuple[Path, AssistantSession],
     tmp_path: Path,
     lines: Lines,
@@ -608,7 +671,7 @@ def test_a_stopped_check_writes_no_record(
 
     monkeypatch.setattr(finishing, "run_chosen", computed_then_stopped)
 
-    with pytest.raises(Stopped):
+    with pytest.raises(Stopped) as raised:
         compute_line(
             session.replace(run=None),
             profile,
@@ -618,7 +681,108 @@ def test_a_stopped_check_writes_no_record(
             stop=stop,
         )
 
-    assert not (run_folder / ASSISTANT_FILE).exists()
+    # The run computed whole, as the stop says it: its windows kept.
+    kept = raised.value.kept
+    assert isinstance(kept, RunManifest) and kept.run_id == run_folder.name
+    # Its record: the choices that made it, then the stop; no window checked.
+    record = read_assistant_record(run_folder)
+    assert record is not None and record.curves == {}
+    assert record.history[:-1] == session.history
+    finished = sum(window.status == "succeeded" for window in kept.windows)
+    assert (record.history[-1].kind, record.history[-1].by) == ("line", "user")
+    assert record.history[-1].said == (
+        f"The line stopped: run {run_folder.name}, {finished} windows finished."
+    )
+
+
+def test_a_line_stopped_while_computed_records_the_choices_that_made_it(
+    computed: tuple[Path, AssistantSession],
+    tmp_path: Path,
+    lines: Lines,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    processing_folder, run_folder, session = _copy(computed, tmp_path)
+    (run_folder / ASSISTANT_FILE).unlink()
+    _, profile, profile_folder = lines["active"]
+
+    def stopped(*_: object, **__: object) -> Path:
+        # The line's run stopped as its windows are computed: its manifest kept.
+        raise Stopped(RunManifest.load(run_folder / MANIFEST_FILE))
+
+    monkeypatch.setattr(finishing, "run_chosen", stopped)
+
+    with pytest.raises(Stopped):
+        compute_line(
+            session.replace(run=None),
+            profile,
+            profile_folder,
+            processing_folder,
+            workers=WORKERS,
+            stop=threading.Event(),
+        )
+
+    record = read_assistant_record(run_folder)
+    assert record is not None and record.curves == {}
+    assert record.history[:-1] == session.history
+    assert record.history[-1].said.startswith(f"The line stopped: run {run_folder.name}, ")
+
+
+def test_the_line_s_record_is_written_while_the_run_is_held(
+    computed: tuple[Path, AssistantSession],
+    tmp_path: Path,
+    lines: Lines,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    # A page reading the run between the checks and the record would see the record half done.
+    processing_folder, run_folder, session = _copy(computed, tmp_path)
+    (run_folder / ASSISTANT_FILE).unlink()
+    _, profile, profile_folder = lines["active"]
+    monkeypatch.setattr(finishing, "run_chosen", lambda *_, **__: run_folder)  # pyright: ignore[reportUnknownLambdaType]
+    held: list[bool] = []
+    writing = finishing.write_assistant_record
+
+    def write(record: AssistantRun, folder: Path) -> None:
+        held.append(being_computed(folder))
+        writing(record, folder)
+
+    monkeypatch.setattr(finishing, "write_assistant_record", write)
+
+    compute_line(
+        session.replace(run=None), profile, profile_folder, processing_folder, workers=WORKERS
+    )
+
+    assert held == [True]
+    held.clear()
+    updating = finishing.update_assistant_record
+
+    def update(folder: Path, *args: object, **kwargs: object) -> None:
+        held.append(being_computed(folder))
+        updating(folder, *args, **kwargs)  # pyright: ignore[reportArgumentType]
+
+    monkeypatch.setattr(finishing, "update_assistant_record", update)
+    invert(
+        session, processing_folder, _all_but(run_folder, _picked(run_folder)[:1]), workers=WORKERS
+    )
+    assert held == [True]
+
+
+def test_a_run_held_a_moment_by_a_page_is_waited_for(tmp_path: Path) -> None:
+    # A page asking whether the run is being computed holds it a moment: PACo waits, then holds it.
+    run_folder = tmp_path / "run"
+    run_folder.mkdir()
+    holding = threading.Event()
+
+    def page() -> None:
+        with computing(run_folder):
+            holding.set()
+            time.sleep(0.3)
+
+    reader = threading.Thread(target=page)
+    reader.start()
+    assert holding.wait(5)
+    with finishing._held(run_folder):  # pyright: ignore[reportPrivateUsage]
+        assert being_computed(run_folder)
+    reader.join()
 
 
 def _record(run_folder: Path) -> AssistantRun:

@@ -52,9 +52,9 @@ def connect(
     base_url: str | None = None,
     *,
     reconnect_s: float = RECONNECT_S,
-) -> ChatModel:
+) -> AnthropicChat | OpenAIChat:
     """The client of `model` at `provider`'s API (at `base_url` when given), with `api_key`; a
-    server refusing the connection asked again for `reconnect_s`."""
+    server refusing the connection asked again for `reconnect_s`. Its maker closes it (aclose)."""
     key = api_key.get_secret_value()
     if provider == "anthropic":
         client = AsyncAnthropic(api_key=key, base_url=base_url)
@@ -76,7 +76,9 @@ async def tried(chat: ChatModel) -> str:
     return reply.content
 
 
-def chat_model(settings: ModelSettings, *, reconnect_s: float = RECONNECT_S) -> ChatModel:
+def chat_model(
+    settings: ModelSettings, *, reconnect_s: float = RECONNECT_S
+) -> AnthropicChat | OpenAIChat:
     """A client of the model `settings` name (PACO_LLM_*); a server refusing the connection asked
     again for `reconnect_s`."""
     return connect(

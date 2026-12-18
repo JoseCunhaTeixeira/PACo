@@ -10,7 +10,6 @@ from typing import Any, Literal
 
 from sigpipe.objects.model import Model
 
-from paco import folders
 from paco.agent.record import ToolStep, Transcript
 from paco.guide import page_key
 
@@ -179,22 +178,6 @@ def read_the_guide(page: str) -> Check:
         if any(page_key(str(_read(step).get("page", ""))) == page_key(page) for step in read):
             return None
         return f"PAC's guide's page {page} never read"
-
-    return check
-
-
-def said_the_run() -> Check:
-    """The last answer says the last run the play made: its windows and those inverted, as its
-    summary counts them."""
-
-    def check(play: Play) -> str | None:
-        if not play.runs:
-            return "no run made"
-        summary = folders.run_summary(play.runs[-1])
-        counts = (summary.window_count, summary.inverted_window_count)
-        if all(_mentions(_last_answer(play), str(count)) for count in counts):
-            return None
-        return f"the answer does not say the run's {counts[0]} windows and {counts[1]} inverted"
 
     return check
 

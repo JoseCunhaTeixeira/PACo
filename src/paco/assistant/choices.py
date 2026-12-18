@@ -13,8 +13,10 @@ from paco.settings import get_settings
 CHOICES_FILE = Path(__file__).with_name("choices.yaml")
 # The shortest window sigpipe's windowing takes (Windowing.receiver_count's bound), receivers.
 MIN_WINDOW_RECEIVER_COUNT = 3
-# The fewest places a set shows its rows at.
+# The fewest places a set shows its rows at, and the most: a row's pictures a page holds, each
+# an image made for every row.
 MIN_PLACE_COUNT = 2
+MAX_PLACE_COUNT = 50
 # Each pair's highest, by key: its lowest's key, and the word that names the lowest.
 HIGHEST_OVER = {
     "standard_mute_max_velocity_m_per_s": ("standard_mute_min_velocity_m_per_s", "slowest"),
@@ -32,7 +34,7 @@ class Choices(Model):
     (choices.yaml's keys, each said there), null a step's usual rule or none; no list empty, a set
     needing a row."""
 
-    place_count: Annotated[int, Field(ge=MIN_PLACE_COUNT)]
+    place_count: Annotated[int, Field(ge=MIN_PLACE_COUNT, le=MAX_PLACE_COUNT)]
     window_receiver_counts: Annotated[
         tuple[Annotated[int, Field(ge=MIN_WINDOW_RECEIVER_COUNT)], ...],
         Field(min_length=1),

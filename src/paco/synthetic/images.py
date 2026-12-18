@@ -1,6 +1,6 @@
-"""A window's dispersion image at given settings, made in memory from a line's records: the
-phase shift (sigpipe.algorithms.dispersion.imaging.phase_shift) of each shot over the window's traces off
-the source, the shots' images stacked as PAC stacks an active window's (linearly) or by their
+"""A window's dispersion image at given settings, made in memory from a line's records: the phase
+shift (sigpipe.algorithms.dispersion.imaging.phase_shift) of each shot over the window's traces
+off the source, the shots' images stacked as PAC stacks an active window's (linearly) or by their
 square root (the yardstick's other stacking); a passive window's from its virtual shot, the
 correlations of its receivers with its first, stacked over the record's segments as PAC stacks
 correlations (phase-weighted) or linearly; a passive-active window's as PACo's passive-active

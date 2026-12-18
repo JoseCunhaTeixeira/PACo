@@ -1,7 +1,7 @@
-"""The shot ranges and window lengths step 1's yardstick compares (paco.synthetic.yardstick), as
-step 1 of the fresh workflow set them (the lengths, paco.assistant.line.ladder), a window's own
-shot range from its image's reading (paco.synthetic.reading) and its own traces' reach, a
-passive-active window's shots one to two window lengths away."""
+"""The shot ranges and window lengths the yardstick compares (paco.synthetic.yardstick), as the
+assistant offers them (the lengths, paco.assistant.line.ladder), a window's own shot range from its
+image's reading (paco.synthetic.reading) and its own traces' reach, a passive-active window's shots
+one to two window lengths away."""
 
 from collections.abc import Mapping, Sequence
 

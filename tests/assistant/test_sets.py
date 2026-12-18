@@ -18,6 +18,7 @@ from sigpipe.objects.dispersion.dispersion import DispersionImage
 from paco.assistant.line import MAX_VELOCITY_SETTING
 from paco.assistant.sets import (
     MAX_PICTURE_PX,
+    NO_SEGMENT_SAID,
     PICTURES_FOLDER,
     RECORDS_FOLDER,
     ImageSet,
@@ -344,8 +345,8 @@ def test_a_window_that_fails_says_why(test_records_dir: Path, tmp_path: Path) ->
 
     (row,) = made.rows
     assert row.pictures == (None, None) and len(row.errors) == 2
-    for error in row.errors:
-        assert error is not None and error.startswith("The FK selection kept none of")
+    # In the pages' words.
+    assert row.errors == (NO_SEGMENT_SAID, NO_SEGMENT_SAID)
 
 
 def test_a_set_lowers_its_selection_where_it_kept_no_segment(
@@ -360,6 +361,8 @@ def test_a_set_lowers_its_selection_where_it_kept_no_segment(
     assert made.lowered is not None and made.lowered.row.label == "Threshold 0.2"
     assert abs(made.lowered.threshold - 1.0) <= THRESHOLD_MARGIN
     assert made.lowered.failed_count == made.lowered.window_count == 2
+    # Which: the places whose window kept no segment.
+    assert made.lowered.failed_m == made.places_m
     assert _every_picture_made(made)
     # Keeping a row keeps its own settings, never the lowered threshold.
     assert all(SELECTION_THRESHOLD_SETTING not in row.settings for row in made.rows)

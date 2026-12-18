@@ -265,9 +265,10 @@ def _mode_jump(
     at = int(np.argmax(steps))
     slid = slide_of(frequencies_hz, velocities_m_per_s)
     if slid is not None and slid.rise > float(steps[at]):
+        start_hz, end_hz = number_text(slid.start_frequency_hz), number_text(slid.end_frequency_hz)
         said = (
-            f"Its velocity rises {percent_text(slid.rise)} from {number_text(slid.start_frequency_hz)} "
-            f"to {number_text(slid.end_frequency_hz)} Hz and stays: a slide onto a faster mode."
+            f"Its velocity rises {percent_text(slid.rise)} from {start_hz} to {end_hz} Hz and "
+            "stays: a slide onto a faster mode."
         )
         below = int(np.sum(frequencies_hz <= slid.start_frequency_hz + FREQUENCY_MARGIN_HZ))
         cut = (
@@ -387,8 +388,14 @@ def _measured(measures: Mapping[str, Measure], name: str) -> tuple[float, float]
 
 
 def percent_text(fraction: float) -> str:
-    """A fraction as the checks' marks say it, in whole percents."""
-    return f"{100 * fraction:.0f} %"
+    """A fraction as the checks' marks say it, in whole percents: never 0 % nor 100 % for a
+    fraction that is neither."""
+    percent = 100 * fraction
+    if 0 < percent < 0.5:
+        return "under 1 %"
+    if 99.5 <= percent < 100:
+        return "over 99 %"
+    return f"{percent:.0f} %"
 
 
 def _saved[R: Report](unit: Path, kind: type[R]) -> R | None:

@@ -239,6 +239,34 @@ def test_records_the_cleaning_left_out_are_kept_by_give(pac: Path) -> None:
     assert refused.is_error and left_out[0] in result_for_model(refused)
 
 
+@pytest.mark.usefixtures("pac")
+def test_give_says_what_it_took() -> None:
+    _asked(_call("start", {"profile": PROFILE, "mode": "active"}, "a"))
+
+    given = _asked(_call("give", {"settings": {"sampling.iteration_count": 20_000}}, "a"))
+
+    assert given.said.startswith("Given: sampling.iteration_count 20_000.")
+    refused = _call("give", {}, "a")
+    assert refused.is_error and "Nothing given" in result_for_model(refused)
+
+
+def test_a_record_kept_at_the_picks_is_said_with_the_line_computed_again(pac: Path) -> None:
+    _asked(_call("start", {"profile": PROFILE, "mode": "active"}, "a"))
+    for _ in range(4):
+        _asked(_call("keep", {"row": 1}, "a"))
+    first_run = _session(pac).run
+    left_out = _session(pac).records_left_out
+
+    kept = _asked(_call("give", {"records_kept": [left_out[0]]}, "a"))
+
+    run = _session(pac).run
+    assert run is not None and run != first_run
+    assert f"no longer leaves out {left_out[0]}" in kept.said
+    assert f"The line is computed again: run {run}." in kept.said
+    # The run it replaced kept, marked so.
+    assert _session(pac).replaced_runs == (first_run,)
+
+
 def test_two_conversations_share_a_line_s_session(
     pac: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -367,6 +395,57 @@ def test_a_row_other_than_the_user_s_is_refused(pac: Path) -> None:
     assert [one.row.label for one in _session(pac).kept] == ["11 receivers"]
 
 
+def test_a_row_that_images_no_place_is_refused(pac: Path) -> None:
+    # Row 2's window failed at every place: nothing to judge it by.
+    first = _asked(_call("start", {"profile": PROFILE, "mode": "active"}, "a"))
+    question = _question(pac, first.question)
+    rows = list(question.rows)
+    failed = "Every record, or all but 2 of its receivers, excluded."
+    rows[1] = rows[1].replace(
+        pictures=(None,) * len(question.places_m), errors=(failed,) * len(question.places_m)
+    )
+    question.replace(rows=tuple(rows)).save(pac / first.question)
+
+    refused = _call("keep", {"row": 2}, "a")
+
+    assert refused.is_error
+    assert (
+        "Row 2 images no place (Every record, or all but 2 of its receivers, excluded): keep "
+        "another row, or ask the step again at other values (ask_again)."
+    ) in result_for_model(refused)
+    assert _session(pac).kept == ()
+
+
+@pytest.mark.usefixtures("pac")
+def test_a_step_another_method_has_is_refused_plainly() -> None:
+    _asked(_call("start", {"profile": PROFILE, "mode": "active"}, "a"))
+
+    refused = _call("ask_again", {"step": "slicing"}, "a")
+
+    assert refused.is_error
+    assert (
+        "slicing is no step of the active line: one of window_length, shots_used, mute, "
+        "image_stacking." in result_for_model(refused)
+    )
+
+
+@pytest.mark.usefixtures("pac")
+def test_an_answer_pac_sends_wrong_is_said_without_pydantic_s_links() -> None:
+    _asked(_call("start", {"profile": PROFILE, "mode": "active"}, "a"))
+    meta: RequestParamsMeta = {"conversation": "a", "answering": {"question": 3, "row": "one"}}
+
+    async def call() -> CallToolResult:
+        async with Client(server.server) as client:
+            return await client.call_tool("keep", {"row": 1}, meta=meta)
+
+    refused = anyio.run(call)
+
+    said = result_for_model(refused)
+    assert refused.is_error and "errors.pydantic.dev" not in said
+    assert "question: Input should be a valid string" in said
+    assert "row: Input should be a valid integer" in said
+
+
 def test_an_invert_other_than_the_user_s_is_refused(pac: Path) -> None:
     _at_the_last_step(pac)
     picks = _asked(_call("keep", {"row": 1}, "a"))
@@ -469,7 +548,8 @@ def test_a_line_run_stopped_says_what_it_kept(pac: Path, monkeypatch: pytest.Mon
 
     said = result_for_model(refused)
     assert refused.is_error and "windows that had finished" in said and "none kept" not in said
-    # The row kept taken back: the last set asked again.
+    # The row kept taken back, and said: the last set asked again.
+    assert "the line is as it was before" in said
     assert _session(pac) == before
 
 
@@ -529,6 +609,56 @@ def test_a_cleaning_changed_is_said_as_its_change() -> None:
         "The cleaning no longer leaves out 101.dat, 130.dat or the receivers at 45 m."
     )
     assert asking.cleaning_change_said(CHANGED_LEFT_OUT, CHANGED_LEFT_OUT) == ""
+
+
+def test_a_set_whose_rows_clean_apart_says_what_each_row_changes(
+    lines: Lines, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _, profile, folder = lines["active"]
+
+    def made(
+        _folder: Path,
+        step: StepName,
+        rows: Sequence[Row],
+        _processing_of: object,
+        places_m: Sequence[float],
+        *_: object,
+        **__: object,
+    ) -> ImageSet:
+        # The rows' cleanings apart (as a mute's): the set says the records' unmuted one, the
+        # second row's leaves out more.
+        own = (FIRST_LEFT_OUT, CHANGED_LEFT_OUT, *(FIRST_LEFT_OUT,) * (len(rows) - 2))
+        pictures = (None,) * len(places_m)
+        return ImageSet(
+            step=step,
+            places_m=tuple(places_m),
+            rows=tuple(
+                SetRow(
+                    label=row.label,
+                    detail=row.detail,
+                    settings=row.settings,
+                    pictures=pictures,
+                    left_out=left_out,
+                )
+                for row, left_out in zip(rows, own, strict=True)
+            ),
+            left_out=FIRST_LEFT_OUT,
+        )
+
+    monkeypatch.setattr(asking, "make_set", made)
+    session = start(PROFILE, ProcessingMode.ACTIVE, tmp_path)
+
+    _, asked = asking.next_question(
+        session, profile, folder, tmp_path, cleaning=True, workers=WORKERS
+    )
+
+    # Said on its row before it is kept, as the answer after it would.
+    question = Question.model_validate_json((tmp_path / asked.question).read_text())
+    first, second, *_ = question.rows
+    assert first.cleaning == ""
+    assert second.cleaning == asking.cleaning_change_said(FIRST_LEFT_OUT, CHANGED_LEFT_OUT)
+    # Its words alone written, not the cleaning they come from.
+    assert '"left_out":' not in (tmp_path / asked.question).read_text()
 
 
 def _said_over(
@@ -714,6 +844,13 @@ def test_a_lowered_set_is_said() -> None:
         "Off": "Segment selection off for this set: threshold 0.2 kept no segment in 7 of 120 "
         "windows.",
     }
+    # Where, once its places are known.
+    placed = Lowered(
+        row=rows_by_label["Off"], threshold=0.2, failed_count=2, window_count=24, failed_m=(4, 12)
+    )
+    assert asking.lowered_said(placed).endswith(
+        "kept no segment in 2 of 24 windows (at 4 m and 12 m)."
+    )
 
 
 def test_a_step_with_one_row_is_kept_without_asking(tmp_path: Path) -> None:
@@ -782,8 +919,8 @@ def test_a_step_whose_setting_is_given_is_the_user_s(tmp_path: Path) -> None:
     assert said == (
         "Window length: yours, 21 receivers (30 m).",
         "Shots used: yours, 6 m to the line's reach.",
-        "Mute: yours, 100 to 800 m/s.",
-        "Image stacking: yours, Root.",
+        "Signal muting: yours, 100 to 800 m/s.",
+        "Dispersion image stacking: yours, Root.",
     )
     assert kept.kept[0].row.label == "yours, 21 receivers"
     assert {event.by for event in kept.history if event.kind == "step"} == {"user"}
@@ -867,6 +1004,16 @@ def test_a_set_says_how_many_windows_failed_and_why(tmp_path: Path) -> None:
         f"2 rows at 2 places, xmid 4 and 8 m: 1. 5 receivers; 2. 7 receivers. "
         f"1 of 4 windows failed: {why}"
     )
+    # Windows failing for other reasons: each reason said, with how many it stopped.
+    other = "Every record, or all but 2 of its receivers, excluded."
+    third = SetRow(
+        label="9 receivers", detail="", settings={}, pictures=(None, None), errors=(other, why)
+    )
+    image_set = image_set.replace(rows=(*rows, third))
+
+    said = asking.question_said(set_question(session, image_set))
+
+    assert said.endswith(f"3 of 6 windows failed. 2: {why} 1: {other}")
 
 
 def test_a_set_says_its_rows_and_its_places(tmp_path: Path) -> None:
@@ -885,6 +1032,9 @@ def test_a_set_says_its_rows_and_its_places(tmp_path: Path) -> None:
         "2 rows at 3 places, xmid 4 to 16 m every 6 m: 1. Usual cone, 100 to 800 m/s; "
         "2. Wider cone, 39 to 314 m/s."
     )
+    # More places asked than the line holds windows: said, not capped silently.
+    said = asking.question_said(set_question(session, image_set), place_count=12)
+    assert "2 rows at 3 places (every window the line holds), xmid 4 to 16 m every 6 m" in said
 
 
 def test_the_set_that_computes_the_line_says_so(tmp_path: Path) -> None:

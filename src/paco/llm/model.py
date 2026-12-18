@@ -79,6 +79,11 @@ class OpenAIChat:
         self._reconnect_s = reconnect_s
         self._sleep = sleep
 
+    async def aclose(self) -> None:
+        """Close the client's connections, in the loop it ran in: left to close itself once
+        collected, it fails there, its loop gone."""
+        await self._client.close()
+
     async def __call__(
         self,
         messages: list[ChatCompletionMessageParam],

@@ -3,7 +3,7 @@ as its model's checks ask, within their bounds: never past the retries, never ch
 the user gave), and the Silex model the petrophysical inversion is asked with: the one covering
 the most windows."""
 
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from pathlib import Path
 
 import pytest
@@ -52,33 +52,38 @@ def report(inverted: tuple[Path, str]) -> ModelReport:
 
 
 class Inverting:
-    """invert_line stood in for: each call's windows, prior and sampling kept, each window's
-    result as its chains would have run them (the bounds the prior leaves out, FOUND's), the
-    windows in `failing` failing at the calls (counted from 1) they name."""
+    """invert_line stood in for: each call's windows kept, each with the prior and sampling it
+    ran (its own where the call gives them), each window's result as its chains would have run
+    them (the bounds the prior leaves out, FOUND's), the windows in `failing` failing at the
+    calls (counted from 1) they name."""
 
     def __init__(self, failing: dict[str, set[int]] | None = None) -> None:
-        self.calls: list[tuple[tuple[str, ...], FreeLayers, Sampling]] = []
+        self.calls: list[dict[str, tuple[FreeLayers, Sampling]]] = []
         self.ran: dict[str, InversionResult] = {}
         self.failing = failing or {}
 
     def __call__(
         self, _run_folder: Path, units: Sequence[str], prior: FreeLayers, sampling: Sampling,
-        *_: object, on_window: OnWindow | None = None, **__: object,
+        *_: object, on_window: OnWindow | None = None,
+        own_settings: Mapping[str, tuple[FreeLayers, Sampling]] | None = None, **__: object,
     ) -> tuple[InversionOutcome, ...]:  # fmt: skip
-        self.calls.append((tuple(units), prior, sampling))
-        found = {
-            name: getattr(FOUND, name) if getattr(prior, name) is None else getattr(prior, name)
-            for name in BOUND_NAMES
-        }
+        settings = {unit: (own_settings or {}).get(unit, (prior, sampling)) for unit in units}
+        self.calls.append(settings)
         outcomes = []
-        for unit in units:
+        for unit, (own_prior, own_sampling) in settings.items():
             if len(self.calls) in self.failing.get(unit, set()):
                 outcomes.append(
                     InversionOutcome(unit=unit, error_type="RuntimeError", message="lost")
                 )
                 continue
+            found = {
+                name: getattr(own_prior, name)
+                if getattr(own_prior, name) is not None
+                else getattr(FOUND, name)
+                for name in BOUND_NAMES
+            }
             self.ran[unit] = InversionResult.model_construct(
-                prior=prior.replace(**found), sampling=sampling
+                prior=own_prior.replace(**found), sampling=own_sampling
             )
             outcomes.append(InversionOutcome(unit=unit, duration_s=1.0))
         for done, outcome in enumerate(outcomes, 1):
@@ -132,9 +137,12 @@ def test_a_window_whose_chains_did_not_converge_is_inverted_again_and_a_failure_
         "inverting again the windows the checks ask: 1 of 1",
     ]
     iterations = SAMPLING.iteration_count
-    assert [(units, sampling.iteration_count) for units, _, sampling in inverting.calls] == [
-        (("xmid_5.00", "xmid_7.00", "xmid_9.00"), iterations),
-        (("xmid_7.00",), LONGER_RUN_FACTOR * iterations),
+    assert [
+        {unit: sampling.iteration_count for unit, (_, sampling) in call.items()}
+        for call in inverting.calls
+    ] == [
+        dict.fromkeys(("xmid_5.00", "xmid_7.00", "xmid_9.00"), iterations),
+        {"xmid_7.00": LONGER_RUN_FACTOR * iterations},
     ]
     # Its first inversion kept, said not converged; the one that failed has no choices.
     assert set(choices) == set(checks) == {"xmid_5.00", "xmid_7.00"}
@@ -169,9 +177,11 @@ def test_given_iterations_hold_the_longer_run_back(
         given=frozenset({"prior.max_depth_m", "sampling.iteration_count"}),
     )
 
-    assert [(prior, sampling) for _, prior, sampling in inverting.calls] == [(prior, sampling)]
+    assert [list(call.values()) for call in inverting.calls] == [[(prior, sampling)] * 2]
     assert failures == ()
     assert [mark.check for mark in checks["xmid_7.00"].marks] == ["not_converged", "held_back"]
+    # The iterations its chains ran, not those a longer run would have.
+    assert checks["xmid_7.00"].marks[0].said == "Its chains did not converge: 50_000 iterations."
     assert "sampling.iteration_count" in checks["xmid_7.00"].marks[-1].said
     for unit in ("xmid_5.00", "xmid_7.00"):
         assert [(choice.setting, choice.value, choice.origin) for choice in choices[unit]] == [
@@ -209,6 +219,31 @@ def test_six_reinversions_at_most(
         one for one in choices["xmid_5.00"] if one.setting == "prior.min_shear_velocity_m_per_s"
     ]
     assert (bound.value, bound.origin) == (f"{widened:g}", "check")
+
+
+def test_the_windows_a_pass_inverts_again_share_the_workers_each_with_its_settings(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, report: ModelReport
+) -> None:
+    # xmid_5.00 piles at its top layer's least Vs, xmid_7.00's chains do not converge: inverted
+    # again in one inversion of the line, each as its own check asks.
+    inverting = Inverting()
+    piled = with_bounds(
+        report,
+        BoundFraction(
+            parameter="shear_velocity_m_per_s_of_top_layer", bound="min", value=1.0, fraction=0.5
+        ),
+    )
+    unconverged = report.model_copy(update={"converged": False})
+    stand_in(monkeypatch, inverting, {"xmid_5.00": piled, "xmid_7.00": unconverged})
+
+    invert_windows(tmp_path, ["xmid_5.00", "xmid_7.00"], 1)
+
+    again = inverting.calls[1]
+    assert set(again) == {"xmid_5.00", "xmid_7.00"}
+    (widened, kept), (same, longer) = again["xmid_5.00"], again["xmid_7.00"]
+    assert widened.min_shear_velocity_m_per_s == round(WIDEN_LOW * 60.0) and kept == SAMPLING
+    assert same == PRIOR
+    assert longer.iteration_count == LONGER_RUN_FACTOR * SAMPLING.iteration_count
 
 
 @pytest.fixture

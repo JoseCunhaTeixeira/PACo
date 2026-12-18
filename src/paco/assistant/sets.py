@@ -1,7 +1,7 @@
-"""A set: a step's rows imaged at the same places along the line (make_set), each picture the image's
-area alone, as PAC draws a dispersion image (draw_picture), PAC drawing the frames, ticks and
-captions. Nothing is made twice: a records' processing's records are preprocessed and cleaned once
-(records/<key>/), and a row's picture at a place drawn once (pictures/<key>.png and its .json),
+"""A set: a step's rows imaged at the same places along the line (make_set), each picture the
+image's area alone, as PAC draws a dispersion image (draw_picture), PAC drawing the frames, ticks
+and captions. Nothing is made twice: a records' processing's records are preprocessed and cleaned
+once (records/<key>/), and a row's picture at a place drawn once (pictures/<key>.png and its .json),
 each under the SHA-256 of what makes it."""
 
 import hashlib
@@ -49,6 +49,8 @@ CLEANED_FILE = "cleaned.json"
 # A window's failure as sigpipe gives it (WindowOutcome.error) where its segment selection kept no
 # segment.
 NO_SEGMENT_ERROR = f"{NoSegmentSelected.__name__}: "
+# The same failure as the pages say it, their step's name.
+NO_SEGMENT_SAID = "Segment selection kept no segment."
 
 
 class Picture(Model):
@@ -68,21 +70,27 @@ class SetRow(Row):
     keeping it keeps) with its pictures, one a place, None where its window does not fit (past the
     line's end, or no shot within its distances) or failed; and why each window failed (`errors`,
     a place each, failure_said's; None where it imaged or no window fits; none in a question saved
-    before they were kept)."""
+    before they were kept). Where the rows' cleanings differ, its own (`left_out`; None where they
+    agree, the set's), and what keeping it changes in what the set says the cleaning leaves out
+    (`cleaning`, as the answer after it says it; written in its place)."""
 
     pictures: tuple[Picture | None, ...]
     errors: tuple[str | None, ...] = ()
+    cleaning: str = ""
+    left_out: LeftOut | None = Field(default=None, exclude=True)
 
 
 class Lowered(Model):
     """A set made with a lower segment selection than its line's: the Segment selection row it
-    was made with (`row`), the line's threshold (`threshold`), and in how many of the set's
-    windows that threshold kept no segment (`failed_count` of `window_count`)."""
+    was made with (`row`), the line's threshold (`threshold`), in how many of the set's windows
+    that threshold kept no segment (`failed_count` of `window_count`), and at which places
+    (`failed_m`, by their middles; none in a question saved before)."""
 
     row: Row
     threshold: float
     failed_count: int
     window_count: int
+    failed_m: tuple[float, ...] = ()
 
 
 class ImageSet(Model):
@@ -102,7 +110,11 @@ class ImageSet(Model):
 
 def failure_said(error: str) -> str:
     """A window's failure as sigpipe gives it (WindowOutcome.error: "<type>: <message>") said to
-    the user: its message; the whole where no message follows the type."""
+    the user: a segment selection that kept none in the pages' words (NO_SEGMENT_SAID: its rows,
+    or the line, say the threshold), else its message; the whole where no message follows the
+    type."""
+    if error.startswith(NO_SEGMENT_ERROR):
+        return NO_SEGMENT_SAID
     _, _, message = error.partition(": ")
     return message.strip() or error.strip()
 
@@ -189,6 +201,11 @@ def make_set(
 
     image_set, errors = made(processing_of, given)
     failed_count, line_window_count = _no_segment_count(errors), window_count(image_set.rows)
+    failed_m = tuple(
+        place_m
+        for place, place_m in enumerate(image_set.places_m)
+        if any(row.errors and row.errors[place] == NO_SEGMENT_SAID for row in image_set.rows)
+    )
     lowered: Row | None = None
     fallbacks = iter(selection_fallbacks)
     while _no_segment_count(errors) and (fallback := next(fallbacks, None)) is not None:
@@ -211,6 +228,7 @@ def make_set(
             threshold=selection.threshold,
             failed_count=failed_count,
             window_count=line_window_count,
+            failed_m=failed_m,
         )
     )
 
@@ -287,6 +305,7 @@ def _made(
                 folder, prepared, row_given, to_make, profile, workers, stop, counted(done)
             )
             done += len(to_make)
+    apart = any(one != left_outs[0] for one in left_outs)  # the rows' cleanings differ
     image_set = ImageSet(
         step=step,
         places_m=tuple(places_m),
@@ -299,12 +318,11 @@ def _made(
                 errors=tuple(
                     failure_said(errors[key]) if key in errors else None for key in row_keys
                 ),
+                left_out=left_out if apart else None,
             )
-            for row, row_keys in zip(shown, keys, strict=True)
+            for row, row_keys, left_out in zip(shown, keys, left_outs, strict=True)
         ),
-        left_out=left_outs[0]
-        if all(one == left_outs[0] for one in left_outs)
-        else left_out_of(unmuted, profile),
+        left_out=left_out_of(unmuted, profile) if apart else left_outs[0],
         trigger_s=line_trigger_s(unmuted, profile),
     )
     return image_set, errors

@@ -1,7 +1,10 @@
 """The server's settings (paco.settings): the workers a run takes unless PACO_WORKERS says, as many
 as the machine's cores less one and its memory allow."""
 
+from pathlib import Path
+
 import pytest
+from pydantic import ValidationError
 
 from paco import settings
 from paco.settings import WORKER_MEMORY_BYTES, Settings, default_workers, memory_workers
@@ -56,3 +59,10 @@ def test_the_memory_is_this_machine_s_or_its_container_s() -> None:
     known = settings.memory_bytes()
 
     assert known is None or known > 0
+
+
+def test_a_choices_file_that_is_not_there_is_refused_as_the_settings_load(tmp_path: Path) -> None:
+    # PAC writes its choices before it names them: a file missing is a mistake, said as the
+    # server starts, not as a bare error at a tool's call.
+    with pytest.raises(ValidationError, match="assistant_choices_file"):
+        Settings(assistant_choices_file=tmp_path / "missing.yaml")

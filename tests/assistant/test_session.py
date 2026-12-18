@@ -26,6 +26,7 @@ from paco.assistant.session import (
     load,
     next_step,
     processing,
+    replaced_runs,
     save,
     session_folder,
     sessions_folder,
@@ -101,6 +102,19 @@ def test_going_back_drops_the_later_steps(tmp_path: Path) -> None:
     assert next_step(again) == "shots_used"
     with pytest.raises(ValueError, match="slicing"):
         back(session, "slicing")  # not an active line's
+
+
+def test_a_run_the_line_drops_is_kept_marked_replaced(tmp_path: Path) -> None:
+    session = _kept_length(_session(tmp_path), 13).replace(run="20261218-090457-f4f2")
+    save(session, tmp_path)
+
+    again = back(session, "window_length")
+    save(again, tmp_path)
+
+    assert again.run is None and again.replaced_runs == ("20261218-090457-f4f2",)
+    assert replaced_runs(again.profile, tmp_path) == {"20261218-090457-f4f2"}
+    # A line with no run drops none.
+    assert back(again, "window_length").replaced_runs == again.replaced_runs
 
 
 def test_a_setting_not_chosen_yet_is_the_preset_s(tmp_path: Path) -> None:

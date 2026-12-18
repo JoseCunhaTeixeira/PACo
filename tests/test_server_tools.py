@@ -15,7 +15,10 @@ import numpy as np
 import pytest
 from mcp import Client
 from mcp.types import CallToolResult
-from sigpipe.algorithms.inversion.dispersion.petro.catalog import BUNDLED_MODELS_VARIABLE
+from sigpipe.algorithms.inversion.dispersion.petro.catalog import (
+    BUNDLED_MODELS_VARIABLE,
+    silex_missing,
+)
 from sigpipe.applications.line.folder import (
     RUN_LOCK,
     being_computed,
@@ -158,9 +161,11 @@ def _call(
     tool: str,
     arguments: dict[str, Any] | None = None,
     reported: list[tuple[float, float | None, str | None]] | None = None,
+    conversation: str | None = None,
 ) -> CallToolResult:
     """A call of `tool` on PACo's server, in memory, as PAC's chat makes it, in a conversation of
-    its own; the progress it reports kept in `reported`."""
+    its own (named `conversation` where given, as the chat's calls carry it); the progress it
+    reports kept in `reported`."""
 
     async def report(progress: float, total: float | None, message: str | None) -> None:
         if reported is not None:
@@ -168,7 +173,12 @@ def _call(
 
     async def call() -> CallToolResult:
         async with Client(server.server) as client:
-            return await client.call_tool(tool, arguments or {}, progress_callback=report)
+            return await client.call_tool(
+                tool,
+                arguments or {},
+                progress_callback=report,
+                meta=None if conversation is None else {"conversation": conversation},
+            )
 
     return anyio.run(call)
 
@@ -197,14 +207,19 @@ def _refusal(result: CallToolResult) -> str:
     return said
 
 
-def _started(stand_in: StandIn, pac: Path, monkeypatch: pytest.MonkeyPatch) -> dict[str, Any]:
+def _started(
+    stand_in: StandIn, pac: Path, monkeypatch: pytest.MonkeyPatch, conversation: str | None = None
+) -> dict[str, Any]:
     """The soils' inversion of run RUN_ID of PROFILE started on `stand_in` with the Silex model
-    "wide", its tool waiting a moment only: where its job stands."""
+    "wide" (in `conversation` where given), its tool waiting a moment only: where its job
+    stands."""
     _run_folder(pac, RUN_ID)
     Soils(monkeypatch, pac, ("wide",))
     monkeypatch.setattr(folders, "invert_soils", stand_in)
     monkeypatch.setattr(jobs, "WAIT_S", 0.2)
-    return _answer(_call("invert_petro", {"run_id": RUN_ID, "silex_model": "wide"}))
+    return _answer(
+        _call("invert_petro", {"run_id": RUN_ID, "silex_model": "wide"}, conversation=conversation)
+    )
 
 
 def _run_folder(
@@ -366,9 +381,11 @@ def test_a_second_job_is_refused_while_one_goes(pac: Path, monkeypatch: pytest.M
     )
     # The workers the tool gave the job: those of PACo's settings.
     assert stand_in.workers == WORKERS
+    job = jobs.JOBS.of_run(run_id)
+    assert job is not None
     stand_in.go.set()
-    summary = _answer(_call("run_status", {"run_id": run_id}))
-    assert summary["state"] == "completed" and summary["inverted_window_count"] == len(FOLDERS)
+    assert job.done.wait(5)
+    assert isinstance(job.result, folders.SoilsSummary) and job.result.state == "completed"
 
 
 def test_the_answer_s_stop_stops_the_job_its_tool_waits_for(
@@ -407,6 +424,82 @@ def test_stop_run_stops_a_job_no_call_waits_for(pac: Path, monkeypatch: pytest.M
     assert summary["state"] == "stopped" and summary["run_id"] == run_id
     refused = _refusal(_call("stop_run", {"run_id": run_id}))
     assert refused == f"Run {run_id} has no job going: nothing to stop."
+
+
+def test_run_status_from_another_conversation_never_stops_the_job(
+    pac: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # Chat a inverts; chat b follows the run and its Stop is pressed: a's job goes on.
+    stand_in = StandIn()
+    run_id = _started(stand_in, pac, monkeypatch, conversation="a")["run_id"]
+    signal = stopping.Signal()
+    signal.stop()
+    token = stopping.SIGNAL.set(signal)
+    try:
+        going = _answer(_call("run_status", {"run_id": run_id}, conversation="b"))
+    finally:
+        stopping.SIGNAL.reset(token)
+
+    job = jobs.JOBS.of_run(run_id)
+    assert going["running"] is True and job is not None and not job.stop.is_set()
+    stand_in.go.set()
+    assert job.done.wait(5)
+
+
+def test_a_job_going_is_found_by_the_profile_it_works_on(
+    pac: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # For PAC: a drawing's line kept while PACo's job reads its profile.
+    stand_in = StandIn()
+    _started(stand_in, pac, monkeypatch)
+
+    job = jobs.JOBS.of_profile(PROFILE)
+    assert job is not None and jobs.JOBS.of_profile("another") is None
+    stand_in.go.set()
+    assert job.done.wait(5) and jobs.JOBS.of_profile(PROFILE) is None
+
+
+def test_run_status_reads_the_run_once_its_job_ended(
+    pac: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # Its job refused: asked again where the run stands, its summary, not the refusal again.
+    _run_folder(pac, RUN_ID)
+    Soils(monkeypatch, pac, ("wide",))
+
+    def refusing(*_args: object, **_kwargs: object) -> folders.SoilsSummary:
+        raise ValueError("Refused for this test.")
+
+    monkeypatch.setattr(folders, "invert_soils", refusing)
+    assert _refusal(_call("invert_petro", {"run_id": RUN_ID, "silex_model": "wide"})) == (
+        "Refused for this test."
+    )
+
+    summary = _answer(_call("run_status", {"run_id": RUN_ID}))
+
+    assert summary["run_id"] == RUN_ID
+
+
+@pytest.mark.usefixtures("pac")
+def test_a_fault_in_a_tool_is_said_plainly_and_logged(
+    monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
+) -> None:
+    # Not a refusal (a ValueError): a fault, said as such, its traceback in the log.
+    def broken(_settings: object) -> list[folders.ListedProfile]:
+        raise RuntimeError("the disk went away")
+
+    monkeypatch.setattr(folders, "profiles", broken)
+
+    said = _refusal(_call("profiles"))
+
+    assert said == "PACo failed (RuntimeError: the disk went away); its log says more."
+    assert any(record.exc_info for record in caplog.records)
+
+
+@pytest.mark.usefixtures("pac")
+def test_stop_run_names_a_run_it_does_not_know() -> None:
+    assert _refusal(_call("stop_run", {"run_id": "20261214-080000-ffff"})) == (
+        _refusal(_call("run_status", {"run_id": "20261214-080000-ffff"}))
+    )
 
 
 def test_a_job_stopped_before_it_kept_anything_says_so(
@@ -534,6 +627,23 @@ def test_the_soils_are_inverted_with_the_silex_model_named(
     assert soils.saved == [pac / "narrow"] and not being_computed(run_folder)
     refused = _refusal(_call("invert_petro", {"run_id": run_folder.name, "silex_model": "x"}))
     assert refused == "Unknown Silex model 'x'. Available: wide, narrow, elsewhere."
+
+
+def test_the_silex_extra_missing_is_said_once_plainly(
+    pac: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    Soils(monkeypatch, pac, tuple(COVERAGE))
+    run_folder = _run_folder(pac, "20261214-100000-aaaa")
+
+    def missing(*_: object) -> tuple[PetroOutcome, ...]:
+        # As sigpipe refuses a line, before any window works, where keras is not installed.
+        raise silex_missing("keras")
+
+    monkeypatch.setattr(folders, "invert_line_petro", missing)
+
+    refused = _refusal(_call("invert_petro", {"run_id": run_folder.name, "silex_model": "narrow"}))
+
+    assert refused == str(silex_missing("keras"))
 
 
 def test_the_soils_are_inverted_with_the_silex_model_covering_the_most_windows(

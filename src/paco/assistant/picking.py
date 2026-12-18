@@ -19,15 +19,15 @@ from sigpipe.running.workers import one_thread_each
 from paco.assistant.line import PICKING, picked_mode_0
 
 
-def pick_window(folder: Path, picking: Picking = PICKING) -> bool:
+def pick_window(folder: Path, picking: Picking = PICKING, *, removing: bool = True) -> bool:
     """Mode 0 of the image in window folder `folder` picked by the tracker with `picking`, and
-    saved there in place of its curve of mode 0; where it picks none, that curve removed.
-    Whether it picked one."""
+    saved there in place of its curve of mode 0; where it picks none, that curve removed (kept,
+    not `removing`). Whether it picked one."""
     image = load_image(folder)
     curve = picked_mode_0(image, picking)
     if curve is not None:
         save_pick(folder, image, curve)
-    elif any(one.mode == 0 for one in load_curves(folder)):
+    elif removing and any(one.mode == 0 for one in load_curves(folder)):
         remove_pick(folder, image, 0)
     return curve is not None
 

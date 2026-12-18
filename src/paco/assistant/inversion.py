@@ -1,11 +1,12 @@
-"""Each window's mode 0 inverted (step 7), as PAC's Seismic inversion page inverts it (sigpipe's
+"""Each window's mode 0 inverted, as PAC's Seismic inversion page inverts it (sigpipe's
 invert_line): the data choosing the layers (FreeLayers), each window's bounds from its own curve
 (sigpipe's resolve_free_layers: its Vs from its slowest and fastest picks, its interfaces from its
 shortest and longest wavelengths), sigpipe's sampling. Each model is then checked as the
 original's G5 checked it (checks/models.py) and inverted again as its checks ask, within their
-bounds, those asking the same settings together; then the models along the line, as G6
-(checks/line.py). Each window's choices say its bounds and its sampling as its chains ran them,
-and why. A bound or iterations the user gave are every window's, and no re-inversion changes them.
+bounds, each pass's windows on the workers together, each with its own settings; then the models
+along the line, as G6 (checks/line.py). Each window's choices say its bounds and its sampling as
+its chains ran them, and why. A bound or iterations the user gave are every window's, and no
+re-inversion changes them.
 
 The petrophysical inversion runs when the user asks for it, not with the seismic one: its Silex
 model the one covering the most windows' mode 0 (covering_silex_model)."""
@@ -79,14 +80,14 @@ def invert_windows(
     processes (the module says how), with `prior` (each bound it leaves None found from the
     window's curve) and `sampling`; each model checked (judge_model) and inverted again while its
     checks ask re-inversions allowed (retries.allowed: MODEL_RETRIES a window; none changing a
-    setting in `given`, the user's, held back and marked), the windows asking the same settings
-    inverted together; then the models compared along the line (check_line_models). Each
-    inverted window's choices and check, by folder, and the windows that failed (a re-inversion
-    failing, its window keeps the inversion before). `on_progress` is told where they stand as
-    each finishes, of its pass's: the windows inverted, then, a pass each, those inverted again as
-    their checks ask. Once `stop` is set, as sigpipe's invert_line, the windows finished keep
-    their inversion: those inverted, judged, and Stopped raised with what would be returned of
-    them (Inverted), without the line's checks."""
+    setting in `given`, the user's, held back and marked), a pass's windows inverted together,
+    each with the settings its retries ask; then the models compared along the line
+    (check_line_models). Each inverted window's choices and check, by folder, and the windows that
+    failed (a re-inversion failing, its window keeps the inversion before). `on_progress` is told
+    where they stand as each finishes, of its pass's: the windows inverted, then, a pass each, those
+    inverted again as their checks ask. Once `stop` is set, as sigpipe's invert_line, the windows
+    finished keep their inversion: those inverted, judged, and Stopped raised with what would be
+    returned of them (Inverted), without the line's checks."""
     done: dict[str, tuple[Retry, ...]] = {}
     checks: dict[str, WindowCheck] = {}
     failures: list[Failure] = []
@@ -95,37 +96,34 @@ def invert_windows(
     halted = False
     while asked and not halted:
         this_pass, asked = asked, {}
-        finished = 0  # of this pass
-        groups: dict[tuple[tuple[str, float], ...], list[str]] = {}
-        for unit, retries in this_pass.items():
-            groups.setdefault(tuple(sorted(merged(retries).items())), []).append(unit)
-        for settings, group in groups.items():
-            try:
-                outcomes = invert_line(
-                    run_folder,
-                    group,
-                    *_with(prior, sampling, dict(settings)),
-                    MODES,
-                    workers,
-                    on_window=_told(on_progress, stage, finished, len(this_pass)),
-                    stop=stop,
-                )
-            except Stopped as stopped:
-                outcomes, halted = cast(tuple[InversionOutcome, ...], stopped.kept), True
-            finished += len(group)
-            for outcome in outcomes:
-                unit = outcome.unit
-                if outcome.duration_s is None:
-                    again = "inverted again: " if unit in checks else ""
-                    error = f"{again}{outcome.error_type}: {outcome.message}"
-                    failures.append(Failure(where=unit, error=error))
-                    continue
-                done[unit] = this_pass[unit]
-                checks[unit], attempt = _checked(run_folder / unit, given, done[unit])
-                if attempt is not None:
-                    asked[unit] = (*done[unit], attempt)
-            if halted:
-                break
+        try:
+            outcomes = invert_line(
+                run_folder,
+                list(this_pass),
+                prior,
+                sampling,
+                MODES,
+                workers,
+                on_window=_told(on_progress, stage, len(this_pass)),
+                stop=stop,
+                own_settings={
+                    unit: _with(prior, sampling, merged(retries))
+                    for unit, retries in this_pass.items()
+                },
+            )
+        except Stopped as stopped:
+            outcomes, halted = cast(tuple[InversionOutcome, ...], stopped.kept), True
+        for outcome in outcomes:
+            unit = outcome.unit
+            if outcome.duration_s is None:
+                again = "inverted again: " if unit in checks else ""
+                error = f"{again}{outcome.error_type}: {outcome.message}"
+                failures.append(Failure(where=unit, error=error))
+                continue
+            done[unit] = this_pass[unit]
+            checks[unit], attempt = _checked(run_folder / unit, given, done[unit])
+            if attempt is not None:
+                asked[unit] = (*done[unit], attempt)
         stage = "inverting again the windows the checks ask"
     if not halted:
         compared = [unit for unit, check in checks.items() if check.verdict != "refused"]
@@ -224,14 +222,11 @@ def _held_back(retry: Retry, given: frozenset[str]) -> Mark:
     return Mark(check="held_back", said=f"Its re-inversion would change your {names}: not tried.")
 
 
-def _told(
-    on_progress: Callable[[str], None] | None, stage: str, before: int, total: int
-) -> OnWindow | None:
-    """`on_progress` told an inversion of `stage` done, `before` done ahead of this call, of
-    `total`."""
+def _told(on_progress: Callable[[str], None] | None, stage: str, total: int) -> OnWindow | None:
+    """`on_progress` told an inversion of `stage` done, of `total`."""
     if (tell := on_progress) is None:
         return None
-    return lambda done, _, __: tell(f"{stage}: {before + done} of {total}")
+    return lambda done, _, __: tell(f"{stage}: {done} of {total}")
 
 
 def _choices(

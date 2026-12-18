@@ -42,12 +42,13 @@ class PickFix(Model):
 
 class AssistantSession(Model):
     """A line's session (`profile`, processed in `mode`): the places its sets show where the user
-    asked (`place_count`; None, the choices'), the rows kept at each step, in order (`kept`), the settings the user gave
-    over every row (`given`: with_settings' names), the picks fixed (`fixes`) and the windows left
-    out (`left_out_m`, their middles), the records the cleaning left out (`records_left_out`) and
-    those the user keeps (`records_kept`), what the cleaning left out as last said
-    (`cleaning_said`, its line; `cleaning_left_out`, what it held, None where not known), the
-    questions asked (`question_count`), the line's run once computed (`run`, its id), whether it
+    asked (`place_count`; None, the choices'), the rows kept at each step, in order (`kept`), the
+    settings the user gave over every row (`given`: with_settings' names), the picks fixed (`fixes`)
+    and the windows left out (`left_out_m`, their middles), the records the cleaning left out
+    (`records_left_out`) and those the user keeps (`records_kept`), what the cleaning left out as
+    last said (`cleaning_said`, its line; `cleaning_left_out`, what it held, None where not known),
+    the questions asked (`question_count`), the line's run once computed (`run`, its id) and those
+    it computed then dropped (`replaced_runs`: kept, PAC's run selector marks them), whether it
     ended, and its history (`history`: the cleaning said, the rows kept, the settings given), which
     the run's record takes."""
 
@@ -65,6 +66,7 @@ class AssistantSession(Model):
     cleaning_left_out: LeftOut | None = None
     question_count: int = 0
     run: str | None = None
+    replaced_runs: tuple[str, ...] = ()
     ended: bool = False
     history: tuple[Event, ...] = ()
 
@@ -169,14 +171,39 @@ def back(session: AssistantSession, step: StepName) -> AssistantSession:
     run and what was fixed on its picks. ValueError for a step not the method's."""
     steps = STEPS[session.mode]
     if step not in steps:
-        raise ValueError(f"{step} is no step of a {session.mode} line: one of {', '.join(steps)}.")
+        raise ValueError(
+            f"{step} is no step of the {session.mode} line: one of {', '.join(steps)}."
+        )
     later = steps[steps.index(step) :]
+    return drop_run(
+        session.replace(kept=tuple(one for one in session.kept if one.step not in later))
+    )
+
+
+def drop_run(session: AssistantSession) -> AssistantSession:
+    """`session` without its line's run (computed again once its steps are kept), kept among those
+    it replaced (replaced_runs), its fixes and left-out windows dropped with it."""
+    if session.run is None:
+        return session
     return session.replace(
-        kept=tuple(one for one in session.kept if one.step not in later),
         run=None,
         fixes=(),
         left_out_m=(),
+        replaced_runs=(*session.replaced_runs, session.run),
     )
+
+
+def replaced_runs(profile: str, processing_folder: Path) -> frozenset[str]:
+    """The runs of `profile` (in `processing_folder`) its lines computed then dropped, by id: every
+    session's replaced_runs, one that cannot be read left out."""
+    folder = sessions_folder(profile, processing_folder)
+    replaced: set[str] = set()
+    for session_id in _session_ids(folder):
+        try:
+            replaced.update(load(profile, session_id, processing_folder).replaced_runs)
+        except OSError, ValueError:  # pydantic's ValidationError a ValueError
+            continue
+    return frozenset(replaced)
 
 
 def give(session: AssistantSession, settings: Mapping[str, object]) -> AssistantSession:
@@ -233,8 +260,12 @@ def set_places(session: AssistantSession, line: LineFacts) -> tuple[float, ...]:
     else:
         count = processing(session).windowing.receiver_count
     assert isinstance(count, int)
-    asked = session.place_count
-    return places(line, count, choices().place_count if asked is None else asked)
+    return places(line, count, asked_place_count(session))
+
+
+def asked_place_count(session: AssistantSession) -> int:
+    """The places `session`'s sets are asked at: the user's, else the choices'."""
+    return choices().place_count if session.place_count is None else session.place_count
 
 
 def _unended(

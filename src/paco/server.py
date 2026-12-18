@@ -10,6 +10,7 @@ http://<PACO_HOST>:<PACO_PORT>/mcp, by default http://127.0.0.1:8002/mcp, this m
 
 import functools
 import itertools
+import logging
 from collections.abc import Callable, Sequence
 from typing import Annotated, Any, cast
 
@@ -20,7 +21,7 @@ from mcp.server.mcpserver import Context
 from mcp.server.mcpserver.exceptions import ToolError
 from mcp.server.transport_security import TransportSecuritySettings
 from mcp.types import ToolAnnotations
-from pydantic import Field
+from pydantic import Field, ValidationError
 from sigpipe.applications.line.folder import XMID_MARGIN_M, find_run
 from sigpipe.applications.line.manifest import RunManifest
 from sigpipe.applications.line.processing import MODES, ProcessingMode
@@ -31,7 +32,7 @@ from sigpipe.running.tasks import Stopped
 from paco import folders, logs, prompts, stopping
 from paco.assistant import asking, finishing, session
 from paco.assistant.questions import Answering, Asked, Question, waiting_file
-from paco.assistant.session import AssistantSession, PickFix
+from paco.assistant.session import AssistantSession, PickFix, asked_place_count
 from paco.assistant.settings import settings_schema
 from paco.assistant.steps import StepName
 from paco.folders import RunSummary, SoilsSummary
@@ -43,6 +44,7 @@ from paco.settings import Settings, get_settings
 matplotlib.use("Agg")
 
 server = MCPServer("paco", instructions=prompts.prompt("instructions"))
+logger = logging.getLogger(__name__)
 
 # What each tool does to PAC's folders: reads only; adds a run, changing none; or may replace what
 # a run holds (its soil columns; a run stopped before it kept a window removed).
@@ -67,17 +69,27 @@ STALE_ANSWER = "That choice was made on an earlier question: choose again on the
 
 
 def _tool_errors[**P, R](tool: Callable[P, R]) -> Callable[P, R]:
-    """`tool` with the stop of the answer it runs in pinned for the call (paco.stopping), and its
+    """`tool` with the stop of the answer it runs in pinned for the call (paco.stopping), its
     ValueErrors (a setting refused, the line's check, a name no profile, run or model has, a job
-    going) sent to the model as their sentences."""
+    going) and ModuleNotFoundErrors (an extra not installed: how to install it) sent to the model
+    as their sentences, any other error (a fault) logged and said as one."""
 
     @functools.wraps(tool)
     def wrapped(*args: P.args, **kwargs: P.kwargs) -> R:
         stopping.pin()
         try:
             return tool(*args, **kwargs)
-        except ValueError as error:
+        except ToolError:
+            raise
+        except ValidationError as error:
+            raise ToolError(validation_said(error)) from None
+        except (ValueError, ModuleNotFoundError) as error:
             raise ToolError(str(error)) from None
+        except Exception as error:
+            logger.exception("The tool %s failed", tool.__name__)
+            raise ToolError(
+                f"PACo failed ({error.__class__.__name__}: {error}); its log says more."
+            ) from None
 
     return wrapped
 
@@ -103,17 +115,24 @@ def settings(
 @server.tool(annotations=READS)
 @_tool_errors
 def run_status(run_id: RunId, ctx: Context) -> Outcome:
-    """Where a run stands: its job waited for, else its summary."""
+    """Where a run stands: its job going waited for; the question its line's last job asked;
+    else its summary."""
+    run_folder = find_run(run_id, get_settings().processing_dir)
     job = JOBS.of_run(run_id)
-    if job is None:
-        return folders.run_summary(find_run(run_id, get_settings().processing_dir))
-    return _waited(job, ctx)
+    if job is not None and not job.done.is_set():
+        # Reading stops nothing: a Stop stops the job only in the conversation that asked it.
+        return _waited(job, ctx, stops=job.conversation == _conversation(ctx))
+    if job is not None and isinstance(job.result, Asked):
+        return job.result
+    # The run as it stands, whatever its job's end said (a page may have changed it since).
+    return folders.run_summary(run_folder)
 
 
 @server.tool(annotations=REPLACES)
 @_tool_errors
 def stop_run(run_id: RunId, ctx: Context) -> Outcome:
     """Stop a run's job at once, what finished kept: its summary."""
+    find_run(run_id, get_settings().processing_dir)
     return _waited(JOBS.stop(run_id), ctx)
 
 
@@ -144,7 +163,12 @@ def invert_petro(
     configured = get_settings()
     run_folder = find_run(run_id, configured.processing_dir)
     model = folders.choose_silex_model(run_folder, folders.silex_models(configured), silex_model)
-    job = Job(f"the soils' inversion of run {run_id}")
+    job = Job(
+        f"the soils' inversion of run {run_id}",
+        _conversation(ctx),
+        run_folder.parent.name,
+        "petro_inversion",
+    )
     job.begin(run_id, run_folder)
     JOBS.start(
         job,
@@ -307,6 +331,8 @@ def give(
 ) -> Outcome:
     """Give settings for the whole line (their steps then theirs, not asked), or keep records the
     cleaning left out. Waits for it: the question once asked, else where it stands."""
+    if not settings and not records_kept:
+        raise ValueError("Nothing given: name settings, or records the cleaning left out to keep.")
     return _asking(
         ctx,
         lambda line, profile: asking.give_line(
@@ -368,7 +394,12 @@ def invert(
                 f"{_windows_said(answering.left_out_m)}."
             )
     run_folder = finishing.line_run_folder(line, configured.processing_dir)
-    job = Job(f"the inversion of profile {line.profile}'s line")
+    job = Job(
+        f"the inversion of profile {line.profile}'s line",
+        _conversation(ctx),
+        line.profile,
+        "inversion",
+    )
     job.begin(run_folder.name, run_folder)
 
     def work() -> RunSummary | Asked:
@@ -389,6 +420,16 @@ def invert(
 
     JOBS.start(job, work)
     return _waited(job, ctx)
+
+
+def validation_said(error: ValidationError) -> str:
+    """A pydantic refusal said plainly: what it validated, then each field and why, without
+    pydantic's links."""
+    found = "; ".join(
+        f"{'.'.join(str(part) for part in one['loc']) or 'it'}: {one['msg']}"
+        for one in error.errors(include_url=False)
+    )
+    return f"{error.title} refused: {found}."
 
 
 def _conversation(ctx: Context) -> str:
@@ -414,7 +455,7 @@ def _stale(line: AssistantSession, answering: Answering | None) -> Asked | None:
     if not line.question_count:
         raise ValueError(STALE_ANSWER)
     question = Question.load(get_settings().processing_dir / waiting_file(line))
-    said = asking.question_said(question, line.fixes)
+    said = asking.question_said(question, asked_place_count(line))
     return Asked(question=waiting_file(line), said=f"{STALE_ANSWER} {said}")
 
 
@@ -443,7 +484,10 @@ def _session(ctx: Context) -> AssistantSession:
     profile, session_id = line
     found = session.load(profile, session_id, get_settings().processing_dir)
     if found.ended:
-        raise ValueError(f"Profile {profile}'s line ended with its inversion: start it again.")
+        raise ValueError(
+            f"Profile {profile}'s line ended (inverted, or started afresh in another chat): "
+            "start it again."
+        )
     return found
 
 
@@ -469,7 +513,9 @@ def _asking(
     answering = None if taking_up else _answering(ctx)
     profile_folder = folders.profile_folder(configured, line.profile)
     line_profile = read_profile(profile_folder, line.profile)
-    job = Job(f"the next step of profile {line.profile}'s line")
+    job = Job(
+        f"the next step of profile {line.profile}'s line", _conversation(ctx), line.profile, "line"
+    )
 
     def begun(run_id: str) -> None:
         job.begin(run_id, configured.processing_dir / line.profile / run_id)
@@ -481,7 +527,7 @@ def _asking(
         changed = change(current, line_profile)
         session.save(changed, configured.processing_dir)
         try:
-            _, asked = asking.next_question(
+            asked_session, asked = asking.next_question(
                 changed,
                 line_profile,
                 profile_folder,
@@ -496,15 +542,28 @@ def _asking(
         except BaseException:  # Stopped among them
             session.save(current, configured.processing_dir)
             raise
-        return asked.replace(said=f"{said_first} {asked.said}") if said_first else asked
+        # What the change did, said first: the settings it gave, as the history keeps them, and
+        # the line computed again where it dropped the line's run.
+        first = [
+            *([said_first] if said_first else []),
+            *(
+                f"Given: {one.said}."
+                for one in changed.history[len(current.history) :]
+                if one.kind == "given"
+            ),
+        ]
+        if current.run is not None and changed.run is None and asked_session.run is not None:
+            first.append(f"The line is computed again: run {asked_session.run}.")
+        return asked.replace(said=" ".join([*first, asked.said]))
 
     JOBS.start(job, work)
     return _waited(job, ctx)
 
 
-def _waited(job: Job, ctx: Context) -> Outcome:
+def _waited(job: Job, ctx: Context, stops: bool = True) -> Outcome:
     """`job` waited for (paco.jobs.wait), its windows reported to the caller as they finish, the
-    stop of the answer this call runs in stopping it: its outcome once it ended (its work's), else
+    stop of the answer this call runs in stopping it where it `stops`: its outcome once it ended
+    (its work's), else
     where it stands. Its error raised: a ValueError (a setting, the line's check, a Silex model
     refused) said to the model; a line's run or an inversion stopped said with the windows it
     keeps, else that nothing was kept."""
@@ -515,26 +574,35 @@ def _waited(job: Job, ctx: Context) -> Outcome:
         # The SDK runs the tool in a worker thread: progress goes out through the event loop.
         anyio.from_thread.run(ctx.report_progress, next(told), None, progress)
 
-    wait(job, report, stopping.current())
+    wait(job, report, stopping.current() if stops else None)
     if not job.done.is_set():
         return job.where()
     if isinstance(job.error, Stopped):
-        kept = job.error.kept
-        if isinstance(kept, RunManifest):
-            finished = sum(window.status == "succeeded" for window in kept.windows)
-            raise ToolError(
-                f"{job.what.capitalize()} stopped: run {kept.run_id} keeps the {finished} windows "
-                "that had finished; the line is computed anew when asked again."
-            )
-        if isinstance(kept, finishing.StoppedInversion) and kept.windows:
-            raise ToolError(
-                f"{job.what.capitalize()} stopped: run {job.run_id} keeps the {len(kept.windows)} "
-                "windows inverted, each checked; invert again to invert them all."
-            )
-        raise ToolError(f"{job.what.capitalize()} stopped before any window finished: none kept.")
+        raise ToolError(stop_said(job))
     if job.error is not None:
         raise job.error
     return cast(RunSummary | SoilsSummary | Asked, job.result)
+
+
+def stop_said(job: Job) -> str:
+    """What `job`, stopped, kept, as the model and PAC's chat read it: the windows its run keeps
+    (computed, or inverted), else none; a line's step taken back, the line as it was before it
+    (_asking)."""
+    kept = job.error.kept if isinstance(job.error, Stopped) else None
+    what = job.what.capitalize()
+    if isinstance(kept, RunManifest):
+        finished = sum(window.status == "succeeded" for window in kept.windows)
+        said = f"{what} stopped: run {kept.run_id} keeps the {finished} windows that had finished"
+    elif isinstance(kept, finishing.StoppedInversion) and kept.windows:
+        return (
+            f"{what} stopped: run {job.run_id} keeps the {len(kept.windows)} windows inverted, "
+            "each checked; invert again to invert them all."
+        )
+    else:
+        said = f"{what} stopped before any window finished: none kept"
+    if job.kind == "line":
+        said += "; the line is as it was before, computed anew when asked again"
+    return f"{said}."
 
 
 def transport_security(settings: Settings) -> TransportSecuritySettings | None:

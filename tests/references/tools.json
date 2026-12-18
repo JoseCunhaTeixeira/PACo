@@ -310,7 +310,7 @@
   },
   {
     "name": "run_status",
-    "description": "Where a run stands: its job waited for, else its summary.",
+    "description": "Where a run stands: its job going waited for; the question its line's last job asked;\nelse its summary.",
     "inputSchema": {
       "properties": {
         "run_id": {

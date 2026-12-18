@@ -19,7 +19,7 @@ from sigpipe.objects.dispersion.picking import Picking
 from sigpipe.objects.measures.limits import CurveLimits
 from sigpipe.objects.measures.report import CurveReport, ImageReport, report_path
 
-from paco.assistant.checks.curves import REFUSING, check_window, judge_curve
+from paco.assistant.checks.curves import REFUSING, check_window, judge_curve, percent_text
 from paco.assistant.checks.retries import Judgement
 from paco.assistant.line import PICKING
 from paco.assistant.record import NOTES, Retry
@@ -218,15 +218,24 @@ def _failing(folder: Path, name: str, value: float) -> None:
 
 def _jumped(folder: Path) -> tuple[DispersionCurve, float]:
     """The curve of window folder `folder` 1.5 times as fast over its lowest third of
-    frequencies, as if it jumped there onto a faster mode, and the step's middle (Hz)."""
+    frequencies, its picks too, as if it jumped there onto a faster mode, and the step's middle
+    (Hz)."""
     curve = load_mode_0(folder)
     frequencies_hz = np.sort(curve.frequencies_hz)
     third = frequencies_hz.size // 3
     step_hz = float(frequencies_hz[third - 1] + frequencies_hz[third]) / 2
-    velocities_m_per_s = np.where(
-        curve.frequencies_hz < step_hz, 1.5 * curve.velocities_m_per_s, curve.velocities_m_per_s
+
+    def faster(at_hz: np.ndarray, velocities_m_per_s: np.ndarray) -> np.ndarray:
+        return np.where(at_hz < step_hz, 1.5 * velocities_m_per_s, velocities_m_per_s)
+
+    picked_hz, picked_m_per_s = curve.picked_frequencies_hz, curve.picked_velocities_m_per_s
+    jumped = curve.replace(
+        velocities_m_per_s=faster(curve.frequencies_hz, curve.velocities_m_per_s),
+        picked_velocities_m_per_s=None
+        if picked_hz is None or picked_m_per_s is None
+        else faster(picked_hz, picked_m_per_s),
     )
-    return curve.replace(velocities_m_per_s=velocities_m_per_s), step_hz
+    return jumped, step_hz
 
 
 def _judged(
@@ -243,3 +252,13 @@ def _judged(
     image_report = ImageReport.load(report_path(folder / IMAGE_FILE))
     window_length_m = max_resolvable_wavelength(image.acquisition)
     return judge_curve(image, curve, report, image_report, picking, window_length_m, refusing)
+
+
+def test_a_fraction_said_in_whole_percents_is_never_none_or_all_when_it_is_not() -> None:
+    assert [percent_text(fraction) for fraction in (0.0, 0.004, 0.25, 0.996, 1.0)] == [
+        "0 %",
+        "under 1 %",
+        "25 %",
+        "over 99 %",
+        "100 %",
+    ]

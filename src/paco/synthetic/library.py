@@ -96,7 +96,7 @@ _BETWEEN = 0.5
 _MIN_FREQUENCY_HZ = (2.0, 10.0)
 _MAX_FREQUENCY_HZ = (40.0, 66.6)  # its top edge ends by 1.8 times its max: inside 120 Hz
 _QUALITY_FACTOR = (10.0, 60.0)
-# The trigger errors (s): the share of the lines having one, the share of those constant, the
+# The trigger errors (s): the fraction of the lines having one, the fraction of those constant, the
 # range a constant one and the first of a varying one are drawn in, and the least a varying one
 # adds.
 _TRIGGER = 1 / 3
@@ -105,7 +105,7 @@ _TRIGGER_ERROR_S = (0.001, 0.020)
 _VARYING_FIRST_S = (0.001, 0.010)
 _VARYING_MORE_S = 0.005
 
-# Noise: the SNRs (dB), the most bursts, spikes and bad traces, the share of the lines with
+# Noise: the SNRs (dB), the most bursts, spikes and bad traces, the fraction of the lines with
 # band-limited noise, its low edge (Hz) and its width (Hz).
 _SNRS_DB = (10.0, 20.0, 40.0)
 _MOST = 3
@@ -175,8 +175,8 @@ def describe(spec: LineSpec) -> LineDescription:
     its seed (paco.synthetic.families.draw_line_ground) for its wavelet's waves, mode 0 guaranteed
     at the lattice of its receivers and the middle of each pair of neighbours, where the truth
     holds its curves (half the spacing, cut into the fewest equal steps of a metre or less, so that
-    the lattice stands on its points whatever the floats' rounding), the rest as the spec has it. Taking seconds, it is made
-    where it is needed, not by `library`."""
+    the lattice stands on its points whatever the floats' rounding), the rest as the spec has it.
+    Taking seconds, it is made where it is needed, not by `library`."""
     unit_m = spec.spacing_m / 2
     ground = draw_line_ground(
         spec.family,

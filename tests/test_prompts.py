@@ -7,7 +7,7 @@ from paco import prompts, server
 from paco.agent.loop import ROLE
 
 # The prompts' version: update it with the prompt, once its change is reviewed.
-VERSION = "prompts-3c591b81"
+VERSION = "prompts-38305a15"
 
 
 def test_the_prompts_version_is_the_one_reviewed() -> None:
@@ -31,6 +31,17 @@ def test_the_role_sends_the_user_to_pacs_pages_by_their_names() -> None:
             # A name two apps' pages carry, said with its app's.
             shared = sum(page in others for others in prompts.PAC_PAGES.values()) > 1
             assert (f"{app}'s {page}" if shared else page) in ROLE, (app, page)
+
+
+def test_the_role_names_the_chats_own_page_with_its_choosing_page() -> None:
+    # Asked how the picks work, the model reads this page's guide, not the Dispersion picking's.
+    assert "AI agent" in prompts.PAC_PAGES["Processing"]
+    assert "choosing page" in ROLE
+
+
+def test_the_role_keeps_its_tools_and_files_out_of_its_answers() -> None:
+    # The user knows the pages' words, not the tools' (`fix_picks`) nor PACo's folders.
+    assert "never a tool's name nor a file's" in ROLE
 
 
 def test_the_role_reads_a_page_in_pacs_guide_before_explaining_it() -> None:

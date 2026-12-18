@@ -12,7 +12,7 @@ on a ridge (a lone peak above the floor is noise); the band is where the image h
 where mode 0 would alias. The line's window length is the one whose images read clean at the most
 xmids, an image clean where it also reads most of what the other lengths read there, the most
 consistent between neighbouring xmids on a tie, then the shorter. The yardstick's reading against
-the truth (paco.synthetic.scoring.ridge_error) shares nothing with this one. The shares below are
+the truth (paco.synthetic.scoring.ridge_error) shares nothing with this one. The fractions below are
 set once, for every line: none is fitted to a line or to the truth."""
 
 import math
@@ -25,7 +25,7 @@ from sigpipe.objects.model import Array, Model
 
 from paco.synthetic.images import WindowImage
 
-# A reading is clean where it covers at least this share of the band...
+# A reading is clean where it covers at least this fraction of the band...
 CLEAN_COVER = 0.7
 # ...breaks nowhere: no step of more than BIG_JUMP in the logarithm of velocity, one frequency to
 # the next, that is also BIG_TIMES its neighbouring steps, and no gap inside the band longer than
@@ -48,7 +48,7 @@ MUCH_FASTER = 2.0
 
 class RidgeReading(Model):
     """An image's slowest ridge: `velocities_m_per_s` at `frequencies_hz`, NaN where it holds
-    none; the share of the band it `covered`, its `jumps` (its breaks: big jumps and gaps inside
+    none; the fraction of the band it `covered`, its `jumps` (its breaks: big jumps and gaps inside
     the band), whether it `rises` into a low-frequency lobe, and whether it reads `clean`."""
 
     frequencies_hz: Array
@@ -146,7 +146,7 @@ def read_ridge(image: WindowImage | None) -> RidgeReading:
     """The slowest ridge of `image`: from the slowest peak on a ridge at the lowest frequency
     holding one, then at each higher frequency the peak on a ridge nearest to the last one read
     (none: the ridge missing there), up to where the last one read would alias, or to where it
-    leaps for good onto a ridge MUCH_FASTER times as fast (mode 0 ends there); with its share
+    leaps for good onto a ridge MUCH_FASTER times as fast (mode 0 ends there); with its fraction
     of the frequencies holding a ridge up to there, its breaks, its rise and whether it reads
     clean. An image with no ridge, or none, reads no ridge and is not clean."""
     if image is None:

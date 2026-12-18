@@ -1,58 +1,16 @@
 """The server's settings, read from environment variables prefixed with ``PACO_`` or from a
 ``.env`` file."""
 
-import math
-import os
 from functools import lru_cache
 from pathlib import Path
 
-from pydantic import Field
+from pydantic import Field, FilePath
 from pydantic_settings import BaseSettings, SettingsConfigDict
+from sigpipe.running.workers import core_count, memory_bytes
 
 # The memory a worker may take, bytes: twice what an inversion's worker took at most, measured on
 # ge_active_p1 with 11 workers (about 450 MB each, 2026-12-15).
 WORKER_MEMORY_BYTES = 1_000_000_000
-# This process's cgroup (v2) and where cgroups are, on Linux: a container's or a service's
-# limits on its cores and memory.
-CGROUP_FILE = Path("/proc/self/cgroup")
-CGROUPS_FOLDER = Path("/sys/fs/cgroup")
-
-
-def _cgroup_value(name: str) -> str | None:
-    """This process's own cgroup's file `name` (cpu.max, memory.max), as text; None where there is
-    none (no cgroup v2: macOS, Windows, an older Linux)."""
-    try:
-        path = next(
-            line.removeprefix("0::")
-            for line in CGROUP_FILE.read_text().splitlines()
-            if line.startswith("0::")
-        )
-        return (CGROUPS_FOLDER / path.lstrip("/") / name).read_text().strip()
-    except OSError, StopIteration:
-        return None
-
-
-def core_count() -> int | None:
-    """The cores this process may use: those it may run on, fewer where its cgroup's quota allows
-    fewer (a container started with --cpus); None where not known."""
-    cores = os.process_cpu_count()
-    quota, _, period = (_cgroup_value("cpu.max") or "max").partition(" ")
-    # None on macOS and Windows, where typeshed says it may be.
-    if quota != "max" and cores is not None:  # pyright: ignore[reportUnnecessaryComparison]
-        cores = min(cores, max(1, math.ceil(int(quota) / int(period))))
-    return cores
-
-
-def memory_bytes() -> int | None:
-    """The memory this process may use, bytes: the machine's physical memory, or its cgroup's
-    limit where lower (a container started with --memory); None where neither is known."""
-    try:
-        physical: int | None = os.sysconf("SC_PAGE_SIZE") * os.sysconf("SC_PHYS_PAGES")
-    except AttributeError, ValueError, OSError:  # no sysconf (Windows), or not this name
-        physical = None
-    limit = _cgroup_value("memory.max")
-    known = [one for one in (physical, None if limit in (None, "max") else int(limit)) if one]
-    return min(known) if known else None
 
 
 def memory_workers() -> int | None:
@@ -94,8 +52,9 @@ class Settings(BaseSettings):
     # it to its own. None: no guide (PACo's own image).
     guide_file: Path | None = None
     # A file of the assistant's choices (paco/assistant/choices.yaml's keys), each it gives in
-    # place of PACo's; PAC sets it to its own. None: PACo's alone.
-    assistant_choices_file: Path | None = None
+    # place of PACo's; PAC sets it to its own, written before. None: PACo's alone. Named, it must
+    # be there as the server starts.
+    assistant_choices_file: FilePath | None = None
     # The worker processes a job takes, its windows computed in parallel (default_workers).
     workers: int = Field(default_factory=default_workers, ge=1)
 

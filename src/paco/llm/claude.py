@@ -110,6 +110,11 @@ class AnthropicChat:
         # Each reply that made calls, its content blocks as they came, by each call's id.
         self._replies: dict[str, list[dict[str, Any]]] = {}
 
+    async def aclose(self) -> None:
+        """Close the client's connections, in the loop it ran in: left to close itself once
+        collected, it fails there, its loop gone."""
+        await self._client.close()
+
     async def __call__(
         self,
         messages: list[ChatCompletionMessageParam],

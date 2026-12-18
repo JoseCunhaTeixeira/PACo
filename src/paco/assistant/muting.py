@@ -17,7 +17,6 @@ import numpy as np
 from sigpipe.algorithms.records.cone import peak_velocities_m_per_s, surface_wave_cone
 from sigpipe.applications.line.processing import (
     LineProcessing,
-    ProcessingMode,
     read_record,
     shot_time,
 )
@@ -38,11 +37,6 @@ CONE_MIN_OFFSET_SPACINGS = 3.0
 # The mute's width after its slow edge, s (the wave train's tail), and its taper, s.
 MUTE_PULSE_DURATION_S = 0.05
 MUTE_TAPER_S = 0.01
-
-
-def mutable(processing: LineProcessing) -> bool:
-    """Whether `processing`'s line can be muted: its shots' records (active, passive-active)."""
-    return processing.mode != ProcessingMode.PASSIVE
 
 
 def estimate_cone(

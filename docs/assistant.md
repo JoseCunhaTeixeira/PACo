@@ -25,6 +25,8 @@ A set has a row per value of the step's setting (`paco.assistant.steps`: the win
 half the line, the shots used, the mutes, the stackings, ...). Each row shows its images at the
 same places along the line, 12 by default. A place where a row's window does not fit is empty. A
 row no window of the line fits is left out, and a step with a single row is kept without asking.
+Where the rows' cleanings differ (the mutes'), each row says what keeping it changes in what the
+set says the cleaning leaves out.
 
 The user keeps a row, or types: go back to a step, other values, more or fewer places, a setting
 for the whole line (with the first request too), or a record the cleaning left out to keep. A
@@ -45,8 +47,9 @@ question shows every window with its check, those left out marked, and says in h
 picked, how many were refused and picked again; a run deleted on PAC's pages is computed again when
 the picks are asked. The user picks by hand in PAC (a curve changed since the checks passes as
 theirs), cuts a stretch of the line's picks above a frequency (picked again below it, and checked
-again), or leaves a stretch out; a stretch holding no window is refused. Then mode 0 is inverted into Vs on every window
-with a curve, but those left out: alone, with no question. The windows `invert` names are every one
+again; a window with nothing to pick there keeps its curve), or leaves a stretch out; a stretch
+holding no window is refused. The picks say the fixes standing. Then mode 0 is inverted into Vs on
+every window with a curve, but those left out: alone, with no question. The windows `invert` names are every one
 left out, in place of those before; a window the line has not, or nothing left to invert, is
 refused. PACo checks each model as the original workflow did: where a check asks, it inverts the
 window again (six times at most: its chains twice as long, twice; a Vs bound its posterior piles at

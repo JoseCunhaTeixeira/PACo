@@ -54,13 +54,13 @@ STEPS: Mapping[ProcessingMode, tuple[StepName, ...]] = {
 STEP_TITLES: Mapping[StepName, str] = {
     "window_length": "Window length",
     "shots_used": "Shots used",
-    "mute": "Mute",
-    "image_stacking": "Image stacking",
+    "mute": "Signal muting",
+    "image_stacking": "Dispersion image stacking",
     "correlation_stacking": "Correlation stacking",
     "slicing": "Slicing",
     "segment_selection": "Segment selection",
-    "whitening": "Whitening",
-    "normalization": "Normalization",
+    "whitening": "Spectral whitening",
+    "normalization": "Temporal normalization",
 }
 SELECTION_THRESHOLD_SETTING = "SelectionFK.threshold"
 # The mutes, as their rows name them.
@@ -86,7 +86,7 @@ KIND_LABELS: Mapping[StepName, Mapping[str | None, str]] = {
     "whitening": {
         None: "Off",
         "WhitenOnebit": "One-bit",
-        "WhitenOnebitApodized": "One-bit tapered",
+        "WhitenOnebitApodized": "One-bit, tapered",
     },
     "normalization": {None: "Off", "NormalizeOnebit": "One-bit"},
 }
@@ -334,8 +334,8 @@ def _metres(value_m: float) -> str:
 
 
 def _velocities(low_m_per_s: float | None, high_m_per_s: float | None) -> str:
-    low = "0" if low_m_per_s is None else f"{low_m_per_s:,.0f}"
-    high = "any" if high_m_per_s is None else f"{high_m_per_s:,.0f}"
+    low = "0" if low_m_per_s is None else f"{low_m_per_s:_.0f}"
+    high = "any" if high_m_per_s is None else f"{high_m_per_s:_.0f}"
     return f"{low} to {high} m/s"
 
 

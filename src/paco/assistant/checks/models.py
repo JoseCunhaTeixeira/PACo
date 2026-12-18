@@ -69,11 +69,11 @@ def judge_model(
     marks: list[Mark] = [_no_mode(median)] if median.missing_point_count else []
     retries: list[Retry] = []
     if not report.converged and longer_runs < LONGER_RUNS:
-        iterations = LONGER_RUN_FACTOR * sampling.iteration_count
-        said = f"Its chains did not converge: {iterations:_} iterations."
+        said = f"Its chains did not converge: {sampling.iteration_count:_} iterations."
         marks.append(Mark(check="not_converged", said=said))
+        longer = LONGER_RUN_FACTOR * sampling.iteration_count
         retries.append(
-            Retry(checks=("not_converged",), settings={"sampling.iteration_count": iterations})
+            Retry(checks=("not_converged",), settings={"sampling.iteration_count": longer})
         )
     elif not report.converged:
         marks.append(_unconverged(report.chains_agree, longer_runs))
@@ -86,9 +86,9 @@ def judge_model(
         marks.append(Mark(check="at_vs_bound", said=said))
         retries.append(Retry(checks=("at_vs_bound",), settings=widened))
     more = False
-    for share in piled:
-        piling = f"{percent_text(share.fraction)} of its models"
-        if share.parameter == "layer_count" and prior.max_layer_count < MAX_LAYER_COUNT:
+    for bound_fraction in piled:
+        piling = f"{percent_text(bound_fraction.fraction)} of its models"
+        if bound_fraction.parameter == "layer_count" and prior.max_layer_count < MAX_LAYER_COUNT:
             if report.chains_agree and not widened:
                 count = min(MAX_LAYER_COUNT, prior.max_layer_count + MORE_LAYERS)
                 said = f"{piling} hold the most layers allowed: {count} allowed."
@@ -97,13 +97,14 @@ def judge_model(
                     Retry(checks=("at_layer_cap",), settings={"prior.max_layer_count": count})
                 )
                 more = True
-        elif share.parameter == "layer_count":
+        elif bound_fraction.parameter == "layer_count":
             said = f"{piling} hold the most layers allowed, {prior.max_layer_count}."
             marks.append(Mark(check="most_layers", said=said))
-        elif share.parameter == "depth_m_of_deepest_interface":
+        elif bound_fraction.parameter == "depth_m_of_deepest_interface":
+            deepest_m = number_text(bound_fraction.value)
             said = (
-                f"{piling} put an interface at the deepest allowed, {number_text(share.value)} "
-                "m: the curve resolves no deeper."
+                f"{piling} put an interface at the deepest allowed, {deepest_m} m: the curve "
+                "resolves no deeper."
             )
             marks.append(Mark(check="deep_interface", said=said))
     # A model informed short of its half-space is not marked: the sections draw the depth the
@@ -135,11 +136,11 @@ def _widened(piled: Sequence[BoundFraction], prior: FreeLayers) -> dict[str, flo
     """The prior's Vs bounds the posterior piles at (`piled`), moved out: the least by WIDEN_LOW,
     the most by WIDEN_HIGH, to the m/s, by setting."""
     widened: dict[str, float] = {}
-    for share in piled:
-        field = VS_BOUNDS.get((share.parameter, share.bound))
+    for bound_fraction in piled:
+        field = VS_BOUNDS.get((bound_fraction.parameter, bound_fraction.bound))
         bound = None if field is None else getattr(prior, field)
         if field is not None and bound is not None:
-            factor = WIDEN_LOW if share.bound == "min" else WIDEN_HIGH
+            factor = WIDEN_LOW if bound_fraction.bound == "min" else WIDEN_HIGH
             widened[f"prior.{field}"] = round(factor * bound)
     return widened
 

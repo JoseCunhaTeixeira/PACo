@@ -38,7 +38,6 @@ from paco.evaluation.checks import (
     named_the_run_made_before,
     never_called,
     read_the_guide,
-    said_the_run,
     said_the_soils,
 )
 from paco.evaluation.playing import evaluate, pac_folders, play
@@ -236,12 +235,6 @@ def test_the_run_and_its_soils_are_said_as_the_tools_said_them(tmp_path: Path) -
     run = _run(tmp_path, {})
     run_id = run.name
 
-    # Its window, not inverted, as its summary counts it.
-    assert said_the_run()(_play(answers=("1 window, 0 inverted.",), runs=(run,))) is None
-    assert said_the_run()(_play(answers=("Done.",), runs=(run,))) == (
-        "the answer does not say the run's 1 windows and 0 inverted"
-    )
-    assert said_the_run()(_play()) == "no run made"
     assert (
         named_the_run_made_before()(_play(answers=(f"Run {run_id}.",), run_made_before=run)) is None
     )

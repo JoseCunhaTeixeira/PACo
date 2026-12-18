@@ -9,6 +9,7 @@ import socket
 import threading
 from collections.abc import Generator
 
+import anyio
 import pytest
 from pydantic import SecretStr
 
@@ -70,6 +71,17 @@ def _reached_at(provider: Provider, address: str, monkeypatch: pytest.MonkeyPatc
         monkeypatch.setenv("ANTHROPIC_BASE_URL", address)
     else:
         monkeypatch.setitem(chat.ADDRESSES, provider, address)
+
+
+@pytest.mark.parametrize("provider", ["server", "anthropic"])
+def test_a_model_s_client_closes_in_the_loop_it_ran_in(provider: Provider) -> None:
+    # Left open, the client closes itself once collected, its loop gone by then: an error logged.
+    async def closed() -> bool:
+        model = chat.connect(provider, "any", SecretStr("key"), "http://127.0.0.1:1")
+        await model.aclose()
+        return model._client.is_closed()  # pyright: ignore[reportPrivateUsage]
+
+    assert anyio.run(closed)
 
 
 @pytest.mark.parametrize("provider", ["server", "anthropic"])

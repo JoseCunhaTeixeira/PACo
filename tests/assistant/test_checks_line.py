@@ -6,13 +6,20 @@ neighbours near is marked so."""
 import shutil
 from pathlib import Path
 
+import numpy as np
 import pytest
 from assistant_lines import WORKERS
+from sigpipe.algorithms.measures.line import Series
 from sigpipe.applications.line.folder import XMID_MARGIN_M, load_image
 from sigpipe.applications.line.manifest import MANIFEST_FILE, RunManifest
 from sigpipe.applications.line.picking import load_mode_0, save_pick
 
-from paco.assistant.checks.line import GAP_STEPS, GUIDE_POINT_COUNT, check_line_curves
+from paco.assistant.checks.line import (
+    GAP_STEPS,
+    GUIDE_POINT_COUNT,
+    check_line_curves,
+    median_guide,
+)
 from paco.assistant.record import NOTES, Mark, WindowCheck
 from paco.assistant.session import AssistantSession
 
@@ -34,7 +41,7 @@ def test_a_curve_off_both_sides_is_picked_again_with_its_neighbours_guide(run: P
     _scaled(run / MIDDLE, 1.4)
     checks = _passed(run)
 
-    checked = check_line_curves(run, checks, (), frozenset(), WORKERS)
+    checked = check_line_curves(run, checks, WORKERS)
 
     (guided,) = checked[MIDDLE].retries
     assert guided.checks == ("off_its_neighbours",)
@@ -48,23 +55,21 @@ def test_a_curve_off_both_sides_is_picked_again_with_its_neighbours_guide(run: P
     }
 
 
-def test_a_trusted_curve_is_never_judged_but_is_a_neighbour(run: Path) -> None:
-    # A change picked by hand on two windows, the Auto-pick finding it on the next.
-    hand = ("xmid_18.00", "xmid_20.00")
-    for folder in (*hand, "xmid_22.00"):
+def test_a_change_in_the_ground_along_the_line_is_kept(run: Path) -> None:
+    # The ground faster from xmid 18 m on: each window beside the step shares the change with one
+    # side, none is off both.
+    faster = [folder for folder, xmid_m in _xmids(run).items() if xmid_m > 18 - XMID_MARGIN_M]
+    for folder in faster:
         _scaled(run / folder, 1.4)
-    hand_curves = [load_mode_0(run / folder) for folder in hand]
+    curves = {folder: load_mode_0(run / folder) for folder in _xmids(run)}
     checks = _passed(run)
 
-    checked = check_line_curves(run, checks, hand, frozenset(), WORKERS)
+    checked = check_line_curves(run, checks, WORKERS)
 
-    # The hand curves neither judged nor picked again, though off their other side.
-    assert [checked[folder] for folder in hand] == [checks[folder] for folder in hand]
-    assert [load_mode_0(run / folder) for folder in hand] == hand_curves
-    # Beside them, the next window's change is shared with one side: kept, not picked again.
-    beside = checked["xmid_22.00"]
-    assert [mark.check for mark in beside.marks] == ["a_change"]
-    assert beside.retries == () and beside.verdict == "passed"
+    # Nothing picked again, nothing refused; the step's windows say the change.
+    assert {folder: load_mode_0(run / folder) for folder in _xmids(run)} == curves
+    assert all(one.retries == () and one.verdict == "passed" for one in checked.values())
+    assert "a_change" in {mark.check for mark in checked["xmid_18.00"].marks}
 
 
 def test_a_lone_window_is_marked_without_neighbours(run: Path) -> None:
@@ -79,7 +84,7 @@ def test_a_lone_window_is_marked_without_neighbours(run: Path) -> None:
     ]
     checks = {folder: refused if folder in near else one for folder, one in _passed(run).items()}
 
-    checked = check_line_curves(run, checks, (), frozenset(), WORKERS)
+    checked = check_line_curves(run, checks, WORKERS)
 
     lone = checked[MIDDLE]
     assert [mark.check for mark in lone.marks] == ["no_neighbours"]
@@ -103,3 +108,20 @@ def _scaled(folder: Path, factor: float) -> None:
     curve = load_mode_0(folder)
     faster = curve.replace(velocities_m_per_s=factor * curve.velocities_m_per_s)
     save_pick(folder, load_image(folder), faster)
+
+
+def test_the_guide_follows_a_steep_median_in_its_wavelengths_order() -> None:
+    # Velocity rising faster than wavelength from 15 to 20 m: there the median's frequency rises
+    # with its wavelength, a fold no curve of one velocity per frequency holds.
+    wavelengths_m = np.linspace(5.0, 40.0, 36)
+    velocities_m_per_s = np.interp(wavelengths_m, [5.0, 15.0, 20.0, 40.0], [200, 300, 450, 600])
+    series = [
+        Series(unit="xmid_1.00", xmid_m=1.0, coordinates=wavelengths_m, values=velocities_m_per_s)
+    ]
+
+    guide = median_guide(series)
+
+    # Each point's wavelength longer than the one at a higher frequency: no zigzag.
+    guide_wavelengths_m = [velocity / frequency for frequency, velocity in guide]
+    assert guide_wavelengths_m == sorted(guide_wavelengths_m, reverse=True)
+    assert len(guide) > 2

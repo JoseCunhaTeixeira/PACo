@@ -12,6 +12,7 @@ NAMES = ("role", "instructions")
 # they are its menu's, every page but its home and the agent's own.
 PAC_PAGES: dict[str, tuple[str, ...]] = {
     "Processing": (
+        "AI agent",
         "Active",
         "Passive",
         "Passive-active",

@@ -38,14 +38,24 @@ class Running(Model):
     progress: str | None
 
 
+# What a job does with its run: computes the line (its next step), inverts its curves, or their
+# soils.
+type JobKind = Literal["line", "inversion", "petro_inversion"]
+
+
 class Job:
     """A run's work in the server's background, a live object (its thread's events), not data:
-    `what` it is ("the inversion of profile p1's line"); its run once known (`run_id`, its folder:
-    begin); its stop; `done` once it ended, with the work's `result` (what its tool answers) or
-    its `error`; its `progress`, as its work tells it (None while it starts)."""
+    `what` it is ("the inversion of profile p1's line"), the `conversation` that asked it, the
+    `profile` whose records and runs it reads, its `kind` (what it does with its run: PAC's pages
+    say it); its run once known (`run_id`, its folder: begin); its stop; `done` once it ended,
+    with the work's `result` (what its tool answers) or its `error`; its `progress`, as its work
+    tells it (None while it starts)."""
 
-    def __init__(self, what: str) -> None:
+    def __init__(self, what: str, conversation: str, profile: str, kind: JobKind) -> None:
         self.what = what
+        self.conversation = conversation
+        self.profile = profile
+        self.kind = kind
         self.run_id: str | None = None
         self.run_folder: Path | None = None
         self.stop = threading.Event()
@@ -67,11 +77,15 @@ class Job:
         return Running(run_id=self.run_id, progress=self.progress)
 
     def run(self, work: Callable[[], object]) -> None:
-        """`work` run as this job (in its thread): its result or its error kept, the job done."""
+        """`work` run as this job (in its thread): its result or its error kept, the job done.
+        Every error logged but a stop: a refusal (ValueError) too, which may come from deep in
+        the work, not the request."""
         try:
             self.result = work()
         except BaseException as error:  # Stopped among them: the tool waiting says it
-            if not isinstance(error, Stopped | ValueError):
+            if isinstance(error, ValueError):
+                logger.warning("%s refused: %s", self.what.capitalize(), error, exc_info=True)
+            elif not isinstance(error, Stopped):
                 logger.exception("%s failed", self.what.capitalize())
             self.error = error
         finally:
@@ -111,6 +125,12 @@ class Jobs:
         threading.Thread(
             target=job.run, args=(work,), name=f"paco-job-{job.what}", daemon=True, context=context
         ).start()
+
+    def of_profile(self, profile: str) -> Job | None:
+        """The job going on profile `profile` (its records, its runs), if any: for PAC, which
+        changes none of them meanwhile."""
+        job = self.last
+        return job if job is not None and not job.done.is_set() and job.profile == profile else None
 
     def of_run(self, run_id: str) -> Job | None:
         """The job of run `run_id`: the last, going or ended, when it is the run's."""

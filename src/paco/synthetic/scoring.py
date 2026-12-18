@@ -18,12 +18,12 @@ low frequencies a window resolves poorly. An image's ridge, which has no picks' 
 within 5 % (`ridge_error`), the same at every length it compares.
 
 What they share:
-- A share or a median of nothing is NaN, not a 0 or a 1: a true mode 0 with no frequency has none
+- A fraction or a median of nothing is NaN, not a 0 or a 1: a true mode 0 with no frequency has none
   for a band to hold. A caller averaging scores over lines leaves the NaN out (np.nanmean).
 - The points where a curve is not finite (mode 0 where the image holds no energy; the truth where
   the ground's mode 0 is not found, which is drawn to exist on the families' GRID_FREQUENCIES_HZ
   and searched for elsewhere) are left out of the mode 0 error, which then says nothing of the
-  points a curve skips: `Mode0Score.covered`, the share of the truth's finite points the curve
+  points a curve skips: `Mode0Score.covered`, the fraction of the truth's finite points the curve
   holds, counts them against it.
 - The truth's mode 0 is computed at the frequencies asked (`LineTruth.mode_under`), read between
   the half hertz of GRID_FREQUENCIES_HZ it holds: where mode 0 changes faster than that (two
@@ -46,7 +46,7 @@ from sigpipe.objects.model import Model
 from paco.synthetic.images import WindowImage
 from paco.synthetic.truth import LineTruth
 
-# Two errors (shares, or |vs / true - 1|) this close are one: far over the floats' rounding of an
+# Two errors (fractions, or |vs / true - 1|) this close are one: far over the floats' rounding of an
 # error or of a mean of them (1e-16), far under the least error a score tells apart (a frequency
 # of the hundred or so a window is read at).
 ERROR_MARGIN = 1e-9
@@ -62,10 +62,10 @@ WITHIN_STD = 1 + ERROR_MARGIN
 class Mode0Score(Model):
     """A mode 0 curve's scores (NaN: nothing to score): over the points both curves hold,
     `median_error`, the median of |vs / true - 1|, `median_error_in_stds`, the median of
-    |vs - true| / std (std: the point's uncertainty, its error bar), and `within_stds`, the share
-    of the points whose truth lies within their bar; and `covered`, the share of the truth's finite
-    points at which the curve is finite. The errors and the share are blind to the points the curve
-    skips: `covered` counts them against it."""
+    |vs - true| / std (std: the point's uncertainty, its error bar), and `within_stds`, the
+    fraction of the points whose truth lies within their bar; and `covered`, the fraction of the
+    truth's finite points at which the curve is finite. The errors and the fraction are blind to
+    the points the curve skips: `covered` counts them against it."""
 
     median_error: float
     median_error_in_stds: float
@@ -82,17 +82,17 @@ def mode_0_score(
     """The scores of the mode 0 curve `velocities_m_per_s`, its points' uncertainties
     `velocity_stds_m_per_s`, against the true mode 0 `true_velocities_m_per_s`, all at
     `frequencies_hz`: the medians of |velocity / true - 1| and of |velocity - true| / std, and the
-    share of the points whose truth is within their bar (one std), over the points where the curve,
-    its uncertainty and the truth are finite (a NaN or infinite pick is no pick: mode 0 is not
-    picked where the image holds no energy; a pick with no uncertainty is not judged; the truth has
-    none where the ground's mode 0 is not found), and `covered`, the share of the truth's finite
-    points at which the curve is finite.
+    fraction of the points whose truth is within their bar (one std), over the points where the
+    curve, its uncertainty and the truth are finite (a NaN or infinite pick is no pick: mode 0 is
+    not picked where the image holds no energy; a pick with no uncertainty is not judged; the truth
+    has none where the ground's mode 0 is not found), and `covered`, the fraction of the truth's
+    finite points at which the curve is finite.
 
     The errors say nothing of the points the curve skips: one picked at 3 of 46 frequencies, all
     right, has a median error of 0, all its points within their bars, and is covered at 3/46. A
     step that must not reward skipping reads `covered` beside the errors. A NaN in the truth is no
-    point to cover. With no point scored, the errors and their share are NaN; with no finite truth
-    point, `covered` is NaN too. ValueError on curves that are not one shape."""
+    point to cover. With no point scored, the errors and their fraction are NaN; with no finite
+    truth point, `covered` is NaN too. ValueError on curves that are not one shape."""
     frequencies_hz, velocities_m_per_s, velocity_stds_m_per_s, true_velocities_m_per_s = (
         np.asarray(values)
         for values in (
@@ -156,13 +156,13 @@ def on_another_mode(
 
 
 def windows_within_stds(scores: Sequence[Mode0Score]) -> float:
-    """The share of a line's windows (their `mode_0_score`s) whose mode 0 is within its error
+    """The fraction of a line's windows (their `mode_0_score`s) whose mode 0 is within its error
     bars: its median error at most one std (half its points at least with the truth in their
     bars). A window is within its bars by the points its curve holds, however few: one picked at 3
     of 46 frequencies, all right, is within them, and its `covered` says how little of the truth it
-    covers, to be read beside this share. A window with no median error (NaN: nothing of its curve
-    to score) is not within: a window nothing was picked in is a miss, not a window left out. NaN
-    for no window."""
+    covers, to be read beside this fraction. A window with no median error (NaN: nothing of its
+    curve to score) is not within: a window nothing was picked in is a miss, not a window left out.
+    NaN for no window."""
     if not scores:
         return math.nan
     return sum(score.median_error_in_stds <= WITHIN_STD for score in scores) / len(scores)
@@ -199,10 +199,10 @@ def ridge_error(
     `frequencies_hz`. At each frequency the truth holds, the image is read there alone (its row at
     the nearest of its frequencies, nothing tracked from one frequency to the next): its slowest
     interior peak along velocity above its noise floor, a person's mode 0 there. The error is 1
-    minus the share of those frequencies where that peak lies within 5 % of the truth (WITHIN_5): a
-    frequency outside the image's band, or with no peak above the floor, counts against it. It
-    shares nothing with the workflow's reading (paco.synthetic.reading). 1 for no image; NaN where
-    the truth holds no finite frequency."""
+    minus the fraction of those frequencies where that peak lies within 5 % of the truth
+    (WITHIN_5): a frequency outside the image's band, or with no peak above the floor, counts
+    against it. It shares nothing with the workflow's reading (paco.synthetic.reading). 1 for no
+    image; NaN where the truth holds no finite frequency."""
     true_velocities_m_per_s = np.asarray(true_velocities_m_per_s)
     frequencies_hz = np.asarray(frequencies_hz)
     held = np.isfinite(true_velocities_m_per_s)
@@ -367,7 +367,7 @@ def inversion_score(
 
 
 def windows_within_bands(scores: Sequence[InversionScore]) -> float:
-    """The share of windows (their inversion_score) whose inverted Vs is within the kept models'
+    """The fraction of windows (their inversion_score) whose inverted Vs is within the kept models'
     band: its median depth within half its band, as windows_within_stds for mode 0. A window with
     none (NaN: not inverted, or nothing to score) is not within. NaN for no window."""
     if not scores:
@@ -407,8 +407,8 @@ def _vertical_time_s(column: VelocityModel, depth_m: float) -> float:
 
 
 def band_kept(image_band_hz: tuple[float, float], true_frequencies_hz: np.ndarray) -> float:
-    """The share of `true_frequencies_hz` (the frequencies where the true mode 0 holds energy) that
-    lie inside `image_band_hz` ((low, high), ends included): how much of the true mode 0 the
+    """The fraction of `true_frequencies_hz` (the frequencies where the true mode 0 holds energy)
+    that lie inside `image_band_hz` ((low, high), ends included): how much of the true mode 0 the
     image's band holds. NaN frequencies are left out; with none left, NaN. ValueError on a band
     that is not low <= high."""
     return _fraction_inside(image_band_hz, true_frequencies_hz, "image_band_hz")
@@ -417,7 +417,7 @@ def band_kept(image_band_hz: tuple[float, float], true_frequencies_hz: np.ndarra
 def grid_kept(
     velocity_range_m_per_s: tuple[float, float], true_velocities_m_per_s: np.ndarray
 ) -> float:
-    """The share of `true_velocities_m_per_s` (the true mode 0's velocities at the frequencies
+    """The fraction of `true_velocities_m_per_s` (the true mode 0's velocities at the frequencies
     where it holds energy) that lie inside `velocity_range_m_per_s` ((low, high), ends included):
     how much of the true mode 0 the image's velocities hold, so 1 for a ridge that is not
     truncated. NaN velocities are left out; with none left, NaN. ValueError on a range that is not

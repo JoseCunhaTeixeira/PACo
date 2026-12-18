@@ -1,8 +1,7 @@
 """Stopping the agent's work on request: a person's Stop in PAC's chat, which stops the answer
 running and everything it started. The host sets a Signal for its conversation in a context
 variable, and gives it a new event for each answer; a tool call pins the event of the answer it
-runs in (a later answer's cannot restart it), and work it starts in another thread keeps that
-event (bound).
+runs in (a later answer's cannot restart it).
 
 The work reads the event where it waits on its tasks (sigpipe.running.stopping): at once,
 what finished kept, nothing half-written. Without a host that sets a Signal (the MCP server alone)
@@ -12,12 +11,7 @@ from __future__ import annotations
 
 import contextvars
 import threading
-from collections.abc import Callable
 from dataclasses import dataclass, field
-
-from sigpipe.running.tasks import Stopped
-
-__all__ = ["SIGNAL", "Signal", "Stopped", "bound", "check", "current", "pin"]
 
 
 @dataclass
@@ -45,32 +39,9 @@ def current() -> threading.Event | None:
     return signal.event if signal is not None else None
 
 
-def check() -> None:
-    """Raise Stopped when the answer this work runs for was stopped: between steps."""
-    event = current()
-    if event is not None and event.is_set():
-        raise Stopped()
-
-
 def pin() -> None:
     """In a tool call's thread: the event of the answer as it is now, kept for the whole call,
     whatever answer comes next (the call runs in its own copy of the context)."""
     signal = SIGNAL.get()
     if signal is not None:
         SIGNAL.set(Signal(signal.event))
-
-
-def bound[T](work: Callable[[], T]) -> Callable[[], T]:
-    """`work`, to run in another thread (a background job's), with this call's stop."""
-    event = current()
-
-    def run() -> T:
-        if event is None:
-            return work()
-        token = SIGNAL.set(Signal(event))
-        try:
-            return work()
-        finally:
-            SIGNAL.reset(token)
-
-    return run

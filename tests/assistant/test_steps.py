@@ -82,13 +82,13 @@ def test_each_method_s_steps_follow_pac_s_page() -> None:
     assert STEP_TITLES == {
         "window_length": "Window length",
         "shots_used": "Shots used",
-        "mute": "Mute",
-        "image_stacking": "Image stacking",
+        "mute": "Signal muting",
+        "image_stacking": "Dispersion image stacking",
         "correlation_stacking": "Correlation stacking",
         "slicing": "Slicing",
         "segment_selection": "Segment selection",
-        "whitening": "Whitening",
-        "normalization": "Normalization",
+        "whitening": "Spectral whitening",
+        "normalization": "Temporal normalization",
     }
 
 
@@ -182,6 +182,8 @@ def test_mute_rows() -> None:
         80.0,
         1_500.0,
     )
+    # Thousands grouped as every number PACo says.
+    assert found[1].detail == "80 to 1_500 m/s"
 
 
 def test_a_line_without_a_cone_offers_no_cone_mutes() -> None:

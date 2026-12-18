@@ -30,7 +30,7 @@ GRID_FIX_COUNT = 2
 # A grid edge the ridge peaks on is moved by this factor: the lowest velocity divided, the
 # highest multiplied.
 GRID_WIDENING = 1.5
-# How an image is measured, PAC's alike (sigpipe's): its edges' share of its coherent
+# How an image is measured, PAC's alike (sigpipe's): its edges' fraction of its coherent
 # frequencies, the floor under which its peaks are artifacts.
 IMAGE = ImageLimits()
 # The tracker's settings: sigpipe's, as PAC's Auto-pick picks.
@@ -54,15 +54,6 @@ def ladder(line_receiver_count: int) -> tuple[int, ...]:
     fits = [count for count in counts if count <= line_receiver_count]
     half = tuple(count for count in fits if count <= line_receiver_count // 2)
     return half or tuple(fits[:1]) or (line_receiver_count,)
-
-
-def trial_indices(window_count: int, trial_count: int) -> list[int]:
-    """`trial_count` windows of `window_count` spread evenly along the whole line, its ends
-    included (a stretch of the line where no window is shown is a stretch nobody saw)."""
-    if window_count <= 0:
-        return []
-    positions = np.linspace(0, window_count - 1, trial_count).round().astype(int)
-    return [int(index) for index in np.unique(positions)]
 
 
 def cap_band(

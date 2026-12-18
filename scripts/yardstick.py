@@ -1,4 +1,4 @@
-"""Step 1's yardstick on the library: each line and its clean twin (paco.synthetic.yardstick),
+"""The yardstick on the library: each line and its clean twin (paco.synthetic.yardstick),
 code's choices scored against them, and the bars' summary.
 
     uv run --no-sync python scripts/yardstick.py OUT [--lines 0,5,12] [--sample N] [--workers W] [--resume]

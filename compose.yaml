@@ -44,7 +44,8 @@ services:
     environment:
       # Listening on 0.0.0.0 in the container: check the Host header against DNS rebinding.
       PACO_ALLOWED_HOSTS: '["paco-server:*", "127.0.0.1:*", "localhost:*"]'
-      PACO_WORKERS: ${PACO_WORKERS:-1}
+      # The processes a job takes, where set; else sized from the container's cores and memory.
+      PACO_WORKERS:
     volumes:
       # PAC's data folders, where the tools read the profiles and write the runs (PAC_DATA_DIR:
       # PAC's data folder, by default PAC's checkout's beside this one); PAC's settings, its keys

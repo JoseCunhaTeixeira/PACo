@@ -22,10 +22,17 @@ type Origin = Literal["you", "row", "rules", "check"]
 type Verdict = Literal["passed", "marked", "refused"]
 # The marks shown with a curve or a model that leave it passed, as G3's and G4's notes did: points
 # in the aliasing zone or beyond the window's reach, velocity falling with wavelength; along the
-# line, a change shared with one side, no neighbours to judge it by. Every other mark marks it,
-# or refuses it.
+# line, a change shared with one side, no neighbours to judge it by; the band the user's fix gave
+# it. Every other mark marks it, or refuses it.
 NOTES = frozenset(
-    {"aliasing_zone", "beyond_reach", "inverse_dispersion", "a_change", "no_neighbours"}
+    {
+        "aliasing_zone",
+        "beyond_reach",
+        "inverse_dispersion",
+        "a_change",
+        "no_neighbours",
+        "your_band",
+    }
 )
 # What an event of the session's history is: the cleaning said, a step's row kept, settings
 # given, the line computed, the picks checked, the line inverted, the models saved.
@@ -154,7 +161,7 @@ def written(value: object) -> str:
 
 
 def read_assistant_record(folder: Path) -> AssistantRun | None:
-    """The record of the run in `folder`; None where the assistant did not invert it."""
+    """The record of the run in `folder`; None where the assistant did not compute it."""
     path = folder / ASSISTANT_FILE
     return (
         AssistantRun.model_validate_json(path.read_text(encoding="utf-8"))

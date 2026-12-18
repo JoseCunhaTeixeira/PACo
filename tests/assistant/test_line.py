@@ -12,7 +12,7 @@ from sigpipe.objects.dispersion.dispersion import DispersionImage
 from sigpipe.objects.measures.report import ImageReport
 from sigpipe.pipelines.steps.dispersion import DispersionPhaseShift
 
-from paco.assistant.line import cap_band, grid_asked, ladder, trial_indices
+from paco.assistant.line import cap_band, grid_asked, ladder
 
 RECEIVER_COUNT = 24
 ACQUISITION = LinearAcquisition(
@@ -22,13 +22,6 @@ ACQUISITION = LinearAcquisition(
 FREQUENCIES_HZ = np.arange(5.0, 60.5, 0.5)
 VELOCITIES_M_PER_S = np.arange(10.0, 1_001.0, 1.0)
 MODE_0 = 150 + 250 * np.exp(-FREQUENCIES_HZ / 15)
-
-
-def test_trial_windows_reach_both_ends_of_the_line() -> None:
-    assert trial_indices(100, 27)[0] == 0 and trial_indices(100, 27)[-1] == 99
-    assert len(trial_indices(100, 27)) == 27
-    assert trial_indices(10, 27) == list(range(10))
-    assert trial_indices(0, 27) == []
 
 
 def test_the_ladder_offers_the_lengths_up_to_half_the_line() -> None:

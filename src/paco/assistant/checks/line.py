@@ -1,18 +1,18 @@
 """The curves compared along the line as the original's G4 compared them (PACo e972a64,
-qc/g4_profile.py and docs/gates/G4.md): each window's curve of mode 0 against its neighbours on
-either side (sigpipe's neighbourhoods). A curve off neighbours that agree with each other, and
-fitting no side, is picked again along their median curve (Picking.guide_points), then checked
-again (check_window); a change shared with one side, and a curve with no neighbours to judge it
-by, are notes. A hand curve is a neighbour, never judged.
+qc/g4_profile.py and docs/gates/G4.md), once, as the line is computed: each window's curve of mode 0
+against its neighbours on either side (sigpipe's neighbourhoods). A curve off neighbours that agree
+with each other, and fitting no side, is picked again along their median curve
+(Picking.guide_points), then checked again (check_window); a change shared with one side, and a
+curve with no neighbours to judge it by, are notes.
 
-Then the models, as the original's G6 compared them (qc/g6_models.py and docs/gates/G6.md):
-each window's Vs at the line's round depths, down to where its data inform it, against its
-neighbours on either side. A model off neighbours that agree is another model fitting the same data where its curve
-fits its neighbours', a change in the ground where the curves change too: kept, either way."""
+Then the models, as the original's G6 compared them (qc/g6_models.py and docs/gates/G6.md): each
+window's Vs at the line's round depths, down to where its data inform it, against its neighbours on
+either side. A model off neighbours that agree is another model fitting the same data where its
+curve fits its neighbours', a change in the ground where the curves change too: kept, either way."""
 
 import itertools
 import threading
-from collections.abc import Callable, Collection, Iterable, Mapping, Sequence
+from collections.abc import Callable, Iterable, Mapping, Sequence
 from functools import partial
 from pathlib import Path
 
@@ -59,27 +59,24 @@ GUIDE_POINT_COUNT = 12
 def check_line_curves(
     run_folder: Path,
     checks: Mapping[str, WindowCheck],
-    trusted: Collection[str],
-    given: frozenset[str],
     workers: int,
     stop: threading.Event | None = None,
 ) -> dict[str, WindowCheck]:
     """`checks`, the windows' of run `run_folder` by folder, with their curves compared along
-    the line (G4): each window holding mode 0 and not refused against its neighbours, a
-    `trusted` one (a hand curve) among them but never judged. One off neighbours that agree, and
-    fitting no side, is picked again along their median curve while its retries last
-    (CURVE_RETRIES), on up to `workers` processes (`stop`: each_window's), from the line's
-    picking with its retries' settings, then checked again (check_window: `given`, the user's
-    Picking fields), the guide's retry counted. Then compared again: still off, it is marked
-    off_its_neighbours; a change shared with one side, or no neighbours to judge it by, a note.
-    Every one of `checks`, the others as they were."""
+    the line (G4), as the line is computed: each window holding mode 0 and not refused against
+    its neighbours. One off neighbours that agree, and fitting no side, is picked again along
+    their median curve while its retries last (CURVE_RETRIES), on up to `workers` processes
+    (`stop`: each_window's), from the line's picking with its retries' settings, then checked
+    again (check_window), the guide's retry counted. Then compared again: still off, it is
+    marked off_its_neighbours; a change shared with one side, or no neighbours to judge it by, a
+    note. Every one of `checks`, the others as they were."""
     xmids_m = _xmids(run_folder)
     step_m = _line_step(xmids_m.values())
     max_distance_m = GAP_STEPS * step_m if step_m > 0 else None
     checked = dict(checks)
     guided: dict[str, Callable[[], WindowCheck]] = {}
-    for series, near in _compared(run_folder, checked, trusted, xmids_m, max_distance_m):
-        if series.unit in trusted or near.standing != "outlier":
+    for series, near in _compared(run_folder, checked, xmids_m, max_distance_m):
+        if near.standing != "outlier":
             continue
         done = checked[series.unit].retries
         guide = median_guide([other for side in near.off for other in side.series])
@@ -87,13 +84,10 @@ def check_line_curves(
             continue
         retry = Retry(checks=("off_its_neighbours",), settings={}, guide_points=guide)
         picking = PICKING.replace(**merged(done), guide_points=guide)
-        guided[series.unit] = partial(
-            _guided, run_folder / series.unit, picking, given, (*done, retry)
-        )
+        guided[series.unit] = partial(_guided, run_folder / series.unit, picking, (*done, retry))
     checked |= each_window(run_folder, guided, workers, stop)
-    for series, near in _compared(run_folder, checked, trusted, xmids_m, max_distance_m):
-        mark = None if series.unit in trusted else _mark(near)
-        if mark is not None:
+    for series, near in _compared(run_folder, checked, xmids_m, max_distance_m):
+        if (mark := _mark(near)) is not None:
             check = checked[series.unit]
             marks = (*check.marks, mark)
             checked[series.unit] = check.replace(verdict=verdict_of(marks), marks=marks)
@@ -154,8 +148,10 @@ def line_depths(curves: Iterable[DispersionCurve]) -> tuple[float, ...]:
 def median_guide(series: Sequence[Series]) -> tuple[tuple[float, float], ...]:
     """The median of `series` (curves as velocities by wavelength) as the tracker's guide: points
     of frequency (Hz, to the hundredth) and velocity (m/s, to the tenth), GUIDE_POINT_COUNT at
-    most, thinned evenly over its wavelengths (the tracker follows the line between them); none
-    where the median has none."""
+    most, thinned evenly over its wavelengths (the tracker follows the line between them), by
+    frequency; one velocity per frequency, in the median's wavelength order: where the median
+    folds (velocity rising faster than wavelength, its frequency rising with it), its points left
+    out. None where the median has none."""
     if not series:
         return ()
     wavelengths_m, velocities_m_per_s = median_series(series)
@@ -168,41 +164,33 @@ def median_guide(series: Sequence[Series]) -> tuple[tuple[float, float], ...]:
         .round()
         .astype(int)
     )
-    return tuple(
-        sorted(
-            {
-                (
-                    round(float(velocities_m_per_s[index] / wavelengths_m[index]), 2),
-                    round(float(velocities_m_per_s[index]), 1),
-                )
-                for index in chosen
-            }
-        )
-    )
+    guide: list[tuple[float, float]] = []
+    for index in chosen:  # from the shortest wavelength: the highest frequency first
+        frequency_hz = round(float(velocities_m_per_s[index] / wavelengths_m[index]), 2)
+        if not guide or frequency_hz < guide[-1][0]:
+            guide.append((frequency_hz, round(float(velocities_m_per_s[index]), 1)))
+    return tuple(reversed(guide))
 
 
-def _guided(
-    folder: Path, picking: Picking, given: frozenset[str], done: tuple[Retry, ...]
-) -> WindowCheck:
+def _guided(folder: Path, picking: Picking, done: tuple[Retry, ...]) -> WindowCheck:
     """Window folder `folder` picked again along `picking`'s guide, then checked (check_window),
     its retries `done` counted, the guide's last."""
     pick_window(folder, picking)
-    return check_window(folder, picking, given, done=done)
+    return check_window(folder, picking, frozenset(), done=done)
 
 
 def _compared(
     run_folder: Path,
     checks: Mapping[str, WindowCheck],
-    trusted: Collection[str],
     xmids_m: Mapping[str, float],
     max_distance_m: float | None,
 ) -> list[tuple[Series, Neighbourhood]]:
     """Each curve compared along the line, by xmid, with its neighbourhood (sigpipe's
-    neighbourhoods): every window's of mode 0, trusted, or checked and not refused."""
+    neighbourhoods): every window's of mode 0 checked and not refused."""
     ordered: list[Series] = []
     for folder, xmid_m in sorted(xmids_m.items(), key=lambda item: item[1]):
         check = checks.get(folder)
-        if folder not in trusted and (check is None or check.verdict == "refused"):
+        if check is None or check.verdict == "refused":
             continue
         curve = next((one for one in load_curves(run_folder / folder) if one.mode == 0), None)
         if curve is not None:

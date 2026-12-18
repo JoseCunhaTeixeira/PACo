@@ -7,6 +7,7 @@ done is said in a line."""
 
 import itertools
 import threading
+from collections import Counter
 from collections.abc import Callable, Collection, Mapping, Sequence
 from pathlib import Path
 
@@ -17,7 +18,7 @@ from sigpipe.pipelines.steps.records import SelectionFK
 
 from paco.assistant.choices import MIN_PLACE_COUNT
 from paco.assistant.cleaning import LeftOut
-from paco.assistant.finishing import compute_line, in_stretch, line_run_folder, picks_question
+from paco.assistant.finishing import compute_line, line_run_folder, picks_question
 from paco.assistant.line_run import OnProgress
 from paco.assistant.questions import (
     Asked,
@@ -29,8 +30,9 @@ from paco.assistant.questions import (
 )
 from paco.assistant.session import (
     AssistantSession,
-    PickFix,
+    asked_place_count,
     back,
+    drop_run,
     give,
     happened,
     keep,
@@ -41,7 +43,7 @@ from paco.assistant.session import (
     set_places,
     settings_of,
 )
-from paco.assistant.sets import Lowered, SetRow, make_set, window_count
+from paco.assistant.sets import ImageSet, Lowered, SetRow, make_set, window_count
 from paco.assistant.settings import INVERSION_HOLDERS, in_receivers, with_settings
 from paco.assistant.steps import (
     SELECTION_THRESHOLD_SETTING,
@@ -100,8 +102,11 @@ def next_question(
     session, found, kept_alone = rows_to_ask(session, line, values)
     step = next_step(session)
     trigger_s: float | None = None
-    # At the picks, the cleaning as last said.
+    # At the picks, the cleaning as last said, the records the user keeps since taken out.
     cleaned, told = session.cleaning_said, session.cleaning_left_out
+    if told is not None:
+        told = cleaning_told(told, session.records_kept)
+        cleaned = cleaning_said(told, ())
     deleted = False
     if step is not None:
         image_set = make_set(
@@ -123,7 +128,7 @@ def next_question(
         trigger_s = image_set.trigger_s
         told = cleaning_told(image_set.left_out, session.records_kept)
         cleaned = cleaning_said(told, ())
-        question = set_question(session, image_set)
+        question = set_question(session, rows_cleaning(image_set, told, session.records_kept))
     else:
         if session.run is not None:
             try:
@@ -158,7 +163,7 @@ def next_question(
         *kept_alone,
         "The line's run was deleted: computed again." if deleted else "",
         lowered_said(question.lowered) if question.lowered is not None else "",
-        question_said(question, session.fixes),
+        question_said(question, asked_place_count(session)),
     ]
     if changed:
         session = happened(
@@ -211,7 +216,8 @@ def rows_to_ask(
 
 def keep_row(session: AssistantSession, row: int, processing_folder: Path) -> AssistantSession:
     """`session` with row `row` (from 1) of the set it asked last kept. ValueError before a set is
-    asked, at the picks, for a row the set has not, or a set no longer the one to answer."""
+    asked, at the picks, for a row the set has not or one that images no place, or a set no
+    longer the one to answer."""
     question = asked_question(session, processing_folder)
     step = next_step(session)
     if question.kind == "picks" or step is None:
@@ -224,6 +230,12 @@ def keep_row(session: AssistantSession, row: int, processing_folder: Path) -> As
     if not 1 <= row <= len(question.rows):
         raise ValueError(f"Row {row}: the set has rows 1 to {len(question.rows)}.")
     chosen = question.rows[row - 1]
+    if not any(chosen.pictures):
+        why = next((error.rstrip(".") for error in chosen.errors if error), None)
+        raise ValueError(
+            f"Row {row} images no place{f' ({why})' if why else ''}: keep another row, or ask the "
+            "step again at other values (ask_again)."
+        )
     kept = Row(label=chosen.label, detail=chosen.detail, settings=chosen.settings)
     return keep(session, kept, "user", question_file(question))
 
@@ -274,8 +286,8 @@ def give_line(
             session = back(session, again)
     if records_kept:
         session = keep_records(session, records_kept)
-    if session.run is not None and _line_of(session) != before:
-        session = session.replace(run=None, fixes=(), left_out_m=())
+    if _line_of(session) != before:
+        session = drop_run(session)
     return session
 
 
@@ -299,6 +311,22 @@ def distinct_rows(session: AssistantSession, found: Sequence[Row]) -> tuple[Row,
     if not distinct and refused is not None:
         raise refused
     return tuple(distinct)
+
+
+def rows_cleaning(image_set: ImageSet, told: LeftOut, records_kept: Collection[str]) -> ImageSet:
+    """`image_set` with what keeping each row changes in what the set says its cleaning leaves
+    out (`told`), on the rows whose own cleaning differs (SetRow.cleaning, cleaning_change_said's),
+    the records the user keeps (`records_kept`) not said."""
+    return image_set.replace(
+        rows=tuple(
+            row
+            if row.left_out is None
+            else row.replace(
+                cleaning=cleaning_change_said(told, cleaning_told(row.left_out, records_kept))
+            )
+            for row in image_set.rows
+        )
+    )
 
 
 def cleaning_told(left_out: LeftOut, records_kept: Collection[str]) -> LeftOut:
@@ -379,11 +407,12 @@ def trigger_said(trigger_s: float) -> str:
     return f"The shots' trigger is moved to {trigger_s:g} s, where their first breaks are."
 
 
-def question_said(question: Question, fixes: Sequence[PickFix] = ()) -> str:
+def question_said(question: Question, place_count: int | None = None) -> str:
     """A question in a line as the choosing page shows it: its step, its rows' words and its
-    windows' middles; at the picks, in how many windows mode 0 is picked, which the checks refused,
-    how many they picked again, how many windows the stretches `fixes` cut picked again, and the
-    windows left out; how many windows failed, and why."""
+    windows' middles (a set at fewer than the `place_count` places asked: every window the line
+    holds); at the picks, in how many windows mode 0 is picked, which the checks refused, how many
+    they picked again, what the user's fixes standing did (their checks' your_band notes), and
+    the windows left out; how many windows failed, and why."""
     head = f"{question.title}, step {question.step_number} of {question.step_count}"
     places = f", {_places_said(question.places_m)}" if question.places_m else ""
     if question.kind == "set":
@@ -391,16 +420,17 @@ def question_said(question: Question, fixes: Sequence[PickFix] = ()) -> str:
             f"{number}. {row.label}" + (f", {row.detail}" if row.detail else "")
             for number, row in enumerate(question.rows, 1)
         )
+        every = (
+            " (every window the line holds)"
+            if place_count is not None and len(question.places_m) < place_count
+            else ""
+        )
         said = (
-            f"{head}: {len(question.rows)} rows at {len(question.places_m)} places{places}: {rows}."
+            f"{head}: {len(question.rows)} rows at {len(question.places_m)} places{every}"
+            f"{places}: {rows}."
         )
         return f"{said} {failed}" if (failed := _failures_said(question.rows)) else said
     (row,) = question.rows
-    imaged_m = [
-        xmid_m
-        for xmid_m, picture in zip(question.places_m, row.pictures, strict=True)
-        if picture is not None
-    ]
     said = [
         f"the line is computed, mode 0 picked in {len(question.picked_m)} of "
         f"{len(row.pictures)} windows{places}"
@@ -411,10 +441,14 @@ def question_said(question: Question, fixes: Sequence[PickFix] = ()) -> str:
         said.append(f"{len(refused_m)} refused by the checks, {_places_said(refused_m)}")
     if repicked:
         said.append(f"{repicked} picked again by the checks")
-    for fix in fixes:
-        if fix.max_frequency_hz is not None:
-            count = sum(in_stretch(xmid_m, fix) for xmid_m in imaged_m)
-            said.append(f"{count} picked again below {fix.max_frequency_hz:g} Hz")
+    bands = Counter(
+        mark.said.rstrip(".")
+        for window in question.windows
+        for mark in window.marks
+        if mark.check == "your_band"
+    )
+    for band, count in bands.items():
+        said.append(f"{band}: {count} {'window' if count == 1 else 'windows'}")
     if question.left_out_m:
         said.append(f"left out: {_listed([f'{xmid_m:g} m' for xmid_m in question.left_out_m])}")
     said_all = f"{head}: {'; '.join(said)}."
@@ -432,12 +466,21 @@ def _places_said(places_m: Sequence[float]) -> str:
 
 def _failures_said(rows: Sequence[SetRow]) -> str:
     """How many of a question's windows (`rows`' places holding a picture or an error) failed,
-    and the first reason: "1 of 4 windows failed: <why>."; "" where none did."""
-    failed = [error for row in rows for error in row.errors if error is not None]
+    and why: "1 of 4 windows failed: <why>."; for several reasons, each with how many windows it
+    stopped, in the order met: "3 of 6 windows failed. 2: <why> 1: <why>"; "" where none did."""
+    failed = [
+        error if error.endswith(".") else f"{error}."
+        for row in rows
+        for error in row.errors
+        if error is not None
+    ]
     if not failed:
         return ""
-    first = failed[0] if failed[0].endswith(".") else f"{failed[0]}."
-    return f"{len(failed)} of {window_count(rows)} windows failed: {first}"
+    reasons = Counter(failed)
+    said = f"{len(failed)} of {window_count(rows)} windows failed"
+    if len(reasons) == 1:
+        return f"{said}: {failed[0]}"
+    return f"{said}. " + " ".join(f"{count}: {why}" for why, count in reasons.items())
 
 
 def selection_fallbacks(
@@ -468,11 +511,14 @@ def selection_fallbacks(
 
 
 def lowered_said(lowered: Lowered) -> str:
-    """A set made with a lower segment selection than its line's (Lowered), said."""
+    """A set made with a lower segment selection than its line's (Lowered), said, with the
+    places where the line's kept none."""
+    places = [f"{place_m:g} m" for place_m in lowered.failed_m]
+    at = f" (at {_listed(places)})" if places else ""
     return (
         f"Segment selection {lowered.row.label.lower()} for this set: threshold "
         f"{lowered.threshold:g} kept no segment in {lowered.failed_count} of "
-        f"{lowered.window_count} windows."
+        f"{lowered.window_count} windows{at}."
     )
 
 

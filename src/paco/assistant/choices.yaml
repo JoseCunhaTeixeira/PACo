@@ -2,7 +2,7 @@
 # (PAC's: data/settings/assistant_choices.yaml) gives any of these keys in its place.
 
 # Places: where each set shows its rows along the line, evenly spread from its first window to its
-# last (a line holding fewer windows, each once); 2 or more.
+# last (a line holding fewer windows, each once); 2 to 50.
 place_count: 12
 
 # Window length: window lengths, in receivers, tried shortest first, those up to half the line (a

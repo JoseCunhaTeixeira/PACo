@@ -26,7 +26,7 @@ class PlayReport(Model):
 
 
 class ScenarioReport(Model):
-    """A scenario's plays judged: the share of them that passed (`pass_rate`) and the one it must
+    """A scenario's plays judged: the fraction of them that passed (`pass_rate`) and the one it must
     reach (`threshold`)."""
 
     name: str

@@ -4,7 +4,7 @@ import pytest
 from pydantic import ValidationError
 from sigpipe.objects.model import load_yaml
 
-from paco.assistant.choices import CHOICES_FILE, Choices
+from paco.assistant.choices import CHOICES_FILE, MAX_PLACE_COUNT, Choices
 
 # Each pair of choices a lowest and a highest: their keys, and the highest's value.
 PAIRS = [
@@ -28,3 +28,14 @@ def test_a_pairs_lowest_at_or_over_its_highest_is_refused_at_the_highest(
         Choices.model_validate(given)
 
     assert [error["loc"] for error in refused.value.errors()] == [(highest_key,)]
+
+
+def test_a_set_s_windows_are_bounded() -> None:
+    given = load_yaml(CHOICES_FILE, Choices, "assistant choices").model_dump()
+    kept = Choices.model_validate(given | {"place_count": MAX_PLACE_COUNT})
+
+    with pytest.raises(ValidationError) as refused:
+        Choices.model_validate(given | {"place_count": MAX_PLACE_COUNT + 1})
+
+    assert kept.place_count == MAX_PLACE_COUNT
+    assert [error["loc"] for error in refused.value.errors()] == [("place_count",)]
