@@ -455,22 +455,40 @@ def invert(
                 inverted = cast(Inverted, stopped.kept)
                 _record_stopped(run_folder, len(units), *inverted)
                 raise Stopped(StoppedInversion(windows=tuple(inverted[1]))) from None
+            # The models an earlier inversion made of windows not inverted now (a stopped one's)
+            # kept, each with its check: a refused one stays out of the section.
+            record = read_assistant_record(run_folder) or AssistantRun()
+            ended = {*models, *(failure.where for failure in failures)}
+            kept = {unit: check for unit, check in record.models.items() if unit not in ended}
             refused = [unit for unit, check in models.items() if check.verdict == "refused"]
-            save_section_left_out(run_folder, refused)
+            save_section_left_out(
+                run_folder,
+                [*refused, *(unit for unit, check in kept.items() if check.verdict == "refused")],
+            )
         finally:
             save_line_figures(run_folder, save_line(run_folder))
     said = f"The line inverted: {len(units)} windows" + "".join(
         f", {count} {what}"
-        for count, what in ((len(left_out), "left out"), (len(taken_back), "refused taken back"))
+        for count, what in (
+            (len(left_out), "left out"),
+            (len(taken_back), "refused taken back"),
+            (len(kept), "inverted before kept"),
+        )
         if count
     )
     out = f" The {len(refused)} refused left out of the line's section." if refused else ""
     update_assistant_record(
         run_folder,
         event_now("inversion", f"{said}. {_said(models, 'models', 'inverted again')}{out}", "paco"),
-        windows=choices,
-        models=models,
-        model_digests=_digests(run_folder, models, RESULT_FILE),
+        windows={
+            **{unit: record.windows[unit] for unit in kept if unit in record.windows},
+            **choices,
+        },
+        models={**kept, **models},
+        model_digests={
+            **{unit: record.model_digests[unit] for unit in kept if unit in record.model_digests},
+            **_digests(run_folder, models, RESULT_FILE),
+        },
         left_out=left_out,
         taken_back=taken_back,
         failures=failures,

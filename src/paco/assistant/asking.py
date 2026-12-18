@@ -5,6 +5,7 @@ computed and its picks asked. And the user's answers that change the session fir
 (keep_row), a step asked again (ask_step), settings given or records kept (give_line). What was
 done is said in a line."""
 
+import itertools
 import threading
 from collections.abc import Callable, Collection, Mapping, Sequence
 from pathlib import Path
@@ -379,12 +380,20 @@ def trigger_said(trigger_s: float) -> str:
 
 
 def question_said(question: Question, fixes: Sequence[PickFix] = ()) -> str:
-    """A question in a line: its step and what it shows; at the picks, in how many windows mode 0
-    is picked, how many the checks refused and picked again, how many windows the stretches
-    `fixes` cut picked again, and the windows left out; how many windows failed, and why."""
+    """A question in a line as the choosing page shows it: its step, its rows' words and its
+    windows' middles; at the picks, in how many windows mode 0 is picked, which the checks refused,
+    how many they picked again, how many windows the stretches `fixes` cut picked again, and the
+    windows left out; how many windows failed, and why."""
     head = f"{question.title}, step {question.step_number} of {question.step_count}"
+    places = f", {_places_said(question.places_m)}" if question.places_m else ""
     if question.kind == "set":
-        said = f"{head}: {len(question.rows)} rows at {len(question.places_m)} places."
+        rows = "; ".join(
+            f"{number}. {row.label}" + (f", {row.detail}" if row.detail else "")
+            for number, row in enumerate(question.rows, 1)
+        )
+        said = (
+            f"{head}: {len(question.rows)} rows at {len(question.places_m)} places{places}: {rows}."
+        )
         return f"{said} {failed}" if (failed := _failures_said(question.rows)) else said
     (row,) = question.rows
     imaged_m = [
@@ -394,12 +403,12 @@ def question_said(question: Question, fixes: Sequence[PickFix] = ()) -> str:
     ]
     said = [
         f"the line is computed, mode 0 picked in {len(question.picked_m)} of "
-        f"{len(row.pictures)} windows"
+        f"{len(row.pictures)} windows{places}"
     ]
-    refused = sum(window.verdict == "refused" for window in question.windows)
+    refused_m = [window.xmid_m for window in question.windows if window.verdict == "refused"]
     repicked = sum(window.repicked for window in question.windows)
-    if refused:
-        said.append(f"{refused} refused by the checks")
+    if refused_m:
+        said.append(f"{len(refused_m)} refused by the checks, {_places_said(refused_m)}")
     if repicked:
         said.append(f"{repicked} picked again by the checks")
     for fix in fixes:
@@ -410,6 +419,15 @@ def question_said(question: Question, fixes: Sequence[PickFix] = ()) -> str:
         said.append(f"left out: {_listed([f'{xmid_m:g} m' for xmid_m in question.left_out_m])}")
     said_all = f"{head}: {'; '.join(said)}."
     return f"{said_all} {failed}" if (failed := _failures_said(question.rows)) else said_all
+
+
+def _places_said(places_m: Sequence[float]) -> str:
+    """Windows by their middles: "xmid 4 to 16 m every 6 m" where three or more lie evenly
+    spaced, else each: "xmid 4 and 8 m"."""
+    gaps_m = [after_m - before_m for before_m, after_m in itertools.pairwise(places_m)]
+    if len(gaps_m) >= 2 and all(abs(gap_m - gaps_m[0]) <= POSITION_MARGIN_M for gap_m in gaps_m):
+        return f"xmid {places_m[0]:g} to {places_m[-1]:g} m every {gaps_m[0]:g} m"
+    return f"xmid {_listed([f'{xmid_m:g}' for xmid_m in places_m])} m"
 
 
 def _failures_said(rows: Sequence[SetRow]) -> str:

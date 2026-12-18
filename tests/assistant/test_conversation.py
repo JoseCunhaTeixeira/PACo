@@ -863,7 +863,28 @@ def test_a_set_says_how_many_windows_failed_and_why(tmp_path: Path) -> None:
 
     said = asking.question_said(set_question(session, image_set))
 
-    assert said.endswith(f"2 rows at 2 places. 1 of 4 windows failed: {why}")
+    assert said.endswith(
+        f"2 rows at 2 places, xmid 4 and 8 m: 1. 5 receivers; 2. 7 receivers. "
+        f"1 of 4 windows failed: {why}"
+    )
+
+
+def test_a_set_says_its_rows_and_its_places(tmp_path: Path) -> None:
+    # What the choosing page shows the user, the model reads: each row's words, the windows'
+    # middles; a remark naming a row or a place is then the model's to act on.
+    session = start(PROFILE, ProcessingMode.ACTIVE, tmp_path)
+    rows = tuple(
+        SetRow(label=label, detail=detail, settings={}, pictures=(None,) * 3)
+        for label, detail in (("Usual cone", "100 to 800 m/s"), ("Wider cone", "39 to 314 m/s"))
+    )
+    image_set = ImageSet(step="window_length", places_m=(4.0, 10.0, 16.0), rows=rows)
+
+    said = asking.question_said(set_question(session, image_set))
+
+    assert said.endswith(
+        "2 rows at 3 places, xmid 4 to 16 m every 6 m: 1. Usual cone, 100 to 800 m/s; "
+        "2. Wider cone, 39 to 314 m/s."
+    )
 
 
 def test_the_set_that_computes_the_line_says_so(tmp_path: Path) -> None:

@@ -98,7 +98,8 @@ class RunSummary(Model):
     `error`), who made it, its windows' length (receivers, m), its windows finished, those holding
     mode 0 and those inverted, its failures (their count, the first FIRST_FAILURES), the depth its
     inversions inform and the Vs of their layered medians (each a range over its windows; None:
-    none inverted), and where PAC shows it."""
+    none inverted), what the assistant last did on it (`last_done`, its History's latest line;
+    None: nothing), and where PAC shows it."""
 
     run_id: str
     profile: str
@@ -115,6 +116,7 @@ class RunSummary(Model):
     failures: tuple[Failure, ...]
     informed_depth_range_m: tuple[float, float] | None
     shear_velocity_range_m_per_s: tuple[float, float] | None
+    last_done: str | None = None
     shown_in: str
 
 
@@ -258,6 +260,7 @@ def run_summary(run_folder: Path) -> RunSummary:
         shear_velocity_range_m_per_s=_range(
             [vs for one in measured for vs in one.layered_shear_velocities_m_per_s], 0
         ),
+        last_done=record.history[-1].said if record is not None and record.history else None,
         shown_in=_shown(profile, manifest.run_id),
     )
 

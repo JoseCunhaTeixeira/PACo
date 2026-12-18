@@ -59,6 +59,7 @@ from paco.assistant.session import (
     session_folder,
 )
 from paco.assistant.sets import RECORDS_FOLDER
+from paco.folders import run_summary
 
 # How far two frequencies may differ and be the same, Hz; two positions, m.
 MARGIN_HZ = 1e-6
@@ -217,6 +218,9 @@ def test_the_picks_say_in_how_many_windows_mode_0_is_picked(
     assert question.picked_m == pytest.approx([xmid_m for xmid_m, _ in others], abs=MARGIN_M)
     said = question_said(question)
     assert f"mode 0 picked in {len(others)} of {len(question.places_m)} windows" in said
+    # Where they are, for the model to name them: their middles, evenly spaced.
+    first_m, second_m, *_, last_m = question.places_m
+    assert f"xmid {first_m:g} to {last_m:g} m every {second_m - first_m:g} m" in said
 
 
 def test_a_cut_stretch_is_picked_again_within_its_band(
@@ -690,6 +694,40 @@ def test_a_stopped_inversion_records_the_windows_it_inverted(
     assert set(record.models) == set(kept)
     assert standing_models(run_folder, record) == {folder: record.models[folder] for folder in kept}
     assert "stopped" in record.history[-1].said
+
+
+def test_an_inversion_after_a_stopped_one_keeps_the_models_it_left_and_says_so(
+    computed: tuple[Path, AssistantSession], tmp_path: Path
+) -> None:
+    processing_folder, run_folder, session = _copy(computed, tmp_path)
+    picked = _picked(run_folder)
+    first, then = picked[:3], picked[3:5]
+    stop = threading.Event()
+    with pytest.raises(Stopped) as stopped:
+        invert(
+            session,
+            processing_folder,
+            _all_but(run_folder, first),
+            workers=WORKERS,
+            stop=stop,
+            on_progress=lambda _: stop.set(),
+        )
+    assert isinstance(stopped.value.kept, StoppedInversion)
+    kept = stopped.value.kept.windows
+    before = _record(run_folder).models
+
+    # Other windows inverted, the first ones left out: the models the stop kept stay, each with
+    # its check, and the history says so.
+    invert(session, processing_folder, _all_but(run_folder, then), workers=WORKERS)
+
+    record = _record(run_folder)
+    assert {folder for _, folder in then} <= set(record.models)
+    assert {folder: record.models[folder] for folder in kept} == {
+        folder: before[folder] for folder in kept
+    }
+    assert f"{len(kept)} inverted before kept" in record.history[-1].said
+    # Said to the chat with the run's summary, which counts every model.
+    assert run_summary(run_folder).last_done == record.history[-1].said
 
 
 def test_a_refused_model_is_left_out_of_the_lines_section(
