@@ -254,29 +254,34 @@ def start(
     )
     LINES[conversation] = (profile, started.id)
 
-    def begin(line: AssistantSession, line_profile: Profile) -> AssistantSession:
-        given = asking.give_line(line, settings or {}, (), line_profile.receiver_spacing_m)
-        return session.end_replaced(given, configured.processing_dir) if afresh else given
-
-    try:
-        # A session that asked before resumes: said first.
-        return _asking(
-            ctx,
-            begin,
-            cleaning=True,
-            said_first=RESUMED if started.question_count else "",
-            taking_up=True,
-        )
-    except Busy:
-        # Refused, a job going: the conversation back on the line it had, and a session made for
-        # this start gone, so that a plain start resumes the one it would have.
+    def undo() -> None:
+        # Its first question refused, stopped or failed, or a job going: the conversation back
+        # on the line it had, and a session made for this start gone, so that a plain start
+        # resumes the one it would have.
         if taken is None:
             LINES.pop(conversation, None)
         else:
             LINES[conversation] = taken
         if resumed is None:
             session.discard(started, configured.processing_dir)
-        raise
+
+    def end_replaced(line: AssistantSession) -> None:
+        # Afresh, the sessions it replaces end once it asked.
+        if afresh:
+            session.end_replaced(line, configured.processing_dir)
+
+    # A session that asked before resumes: said first.
+    return _asking(
+        ctx,
+        lambda line, line_profile: asking.give_line(
+            line, settings or {}, (), line_profile.receiver_spacing_m
+        ),
+        cleaning=True,
+        said_first=RESUMED if started.question_count else "",
+        taking_up=True,
+        on_asked=end_replaced,
+        undo=undo,
+    )
 
 
 @server.tool(annotations=ADDS)
@@ -499,6 +504,8 @@ def _asking(
     cleaning: bool = False,
     said_first: str = "",
     taking_up: bool = False,
+    on_asked: Callable[[AssistantSession], None] | None = None,
+    undo: Callable[[], None] | None = None,
 ) -> Outcome:
     """The calling conversation's line `change`d as its session last saved (`change` given the
     session and its profile), saved, then its next question asked (asking.next_question, at the
@@ -507,7 +514,9 @@ def _asking(
     change is made in the job, so that a job going refuses it (Busy) before it changes anything,
     and a turn answering a question the session no longer waits on changes nothing, that question
     shown again (_stale), unless `taking_up` (start: a line taken up, resumed or anew, answers no
-    question); a question refused or stopped leaves the session as it was."""
+    question); a question refused, stopped or failed leaves the session as it was. `on_asked` is
+    told the session once it asked; `undo`, where the question is refused, stopped or failed,
+    or a job going refuses it."""
     configured = get_settings()
     line = _session(ctx)
     answering = None if taking_up else _answering(ctx)
@@ -541,7 +550,11 @@ def _asking(
             )
         except BaseException:  # Stopped among them
             session.save(current, configured.processing_dir)
+            if undo is not None:
+                undo()
             raise
+        if on_asked is not None:
+            on_asked(asked_session)
         # What the change did, said first: the settings it gave, as the history keeps them, and
         # the line computed again where it dropped the line's run.
         first = [
@@ -556,7 +569,12 @@ def _asking(
             first.append(f"The line is computed again: run {asked_session.run}.")
         return asked.replace(said=" ".join([*first, asked.said]))
 
-    JOBS.start(job, work)
+    try:
+        JOBS.start(job, work)
+    except Busy:
+        if undo is not None:
+            undo()
+        raise
     return _waited(job, ctx)
 
 
@@ -585,24 +603,43 @@ def _waited(job: Job, ctx: Context, stops: bool = True) -> Outcome:
 
 
 def stop_said(job: Job) -> str:
-    """What `job`, stopped, kept, as the model and PAC's chat read it: the windows its run keeps
-    (computed, or inverted), else none; a line's step taken back, the line as it was before it
-    (_asking)."""
-    kept = job.error.kept if isinstance(job.error, Stopped) else None
+    """How `job`, ended though its stop was asked, ended, as the model and PAC's chat read it:
+    stopped, with the windows its run keeps (computed, or inverted), else none, a line's step
+    taken back, the line as it was before it (_asking); finished before the stop landed (its
+    question said); refused or failed."""
     what = job.what.capitalize()
-    if isinstance(kept, RunManifest):
-        finished = sum(window.status == "succeeded" for window in kept.windows)
-        said = f"{what} stopped: run {kept.run_id} keeps the {finished} windows that had finished"
-    elif isinstance(kept, finishing.StoppedInversion) and kept.windows:
-        return (
-            f"{what} stopped: run {job.run_id} keeps the {len(kept.windows)} windows inverted, "
-            "each checked; invert again to invert them all."
-        )
-    else:
-        said = f"{what} stopped before any window finished: none kept"
+    match job.error, job.result:
+        case Stopped(kept=RunManifest() as kept), _:
+            finished = sum(window.status == "succeeded" for window in kept.windows)
+            said = f"{what} stopped: run {kept.run_id} keeps {_windows(finished)} that had finished"
+        case Stopped(kept=finishing.StoppedInversion(windows=windows)), _ if windows:
+            return (
+                f"{what} stopped: run {job.run_id} keeps {_windows(len(windows))} inverted, each "
+                "checked; invert again to invert them all."
+            )
+        case Stopped(), _:
+            said = f"{what} stopped before any window finished: none kept"
+        case ValueError() as refusal, _:
+            return f"{what} was refused: {refusal}"
+        case BaseException() as error, _:
+            return f"{what} failed ({type(error).__name__}: {error}); PACo's log says more."
+        case None, SoilsSummary(state="stopped") as soils:
+            return (
+                f"{what} stopped: run {soils.run_id} keeps "
+                f"{_windows(soils.inverted_window_count)} inverted; invert again to invert them all."
+            )
+        case None, Asked() as asked:
+            return f"{what} had already finished. {asked.said}"
+        case _:
+            return f"{what} had already finished."
     if job.kind == "line":
         said += "; the line is as it was before, computed anew when asked again"
     return f"{said}."
+
+
+def _windows(count: int) -> str:
+    """`count` windows, said with their article: "the 1 window", "the 3 windows"."""
+    return f"the {count} window{'' if count == 1 else 's'}"
 
 
 def transport_security(settings: Settings) -> TransportSecuritySettings | None:

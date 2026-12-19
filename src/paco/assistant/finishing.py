@@ -134,7 +134,7 @@ def compute_line(
     if on_progress is not None:
         on_progress("checking the curves")
     windows = _windows(run_folder)
-    with _held(run_folder):
+    with held(run_folder):
         try:
             checks = each_window(
                 run_folder,
@@ -371,7 +371,7 @@ def fix_picks(
         for xmid_m in session.left_out_m
         if not any(abs(xmid_m - one) <= XMID_MARGIN_M for one in repicked_m)
     ]
-    with _held(run_folder):
+    with held(run_folder):
         fixed = each_window(run_folder, repicks, workers)
         save_line_figures(run_folder, save_line(run_folder))
         record = read_assistant_record(run_folder) or AssistantRun()
@@ -505,7 +505,7 @@ def invert(
         unit for unit in units if unit in standing and standing[unit].verdict == "refused"
     )
     settings = with_settings(session.mode, settings_of(session))
-    with _held(run_folder):
+    with held(run_folder):
         try:
             try:
                 choices, models, failures = invert_windows(
@@ -537,6 +537,7 @@ def invert(
         said = f"The line inverted: {len(units)} windows" + "".join(
             f", {count} {what}"
             for count, what in (
+                (len(failures), "failed"),
                 (len(left_out), "left out"),
                 (len(taken_back), "refused taken back"),
                 (len(kept), "inverted before kept"),
@@ -647,7 +648,7 @@ def _window_picture(run_folder: Path, window: WindowOutcome, folder: Path) -> Pi
 
 
 @contextlib.contextmanager
-def _held(run_folder: Path) -> Generator[None]:
+def held(run_folder: Path) -> Generator[None]:
     """The run held as sigpipe's runner holds one (computing: PAC's pages read it as being
     computed), a hold of a moment (a page asking whether it is being computed) waited for up to
     HOLD_WAIT_S. ValueError for a run being computed or in use on PAC's pages longer."""

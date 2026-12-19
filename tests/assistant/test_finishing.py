@@ -49,6 +49,7 @@ from paco.assistant.questions import QUESTIONS_FOLDER
 from paco.assistant.record import (
     ASSISTANT_FILE,
     AssistantRun,
+    Failure,
     Mark,
     Retry,
     WindowCheck,
@@ -573,6 +574,28 @@ def test_a_refused_window_inverted_anyway_is_recorded_as_taken_back(
     assert (record.history[-1].kind, record.history[-1].by) == ("inversion", "paco")
 
 
+def test_an_inversion_s_history_counts_the_windows_that_failed(
+    computed: tuple[Path, AssistantSession], tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    processing_folder, run_folder, session = _copy(computed, tmp_path)
+    inverted = _windows(run_folder)[:2]
+    real = finishing.invert_windows
+
+    def failing_the_last(
+        run_folder: Path, units: Sequence[str], *args: object, **kwargs: object
+    ) -> object:
+        # The last window's inversion failed, the other inverted.
+        choices, models, failures = real(run_folder, units[:-1], *args, **kwargs)  # pyright: ignore[reportArgumentType]
+        return choices, models, (*failures, Failure(where=units[-1], error="RuntimeError: died"))
+
+    monkeypatch.setattr(finishing, "invert_windows", failing_the_last)
+
+    invert(session, processing_folder, _all_but(run_folder, inverted), workers=WORKERS)
+
+    said = _record(run_folder).history[-1].said
+    assert said.startswith("The line inverted: 2 windows, 1 failed, ")
+
+
 def test_a_hand_pick_after_the_checks_is_trusted(
     computed: tuple[Path, AssistantSession], tmp_path: Path
 ) -> None:
@@ -780,7 +803,7 @@ def test_a_run_held_a_moment_by_a_page_is_waited_for(tmp_path: Path) -> None:
     reader = threading.Thread(target=page)
     reader.start()
     assert holding.wait(5)
-    with finishing._held(run_folder):  # pyright: ignore[reportPrivateUsage]
+    with finishing.held(run_folder):
         assert being_computed(run_folder)
     reader.join()
 

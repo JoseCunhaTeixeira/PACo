@@ -3,7 +3,6 @@ them): its profiles, the field ones then the synthetic ones its Modeling app mad
 its refusal of a name both hold), its runs and each one's summary, its Silex models (those sigpipe
 bundles and those a site imported), and a run's soils inverted."""
 
-import contextlib
 import logging
 import threading
 from collections.abc import Mapping
@@ -20,7 +19,6 @@ from sigpipe.algorithms.inversion.dispersion.petro.catalog import (
 from sigpipe.algorithms.measures.model import informed_depth_or_bottom
 from sigpipe.applications.line.folder import (
     being_computed,
-    computing,
     list_runs,
     window_folders,
 )
@@ -43,6 +41,7 @@ from sigpipe.objects.inversion.silex import RangeGap, SilexCard
 from sigpipe.objects.model import Model
 from sigpipe.running.tasks import Stopped
 
+from paco.assistant.finishing import held
 from paco.assistant.inversion import covering_silex_model
 from paco.assistant.line_run import PACKAGES, OnProgress
 from paco.assistant.record import Failure, Who, read_assistant_record, run_failures
@@ -324,8 +323,8 @@ def invert_soils(
     held meanwhile as sigpipe's line runner holds it (computing: PAC's pages read it as being
     computed) and, stopped or not, its line saved again with the model, with its figures. Its
     summary; once `stop` is set, the windows that finished kept, said stopped. ValueError for a
-    run being computed or in use on PAC's pages (none waited for), and for a model sigpipe
-    refuses."""
+    run being computed or in use on PAC's pages (a hold of a moment waited for: finishing.held),
+    and for a model sigpipe refuses."""
     if being_computed(run_folder):
         raise ValueError(f"Run {run_folder.name} is being computed: invert its soils once it ends.")
     units = list(model.coverage)
@@ -334,13 +333,7 @@ def invert_soils(
     def told(done: int, total: int, _: PetroOutcome) -> None:
         on_progress(f"inverting the windows for soils: {done} of {total}")
 
-    with contextlib.ExitStack() as held:
-        try:
-            held.enter_context(computing(run_folder, wait=False))
-        except BlockingIOError:
-            raise ValueError(
-                f"Run {run_folder.name} is in use on PAC's pages: invert its soils once it is free."
-            ) from None
+    with held(run_folder):
         on_progress(f"inverting the windows for soils: 0 of {len(units)}")
         try:
             outcomes = invert_line_petro(run_folder, units, model.folder, workers, told, stop)

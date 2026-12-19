@@ -201,7 +201,7 @@ def run_chosen(
     line runner ends one: a run that fails keeps the windows that had finished, its run.json
     saying it failed and why (the traceback in its ERROR_LOG_FILE), and its error is raised; a
     run stopped (`stop` set) keeps them too, its run.json saying it was stopped, and raises
-    Stopped, unless none had succeeded: it is then removed."""
+    Stopped; failed or stopped before any window succeeded, it is removed."""
     check_line(processing, profile)
     inputs = input_files(profile, profile_folder)  # as they are when the run starts
     check(stop)
@@ -217,6 +217,9 @@ def run_chosen(
         if stopped.kept is None:  # no window succeeded: nothing to keep
             shutil.rmtree(run_folder, ignore_errors=True)
         raise
+    except RunFailed as failed:  # before any window succeeded: nothing to keep
+        shutil.rmtree(run_folder, ignore_errors=True)
+        raise failed.error from None
     return run_folder
 
 
@@ -335,5 +338,7 @@ def _run(
             raise Stopped() from None  # no window of the run succeeded: nothing to keep
         raise Stopped(manifest("stopped")) from None
     except Exception as error:
+        if not any(window.status == "succeeded" for window in outcomes):
+            raise RunFailed(error, outcomes) from None  # nothing kept: the run removed (run_chosen)
         manifest("failed", write_error_log(error, run_folder))
         raise

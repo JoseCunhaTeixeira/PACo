@@ -342,6 +342,26 @@ def test_a_run_stopped_before_its_windows_leaves_nothing(
     assert list(runs_folder.iterdir()) == []
 
 
+@pytest.mark.parametrize("stage", ["prepare_records", "process_windows"])
+def test_a_run_failing_before_its_windows_leaves_nothing(
+    lines: Lines, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, stage: str
+) -> None:
+    # As sigpipe's line runner: failed in the records' stage, or as its windows' loop starts.
+    runs_folder = _runs_folder(tmp_path)
+
+    def failing(*_: object, **__: object) -> None:
+        raise OSError("No space left on device")
+
+    monkeypatch.setattr(line_run, stage, failing)
+    profile_folder = lines["active"][2]
+    with pytest.raises(OSError, match="No space left on device"):
+        run_chosen(
+            _active(), read_profile(profile_folder), profile_folder, runs_folder,
+            workers=WORKERS,
+        )  # fmt: skip
+    assert list(runs_folder.iterdir()) == []
+
+
 def test_a_line_too_short_for_a_window_is_refused_before_its_run(
     made_lines: dict[str, Path], tmp_path: Path
 ) -> None:

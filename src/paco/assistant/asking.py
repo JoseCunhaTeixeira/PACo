@@ -16,7 +16,7 @@ from sigpipe.objects.acquisition.profile import Profile
 from sigpipe.objects.coordinate import POSITION_MARGIN_M
 from sigpipe.pipelines.steps.records import SelectionFK
 
-from paco.assistant.choices import MIN_PLACE_COUNT
+from paco.assistant.choices import MAX_PLACE_COUNT, MIN_PLACE_COUNT
 from paco.assistant.cleaning import LeftOut
 from paco.assistant.finishing import compute_line, line_run_folder, picks_question
 from paco.assistant.line_run import OnProgress
@@ -245,11 +245,14 @@ def ask_step(
 ) -> AssistantSession:
     """`session` to ask `step` again (None: the step it asks), its row and every later step's
     dropped (back) and the settings the user gave of it taken back, its sets `place_count` places
-    wide where given. ValueError for a step not asked yet, one not the method's, or too few
-    places."""
+    wide where given. ValueError for a step not asked yet, one not the method's, or places out of
+    the choices' bounds."""
     if place_count is not None:
-        if place_count < MIN_PLACE_COUNT:
-            raise ValueError(f"A set has {MIN_PLACE_COUNT} places or more, not {place_count}.")
+        if not MIN_PLACE_COUNT <= place_count <= MAX_PLACE_COUNT:
+            raise ValueError(
+                f"A set has between {MIN_PLACE_COUNT} and {MAX_PLACE_COUNT} places, not "
+                f"{place_count}."
+            )
         session = session.replace(place_count=place_count)
     if step is None:
         return session

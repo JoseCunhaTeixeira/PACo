@@ -1,7 +1,7 @@
 """A window's curve of mode 0 checked as the original's G3 (paco.assistant.checks.curves), on the
 computed line's middle window: a clean curve passes, the air wave refuses, a mode jump re-picked
-within the band cut at the jump and then a narrower corridor, too few points resampled finer
-before looser rules, more of the ridge never under its floor, a pick off its data re-picked where
+within the band cut at the jump and then a narrower corridor, too few points re-picked with
+looser rules, more of the ridge never under its floor, a pick off its data re-picked where
 it stands out, sharpness and prominence marking only by default, a band the user gave holding
 its re-pick back, and a re-pick finding nothing refusing the window."""
 
@@ -86,17 +86,15 @@ def test_a_cut_band_halves_the_corridor_next(window: Path) -> None:
     )
 
 
-def test_too_few_points_are_re_picked_at_a_finer_fraction(window: Path) -> None:
+def test_too_few_points_are_re_picked_with_a_looser_rule(window: Path) -> None:
     curve = load_mode_0(window)
-    # 6 to 10 m holds 6 wavelengths 10 % apart, under 8: 9 steps of 5 % hold 8 at least.
+    # 6 to 10 m holds 6 wavelengths 10 % apart, under 8: sigpipe's picker already resamples as
+    # finely as its grids allow (the picking's fewest points), never a step off them.
     short = _report(window).replace(wavelengths_m=np.linspace(6.0, 10.0, 6))
     few = _with_failing(short, "curve_points", 6, threshold=8)
 
     (retry,) = _judged(window, curve, PICKING, few).retries
-    assert retry.settings == {"wavelength_step_fraction": 0.05}
-    # 6 to 6.1 m holds none at 1 %, the finest: never finer, a looser mode rule.
-    narrow = few.replace(wavelengths_m=np.array([6.0, 6.1]))
-    (retry,) = _judged(window, curve, PICKING, narrow).retries
+
     assert retry.settings == {"min_mode_ratio": 1.2}
     # Over the line's whole span, a looser mode rule; with it already, more of the ridge.
     wide = _with_failing(_report(window), "curve_points", 3)
@@ -255,10 +253,15 @@ def _judged(
 
 
 def test_a_fraction_said_in_whole_percents_is_never_none_or_all_when_it_is_not() -> None:
-    assert [percent_text(fraction) for fraction in (0.0, 0.004, 0.25, 0.996, 1.0)] == [
+    # 0.005 and 0.995 on the edge, a half rounded to even.
+    fractions = (0.0, 0.004, 0.005, 0.025, 0.25, 0.995, 0.996, 1.0)
+    assert [percent_text(fraction) for fraction in fractions] == [
         "0 %",
         "under 1 %",
+        "under 1 %",
+        "2 %",
         "25 %",
+        "over 99 %",
         "over 99 %",
         "100 %",
     ]

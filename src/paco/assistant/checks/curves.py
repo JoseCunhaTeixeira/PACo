@@ -16,7 +16,6 @@ from sigpipe.applications.line.folder import IMAGE_FILE, load_image
 from sigpipe.applications.line.picking import CURVES_FILE, load_curves
 from sigpipe.objects.dispersion.dispersion import DispersionCurve, DispersionImage
 from sigpipe.objects.dispersion.picking import (
-    FINEST_STEP_FRACTION,
     REACHED_WAVELENGTH_IN_WINDOW_LENGTHS,
     Picking,
 )
@@ -140,8 +139,9 @@ def judge_curve(
         refuses = "too_few_points" in refusing
         found.append(
             (
+                # sigpipe's picker resamples as finely as its grids allow: a looser rule.
                 Mark(check="too_few_points", said=said, refuses=refuses),
-                _more_points(report, picking, min_point_count),
+                _looser(picking),
             )
         )
     if "wavelength_ratio" in failed:
@@ -286,31 +286,9 @@ def _mode_jump(
     return said, {"corridor": round(picking.corridor / 2, 3)}
 
 
-def _more_points(report: CurveReport, picking: Picking, min_point_count: float) -> dict[str, float]:
-    """The re-pick that gives a curve with too few points more, as G3's: resampled finer, at the
-    largest fraction, a whole number of FINEST_STEP_FRACTION, at which its wavelengths' span
-    holds `min_point_count` points (the resampling's grid starts and ends on whole steps: a step
-    more than points), where that is below the picking's; else a looser mode rule, or more of
-    the ridge (_looser)."""
-    wavelengths_m = report.wavelengths_m
-    if wavelengths_m is None or wavelengths_m.size < 2:
-        return _looser(picking)
-    # The span holds log(longest / shortest) / log(1 + fraction) steps: min_point_count + 1.
-    ratio = float(np.max(wavelengths_m) / np.min(wavelengths_m))
-    largest = ratio ** (1 / (min_point_count + 1)) - 1
-    count = math.floor(largest / FINEST_STEP_FRACTION)
-    fraction = round(count * FINEST_STEP_FRACTION, 6)
-    finer = fraction < picking.wavelength_step_fraction and not same_setting(
-        fraction, picking.wavelength_step_fraction
-    )
-    if count >= 1 and finer:
-        return {"wavelength_step_fraction": fraction}
-    return _looser(picking)
-
-
 def _looser(picking: Picking) -> dict[str, float]:
-    """A looser mode rule (LOOSER_MODE_RATIO), where `picking`'s is stricter; else more of the
-    ridge."""
+    """The re-pick that gives a curve with too few points more, as G3's: a looser mode rule
+    (LOOSER_MODE_RATIO), where `picking`'s is stricter; else more of the ridge."""
     stricter = picking.min_mode_ratio > LOOSER_MODE_RATIO and not same_setting(
         picking.min_mode_ratio, LOOSER_MODE_RATIO
     )
@@ -391,11 +369,12 @@ def percent_text(fraction: float) -> str:
     """A fraction as the checks' marks say it, in whole percents: never 0 % nor 100 % for a
     fraction that is neither."""
     percent = 100 * fraction
-    if 0 < percent < 0.5:
+    whole = round(percent)
+    if whole == 0 and percent > 0:
         return "under 1 %"
-    if 99.5 <= percent < 100:
+    if whole == 100 and percent < 100:
         return "over 99 %"
-    return f"{percent:.0f} %"
+    return f"{whole} %"
 
 
 def _saved[R: Report](unit: Path, kind: type[R]) -> R | None:

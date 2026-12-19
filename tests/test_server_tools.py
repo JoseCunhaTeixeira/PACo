@@ -8,7 +8,7 @@ import threading
 from collections.abc import Callable, Iterator
 from datetime import UTC, datetime
 from pathlib import Path
-from typing import Any
+from typing import Any, Literal
 
 import anyio
 import numpy as np
@@ -45,8 +45,9 @@ from stored_lines import ACTIVE
 
 from paco import folders, jobs, server, stopping
 from paco.agent.conversion import result_for_model
-from paco.assistant import inversion
+from paco.assistant import finishing, inversion
 from paco.assistant.line_run import PACKAGES
+from paco.assistant.questions import Asked
 from paco.assistant.record import AssistantRun, Failure, write_assistant_record
 from paco.presets import preset
 from paco.settings import Settings, get_settings
@@ -514,6 +515,88 @@ def test_a_job_stopped_before_it_kept_anything_says_so(
     )
 
 
+def _ended(
+    kind: jobs.JobKind, result: object = None, error: BaseException | None = None
+) -> jobs.Job:
+    """A job of run RUN_ID, of `kind`, ended with `result` or `error` though its stop was asked
+    (a Stop landing as it ends, or a job that keeps what finished)."""
+    what = (
+        "the next step of profile p's line"
+        if kind == "line"
+        else f"the soils' inversion of run {RUN_ID}"
+    )
+    job = jobs.Job(what, "a", PROFILE, kind)
+    job.begin(RUN_ID, Path(RUN_ID))
+    job.stop.set()
+    job.result, job.error = result, error
+    job.done.set()
+    return job
+
+
+def _soils(
+    state: Literal["completed", "stopped"], inverted_window_count: int
+) -> folders.SoilsSummary:
+    """Run RUN_ID's soils, `inverted_window_count` windows inverted, ended in `state`."""
+    return folders.SoilsSummary(
+        run_id=RUN_ID,
+        profile=PROFILE,
+        silex_model="wide",
+        chosen="named by the user",
+        state=state,
+        mode_0_window_count=len(FOLDERS),
+        covered_window_count=len(FOLDERS),
+        inverted_window_count=inverted_window_count,
+        failure_count=0,
+        failures=(),
+        shown_in="",
+    )
+
+
+@pytest.mark.parametrize(
+    ("job", "said"),
+    [
+        # Stopped, its windows kept: the summary's.
+        (
+            _ended("petro_inversion", _soils("stopped", 12)),
+            f"The soils' inversion of run {RUN_ID} stopped: run {RUN_ID} keeps the 12 windows "
+            "inverted; invert again to invert them all.",
+        ),
+        (
+            _ended("petro_inversion", _soils("stopped", 1)),
+            f"The soils' inversion of run {RUN_ID} stopped: run {RUN_ID} keeps the 1 window "
+            "inverted; invert again to invert them all.",
+        ),
+        # Ended before the stop landed: finished, its question said.
+        (
+            _ended("line", Asked(question="q.json", said="Which row looks best?")),
+            "The next step of profile p's line had already finished. Which row looks best?",
+        ),
+        (
+            _ended("petro_inversion", _soils("completed", 3)),
+            f"The soils' inversion of run {RUN_ID} had already finished.",
+        ),
+        # Refused or failed: said so.
+        (
+            _ended("line", error=ValueError("No curve of mode 0 picked.")),
+            "The next step of profile p's line was refused: No curve of mode 0 picked.",
+        ),
+        (
+            _ended("line", error=RuntimeError("the disk went away")),
+            "The next step of profile p's line failed (RuntimeError: the disk went away); "
+            "PACo's log says more.",
+        ),
+        # Stopped before anything finished.
+        (
+            _ended("line", error=Stopped()),
+            "The next step of profile p's line stopped before any window finished: none kept; "
+            "the line is as it was before, computed anew when asked again.",
+        ),
+    ],
+)
+def test_a_stop_says_how_the_job_ended(job: jobs.Job, said: str) -> None:
+    assert server.stop_said(job) == said
+
+
 def _named(run_folder: Path, name: str) -> Path:
     """`run_folder`, its manifest's versions naming `name` beside sigpipe, as the program that ran
     it wrote them."""
@@ -681,18 +764,23 @@ def test_no_silex_model_covering_a_window_is_said_naming_the_models(
             _call("invert_petro", {"run_id": run_folder.name, "silex_model": "elsewhere"})
         )
     assert refused == f"Run {run_folder.name} is being computed: invert its soils once it ends."
-    # A run PAC's pages hold (a page writing it, a job of theirs) is refused at once, not waited
-    # for.
+    # A run PAC's pages hold longer than a moment (a page writing it, a job of theirs) is refused
+    # as the seismic inversion refuses it (finishing.held).
+    monkeypatch.setattr(finishing, "HOLD_WAIT_S", 0.2)
     with (run_folder / RUN_LOCK).open("a+", encoding="utf-8") as lock:
         lock_file(lock, shared=True)
         refused = _refusal(
             _call("invert_petro", {"run_id": run_folder.name, "silex_model": "elsewhere"})
         )
-    assert (
-        refused
-        == f"Run {run_folder.name} is in use on PAC's pages: invert its soils once it is free."
-    )
+    assert refused == f"Run {run_folder.name} is in use on PAC's pages: try again once it is free."
     assert soils.inverted == []
+    # A page's probe, a hold of a moment, waited for.
+    monkeypatch.setattr(finishing, "HOLD_WAIT_S", 5.0)
+    with (run_folder / RUN_LOCK).open("a+", encoding="utf-8") as lock:
+        lock_file(lock, shared=True)
+        threading.Timer(0.3, lock.close).start()
+        _answer(_call("invert_petro", {"run_id": run_folder.name, "silex_model": "elsewhere"}))
+    assert len(soils.inverted) == 1
 
 
 def test_a_silex_model_sigpipe_refuses_is_left_out(

@@ -28,6 +28,7 @@ from paco import jobs, server
 from paco.agent.conversion import result_for_model
 from paco.agent.loop import Agent
 from paco.assistant import asking, finishing
+from paco.assistant.choices import MAX_PLACE_COUNT, MIN_PLACE_COUNT
 from paco.assistant.cleaning import LeftOut
 from paco.assistant.finishing import StoppedInversion, compute_line
 from paco.assistant.questions import Answering, Asked, Question, set_question
@@ -138,6 +139,19 @@ def _held_back[**P, R](work: Callable[P, R], released: threading.Event) -> Calla
         return work(*args, **kwargs)
 
     return held
+
+
+def _stopped_once[**P, R](work: Callable[P, R]) -> Callable[P, R]:
+    """`work`, stopped at its first call (Stopped), done as asked after."""
+    calls: list[None] = []
+
+    def stopped_first(*args: P.args, **kwargs: P.kwargs) -> R:
+        calls.append(None)
+        if len(calls) == 1:
+            raise Stopped()
+        return work(*args, **kwargs)
+
+    return stopped_first
 
 
 def _question(processing_folder: Path, file: str) -> Question:
@@ -312,6 +326,23 @@ def test_a_fresh_start_refused_ends_nothing(pac: Path, monkeypatch: pytest.Monke
     monkeypatch.setattr(jobs, "WAIT_S", TIMEOUT_S)
     _asked(_call("start", {"profile": PROFILE, "mode": "active", "afresh": True}, "b"))
     assert _session(pac).ended
+
+
+def test_a_fresh_start_stopped_ends_nothing(pac: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    _asked(_call("start", {"profile": PROFILE, "mode": "active"}, "a"))
+    _asked(_call("keep", {"row": 1}, "a"))
+    # Stopped while its first set is imaged.
+    monkeypatch.setattr(asking, "make_set", _stopped_once(asking.make_set))
+
+    refused = _call("start", {"profile": PROFILE, "mode": "active", "afresh": True}, "a")
+
+    assert refused.is_error and "none kept" in result_for_model(refused)
+    # The session it would replace goes on, the conversation on it, none of its own left that a
+    # plain start would resume.
+    assert not _session(pac).ended
+    assert _session_ids(pac) == ["1"]
+    _asked(_call("ask_again", {}, "a"))
+    assert [one.step for one in _session(pac).kept] == ["window_length"]
 
 
 def _session_ids(processing_folder: Path) -> list[str]:
@@ -955,6 +986,22 @@ def test_asking_a_step_again_takes_back_what_was_given_of_it(tmp_path: Path) -> 
     assert again.given == {"DispersionPhaseShift.max_frequency_hz": 40}
     _, found, said = asking.rows_to_ask(again, _line(96))
     assert len(found) > 1 and said == ()
+
+
+@pytest.mark.parametrize(
+    ("place_count", "taken"),
+    [(MIN_PLACE_COUNT - 1, False), (MAX_PLACE_COUNT, True), (MAX_PLACE_COUNT + 1, False)],
+)
+def test_a_set_s_places_are_bounded_as_the_choices_file_bounds_them(
+    tmp_path: Path, place_count: int, taken: bool
+) -> None:
+    session = start(PROFILE, ProcessingMode.ACTIVE, tmp_path)
+
+    if taken:
+        assert asking.ask_step(session, None, place_count).place_count == place_count
+    else:
+        with pytest.raises(ValueError, match=f"between {MIN_PLACE_COUNT} and {MAX_PLACE_COUNT}"):
+            asking.ask_step(session, None, place_count)
 
 
 def test_no_values_are_refused(tmp_path: Path) -> None:
