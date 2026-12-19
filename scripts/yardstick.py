@@ -1,7 +1,8 @@
 """The yardstick on the library: each line and its clean twin (paco.synthetic.yardstick),
 code's choices scored against them, and the bars' summary.
 
-    uv run --no-sync python scripts/yardstick.py OUT [--lines 0,5,12] [--sample N] [--workers W] [--resume]
+    uv run --no-sync python scripts/yardstick.py OUT [--lines 0,5,12] [--sample N] [--workers W]
+        [--resume]
 
 writes OUT/lines/<index>.json (the line's yardstick, its readings left out, and code's score, its
 twin's beside) and OUT/summary.json: the shares of lines whose length, and of xmids whose shot

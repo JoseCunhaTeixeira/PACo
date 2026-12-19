@@ -55,6 +55,15 @@ def test_paco_workers_sets_the_workers(monkeypatch: pytest.MonkeyPatch) -> None:
     assert Settings().workers == 3
 
 
+def test_an_empty_paco_workers_is_the_rule(monkeypatch: pytest.MonkeyPatch) -> None:
+    # Empty, as PAC keeps it where its popup chose PACo's rule: the rule, over a .env's count too.
+    monkeypatch.setattr(settings, "core_count", lambda: 12)
+    monkeypatch.setattr(settings, "memory_bytes", lambda: 64 * GIGABYTE)
+    monkeypatch.setenv("PACO_WORKERS", "")
+
+    assert Settings().workers == 11
+
+
 def test_the_memory_is_this_machine_s_or_its_container_s() -> None:
     known = settings.memory_bytes()
 

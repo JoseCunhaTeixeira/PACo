@@ -249,9 +249,9 @@ def test_the_smoke_lines_are_light_and_come_in_the_librarys_order() -> None:
     assert [s for s in SPECS if s in chosen] == list(chosen)
 
 
-# The smoke set, pinned: later steps' fast tests and the validation sheets are built on its lines, and
-# smoke() picks them by a proxy of their cost (_work) that a change could move. Their indices in the
-# library, and the grounds `describe` draws for them (tests/references), which the specs'
+# The smoke set, pinned: later steps' fast tests and the validation sheets are built on its lines,
+# and smoke() picks them by a proxy of their cost (_work) that a change could move. Their indices in
+# the library, and the grounds `describe` draws for them (tests/references), which the specs'
 # fingerprint does not pin: the ground is drawn again until mode 0 exists on it along the lattice of
 # the truth. Pinned under numpy PINNED_NUMPY, each value within SMOKE_GROUNDS_MARGIN: numpy rounds
 # the last bits of its exponentials, logarithms and powers by the machine's SIMD (an ulp between

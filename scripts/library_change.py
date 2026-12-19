@@ -5,8 +5,8 @@ folder (`--field RUN`), the same ratio of its picked mode 0 at 15 Hz along its l
 
     uv run --no-sync python scripts/library_change.py OUT [--field RUN] [--workers N]
 
-writes OUT/library_change.json (each line's change, by lateral change, the quartiles and the fractions
-past 1.5 and 2 times, the field line's ratio, null without one) and prints the summary.
+writes OUT/library_change.json (each line's change, by lateral change, the quartiles and the
+fractions past 1.5 and 2 times, the field line's ratio, null without one) and prints the summary.
 """
 
 import argparse

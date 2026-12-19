@@ -4,7 +4,7 @@
 from functools import lru_cache
 from pathlib import Path
 
-from pydantic import Field, FilePath
+from pydantic import Field, FilePath, field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 from sigpipe.running.workers import core_count, memory_bytes
 
@@ -55,7 +55,8 @@ class Settings(BaseSettings):
     # place of PACo's; PAC sets it to its own, written before. None: PACo's alone. Named, it must
     # be there as the server starts.
     assistant_choices_file: FilePath | None = None
-    # The worker processes a job takes, its windows computed in parallel (default_workers).
+    # The worker processes a job takes, its windows computed in parallel (default_workers); an
+    # empty PACO_WORKERS that rule (PAC keeps it empty where its popup chose it).
     workers: int = Field(default_factory=default_workers, ge=1)
 
     # Where the MCP server listens (paco-server). 127.0.0.1 keeps it on this machine; in a
@@ -66,6 +67,11 @@ class Settings(BaseSettings):
     # Host headers the server accepts, e.g. ["paco-server:*", "localhost:*"]: protection against
     # DNS rebinding, which the SDK only turns on by itself when the host is 127.0.0.1.
     allowed_hosts: tuple[str, ...] = ()
+
+    @field_validator("workers", mode="before")
+    @classmethod
+    def _empty_is_the_rule(cls, workers: object) -> object:
+        return default_workers() if workers == "" else workers
 
 
 @lru_cache

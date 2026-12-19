@@ -71,10 +71,13 @@ class Choices(Model):
         return highest
 
 
+def read_choices(file: Path | None) -> Choices:
+    """PACo's file, each key `file` gives in its place (None: PACo's alone). ValueError, naming the
+    file and the key, for one it cannot read."""
+    pacos = load_yaml(CHOICES_FILE, Choices, "assistant choices")
+    return pacos if file is None else load_yaml(file, Choices, "assistant choices", defaults=pacos)
+
+
 def choices() -> Choices:
     """What the sets try: PACo's file, each key the file the settings name gives in its place."""
-    pacos = load_yaml(CHOICES_FILE, Choices, "assistant choices")
-    given = get_settings().assistant_choices_file
-    return (
-        pacos if given is None else load_yaml(given, Choices, "assistant choices", defaults=pacos)
-    )
+    return read_choices(get_settings().assistant_choices_file)

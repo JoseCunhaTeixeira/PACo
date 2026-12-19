@@ -639,7 +639,8 @@ def test_line_grounds_are_deterministic(change: LateralChange) -> None:
 
 
 def lattice(length_m: float, lattice_step_m: float) -> list[float]:
-    """The positions `lattice_step_m` apart from the start of a line `length_m` long, its end too."""
+    """The positions `lattice_step_m` apart from the start of a line `length_m` long, its end
+    too."""
     return [*np.arange(0.0, length_m, lattice_step_m).tolist(), length_m]
 
 
