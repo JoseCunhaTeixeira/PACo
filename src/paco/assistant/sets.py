@@ -20,7 +20,7 @@ from sigpipe.algorithms.acquisition.windowing import build_windows
 from sigpipe.applications.profile.folder import RECORDS_FOLDER as RUN_RECORDS_FOLDER
 from sigpipe.applications.profile.folder import XMID_MARGIN_M, load_image, window_folder
 from sigpipe.applications.profile.measuring import image_band
-from sigpipe.applications.profile.processing import ProfileProcessing, check_profile
+from sigpipe.applications.profile.processing import ProfileProcessing, check_processing
 from sigpipe.objects.acquisition.profile import Profile
 from sigpipe.objects.acquisition.window import Window
 from sigpipe.objects.dispersion.dispersion import DispersionImage
@@ -184,8 +184,9 @@ def make_set(
     the row's), its records cleaned and its trigger read as a profile's run does (prepare_records),
     those the user keeps though the cleaning left them out (`kept_records`) in its windows,
     without the figures; a row's window at a place is the profile's window whose middle is nearest
-    it, within half a receiver spacing. A row no window of the profile fits (check_profile) is left
-    out; none fitting, the first's ValueError raised. What is on disk already is not made again.
+    it, within half a receiver spacing. A row no window of the profile fits (check_processing) is
+    left out; none fitting, the first's ValueError raised. What is on disk already is not made
+    again.
     `on_progress` is told the records preprocessed and the windows imaged, n of the set's to
     image; `stop`, once set, stops the set (Stopped). A window that fails says why (SetRow.errors),
     imaged again when asked again. Where the profile's segment selection kept no segment in some
@@ -270,7 +271,7 @@ def _made(
         row_given = {*given, *row.settings}
         processing = _without_figures(processing_of(row))
         try:
-            check_profile(processing, profile)
+            check_processing(processing, profile)
         except ValueError as error:  # no window fits it: left out of the set
             refused = refused or error
             continue

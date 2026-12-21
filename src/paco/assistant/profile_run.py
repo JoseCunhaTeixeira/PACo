@@ -30,7 +30,7 @@ from sigpipe.applications.profile.manifest import (
     RunManifest,
     WindowOutcome,
 )
-from sigpipe.applications.profile.processing import ProfileProcessing, check_profile
+from sigpipe.applications.profile.processing import ProfileProcessing, check_processing
 from sigpipe.applications.profile.products import save_profile_figures, save_profile_products
 from sigpipe.applications.profile.runner import (
     RunFailed,
@@ -191,7 +191,7 @@ def run_chosen(
     processes, in a new run folder of `runs_folder` (its profile's runs), the usual rules applied
     but to the settings the user and the steps set (`given`, their names), the records the user
     keeps though the cleaning left them out (`kept_records`) in its windows: its folder. It is
-    checked against the profile before anything runs (check_profile: ValueError, every problem a
+    checked against the profile before anything runs (check_processing: ValueError, every problem a
     line). `on_started` is told the run's id once its run.json is written, before its work, and
     `on_progress` where it stands as that changes.
 
@@ -203,7 +203,7 @@ def run_chosen(
     saying it failed and why (the traceback in its ERROR_LOG_FILE), and its error is raised; a
     run stopped (`stop` set) keeps them too, its run.json saying it was stopped, and raises
     Stopped; failed or stopped before any window succeeded, it is removed."""
-    check_profile(processing, profile)
+    check_processing(processing, profile)
     inputs = input_files(profile, profile_folder)  # as they are when the run starts
     check(stop)
     run_id, run_folder = new_run_folder(runs_folder)
