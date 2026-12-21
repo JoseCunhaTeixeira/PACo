@@ -285,7 +285,7 @@ SCENARIOS = (
     ),
     Scenario(
         name="how-inversion",
-        questions=("How do I invert a window's dispersion curve into a Vs column in PAC?",),
+        questions=("How do I invert a window's dispersion curve into a Vs profile in PAC?",),
         checks=(
             read_the_guide("Seismic inversion"),
             answer_mentions("Seismic inversion"),
