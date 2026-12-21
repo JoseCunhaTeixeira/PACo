@@ -12,8 +12,8 @@ import numpy as np
 from sigpipe.algorithms.dispersion.resolution import max_resolvable_wavelength
 from sigpipe.algorithms.measures.curve import jump_steps, slide_of
 from sigpipe.algorithms.measures.pick import constant_wavelength_start, strong_band
-from sigpipe.applications.line.folder import IMAGE_FILE, load_image
-from sigpipe.applications.line.picking import CURVES_FILE, load_curves
+from sigpipe.applications.profile.folder import IMAGE_FILE, load_image
+from sigpipe.applications.profile.picking import CURVES_FILE, load_curves
 from sigpipe.objects.dispersion.dispersion import DispersionCurve, DispersionImage
 from sigpipe.objects.dispersion.picking import (
     REACHED_WAVELENGTH_IN_WINDOW_LENGTHS,

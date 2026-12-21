@@ -1,8 +1,8 @@
-"""The lines the tests read: PAC's test profiles, in PAC's data folder (../PAC/data/records), or
+"""The profiles the tests read: PAC's test profiles, in PAC's data folder (../PAC/data/records), or
 the folder PACO_TEST_RECORDS_DIR names. test_active_profile: 96 receivers 1.5 m apart and 25
 shots of 3 s, 6 m apart; test_passive_profile: 10 records of ambient noise, 120 s long, on the
 same receivers. Each suite links the shots and records it reads into a folder of its own, by name:
-the same data from a folder holding the whole lines."""
+the same data from a folder holding the whole profiles."""
 
 import os
 from collections.abc import Sequence
@@ -17,12 +17,12 @@ LOCAL_RECORDS_DIR = Path(
 )
 ACTIVE = "test_active_profile"
 PASSIVE = "test_passive_profile"
-# The active test profile's 25 shots, 6 m apart: one in four of the real line's 97.
+# The active test profile's 25 shots, 6 m apart: one in four of the real profile's 97.
 PROFILE_SHOTS = tuple(f"{shot}.dat" for shot in range(101, 198, 4))
 
 
 def present(*names: str) -> None:
-    """Skip, saying why, when a line is not in the data folder."""
+    """Skip, saying why, when a profile is not in the data folder."""
     for name in names:
         if not (LOCAL_RECORDS_DIR / name / "receiver_positions.yaml").is_file():
             pytest.skip(f"{name} is not in {LOCAL_RECORDS_DIR}: set PACO_TEST_RECORDS_DIR")

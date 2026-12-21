@@ -1,5 +1,5 @@
 """PACo's tools (paco.server), called in memory as PAC's chat calls them, on PAC's folders made in
-a test's own folder: the stored active line a field profile and a drawing's records. A stand-in
+a test's own folder: the stored active profile a field profile and a drawing's records. A stand-in
 for a job's work where the test is about the tool (its job, its wait, its stop)."""
 
 import hashlib
@@ -19,21 +19,21 @@ from sigpipe.algorithms.inversion.dispersion.petro.catalog import (
     BUNDLED_MODELS_VARIABLE,
     silex_missing,
 )
-from sigpipe.applications.line.folder import (
+from sigpipe.applications.profile.folder import (
     RUN_LOCK,
     being_computed,
     computing,
     window_folder,
 )
-from sigpipe.applications.line.manifest import (
+from sigpipe.applications.profile.manifest import (
     MANIFEST_FILE,
     PetroOutcome,
     RunManifest,
     WindowOutcome,
 )
-from sigpipe.applications.line.picking import CURVES_FILE
-from sigpipe.applications.line.processing import ProcessingMode
-from sigpipe.applications.line.runner import write_manifest
+from sigpipe.applications.profile.picking import CURVES_FILE
+from sigpipe.applications.profile.processing import ProcessingMode
+from sigpipe.applications.profile.runner import write_manifest
 from sigpipe.io.profile_folder import read_profile
 from sigpipe.objects.coordinate import Coordinate
 from sigpipe.objects.dispersion.dispersion import DispersionCurve, DispersionCurves
@@ -41,19 +41,19 @@ from sigpipe.objects.grounds.petro_model import PetroModel, SoilType
 from sigpipe.objects.inversion.silex import RangeGap, SilexCard
 from sigpipe.running.locking import lock_file
 from sigpipe.running.tasks import Stopped
-from stored_lines import ACTIVE
+from stored_profiles import ACTIVE
 
 from paco import folders, jobs, server, stopping
 from paco.agent.conversion import result_for_model
 from paco.assistant import finishing, inversion
-from paco.assistant.line_run import PACKAGES
+from paco.assistant.profile_run import PACKAGES
 from paco.assistant.questions import Asked
 from paco.assistant.record import AssistantRun, Failure, write_assistant_record
 from paco.presets import preset
 from paco.settings import Settings, get_settings
 
-# The profile the tests run, a field one; the drawing whose records are the same line.
-PROFILE, DRAWING = "line", "drawn"
+# The profile the tests run, a field one; the drawing whose records are the same profile.
+PROFILE, DRAWING = "profile", "drawn"
 # Where the stand-in for a job's work says it stands.
 PROGRESS = "inverting the windows for soils: 1 of 3"
 # The cores a run takes in the tests (PACO_WORKERS).
@@ -93,15 +93,15 @@ SAND = PetroModel(
 
 @pytest.fixture
 def pac(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
-    """PAC's folders in `tmp_path`, as PACo's settings name them: the stored active line a field
-    profile (PROFILE) and the records of a drawing (DRAWING), beside a drawing that made no line
-    yet; no run. The tools' polls quick."""
+    """PAC's folders in `tmp_path`, as PACo's settings name them: the stored active profile a field
+    profile (PROFILE) and the records of a drawing (DRAWING), beside a drawing that modeled no
+    profile yet; no run. The tools' polls quick."""
     for folder in ("records", "modeling", "processing", "silex_models"):
         monkeypatch.setenv(f"PACO_{folder.upper()}_DIR", str(tmp_path / folder))
     monkeypatch.setenv("PACO_WORKERS", str(WORKERS))
     shutil.copytree(ACTIVE, tmp_path / "records" / PROFILE)
     shutil.copytree(ACTIVE, tmp_path / "modeling" / DRAWING / folders.RECORDS_FOLDER)
-    (tmp_path / "modeling" / "unmade").mkdir()
+    (tmp_path / "modeling" / "unmodeled").mkdir()
     monkeypatch.setattr(jobs, "POLL_S", STAND_IN_POLL_S)
     return tmp_path
 
@@ -120,8 +120,8 @@ def no_job_left() -> Iterator[None]:
 class StandIn:
     """Stands in for a job's work, the soils' inversion's (folders.invert_soils): tells PROGRESS,
     then waits to be let `go`, or stopped; its summary then, completed or stopped as invert_soils
-    says it, or, not `kept`, Stopped raised, as a job's work raises it that kept nothing (a line's
-    run stopped before any window finished). The workers it was given kept."""
+    says it, or, not `kept`, Stopped raised, as a job's work raises it that kept nothing (a
+    profile's run stopped before any window finished). The workers it was given kept."""
 
     def __init__(self, kept: bool = True) -> None:
         self.go = threading.Event()
@@ -251,7 +251,7 @@ def test_a_runs_failures_are_its_manifests_and_its_inversions(pac: Path) -> None
     manifest = RunManifest.load(run_folder / MANIFEST_FILE)
     failed = manifest.windows[0].replace(status="failed", error="RunError: no shot")
     manifest.replace(windows=(failed, *manifest.windows[1:])).save(run_folder / MANIFEST_FILE)
-    # Its record started with the line, before any inversion: the run's failure, as it stands.
+    # Its record started with the profile, before any inversion: the run's failure, as it stands.
     write_assistant_record(AssistantRun(session=f"{PROFILE}/assistant/1"), run_folder)
 
     assert [one.where for one in folders.run_summary(run_folder).failures] == [FOLDERS[0]]
@@ -298,8 +298,8 @@ def test_the_profiles_are_listed_field_then_synthetic_with_their_modes(pac: Path
 def test_the_settings_say_where_each_setting_not_given_is_set() -> None:
     schema = _answer(_call("settings", {"mode": "active"}))
 
-    assert schema["windowing.receiver_count"]["chosen"] == "line"
-    assert schema["Mute.max_velocity_m_per_s"]["chosen"] == "line"
+    assert schema["windowing.receiver_count"]["chosen"] == "profile"
+    assert schema["Mute.max_velocity_m_per_s"]["chosen"] == "profile"
     assert "chosen" not in schema["windowing.receiver_step"]
 
 
@@ -450,7 +450,7 @@ def test_run_status_from_another_conversation_never_stops_the_job(
 def test_a_job_going_is_found_by_the_profile_it_works_on(
     pac: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    # For PAC: a drawing's line kept while PACo's job reads its profile.
+    # For PAC: a drawing's profile kept while PACo's job reads it.
     stand_in = StandIn()
     _started(stand_in, pac, monkeypatch)
 
@@ -521,8 +521,8 @@ def _ended(
     """A job of run RUN_ID, of `kind`, ended with `result` or `error` though its stop was asked
     (a Stop landing as it ends, or a job that keeps what finished)."""
     what = (
-        "the next step of profile p's line"
-        if kind == "line"
+        "the next step of profile p"
+        if kind == "profile"
         else f"the soils' inversion of run {RUN_ID}"
     )
     job = jobs.Job(what, "a", PROFILE, kind)
@@ -568,8 +568,8 @@ def _soils(
         ),
         # Ended before the stop landed: finished, its question said.
         (
-            _ended("line", Asked(question="q.json", said="Which row looks best?")),
-            "The next step of profile p's line had already finished. Which row looks best?",
+            _ended("profile", Asked(question="q.json", said="Which row looks best?")),
+            "The next step of profile p had already finished. Which row looks best?",
         ),
         (
             _ended("petro_inversion", _soils("completed", 3)),
@@ -577,19 +577,19 @@ def _soils(
         ),
         # Refused or failed: said so.
         (
-            _ended("line", error=ValueError("No curve of mode 0 picked.")),
-            "The next step of profile p's line was refused: No curve of mode 0 picked.",
+            _ended("profile", error=ValueError("No curve of mode 0 picked.")),
+            "The next step of profile p was refused: No curve of mode 0 picked.",
         ),
         (
-            _ended("line", error=RuntimeError("the disk went away")),
-            "The next step of profile p's line failed (RuntimeError: the disk went away); "
+            _ended("profile", error=RuntimeError("the disk went away")),
+            "The next step of profile p failed (RuntimeError: the disk went away); "
             "PACo's log says more.",
         ),
         # Stopped before anything finished.
         (
-            _ended("line", error=Stopped()),
-            "The next step of profile p's line stopped before any window finished: none kept; "
-            "the line is as it was before, computed anew when asked again.",
+            _ended("profile", error=Stopped()),
+            "The next step of profile p stopped before any window finished: none kept; "
+            "the profile is as it was before, computed anew when asked again.",
         ),
     ],
 )
@@ -636,8 +636,8 @@ def test_runs_say_who_made_each_and_how_it_stands(pac: Path) -> None:
 
 class Soils:
     """Stand-ins for the soils' inversion: the Silex models there are (those `named`, of
-    COVERAGE), their coverage, sigpipe's invert_line_petro (the last window failing) and its
-    saving of the line; what each was given kept."""
+    COVERAGE), their coverage, sigpipe's invert_profile_petro (the last window failing) and its
+    saving of the profile; what each was given kept."""
 
     def __init__(self, monkeypatch: pytest.MonkeyPatch, pac: Path, named: tuple[str, ...]) -> None:
         self.inverted: list[tuple[list[str], Path, bool]] = []
@@ -646,9 +646,9 @@ class Soils:
         monkeypatch.setattr(folders, "silex_models", self.catalog)
         for module in (inversion, folders):
             monkeypatch.setattr(module, "silex_model_coverage", self.coverage)
-        monkeypatch.setattr(folders, "invert_line_petro", self.invert)
-        monkeypatch.setattr(folders, "save_line", self.save)
-        monkeypatch.setattr(folders, "save_line_figures", self.draw)
+        monkeypatch.setattr(folders, "invert_profile_petro", self.invert)
+        monkeypatch.setattr(folders, "save_profile_products", self.save)
+        monkeypatch.setattr(folders, "save_profile_figures", self.draw)
 
     def catalog(self, _: Settings) -> dict[str, tuple[Path, SilexCard]]:
         return self.models
@@ -704,8 +704,8 @@ def test_the_soils_are_inverted_with_the_silex_model_named(
         "failures": [{"where": FOLDERS[2], "error": "ValueError: refused"}],
         "shown_in": f"Processing's Visualization: profile {PROFILE}, run {run_folder.name}",
     }
-    # Every window holding mode 0, the run held as sigpipe's line runner holds it meanwhile; the
-    # line saved again with the model.
+    # Every window holding mode 0, the run held as sigpipe's profile runner holds it meanwhile; the
+    # profile saved again with the model.
     assert soils.inverted == [(list(FOLDERS), pac / "narrow", True)]
     assert soils.saved == [pac / "narrow"] and not being_computed(run_folder)
     refused = _refusal(_call("invert_petro", {"run_id": run_folder.name, "silex_model": "x"}))
@@ -719,10 +719,10 @@ def test_the_silex_extra_missing_is_said_once_plainly(
     run_folder = _run_folder(pac, "20261214-100000-aaaa")
 
     def missing(*_: object) -> tuple[PetroOutcome, ...]:
-        # As sigpipe refuses a line, before any window works, where keras is not installed.
+        # As sigpipe refuses a profile, before any window works, where keras is not installed.
         raise silex_missing("keras")
 
-    monkeypatch.setattr(folders, "invert_line_petro", missing)
+    monkeypatch.setattr(folders, "invert_profile_petro", missing)
 
     refused = _refusal(_call("invert_petro", {"run_id": run_folder.name, "silex_model": "narrow"}))
 

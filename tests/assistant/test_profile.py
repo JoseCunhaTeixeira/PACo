@@ -1,4 +1,4 @@
-"""The usual rules of a line's windows: the places spread along the whole line, the ladder of
+"""The usual rules of a profile's windows: the places spread along the whole profile, the ladder of
 window lengths, the images' band within the records' usable band, the velocity grid an image
 asks where its ridge peaks on the grid's edge."""
 
@@ -12,7 +12,7 @@ from sigpipe.objects.dispersion.dispersion import DispersionImage
 from sigpipe.objects.measures.report import ImageReport
 from sigpipe.pipelines.steps.dispersion import DispersionPhaseShift
 
-from paco.assistant.line import cap_band, grid_asked, ladder
+from paco.assistant.profile import cap_band, grid_asked, ladder
 
 RECEIVER_COUNT = 24
 ACQUISITION = LinearAcquisition(
@@ -24,12 +24,12 @@ VELOCITIES_M_PER_S = np.arange(10.0, 1_001.0, 1.0)
 MODE_0 = 150 + 250 * np.exp(-FREQUENCIES_HZ / 15)
 
 
-def test_the_ladder_offers_the_lengths_up_to_half_the_line() -> None:
-    # Longer windows lose the lateral detail the line was shot for.
+def test_the_ladder_offers_the_lengths_up_to_half_the_profile() -> None:
+    # Longer windows lose the lateral detail the profile was shot for.
     assert ladder(96) == (5, 7, 9, 11, 13, 15, 17, 21, 25, 33, 41, 47)
     assert ladder(48) == (5, 7, 9, 11, 13, 15, 17, 21)
     assert ladder(24) == (5, 7, 9, 11)
-    # A line too short for any: the shortest that fits it, else the whole line.
+    # A profile too short for any: the shortest that fits it, else the whole profile.
     assert ladder(8) == (5,)
     assert ladder(4) == (4,)
 
@@ -68,7 +68,7 @@ def test_the_images_band_is_capped_at_the_records_usable_band_never_widened() ->
 
 
 def test_a_band_set_wholly_above_the_usable_band_comes_down_to_it() -> None:
-    # The choices' lowest over a line's usable top (a passive line's low band): cut, the band
+    # The choices' lowest over a profile's usable top (a passive profile's low band): cut, the band
     # would be empty; its bottom comes down to the usable band's, as a band under it goes up.
     usable = [(4.0, 35.0), (5.0, 40.0), (6.0, 45.0), None]
     settings, notes = cap_band(_band(50.0, 100.0), usable, nyquist_frequency_hz=500.0)

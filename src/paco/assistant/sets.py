@@ -1,4 +1,4 @@
-"""A set: a step's rows imaged at the same places along the line (make_set), each picture the
+"""A set: a step's rows imaged at the same places along the profile (make_set), each picture the
 image's area alone, as PAC draws a dispersion image (draw_picture), PAC drawing the frames, ticks
 and captions. Nothing is made twice: a records' processing's records are preprocessed and cleaned
 once (records/<key>/), and a row's picture at a place drawn once (pictures/<key>.png and its .json),
@@ -17,9 +17,10 @@ from matplotlib import colormaps
 from matplotlib.image import imsave
 from pydantic import Field
 from sigpipe.algorithms.acquisition.windowing import build_windows
-from sigpipe.applications.line import folder as line_folder
-from sigpipe.applications.line.measuring import image_band
-from sigpipe.applications.line.processing import LineProcessing, check_line
+from sigpipe.applications.profile.folder import RECORDS_FOLDER as RUN_RECORDS_FOLDER
+from sigpipe.applications.profile.folder import XMID_MARGIN_M, load_image, window_folder
+from sigpipe.applications.profile.measuring import image_band
+from sigpipe.applications.profile.processing import ProfileProcessing, check_profile
 from sigpipe.objects.acquisition.profile import Profile
 from sigpipe.objects.acquisition.window import Window
 from sigpipe.objects.dispersion.dispersion import DispersionImage
@@ -31,9 +32,15 @@ from sigpipe.running.tasks import check
 from paco.assistant.choices import MIN_PLACE_COUNT
 from paco.assistant.cleaning import Cleaned, LeftOut, clean_records, left_out_of
 from paco.assistant.imaging import image_windows
-from paco.assistant.line import GRID_EDGES
-from paco.assistant.line_run import Clean, OnProgress, Prepared, line_trigger_s, prepare_records
-from paco.assistant.steps import STEP_TITLES, LineFacts, Row, StepName
+from paco.assistant.profile import GRID_EDGES
+from paco.assistant.profile_run import (
+    Clean,
+    OnProgress,
+    Prepared,
+    prepare_records,
+    profile_trigger_s,
+)
+from paco.assistant.steps import STEP_TITLES, ProfileFacts, Row, StepName
 
 # A picture's largest side, pixels.
 MAX_PICTURE_PX = 320
@@ -68,7 +75,7 @@ class Picture(Model):
 class SetRow(Row):
     """A row of a set as the user sees it, its step's Row (its label, detail and settings, which
     keeping it keeps) with its pictures, one a place, None where its window does not fit (past the
-    line's end, or no shot within its distances) or failed; and why each window failed (`errors`,
+    profile's end, or no shot within its distances) or failed; and why each window failed (`errors`,
     a place each, failure_said's; None where it imaged or no window fits; none in a question saved
     before they were kept). Where the rows' cleanings differ, its own (`left_out`; None where they
     agree, the set's), and what keeping it changes in what the set says the cleaning leaves out
@@ -81,8 +88,8 @@ class SetRow(Row):
 
 
 class Lowered(Model):
-    """A set made with a lower segment selection than its line's: the Segment selection row it
-    was made with (`row`), the line's threshold (`threshold`), in how many of the set's windows
+    """A set made with a lower segment selection than its profile's: the Segment selection row it
+    was made with (`row`), the profile's threshold (`threshold`), in how many of the set's windows
     that threshold kept no segment (`failed_count` of `window_count`), and at which places
     (`failed_m`, by their middles; none in a question saved before)."""
 
@@ -94,11 +101,11 @@ class Lowered(Model):
 
 
 class ImageSet(Model):
-    """A step's rows imaged at the same places along the line (`places_m`); what the records'
+    """A step's rows imaged at the same places along the profile (`places_m`); what the records'
     cleaning left out of their windows (`left_out`: their rows', or where the rows' cleanings
-    differ, the records' unmuted: G1's, whose records the user may keep), the line's trigger the
-    mutes run with (`trigger_s`, line_trigger_s: None where the files' triggers stand), and the
-    segment selection it was made with where the line's kept no segment (`lowered`)."""
+    differ, the records' unmuted: G1's, whose records the user may keep), the profile's trigger the
+    mutes run with (`trigger_s`, profile_trigger_s: None where the files' triggers stand), and the
+    segment selection it was made with where the profile's kept no segment (`lowered`)."""
 
     step: StepName
     places_m: tuple[float, ...]
@@ -111,7 +118,7 @@ class ImageSet(Model):
 def failure_said(error: str) -> str:
     """A window's failure as sigpipe gives it (WindowOutcome.error: "<type>: <message>") said to
     the user: a segment selection that kept none in the pages' words (NO_SEGMENT_SAID: its rows,
-    or the line, say the threshold), else its message; the whole where no message follows the
+    or the profile, say the threshold), else its message; the whole where no message follows the
     type."""
     if error.startswith(NO_SEGMENT_ERROR):
         return NO_SEGMENT_SAID
@@ -131,21 +138,22 @@ def window_count(rows: Sequence[SetRow]) -> int:
     )
 
 
-def places(line: LineFacts, receiver_count: int, count: int) -> tuple[float, ...]:
-    """`count` places along `line`, evenly spread from its first window of `receiver_count`
-    receivers to its last (sliding a receiver), each a window's middle: its middle receiver (an
-    odd count), or midway between its two middle ones; each window once where the line holds
-    fewer windows. ValueError for fewer than 2 places, or a window longer than the line."""
+def places(facts: ProfileFacts, receiver_count: int, count: int) -> tuple[float, ...]:
+    """`count` places along the profile of `facts`, evenly spread from its first window of
+    `receiver_count` receivers to its last (sliding a receiver), each a window's middle: its middle
+    receiver (an odd count), or midway between its two middle ones; each window once where the
+    profile holds fewer windows. ValueError for fewer than 2 places, or a window longer than the
+    profile."""
     if count < MIN_PLACE_COUNT:
         raise ValueError(f"A set has {MIN_PLACE_COUNT} places or more, not {count}.")
-    window_count = line.receiver_count - receiver_count + 1
+    window_count = facts.receiver_count - receiver_count + 1
     if window_count < 1:
         raise ValueError(
-            f"A window of {receiver_count} receivers is longer than the line's "
-            f"{line.receiver_count}."
+            f"A window of {receiver_count} receivers is longer than the profile's "
+            f"{facts.receiver_count}."
         )
-    positions_m = line.receiver_positions_m
-    # Each window once at most: a count over the line's windows costs no more than its windows.
+    positions_m = facts.receiver_positions_m
+    # Each window once at most: a count over the profile's windows costs no more than its windows.
     spread = np.linspace(0, window_count - 1, min(count, window_count))
     starts = sorted({round(one) for one in spread})
     middles = [start + (receiver_count - 1) / 2 for start in starts]
@@ -158,7 +166,7 @@ def make_set(
     folder: Path,
     step: StepName,
     rows: Sequence[Row],
-    processing_of: Callable[[Row], LineProcessing],
+    processing_of: Callable[[Row], ProfileProcessing],
     places_m: Sequence[float],
     profile: Profile,
     profile_folder: Path,
@@ -170,20 +178,20 @@ def make_set(
     stop: threading.Event | None = None,
     on_progress: OnProgress | None = None,
 ) -> ImageSet:
-    """`step`'s `rows` imaged at `places_m` on `profile`'s line (its records' files in
+    """`step`'s `rows` imaged at `places_m` on `profile` (its records' files in
     `profile_folder`), on `workers` processes, into the set's `folder`. Each row's processing is
     `processing_of` it, the usual rules applied but to the settings set (`given`, their names, and
-    the row's), its records cleaned and its trigger read as a line's run does (prepare_records),
+    the row's), its records cleaned and its trigger read as a profile's run does (prepare_records),
     those the user keeps though the cleaning left them out (`kept_records`) in its windows,
-    without the figures; a row's window at a place is the line's window whose middle is nearest
-    it, within half a receiver spacing. A row no window of the line fits (check_line) is left out;
-    none fitting, the first's ValueError raised. What is on disk already is not made again.
+    without the figures; a row's window at a place is the profile's window whose middle is nearest
+    it, within half a receiver spacing. A row no window of the profile fits (check_profile) is left
+    out; none fitting, the first's ValueError raised. What is on disk already is not made again.
     `on_progress` is told the records preprocessed and the windows imaged, n of the set's to
     image; `stop`, once set, stops the set (Stopped). A window that fails says why (SetRow.errors),
-    imaged again when asked again. Where the line's segment selection kept no segment in some
+    imaged again when asked again. Where the profile's segment selection kept no segment in some
     window (NoSegmentSelected), the set is made again with the next of `selection_fallbacks`
     (Segment selection rows) over every row's settings, as given, its rows keeping their own
-    (`lowered`, counted on the line's)."""
+    (`lowered`, counted on the profile's)."""
 
     def told(stage: str) -> None:
         if on_progress is not None:
@@ -192,7 +200,7 @@ def make_set(
     clean = _cleaner(folder, profile, profile_folder, workers, stop, told)
 
     def made(
-        processing_of: Callable[[Row], LineProcessing], given: Collection[str]
+        processing_of: Callable[[Row], ProfileProcessing], given: Collection[str]
     ) -> tuple[ImageSet, dict[str, str]]:
         return _made(
             folder, step, rows, processing_of, places_m, profile, clean,
@@ -200,7 +208,7 @@ def make_set(
         )  # fmt: skip
 
     image_set, errors = made(processing_of, given)
-    failed_count, line_window_count = _no_segment_count(errors), window_count(image_set.rows)
+    failed_count, profile_window_count = _no_segment_count(errors), window_count(image_set.rows)
     failed_m = tuple(
         place_m
         for place, place_m in enumerate(image_set.places_m)
@@ -227,7 +235,7 @@ def make_set(
             row=lowered,
             threshold=selection.threshold,
             failed_count=failed_count,
-            window_count=line_window_count,
+            window_count=profile_window_count,
             failed_m=failed_m,
         )
     )
@@ -237,7 +245,7 @@ def _made(
     folder: Path,
     step: StepName,
     rows: Sequence[Row],
-    processing_of: Callable[[Row], LineProcessing],
+    processing_of: Callable[[Row], ProfileProcessing],
     places_m: Sequence[float],
     profile: Profile,
     clean: Clean,
@@ -250,19 +258,19 @@ def _made(
 ) -> tuple[ImageSet, dict[str, str]]:
     """make_set's set made once with `processing_of` each row and the settings `given`, and its
     failed windows' errors, as sigpipe gives them (WindowOutcome.error), by their pictures' keys."""
-    within_m = profile.receiver_spacing_m / 2 + line_folder.XMID_MARGIN_M
+    within_m = profile.receiver_spacing_m / 2 + XMID_MARGIN_M
     planned: list[tuple[Prepared, set[str], dict[str, Window]]] = []
     keys: list[list[str | None]] = []  # each row's pictures' keys, a place each (None: no window)
     unmuted: Cleaned | None = None  # the records' cleaning unmuted: every row's
     left_outs: list[LeftOut] = []  # what each row's cleaning left out of its windows
-    shown: list[Row] = []  # the rows some window of the line fits
+    shown: list[Row] = []  # the rows some window of the profile fits
     refused: ValueError | None = None
     for row in rows:
         check(stop)
         row_given = {*given, *row.settings}
         processing = _without_figures(processing_of(row))
         try:
-            check_line(processing, profile)
+            check_profile(processing, profile)
         except ValueError as error:  # no window fits it: left out of the set
             refused = refused or error
             continue
@@ -323,14 +331,14 @@ def _made(
             for row, row_keys, left_out in zip(shown, keys, left_outs, strict=True)
         ),
         left_out=left_out_of(unmuted, profile) if apart else left_outs[0],
-        trigger_s=line_trigger_s(unmuted, profile),
+        trigger_s=profile_trigger_s(unmuted, profile),
     )
     return image_set, errors
 
 
 def _with_settings(
-    processing_of: Callable[[Row], LineProcessing], settings: Mapping[str, object]
-) -> Callable[[Row], LineProcessing]:
+    processing_of: Callable[[Row], ProfileProcessing], settings: Mapping[str, object]
+) -> Callable[[Row], ProfileProcessing]:
     """`processing_of` each row with `settings` over its own."""
     return lambda row: processing_of(row.replace(settings={**row.settings, **settings}))
 
@@ -373,7 +381,7 @@ def _cleaner(
     """prepare_records' cleaning for a set in `folder`: each records' processing's records
     preprocessed and cleaned once, in records/<key>/, their cleaning kept beside them."""
 
-    def clean(processing: LineProcessing, reach_m: float | None) -> tuple[Path, Cleaned]:
+    def clean(processing: ProfileProcessing, reach_m: float | None) -> tuple[Path, Cleaned]:
         key = _key(
             profile.model_dump(mode="json"),
             processing.records.model_dump(mode="json"),
@@ -415,7 +423,7 @@ def _image(
             profile,
             list(to_make.values()),
             prepared.records,
-            prepared.folder / line_folder.RECORDS_FOLDER,
+            prepared.folder / RUN_RECORDS_FOLDER,
             windows_folder,
             workers,
             prepared.exclusions,
@@ -426,10 +434,10 @@ def _image(
         by_folder = {outcome.folder: outcome for outcome in outcomes}
         errors: dict[str, str] = {}
         for key, window in to_make.items():
-            window_name = line_folder.window_folder(window.xmid_m)
+            window_name = window_folder(window.xmid_m)
             outcome = by_folder.get(window_name)
             if outcome is not None and outcome.status == "succeeded":
-                image = line_folder.load_image(windows_folder / window_name)
+                image = load_image(windows_folder / window_name)
                 file = f"{PICTURES_FOLDER}/{key}.png"
                 picture = draw_picture(image, folder, file, xmid_m=window.xmid_m)
                 picture.save(folder / PICTURES_FOLDER / f"{key}.json")
@@ -469,7 +477,7 @@ def _nearest(windows: Sequence[Window], place_m: float, within_m: float) -> Wind
     return nearest
 
 
-def _without_figures(processing: LineProcessing) -> LineProcessing:
+def _without_figures(processing: ProfileProcessing) -> ProfileProcessing:
     """`processing` without its figures' steps: a set's windows and records are only pictured."""
     return processing.replace(
         records=processing.records.without(Plot), windows=processing.windows.without(Plot)

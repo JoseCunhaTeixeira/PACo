@@ -1,22 +1,22 @@
 """The assistant's steps, in the order of PAC's Computing page for each method (STEPS), and the
 rows of each: the values a set shows, a row each (rows), or those the user types (own_rows). A
 row's settings are with_settings' (paco.assistant.settings), a step's kind by the step's name; a
-row leaving a usual rule in force leaves its setting out. The rows are drawn from the line's facts
-(line_facts)."""
+row leaving a usual rule in force leaves its setting out. The rows are drawn from the profile's
+facts (profile_facts)."""
 
 from collections.abc import Callable, Mapping, Sequence
 from pathlib import Path
 from typing import Literal
 
 from sigpipe.algorithms.acquisition.window_length import window_length_m
-from sigpipe.applications.line.processing import ProcessingMode
+from sigpipe.applications.profile.processing import ProcessingMode
 from sigpipe.objects.acquisition.profile import Profile
 from sigpipe.objects.model import Model
 from sigpipe.objects.records.cone import Cone
 
 from paco.assistant.choices import MIN_WINDOW_RECEIVER_COUNT, choices
-from paco.assistant.line import MAX_DISTANCE_SETTING, MIN_DISTANCE_SETTING, ladder
 from paco.assistant.muting import Candidate, estimate_cone, mute_candidates, mute_settings
+from paco.assistant.profile import MAX_DISTANCE_SETTING, MIN_DISTANCE_SETTING, ladder
 from paco.assistant.settings import RECEIVER_COUNT_SETTING
 from paco.assistant.slicing import (
     SEGMENT_DURATION_SETTING,
@@ -117,11 +117,12 @@ class Row(Model):
     settings: dict[str, object]
 
 
-class LineFacts(Model):
-    """What a line's rows are drawn from: its method (`mode`), its receivers (their count, spacing
-    and positions along the line, m), the farthest a shot lies from a receiver (`survey_reach_m`;
-    None without shots, a passive line), the surface waves' cone of its gathers (None: too few
-    traces to read it, or no shot), its records' sampling and the shortest of them, s."""
+class ProfileFacts(Model):
+    """What a profile's rows are drawn from: its method (`mode`), its receivers (their count,
+    spacing and positions along the profile, m), the farthest a shot lies from a receiver
+    (`survey_reach_m`; None without shots, a passive profile), the surface waves' cone of its
+    gathers (None: too few traces to read it, or no shot), its records' sampling and the shortest of
+    them, s."""
 
     mode: ProcessingMode
     receiver_count: int
@@ -133,17 +134,17 @@ class LineFacts(Model):
     shortest_record_s: float
 
 
-def line_facts(profile: Profile, profile_folder: Path, mode: ProcessingMode) -> LineFacts:
-    """The facts of `profile`'s line (its records' files in `profile_folder`) processed in
+def profile_facts(profile: Profile, profile_folder: Path, mode: ProcessingMode) -> ProfileFacts:
+    """The facts of `profile` (its records' files in `profile_folder`) processed in
     `mode`: its cone read from its gathers as the mode's preset processes them (estimate_cone),
-    none on a passive line."""
+    none on a passive profile."""
     receivers_x_m = [receiver.x_m for receiver in profile.receivers]
     sources_x_m = [record.source.x_m for record in profile.records if record.source is not None]
     shot = mode != ProcessingMode.PASSIVE and bool(sources_x_m)
     reach_m = (
         max(abs(one - source) for one in receivers_x_m for source in sources_x_m) if shot else None
     )
-    return LineFacts(
+    return ProfileFacts(
         mode=mode,
         receiver_count=len(profile.receivers),
         receiver_spacing_m=profile.receiver_spacing_m,
@@ -155,15 +156,15 @@ def line_facts(profile: Profile, profile_folder: Path, mode: ProcessingMode) -> 
     )
 
 
-def rows(step: StepName, line: LineFacts, kept: Mapping[str, object]) -> tuple[Row, ...]:
-    """The rows of `step`'s set on `line`, with the settings `kept` at the steps before (the
+def rows(step: StepName, facts: ProfileFacts, kept: Mapping[str, object]) -> tuple[Row, ...]:
+    """The rows of `step`'s set on `facts`, with the settings `kept` at the steps before (the
     window length's: the preset's until kept): the values the choices say (paco.assistant.choices),
     the kinds of a stacking, a whitening or a normalization each one."""
-    length_m = _kept_length_m(line, kept)
+    length_m = _kept_length_m(facts, kept)
     match step:
         case "window_length":
-            return tuple(_length_row(count, line) for count in ladder(line.receiver_count))
-        case "shots_used" if line.mode == ProcessingMode.PASSIVE_ACTIVE:
+            return tuple(_length_row(count, facts) for count in ladder(facts.receiver_count))
+        case "shots_used" if facts.mode == ProcessingMode.PASSIVE_ACTIVE:
             chosen = choices()
             return tuple(
                 _correlated_row(nearest, farthest, length_m)
@@ -174,13 +175,13 @@ def rows(step: StepName, line: LineFacts, kept: Mapping[str, object]) -> tuple[R
         case "shots_used":
             chosen = choices()
             found = (
-                _shots_row(fraction, nearest, line, length_m)
+                _shots_row(fraction, nearest, facts, length_m)
                 for fraction in chosen.reach_fractions
                 for nearest in chosen.nearest_window_lengths
             )
             return tuple(row for row in found if _nearest_below_farthest(row.settings))
         case "mute":
-            candidates = mute_candidates(line.cone, line.sampling_frequency_hz)
+            candidates = mute_candidates(facts.cone, facts.sampling_frequency_hz)
             return tuple(
                 Row(
                     label=MUTE_LABELS[name],
@@ -193,7 +194,7 @@ def rows(step: StepName, line: LineFacts, kept: Mapping[str, object]) -> tuple[R
             )
         case "slicing":
             return tuple(
-                _slicing_row(segment_settings(length_m, line.shortest_record_s, crossings))
+                _slicing_row(segment_settings(length_m, facts.shortest_record_s, crossings))
                 for crossings in choices().segment_crossing_counts
             )
         case "segment_selection":
@@ -218,15 +219,15 @@ def step_of(name: str) -> StepName | None:
     )
 
 
-def given_row(step: StepName, line: LineFacts, settings: Mapping[str, object]) -> Row:
-    """`step`'s row as the user gave it, said with the settings in force on `line` (`settings`:
+def given_row(step: StepName, facts: ProfileFacts, settings: Mapping[str, object]) -> Row:
+    """`step`'s row as the user gave it, said with the settings in force on `facts` (`settings`:
     those kept and given): "yours" and what runs, its own settings none (those given stand over
     every row)."""
     match step:
         case "window_length":
             count = _number(settings[RECEIVER_COUNT_SETTING])
             assert count is not None  # given: the step's one setting
-            length = _length_row(int(count), line)
+            length = _length_row(int(count), facts)
             return Row(label=f"yours, {length.label}", detail=length.detail, settings={})
         case "shots_used":
             what = _shots(settings)
@@ -254,30 +255,30 @@ def given_row(step: StepName, line: LineFacts, settings: Mapping[str, object]) -
 
 
 def own_rows(
-    step: StepName, values: Sequence[float | str], line: LineFacts, kept: Mapping[str, object]
+    step: StepName, values: Sequence[float | str], facts: ProfileFacts, kept: Mapping[str, object]
 ) -> tuple[Row, ...]:
-    """The rows of `step`'s set on `line` at the user's own `values`, with the settings `kept` at
-    the steps before: window lengths (receivers, up to half the line), the farthest shot's
+    """The rows of `step`'s set on `facts` at the user's own `values`, with the settings `kept` at
+    the steps before: window lengths (receivers, up to half the profile), the farthest shot's
     distances (m, no nearest shot), segments' durations (s), selection thresholds, or the rows'
     names (a mute, a stacking, a whitening, a normalization, whatever the case). ValueError,
     saying what fits, for a value that does not."""
     match step:
         case "window_length":
-            most = max(line.receiver_count // 2, ladder(line.receiver_count)[0])
+            most = max(facts.receiver_count // 2, ladder(facts.receiver_count)[0])
             counts = _numbers(
                 values,
                 lambda count: count.is_integer() and MIN_WINDOW_RECEIVER_COUNT <= count <= most,
                 f"A window length is a number of receivers from {MIN_WINDOW_RECEIVER_COUNT} to "
-                f"{most} (half the line).",
+                f"{most} (half the profile).",
             )
-            return tuple(_length_row(int(count), line) for count in counts)
+            return tuple(_length_row(int(count), facts) for count in counts)
         case "shots_used":
             farthest_m = _numbers(
                 values, lambda one: one > 0, "A farthest shot is a distance in metres, over 0."
             )
             return tuple(_farthest_row(one) for one in farthest_m)
         case "slicing":
-            shortest_s = line.shortest_record_s
+            shortest_s = facts.shortest_record_s
             durations_s = _numbers(
                 values,
                 lambda one: 0 < one <= shortest_s,
@@ -293,7 +294,7 @@ def own_rows(
             )
             return tuple(_selection_row(one) for one in thresholds)
         case "mute" | "image_stacking" | "correlation_stacking" | "whitening" | "normalization":
-            named = {row.label.casefold(): row for row in rows(step, line, kept)}
+            named = {row.label.casefold(): row for row in rows(step, facts, kept)}
             if any(str(value).casefold() not in named for value in values):
                 names = ", ".join(row.label for row in named.values())
                 raise ValueError(f"A {STEP_TITLES[step].lower()} is one of {names}.")
@@ -322,11 +323,11 @@ def _number(value: object) -> float | None:
     return float(value) if isinstance(value, float | int) else None
 
 
-def _kept_length_m(line: LineFacts, kept: Mapping[str, object]) -> float:
+def _kept_length_m(facts: ProfileFacts, kept: Mapping[str, object]) -> float:
     """The window length kept, m: the preset's until kept."""
-    count = kept.get(RECEIVER_COUNT_SETTING, preset(line.mode).windowing.receiver_count)
+    count = kept.get(RECEIVER_COUNT_SETTING, preset(facts.mode).windowing.receiver_count)
     assert isinstance(count, int)
-    return window_length_m(count, line.receiver_spacing_m)
+    return window_length_m(count, facts.receiver_spacing_m)
 
 
 def _metres(value_m: float) -> str:
@@ -339,19 +340,19 @@ def _velocities(low_m_per_s: float | None, high_m_per_s: float | None) -> str:
     return f"{low} to {high} m/s"
 
 
-def _length_row(count: int, line: LineFacts) -> Row:
+def _length_row(count: int, facts: ProfileFacts) -> Row:
     return Row(
         label=f"{count} receivers",
-        detail=_metres(window_length_m(count, line.receiver_spacing_m)),
+        detail=_metres(window_length_m(count, facts.receiver_spacing_m)),
         settings={RECEIVER_COUNT_SETTING: count},
     )
 
 
 def _shots_row(
-    fraction: tuple[int, int] | None, nearest: float | None, line: LineFacts, length_m: float
+    fraction: tuple[int, int] | None, nearest: float | None, facts: ProfileFacts, length_m: float
 ) -> Row:
-    """An active line's row: the farthest shot at `fraction` of the survey's reach (None: at the
-    line's, the usual rule), the nearest at `nearest` window lengths from the window's middle
+    """An active profile's row: the farthest shot at `fraction` of the survey's reach (None: at the
+    profile's, the usual rule), the nearest at `nearest` window lengths from the window's middle
     (None: none)."""
     settings: dict[str, object] = {
         MIN_DISTANCE_SETTING: None if nearest is None else nearest * length_m
@@ -359,9 +360,9 @@ def _shots_row(
     if fraction is None:
         farthest = "Usual reach"
     else:
-        assert line.survey_reach_m is not None
+        assert facts.survey_reach_m is not None
         numerator, denominator = fraction
-        settings[MAX_DISTANCE_SETTING] = line.survey_reach_m * numerator / denominator
+        settings[MAX_DISTANCE_SETTING] = facts.survey_reach_m * numerator / denominator
         farthest = "Whole reach" if numerator == denominator else f"{numerator}/{denominator} reach"
     near = "no nearest" if nearest is None else f"nearest {nearest:g} window"
     return Row(label=f"{farthest}, {near}", detail=_shots(settings), settings=settings)
@@ -376,8 +377,8 @@ def _nearest_below_farthest(settings: Mapping[str, object]) -> bool:
 
 
 def _correlated_row(nearest: float, farthest: float, length_m: float) -> Row:
-    """A passive-active line's row: shots `nearest` to `farthest` window lengths from the window's
-    middle."""
+    """A passive-active profile's row: shots `nearest` to `farthest` window lengths from the
+    window's middle."""
     settings: dict[str, object] = {
         MIN_DISTANCE_SETTING: nearest * length_m if nearest > 0 else None,
         MAX_DISTANCE_SETTING: farthest * length_m,
@@ -397,7 +398,7 @@ def _shots(settings: Mapping[str, object]) -> str:
     nearest = _number(settings.get(MIN_DISTANCE_SETTING))
     farthest = _number(settings.get(MAX_DISTANCE_SETTING))
     start = "0 m" if nearest is None else _metres(nearest)
-    end = "the line's reach" if farthest is None else _metres(farthest)
+    end = "the profile's reach" if farthest is None else _metres(farthest)
     return f"{start} to {end}"
 
 

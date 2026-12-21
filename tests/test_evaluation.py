@@ -1,5 +1,5 @@
 """The chat's evaluation suite (paco.evaluation): its checks on plays built by hand, scenarios
-played end to end by a scripted model through PACo's server on the stored lines, and the report's
+played end to end by a scripted model through PACo's server on the stored profiles, and the report's
 pass rates and tokens. No model is called."""
 
 import json
@@ -12,16 +12,16 @@ from typing import Any
 import anyio
 import pytest
 from scripted_model import ScriptedModel, asks_for, says
-from sigpipe.applications.line.folder import new_run_folder, window_folder
-from sigpipe.applications.line.manifest import RecordOutcome, WindowOutcome
-from sigpipe.applications.line.processing import ProcessingMode
-from sigpipe.applications.line.runner import write_manifest
+from sigpipe.applications.profile.folder import new_run_folder, window_folder
+from sigpipe.applications.profile.manifest import RecordOutcome, WindowOutcome
+from sigpipe.applications.profile.processing import ProcessingMode
+from sigpipe.applications.profile.runner import write_manifest
 from sigpipe.io.profile_folder import read_profile
-from stored_lines import ACTIVE
+from stored_profiles import ACTIVE
 
 from paco import folders, prompts
 from paco.agent.record import ModelStep, Step, Tokens, ToolStep, Transcript
-from paco.assistant.line_run import PACKAGES
+from paco.assistant.profile_run import PACKAGES
 from paco.assistant.settings import with_settings
 from paco.evaluation.__main__ import main
 from paco.evaluation.checks import (
@@ -112,7 +112,7 @@ def _model(
 
 
 def _run(tmp_path: Path, settings: dict[str, object]) -> Path:
-    """A run of the stored active line the assistant made with `settings`, ended, as its
+    """A run of the stored active profile the assistant made with `settings`, ended, as its
     manifest says it (RECORDS, one window, none processed): its folder."""
     chosen = with_settings(ProcessingMode.ACTIVE, settings)
     run_id, run_folder = new_run_folder(tmp_path / "processing" / FIELD_PROFILE)
@@ -151,17 +151,19 @@ def test_the_calls_checked_are_those_the_host_made_or_the_model_asked_for() -> N
 
 
 def test_the_answer_says_words_whole_in_its_language() -> None:
-    played = _play(answers=("Hello.", f"{FIELD_PROFILE} has 14 windows, 1.5 m apart; LINE_B too."))
+    played = _play(
+        answers=("Hello.", f"{FIELD_PROFILE} has 14 windows, 1.5 m apart; PROFILE_B too.")
+    )
 
     # The last answer, whatever the case of its words.
     assert answer_mentions(FIELD_PROFILE, SYNTHETIC_PROFILE, "14")(played) is None
     # No word part of another, no number part of another.
-    assert answer_mentions("line", "1", "5", "140", "Hello")(played) == (
-        "the answer does not say line, 1, 5, 140, Hello"
+    assert answer_mentions("profile", "1", "5", "140", "Hello")(played) == (
+        "the answer does not say profile, 1, 5, 140, Hello"
     )
-    french = _play(answers=(f"Vous pouvez traiter les profils {FIELD_PROFILE} et line_b.",))
-    german = _play(answers=(f"Sie können die Profile {FIELD_PROFILE} und line_b verarbeiten.",))
-    english = _play(answers=(f"You can process the profiles {FIELD_PROFILE} and line_b.",))
+    french = _play(answers=(f"Vous pouvez traiter les profils {FIELD_PROFILE} et profile_b.",))
+    german = _play(answers=(f"Sie können die Profile {FIELD_PROFILE} und profile_b verarbeiten.",))
+    english = _play(answers=(f"You can process the profiles {FIELD_PROFILE} and profile_b.",))
     assert answered_in("french")(french) is None
     assert answered_in("french")(english) == "the answer is not in French"
     assert answered_in("german")(german) is None
@@ -319,7 +321,7 @@ def test_the_report_says_each_scenario_s_pass_rate_and_the_model_s_tokens() -> N
 
 
 def test_a_question_ends_a_play_s_turn(tmp_path: Path) -> None:
-    scenario = BY_NAME["start-line"]
+    scenario = BY_NAME["start-profile"]
     # One reply: the question ends the turn, the model not called again.
     model = ScriptedModel(asks_for(("start", {"profile": FIELD_PROFILE, "mode": "active"})))
 
@@ -387,7 +389,7 @@ def test_the_scenarios_are_evaluated_into_a_report_written_and_said(tmp_path: Pa
     assert played.tokens == Tokens(
         prompt_token_count=2_100, cached_token_count=1_900, completion_token_count=30
     )
-    # The profiles the play's folders held: the stored active line and its twin, under their
+    # The profiles the play's folders held: the stored active profile and its twin, under their
     # neutral names.
     (step,) = (one for one in played.transcript.steps if isinstance(one, ToolStep))
     listed = [(one["name"], one["record_kind"]) for one in json.loads(step.result)["result"]]

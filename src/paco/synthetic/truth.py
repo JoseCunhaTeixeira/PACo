@@ -1,13 +1,13 @@
-"""A synthetic line's truth, which only PACo uses (it tunes PACo's workflow; sigpipe holds none):
-what the line's ground makes true of its records. It is made from the line's description once, when
-PACo makes the line (lines.make_line), written beside it (TRUTH_FILE) and read back by the scores
-(load_truth).
+"""A synthetic profile's truth, which only PACo uses (it tunes PACo's workflow; sigpipe holds none):
+what the profile's ground makes true of its records. It is made from the profile's description once,
+when PACo models the profile (profiles.model_synthetic_profile), written beside it (TRUTH_FILE) and
+read back by the scores (load_truth).
 
 It holds the ground's column (`columns`) under each receiver and halfway between neighbours (the
 lattice: the middle of every window of whatever length) and, at those positions, each mode's true
 curve (`curves`, by mode name: rayleigh_0, rayleigh_1, rayleigh_2): the phase velocities of the
 Rayleigh mode at GRID_FREQUENCIES_HZ where it exists (a mode missing at every frequency of a
-position has no curve there, and none at all where no position has it). What the line drew and
+position has no curve there, and none at all where no position has it). What the profile drew and
 applied (each shot's position and time, the bad traces) is sigpipe's, read with its own function.
 
 Q's effect: SPECFEM2D's attenuation is one quality factor Q in every layer, which gives every
@@ -17,7 +17,7 @@ frequency f_s = f (f / Q_REFERENCE_FREQUENCY_HZ)^-gamma, times that factor: at
 Q_REFERENCE_FREQUENCY_HZ it is the elastic one, faster above it and slower below. This is an
 approximation (one Q in every layer, to first order in 1/Q): SPECFEM2D's standard
 linear solids make the attenuation over their band, and the curves are not SPECFEM2D's own
-dispersion. A line with no quality factor (elastic) keeps its elastic curves. A mode whose root
+dispersion. A profile with no quality factor (elastic) keeps its elastic curves. A mode whose root
 lies at or above the half-space's Vs is no wave trapped near the surface: missing."""
 
 import math
@@ -27,8 +27,8 @@ from pathlib import Path
 import numpy as np
 from sigpipe.algorithms.forward.dispersion.seismic import mode_velocities
 from sigpipe.algorithms.forward.waveform.fullwave.runs import Q_REFERENCE_FREQUENCY_HZ
-from sigpipe.applications.line.modeling import (
-    LineDescription,
+from sigpipe.applications.profile.modeling import (
+    ProfileDescription,
     described_ground,
     receiver_positions_m,
 )
@@ -39,18 +39,18 @@ from sigpipe.objects.model import Model
 
 from paco.synthetic.families import GRID_FREQUENCIES_HZ
 
-# The file of a line's truth, beside the line's own (its folder).
+# The file of a profile's truth, beside the profile's own (its folder).
 TRUTH_FILE = "truth.json"
 # The Rayleigh modes the truth holds a curve of.
 MODES = (0, 1, 2)
-# A span (m) this short is read at its point: far over the float noise of positions along a line
+# A span (m) this short is read at its point: far over the float noise of positions along a profile
 # (1e-12 m and less), far under the lattice's step (half a receiver spacing), along which 1/c is
 # linear.
 POINT_MARGIN_M = 1e-6
 
 
-class LineTruth(Model):
-    """What is true of a line: the ground's `columns` at the lattice (the receivers and the
+class ProfileTruth(Model):
+    """What is true of a profile: the ground's `columns` at the lattice (the receivers and the
     middle of each pair of neighbours) and each mode's true `curves` there (a DispersionSection
     by mode name, one curve a position of the lattice where the mode exists at any frequency of
     GRID_FREQUENCIES_HZ)."""
@@ -59,7 +59,7 @@ class LineTruth(Model):
     curves: dict[str, DispersionSection]
 
     def column_at(self, position_m: float) -> VelocityModel:
-        """The true ground under `position_m` (m along the line): the nearest column of the
+        """The true ground under `position_m` (m along the profile): the nearest column of the
         lattice, beyond its ends the end's."""
         return self.columns.column(position_m)
 
@@ -72,7 +72,7 @@ class LineTruth(Model):
         self, mode: int, start_m: float, end_m: float, frequencies_hz: np.ndarray
     ) -> np.ndarray:
         """The phase velocity (m/s) of Rayleigh mode `mode` (one of MODES) under the span from
-        `start_m` to `end_m` (m along the line, either way round) at `frequencies_hz` (Hz, one
+        `start_m` to `end_m` (m along the profile, either way round) at `frequencies_hz` (Hz, one
         dimension): that of the span's slowness, the mean of 1/c along it, 1/c the lattice's
         curves' at each point of the lattice and linear between them (and between
         GRID_FREQUENCIES_HZ), the ground's end's beyond the lattice; a span POINT_MARGIN_M long or
@@ -88,7 +88,7 @@ class LineTruth(Model):
         inside_m = positions_m[(positions_m > low_m) & (positions_m < high_m)]
         points_m = np.concatenate(([low_m], inside_m, [high_m]))
         # The slowness at each point of the span (points, GRID) by linear interpolation along the
-        # line, then at the frequencies asked by linear interpolation along the grid.
+        # profile, then at the frequencies asked by linear interpolation along the grid.
         along = _interpolated(points_m, positions_m, self._slownesses_s_per_m[mode])
         slownesses_s_per_m = np.array(
             [
@@ -124,8 +124,8 @@ class LineTruth(Model):
         return slownesses
 
 
-def line_truth(description: LineDescription) -> LineTruth:
-    """The truth of the line `description` describes: its ground's columns at the lattice of its
+def profile_truth(description: ProfileDescription) -> ProfileTruth:
+    """The truth of the profile `description` describes: its ground's columns at the lattice of its
     receivers and the curves of each mode of MODES there, with Q's effect (the module says how)
     where the description gives a quality factor."""
     ground = described_ground(description)
@@ -143,12 +143,12 @@ def line_truth(description: LineDescription) -> LineTruth:
         ]
         if made:
             curves[mode_name("rayleigh", mode)] = DispersionSection(curves=tuple(made))
-    return LineTruth(columns=VelocitySection(models=tuple(columns)), curves=curves)
+    return ProfileTruth(columns=VelocitySection(models=tuple(columns)), curves=curves)
 
 
-def load_truth(folder: Path) -> LineTruth:
-    """The truth of the line in `folder` (TRUTH_FILE, which make_line writes)."""
-    return LineTruth.load(folder / TRUTH_FILE)
+def load_truth(folder: Path) -> ProfileTruth:
+    """The truth of the profile in `folder` (TRUTH_FILE, which model_synthetic_profile writes)."""
+    return ProfileTruth.load(folder / TRUTH_FILE)
 
 
 def _lattice_m(receivers_m: np.ndarray) -> np.ndarray:
@@ -159,7 +159,7 @@ def _lattice_m(receivers_m: np.ndarray) -> np.ndarray:
 
 def _true_velocities(column: VelocityModel, quality_factor: float | None) -> np.ndarray:
     """The phase velocities (m/s) of Rayleigh modes MODES of `column` at GRID_FREQUENCIES_HZ
-    (modes, frequencies) as a line of `quality_factor` has them (None: elastic): the elastic
+    (modes, frequencies) as a profile of `quality_factor` has them (None: elastic): the elastic
     curves at the shifted frequencies, times the factor (the module says why). NaN where a mode is
     missing."""
     if quality_factor is None:

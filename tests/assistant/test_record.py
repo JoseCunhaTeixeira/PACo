@@ -62,5 +62,5 @@ def test_an_update_keeps_what_the_record_holds(tmp_path: Path) -> None:
     assert updated.left_out == ("xmid_30.00",)
     # A run without one gets a new record.
     (tmp_path / "other").mkdir()
-    new = update_assistant_record(tmp_path / "other", session="line/assistant/1")
-    assert new == AssistantRun(session="line/assistant/1")
+    new = update_assistant_record(tmp_path / "other", session="profile/assistant/1")
+    assert new == AssistantRun(session="profile/assistant/1")

@@ -1,7 +1,7 @@
-"""A session's end: the line computed with the rows kept (compute_line), each window's curve
+"""A session's end: the profile computed with the rows kept (compute_profile), each window's curve
 checked after the Auto-pick (paco.assistant.checks: re-picked, marked or refused, the refused left
 out until the user takes them back), its picks asked, every window's (picks_question), stretches
-of the line picked again within a band, and checked again, or left out (fix_picks), and mode 0
+of the profile picked again within a band, and checked again, or left out (fix_picks), and mode 0
 inverted alone on every window with a curve not left out (invert), its choices recorded
 (assistant.json). Hand picks PAC's picking page saved are the windows' curves, so the inversion
 takes them as they are; one changed since PACo's checks passes as the user's."""
@@ -16,27 +16,27 @@ from functools import partial
 from pathlib import Path
 from typing import cast
 
-from sigpipe.applications.line.folder import XMID_MARGIN_M, computing, load_image
-from sigpipe.applications.line.inversion import (
+from sigpipe.applications.profile.folder import XMID_MARGIN_M, computing, load_image
+from sigpipe.applications.profile.inversion import (
     RESULT_FILE,
     is_inverted,
     load_section_left_out,
     save_section_left_out,
 )
-from sigpipe.applications.line.manifest import MANIFEST_FILE, RunManifest, WindowOutcome
-from sigpipe.applications.line.picking import CURVES_FILE, load_curves
-from sigpipe.applications.line.products import save_line, save_line_figures
+from sigpipe.applications.profile.manifest import MANIFEST_FILE, RunManifest, WindowOutcome
+from sigpipe.applications.profile.picking import CURVES_FILE, load_curves
+from sigpipe.applications.profile.products import save_profile_figures, save_profile_products
 from sigpipe.objects.acquisition.profile import Profile
 from sigpipe.objects.dispersion.picking import Picking
 from sigpipe.objects.model import Model
 from sigpipe.running.tasks import Stopped
 
 from paco.assistant.checks.curves import check_window
-from paco.assistant.checks.line import check_line_curves
+from paco.assistant.checks.profile import check_profile_curves
 from paco.assistant.inversion import Inverted, invert_windows
-from paco.assistant.line import PICKING
-from paco.assistant.line_run import OnProgress, run_chosen
 from paco.assistant.picking import each_window, pick_window
+from paco.assistant.profile import PICKING
+from paco.assistant.profile_run import OnProgress, run_chosen
 from paco.assistant.questions import Question, WindowState, given_view, kept_views
 from paco.assistant.record import (
     AssistantRun,
@@ -95,7 +95,7 @@ INVERTED_BY_HAND = WindowCheck(
 )
 
 
-def compute_line(
+def compute_profile(
     session: AssistantSession,
     profile: Profile,
     profile_folder: Path,
@@ -106,11 +106,11 @@ def compute_line(
     on_started: Callable[[str], None] | None = None,
     on_progress: OnProgress | None = None,
 ) -> AssistantSession:
-    """`session`'s line computed with the rows kept and the settings given (run_chosen), the usual
-    rules applied to the rest, the records the user keeps in its windows, in a new run of
+    """`session`'s profile computed with the rows kept and the settings given (run_chosen), the
+    usual rules applied to the rest, the records the user keeps in its windows, in a new run of
     `profile`'s in `processing_folder`; each window's curve then checked (check_window, then
-    check_line_curves along the line, the run held meanwhile) and its record started
-    (assistant.json: the line's settings with their origins, each window's check and when PACo
+    check_profile_curves along the profile, the run held meanwhile) and its record started
+    (assistant.json: the profile's settings with their origins, each window's check and when PACo
     saved its curve, the session's history): `session` with its run, its earlier picks' fixes and
     windows left out gone. Once `stop` is set, Stopped, the session as it was: a run kept records
     the choices that made it and its stop (_stopped_record), no window checked."""
@@ -148,24 +148,24 @@ def compute_line(
                 workers,
                 stop,
             )
-            checks = check_line_curves(run_folder, checks, workers, stop)
+            checks = check_profile_curves(run_folder, checks, workers, stop)
         except Stopped:
-            # The line computed whole, its checks stopped: the run keeps its windows.
+            # The profile computed whole, its checks stopped: the run keeps its windows.
             _stopped_record(session, run_folder)
             raise Stopped(RunManifest.load(run_folder / MANIFEST_FILE)) from None
         if any(check.retries for check in checks.values()):
-            save_line_figures(run_folder, save_line(run_folder))
+            save_profile_figures(run_folder, save_profile_products(run_folder))
         failed = sum(window.status == "failed" for window in windows)
-        computed = f"The line computed: run {run_folder.name}, {len(windows)} windows" + (
+        computed = f"The profile computed: run {run_folder.name}, {len(windows)} windows" + (
             f", {failed} failed." if failed else "."
         )
         record = AssistantRun(
-            settings=line_settings(session),
+            settings=profile_settings(session),
             curves=checks,
             curve_digests=_digests(run_folder, checks),
             history=(
                 *session.history,
-                event_now("line", computed, "paco"),
+                event_now("profile", computed, "paco"),
                 event_now("picks", _said(checks), "paco"),
             ),
             session=session_name(session),
@@ -175,24 +175,24 @@ def compute_line(
 
 
 def _stopped_record(session: AssistantSession, run_folder: Path) -> None:
-    """The record of `session`'s line stopped by the user, its run in `run_folder`: the line's
+    """The record of `session`'s profile stopped by the user, its run in `run_folder`: the profile's
     settings, the session's history (the choices that made it), then the stop, with the windows
     that had finished; no window checked (PAC's pages read it unchecked)."""
     finished = sum(
         window.status == "succeeded"
         for window in RunManifest.load(run_folder / MANIFEST_FILE).windows
     )
-    said = f"The line stopped: run {run_folder.name}, {finished} windows finished."
+    said = f"The profile stopped: run {run_folder.name}, {finished} windows finished."
     record = AssistantRun(
-        settings=line_settings(session),
-        history=(*session.history, event_now("line", said, "user")),
+        settings=profile_settings(session),
+        history=(*session.history, event_now("profile", said, "user")),
         session=session_name(session),
     )
     write_assistant_record(record, run_folder)
 
 
-def line_settings(session: AssistantSession) -> tuple[Choice, ...]:
-    """Each setting of `session`'s line (settings_of) with its origin: the user's own, or the
+def profile_settings(session: AssistantSession) -> tuple[Choice, ...]:
+    """Each setting of `session`'s profile (settings_of) with its origin: the user's own, or the
     row kept that sets it (why: the step and the row)."""
     origins: dict[str, tuple[Origin, str]] = {}
     for kept in session.kept:
@@ -208,10 +208,10 @@ def line_settings(session: AssistantSession) -> tuple[Choice, ...]:
 
 def picks_question(session: AssistantSession, processing_folder: Path) -> Question:
     """`session`'s next question: the picks of its run, every window's picture in order along the
-    line (None for a window that failed, its error saying why), each drawn once (PAC draws the
+    profile (None for a window that failed, its error saying why), each drawn once (PAC draws the
     curves over it), the windows whose mode 0 is picked, each window's check as it stands
     (standing_checks), and the windows left out (left_out_now)."""
-    run_folder = line_run_folder(session, processing_folder)
+    run_folder = profile_run_folder(session, processing_folder)
     folder = session_folder(session, processing_folder)
     windows = _windows(run_folder)
     standing = standing_checks(run_folder, read_assistant_record(run_folder))
@@ -335,7 +335,7 @@ def fix_picks(
     """`session`'s run with `fixes` applied, on `workers` processes: a stretch's windows picked
     again below its `max_frequency_hz` and checked again within that band, the user's (BAND),
     their checks noting it (your_band), no longer left out by the user; a window whose band holds
-    nothing to pick keeps its curve, noted so; or left out of the inversion (None). The line then
+    nothing to pick keeps its curve, noted so; or left out of the inversion (None). The profile then
     saved with its figures, the checks and the fixes added to the run's record. The run held
     meanwhile (computing). ValueError for no stretch, a stretch holding no window (the nearest
     named), a run being computed or in use on PAC's pages."""
@@ -344,7 +344,7 @@ def fix_picks(
             "No stretch given: name one, from_m to to_m, picked again below max_frequency_hz or "
             "left out (null)."
         )
-    run_folder = line_run_folder(session, processing_folder)
+    run_folder = profile_run_folder(session, processing_folder)
     windows = [window for window in _windows(run_folder) if window.status == "succeeded"]
     left_out: list[float] = []
     repicks: dict[str, Callable[[], WindowCheck | None]] = {}
@@ -373,7 +373,7 @@ def fix_picks(
     ]
     with held(run_folder):
         fixed = each_window(run_folder, repicks, workers)
-        save_line_figures(run_folder, save_line(run_folder))
+        save_profile_figures(run_folder, save_profile_products(run_folder))
         record = read_assistant_record(run_folder) or AssistantRun()
         standing = standing_checks(run_folder, record, fixed)
         repicked = {folder: check for folder, check in fixed.items() if check is not None}
@@ -466,8 +466,8 @@ def invert(
     xmid: `left_out_m`, every one; None, as the picks start: left_out_now), on `workers`
     processes, with the inversion's prior and sampling as the user gave them (invert_windows: the
     bounds a window's curve gives where they are not given; each model checked, inverted again as
-    its checks ask, never changing a setting the user gave, then along the line); the line then
-    saved with its figures, the models the checks refuse left out of its section (sigpipe's
+    its checks ask, never changing a setting the user gave, then along the profile); the profile
+    then saved with its figures, the models the checks refuse left out of its section (sigpipe's
     save_section_left_out: each keeps its inversion, and one inverted again by hand on PAC's pages
     comes back in), the inversion's choices, the models' checks and their files' digests, the
     windows left out, the refused ones inverted anyway (taken back) and the inversions that failed
@@ -477,7 +477,7 @@ def invert(
     named), nothing left to invert, a run being computed or in use on PAC's pages; once `stop` is
     set, Stopped with the windows inverted (StoppedInversion), each kept and recorded with its
     check (_record_stopped), the session not ended."""
-    run_folder = line_run_folder(session, processing_folder)
+    run_folder = profile_run_folder(session, processing_folder)
     windows = _windows(run_folder)
     standing = standing_checks(run_folder, read_assistant_record(run_folder))
     xmids_m = [window.xmid_m for window in windows]
@@ -533,8 +533,8 @@ def invert(
                 [*refused, *(unit for unit, check in kept.items() if check.verdict == "refused")],
             )
         finally:
-            save_line_figures(run_folder, save_line(run_folder))
-        said = f"The line inverted: {len(units)} windows" + "".join(
+            save_profile_figures(run_folder, save_profile_products(run_folder))
+        said = f"The profile inverted: {len(units)} windows" + "".join(
             f", {count} {what}"
             for count, what in (
                 (len(failures), "failed"),
@@ -544,7 +544,7 @@ def invert(
             )
             if count
         )
-        out = f" The {len(refused)} refused left out of the line's section." if refused else ""
+        out = f" The {len(refused)} refused left out of the profile's section." if refused else ""
         update_assistant_record(
             run_folder,
             event_now(
@@ -580,7 +580,7 @@ def _record_stopped(
 ) -> None:
     """An inversion of `unit_count` windows of `run_folder` stopped, said in its record with the
     windows it inverted before (their `choices`, their `models`' checks and digests, the
-    `failures`) over those the record held, the refused left out of the line's section."""
+    `failures`) over those the record held, the refused left out of the profile's section."""
     record = read_assistant_record(run_folder) or AssistantRun()
     refused = {unit for unit, check in models.items() if check.verdict == "refused"}
     save_section_left_out(run_folder, load_section_left_out(run_folder) | refused)
@@ -596,22 +596,23 @@ def _record_stopped(
     )
 
 
-def line_run_folder(session: AssistantSession, processing_folder: Path) -> Path:
-    """`session`'s run's folder. ValueError before the line is computed, or once its run was
-    deleted (on PAC's pages: asked again, the line is computed again)."""
+def profile_run_folder(session: AssistantSession, processing_folder: Path) -> Path:
+    """`session`'s run's folder. ValueError before the profile is computed, or once its run was
+    deleted (on PAC's pages: asked again, the profile is computed again)."""
     if session.run is None:
-        raise ValueError("The line is not computed yet: keep a row at every step first.")
+        raise ValueError("The profile is not computed yet: keep a row at every step first.")
     folder = processing_folder / session.profile / session.run
     if not folder.is_dir():
         raise ValueError(
-            f"The line's run {session.run} was deleted: ask the picks again (ask_again) to "
-            "compute the line again."
+            f"The profile's run {session.run} was deleted: ask the picks again (ask_again) to "
+            "compute the profile again."
         )
     return folder
 
 
 def _windows(run_folder: Path) -> list[WindowOutcome]:
-    """The run's windows, in order along the line, each middle to the micrometre (XMID_DIGITS)."""
+    """The run's windows, in order along the profile, each middle to the micrometre
+    (XMID_DIGITS)."""
     manifest = RunManifest.load(run_folder / MANIFEST_FILE)
     return sorted(
         (window.replace(xmid_m=round(window.xmid_m, XMID_DIGITS)) for window in manifest.windows),
@@ -627,7 +628,7 @@ def _picked(run_folder: Path, window: WindowOutcome) -> bool:
 
 
 def _nearest_said(xmids_m: Sequence[float], place_m: float) -> str:
-    """The two windows' middles nearest `place_m` along the line, in a few words."""
+    """The two windows' middles nearest `place_m` along the profile, in a few words."""
     nearest = sorted(sorted(xmids_m, key=lambda xmid_m: abs(xmid_m - place_m))[:2])
     return f"the nearest windows are at {' and '.join(f'{xmid_m:g} m' for xmid_m in nearest)}"
 

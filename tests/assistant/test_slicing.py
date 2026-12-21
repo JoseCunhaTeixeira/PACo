@@ -1,4 +1,4 @@
-"""A passive line's segments, sized by its windows' span: the slowest wave crossing the window a
+"""A passive profile's segments, sized by its windows' span: the slowest wave crossing the window a
 number of times in a segment."""
 
 from paco.assistant.slicing import segment_settings

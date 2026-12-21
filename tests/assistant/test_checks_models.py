@@ -1,21 +1,20 @@
 """Each window's model checked as the original's G5 checked an inversion whose layers the data chose
-(paco.assistant.checks.models), on the report of a short inversion of the stored line edited to
-hold what each check finds; then the models compared along the line as G6 compared them
-(check_line_models)."""
+(paco.assistant.checks.models), on the report of a short inversion of the stored profile edited to
+hold what each check finds; then the models compared along the profile as G6 compared them
+(check_profile_models)."""
 
 from pathlib import Path
 
 import pytest
-from assistant_lines import passing, with_bounds
-from sigpipe.applications.line.inversion import load_model_report, load_result
-from sigpipe.applications.line.manifest import MANIFEST_FILE, RunManifest
-from sigpipe.applications.line.picking import load_curves
+from assistant_profiles import passing, with_bounds
+from sigpipe.applications.profile.inversion import load_model_report, load_result
+from sigpipe.applications.profile.manifest import MANIFEST_FILE, RunManifest
+from sigpipe.applications.profile.picking import load_curves
 from sigpipe.objects.dispersion.dispersion import DispersionCurve
 from sigpipe.objects.inversion.inversion import FreeLayers, InversionResult, Sampling
 from sigpipe.objects.measures.report import BoundFraction, ModelFit, ModelReport
 
-from paco.assistant.checks import line as line_checks
-from paco.assistant.checks.line import check_line_models
+from paco.assistant.checks import profile as profile_checks
 from paco.assistant.checks.models import (
     LONGER_RUNS,
     MAX_LAYER_COUNT,
@@ -24,6 +23,7 @@ from paco.assistant.checks.models import (
     WIDEN_LOW,
     judge_model,
 )
+from paco.assistant.checks.profile import check_profile_models
 
 type Ran = tuple[ModelReport, FreeLayers, Sampling]
 
@@ -234,7 +234,7 @@ def test_an_implausible_vs_is_marked(ran: Ran) -> None:
 
 
 def _units(run_folder: Path) -> list[str]:
-    """The run's windows holding mode 0, along the line."""
+    """The run's windows holding mode 0, along the profile."""
     manifest = RunManifest.load(run_folder / MANIFEST_FILE)
     return [
         window.folder
@@ -252,7 +252,7 @@ def test_a_model_off_its_neighbours_is_marked_and_kept(
     assert saved is not None and result is not None
     report = passing(saved)
     units = _units(run_folder)
-    # Room on either side: no window's neighbours reach past the line's ends and the outlier.
+    # Room on either side: no window's neighbours reach past the profile's ends and the outlier.
     assert len(units) >= 7
     outlier = units[len(units) // 2]
     ensemble = result.models["ensemble"]
@@ -274,14 +274,14 @@ def test_a_model_off_its_neighbours_is_marked_and_kept(
         def picked(folder: Path) -> tuple[DispersionCurve, ...]:
             return (off if folder.name == outlier else curve,)
 
-        monkeypatch.setattr(line_checks, "load_curves", picked)
+        monkeypatch.setattr(profile_checks, "load_curves", picked)
 
-    monkeypatch.setattr(line_checks, "load_result", loaded)
-    monkeypatch.setattr(line_checks, "load_model_report", reported)
+    monkeypatch.setattr(profile_checks, "load_result", loaded)
+    monkeypatch.setattr(profile_checks, "load_model_report", reported)
     curves(curve)
-    alike = check_line_models(run_folder, units)
+    alike = check_profile_models(run_folder, units)
     curves(curve.replace(velocities_m_per_s=1.5 * curve.velocities_m_per_s))
-    changed = check_line_models(run_folder, units)
+    changed = check_profile_models(run_folder, units)
 
     # Its curve fitting its neighbours': another model fits the same data, marked and kept.
     assert [(mark.check, mark.refuses) for mark in alike[outlier]] == [("non_unique", False)]

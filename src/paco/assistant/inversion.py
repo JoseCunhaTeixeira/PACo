@@ -1,11 +1,11 @@
 """Each window's mode 0 inverted, as PAC's Seismic inversion page inverts it (sigpipe's
-invert_line): the data choosing the layers (FreeLayers), each window's bounds from its own curve
+invert_profile): the data choosing the layers (FreeLayers), each window's bounds from its own curve
 (sigpipe's resolve_free_layers: its Vs from its slowest and fastest picks, its interfaces from its
 shortest and longest wavelengths), sigpipe's sampling. Each model is then checked as the
 original's G5 checked it (checks/models.py) and inverted again as its checks ask, within their
 bounds, each pass's windows on the workers together, each with its own settings; then the models
-along the line, as G6 (checks/line.py). Each window's choices say its bounds and its sampling as
-its chains ran them, and why. A bound or iterations the user gave are every window's, and no
+along the profile, as G6 (checks/profile.py). Each window's choices say its bounds and its sampling
+as its chains ran them, and why. A bound or iterations the user gave are every window's, and no
 re-inversion changes them.
 
 The petrophysical inversion runs when the user asks for it, not with the seismic one: its Silex
@@ -16,14 +16,14 @@ from collections.abc import Callable, Iterable, Mapping, Sequence
 from pathlib import Path
 from typing import cast
 
-from sigpipe.applications.line.inversion import (
+from sigpipe.applications.profile.inversion import (
     OnWindow,
-    invert_line,
+    invert_profile,
     load_model_report,
     load_result,
 )
-from sigpipe.applications.line.manifest import InversionOutcome
-from sigpipe.applications.line.petro import silex_model_coverage
+from sigpipe.applications.profile.manifest import InversionOutcome
+from sigpipe.applications.profile.petro import silex_model_coverage
 from sigpipe.objects.inversion.inversion import (
     FASTEST_PICK_FACTOR,
     LONGEST_WAVELENGTH_DIVISOR,
@@ -36,12 +36,12 @@ from sigpipe.objects.inversion.silex import SilexCard
 from sigpipe.running.tasks import Stopped
 
 from paco.assistant.checks.curves import verdict_of
-from paco.assistant.checks.line import check_line_models
 from paco.assistant.checks.models import (
     LONGER_RUN_FACTOR,
     MODEL_RETRIES,
     judge_model,
 )
+from paco.assistant.checks.profile import check_profile_models
 from paco.assistant.checks.retries import allowed, merged
 from paco.assistant.record import Choice, Failure, Mark, Retry, WindowCheck
 from paco.assistant.settings import PRIOR, SAMPLING
@@ -81,13 +81,13 @@ def invert_windows(
     window's curve) and `sampling`; each model checked (judge_model) and inverted again while its
     checks ask re-inversions allowed (retries.allowed: MODEL_RETRIES a window; none changing a
     setting in `given`, the user's, held back and marked), a pass's windows inverted together,
-    each with the settings its retries ask; then the models compared along the line
-    (check_line_models). Each inverted window's choices and check, by folder, and the windows that
-    failed (a re-inversion failing, its window keeps the inversion before). `on_progress` is told
-    where they stand as each finishes, of its pass's: the windows inverted, then, a pass each, those
-    inverted again as their checks ask. Once `stop` is set, as sigpipe's invert_line, the windows
-    finished keep their inversion: those inverted, judged, and Stopped raised with what would be
-    returned of them (Inverted), without the line's checks."""
+    each with the settings its retries ask; then the models compared along the profile
+    (check_profile_models). Each inverted window's choices and check, by folder, and the windows
+    that failed (a re-inversion failing, its window keeps the inversion before). `on_progress` is
+    told where they stand as each finishes, of its pass's: the windows inverted, then, a pass each,
+    those inverted again as their checks ask. Once `stop` is set, as sigpipe's invert_profile, the
+    windows finished keep their inversion: those inverted, judged, and Stopped raised with what
+    would be returned of them (Inverted), without the profile's checks."""
     done: dict[str, tuple[Retry, ...]] = {}
     checks: dict[str, WindowCheck] = {}
     failures: list[Failure] = []
@@ -97,7 +97,7 @@ def invert_windows(
     while asked and not halted:
         this_pass, asked = asked, {}
         try:
-            outcomes = invert_line(
+            outcomes = invert_profile(
                 run_folder,
                 list(this_pass),
                 prior,
@@ -127,7 +127,7 @@ def invert_windows(
         stage = "inverting again the windows the checks ask"
     if not halted:
         compared = [unit for unit, check in checks.items() if check.verdict != "refused"]
-        for unit, marks in check_line_models(run_folder, compared).items():
+        for unit, marks in check_profile_models(run_folder, compared).items():
             check = checks[unit]
             checks[unit] = check.replace(
                 verdict=verdict_of((*check.marks, *marks)), marks=(*check.marks, *marks)

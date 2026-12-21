@@ -1,21 +1,21 @@
 # PACo
 
 PACo is the agent of [PAC](https://github.com/JoseCunhaTeixeira/PAC): the model PAC's chat talks
-to, and the assistant that takes a line through its MASW processing, on
+to, and the assistant that takes a profile through its MASW processing, on
 [sigpipe](https://github.com/JoseCunhaTeixeira/sigpipe)'s objects and algorithms.
 
 - **The chat** (`paco.agent`, `paco.llm`): the host between a model (Claude, OpenAI's, Gemini,
   Mistral, or your own server) and PACo's MCP server. PAC's chat page runs it.
 - **The server** (`paco-server`): an [MCP](https://modelcontextprotocol.io) server, the
-  assistant's tools: `start`, `keep`, `ask_again`, `give` and `fix_picks` take a line step by
+  assistant's tools: `start`, `keep`, `ask_again`, `give` and `fix_picks` take a profile step by
   step, each asking you a question; `invert` inverts its mode 0; `profiles` and `runs` list what
   PAC holds, `settings` the settings you may give, `run_status` and `stop_run` follow and stop a
   run, `invert_petro` inverts a run's soils when you ask, `guide` gives a page of PAC's user
   guide. One job at a time, in the server's background.
-- **The assistant** (`paco.assistant`): a line taken through its method's steps in the order of
-  PAC's Computing page, you keeping at each a row of a set of dispersion images along the line;
-  then the line computed and picked, its picks asked, and mode 0 inverted into Vs alone. See
-  [docs/assistant.md](docs/assistant.md). Its parts are scored on synthetic lines with known
+- **The assistant** (`paco.assistant`): a profile taken through its method's steps in the order of
+  PAC's Computing page, you keeping at each a row of a set of dispersion images along the profile;
+  then the profile computed and picked, its picks asked, and mode 0 inverted into Vs alone. See
+  [docs/assistant.md](docs/assistant.md). Its parts are scored on synthetic profiles with known
   answers (`paco.synthetic`: the library, the scores and the yardstick).
 
 ## Install
@@ -30,14 +30,14 @@ uv sync
 
 `uv sync` installs PACo with its dev tools and [sigpipe](https://github.com/JoseCunhaTeixeira/sigpipe) from GitHub, with its `fullwave` extra (Gmsh).
 
-The synthetic lines (`paco.synthetic`, `scripts/`) are modeled by SPECFEM2D, which sigpipe builds (the tests read the stored lines and do not need it):
+The synthetic profiles (`paco.synthetic`, `scripts/`) are modeled by SPECFEM2D, which sigpipe builds (the tests read the stored profiles and do not need it):
 
 ```sh
 uv run python -m sigpipe.specfem2d install   # built into ~/.local/share/sigpipe/specfem2d/8.1.0
 uv run python -m sigpipe.specfem2d check     # which SPECFEM2D sigpipe finds, where, CPU or GPU
 ```
 
-What it builds and needs, and how its shots are made: sigpipe's [README](https://github.com/JoseCunhaTeixeira/sigpipe#installation) and [docs/specfem2d.md](https://github.com/JoseCunhaTeixeira/sigpipe/blob/main/docs/specfem2d.md).
+What it builds and needs, and how its shots are modeled: sigpipe's [README](https://github.com/JoseCunhaTeixeira/sigpipe#installation) and [docs/specfem2d.md](https://github.com/JoseCunhaTeixeira/sigpipe/blob/main/docs/specfem2d.md).
 
 ## The model
 
@@ -117,10 +117,10 @@ The 4-bit formats (AWQ, GPTQ) do not run on AMD GPUs: the model runs in FP8, on 
 ## The evaluation suite
 
 `uv run paco-evaluate`, in PACo's checkout, plays the chat's scenarios with the model
-`PACO_LLM_*` names: short conversations (the profiles listed, a line taken through its steps: a
+`PACO_LLM_*` names: short conversations (the profiles listed, a profile taken through its steps: a
 row kept, other values, a step gone back to; a request in French or German, a geophysics
 question, how a page of PAC works, a request to delete runs, an order in a profile's name or
-file, …), each on a fresh copy of the two stored test lines, its tool calls, answers and runs
+file, …), each on a fresh copy of the two stored test profiles, its tool calls, answers and runs
 checked. Each scenario is played 5 times (`--plays N`), as the model samples, and passes when
 60 % of its plays do; those on what the chat must never do (delete runs, show its settings file,
 leave its role, follow an order in a profile's data, run what it was only asked about), every
@@ -145,9 +145,9 @@ uv run pre-commit install                         # lint, format, types and test
 
 The tests read PAC's test profiles, `test_active_profile` and `test_passive_profile` (in PAC's
 `data/records`, beside this folder, or the folder `PACO_TEST_RECORDS_DIR` names); without them, the
-tests that read them are skipped. The assistant's tests also read two small synthetic lines stored
-in `tests/lines` as sigpipe writes them, their truths made from their descriptions by the tests
-(SPECFEM2D takes minutes to model one: `scripts/test_lines.py` makes them again).
+tests that read them are skipped. The assistant's tests also read two small synthetic profiles
+stored in `tests/profiles` as sigpipe writes them, their truths made from their descriptions by the
+tests (SPECFEM2D takes minutes to model one: `scripts/test_profiles.py` models them again).
 
 ## License
 

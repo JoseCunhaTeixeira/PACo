@@ -1,4 +1,4 @@
-"""A passive line's segments: their length follows the window's span, the slowest wave crossing
+"""A passive profile's segments: their length follows the window's span, the slowest wave crossing
 the window a number of times in a segment (SEGMENT_CROSSINGS the usual), end to end
 (segment_settings)."""
 

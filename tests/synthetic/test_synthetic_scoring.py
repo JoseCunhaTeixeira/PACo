@@ -1,6 +1,6 @@
 """The synthetic scores (paco.synthetic.scoring): mode 0's error, the window length's ratio, the
 band's and grid's shares and the inversion's Vs error, on arrays whose answers are known and on the
-truths of described lines (paco.synthetic.truth)."""
+truths of described profiles (paco.synthetic.truth)."""
 
 import math
 from collections.abc import Callable
@@ -8,8 +8,8 @@ from functools import cache
 
 import numpy as np
 import pytest
-from described_lines import described
-from sigpipe.applications.line.modeling import (
+from described_profiles import described
+from sigpipe.applications.profile.modeling import (
     ChangingGround,
     ColumnGround,
     Receivers,
@@ -20,7 +20,7 @@ from sigpipe.objects.grounds.ground import LateralChange
 from sigpipe.objects.grounds.velocity_model import VelocityModel
 from sigpipe.objects.inversion.inversion import ShearVelocitySpread
 
-from paco.synthetic.families import Family, draw_ground, draw_line_ground
+from paco.synthetic.families import Family, draw_ground, draw_profile_ground
 from paco.synthetic.images import WindowImage
 from paco.synthetic.scoring import (
     NOT_INVERTED,
@@ -39,7 +39,7 @@ from paco.synthetic.scoring import (
     windows_within_bands,
     windows_within_stds,
 )
-from paco.synthetic.truth import LineTruth, line_truth
+from paco.synthetic.truth import ProfileTruth, profile_truth
 
 NAN = math.nan
 
@@ -503,7 +503,7 @@ def test_average_velocity_error_down_to_no_depth_is_nan_and_refuses_what_is_no_d
 
 def test_the_truth_s_own_ground_sampled_every_tenth_of_a_metre_scores_zero() -> None:
     column = draw_ground(Family.GRADIENT, np.random.default_rng(2))
-    ground = line_truth(described(ColumnGround(column=column))).column_at(10.0)
+    ground = profile_truth(described(ColumnGround(column=column))).column_at(10.0)
     depths_m = np.arange(0.0, 20.0, 0.1)
 
     def layer_shear_velocity_m_per_s(depth_m: float) -> float:
@@ -527,13 +527,13 @@ def test_the_truth_s_own_ground_sampled_every_tenth_of_a_metre_scores_zero() -> 
 
 
 @cache
-def truth_as(lateral_change: LateralChange) -> LineTruth:
-    """The truth of a line of 24 receivers 2 m apart on a gradient ground changing as
+def truth_as(lateral_change: LateralChange) -> ProfileTruth:
+    """The truth of a profile of 24 receivers 2 m apart on a gradient ground changing as
     `lateral_change` says."""
-    ground = draw_line_ground(
+    ground = draw_profile_ground(
         Family.GRADIENT, lateral_change, 46.0, np.random.default_rng(2), lattice_step_m=1.0
     )
-    return line_truth(described(ChangingGround(ground=ground)))
+    return profile_truth(described(ChangingGround(ground=ground)))
 
 
 def test_mode_0_change_is_the_spread_of_the_true_mode_0_under_the_windows() -> None:

@@ -7,9 +7,9 @@ from collections.abc import Mapping, Sequence
 from pathlib import Path
 
 import pytest
-from assistant_lines import passing, with_bounds
-from sigpipe.applications.line.inversion import OnWindow, load_model_report
-from sigpipe.applications.line.manifest import InversionOutcome
+from assistant_profiles import passing, with_bounds
+from sigpipe.applications.profile.inversion import OnWindow, load_model_report
+from sigpipe.applications.profile.manifest import InversionOutcome
 from sigpipe.objects.inversion.inversion import FreeLayers, InversionResult, Sampling
 from sigpipe.objects.inversion.silex import RangeGap, SilexCard
 from sigpipe.objects.measures.report import BoundFraction, ModelReport
@@ -52,7 +52,7 @@ def report(inverted: tuple[Path, str]) -> ModelReport:
 
 
 class Inverting:
-    """invert_line stood in for: each call's windows kept, each with the prior and sampling it
+    """invert_profile stood in for: each call's windows kept, each with the prior and sampling it
     ran (its own where the call gives them), each window's result as its chains would have run
     them (the bounds the prior leaves out, FOUND's), the windows in `failing` failing at the
     calls (counted from 1) they name."""
@@ -95,8 +95,8 @@ class Inverting:
 def stand_in(
     monkeypatch: pytest.MonkeyPatch, inverting: Inverting, reports: dict[str, ModelReport]
 ) -> None:
-    """invert_line stood in by `inverting`, each window's report `reports`' and its result
-    `inverting`'s; the models along the line not compared (check_line_models' own tests)."""
+    """invert_profile stood in by `inverting`, each window's report `reports`' and its result
+    `inverting`'s; the models along the profile not compared (check_profile_models' own tests)."""
 
     def reported(folder: Path) -> ModelReport:
         return reports[folder.name]
@@ -107,10 +107,10 @@ def stand_in(
     def uncompared(*_: object) -> dict[str, tuple[Mark, ...]]:
         return {}
 
-    monkeypatch.setattr(inversion, "invert_line", inverting)
+    monkeypatch.setattr(inversion, "invert_profile", inverting)
     monkeypatch.setattr(inversion, "load_model_report", reported)
     monkeypatch.setattr(inversion, "load_result", loaded)
-    monkeypatch.setattr(inversion, "check_line_models", uncompared)
+    monkeypatch.setattr(inversion, "check_profile_models", uncompared)
 
 
 def test_a_window_whose_chains_did_not_converge_is_inverted_again_and_a_failure_recorded(
@@ -225,7 +225,7 @@ def test_the_windows_a_pass_inverts_again_share_the_workers_each_with_its_settin
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path, report: ModelReport
 ) -> None:
     # xmid_5.00 piles at its top layer's least Vs, xmid_7.00's chains do not converge: inverted
-    # again in one inversion of the line, each as its own check asks.
+    # again in one inversion of the profile, each as its own check asks.
     inverting = Inverting()
     piled = with_bounds(
         report,

@@ -1,4 +1,4 @@
-"""The tests' grounds: a column of elastic layers written as tuples at a position along a line
+"""The tests' grounds: a column of elastic layers written as tuples at a position along a profile
 (layered), and a column's layers back as tuples (layers_of)."""
 
 import numpy as np
@@ -17,7 +17,7 @@ def layered(
     position_m: float = 0.0,
 ) -> VelocityModel:
     """A column of these layers (the half-space last; densities None when not known) at
-    `position_m` (m along a line), at elevation 0."""
+    `position_m` (m along a profile), at elevation 0."""
     return VelocityModel(
         thicknesses_m=np.array(thicknesses_m, dtype=float),
         shear_velocities_m_per_s=np.array(shear_velocities_m_per_s, dtype=float),

@@ -1,11 +1,11 @@
 """The muting's settings, from the shots' gathers: the surface waves' cone (sigpipe's
 surface_wave_cone: the interquartile range of the traces' envelope peaks, from the shot, and
-their median), and the mutes a line's mute step offers, from the least cutting to the most: no
+their median), and the mutes a profile's mute step offers, from the least cutting to the most: no
 mute; the standard mute; the cone widened by the square of the choices' widening each side; the
 cone widened by it; and the tight cone, the median peak velocity divided and multiplied by it
-(strong refractions pull the peaks' fast quartile up; their median holds). And the line's
+(strong refractions pull the peaks' fast quartile up; their median holds). And the profile's
 trigger, where the first breaks put the shots when G1 finds them off by more than its limit: a
-mute cuts around the shot. Active and passive-active lines: a passive line has no muting."""
+mute cuts around the shot. Active and passive-active profiles: a passive profile has no muting."""
 
 import math
 import statistics
@@ -15,8 +15,8 @@ from typing import Literal
 
 import numpy as np
 from sigpipe.algorithms.records.cone import peak_velocities_m_per_s, surface_wave_cone
-from sigpipe.applications.line.processing import (
-    LineProcessing,
+from sigpipe.applications.profile.processing import (
+    ProfileProcessing,
     read_record,
     shot_time,
 )
@@ -30,7 +30,7 @@ from paco.assistant.cleaning import GateResult
 
 # From the least cutting to the most.
 type Candidate = Literal["none", "standard", "wider", "cone", "tight"]
-# The records the cone is estimated from, spread along the line; the traces nearer the shot than
+# The records the cone is estimated from, spread along the profile; the traces nearer the shot than
 # this many receiver spacings left out of it, their envelope peaks in the near field.
 CONE_RECORD_COUNT = 12
 CONE_MIN_OFFSET_SPACINGS = 3.0
@@ -40,9 +40,9 @@ MUTE_TAPER_S = 0.01
 
 
 def estimate_cone(
-    processing: LineProcessing, profile: Profile, profile_folder: Path
+    processing: ProfileProcessing, profile: Profile, profile_folder: Path
 ) -> Cone | None:
-    """The surface waves' cone of CONE_RECORD_COUNT records spread along the line, from their
+    """The surface waves' cone of CONE_RECORD_COUNT records spread along the profile, from their
     gathers before any muting (each record's steps without its shift, mute and files); None when
     they give too few traces."""
     count = len(profile.records)
@@ -98,10 +98,10 @@ def mute_candidates(
     }
 
 
-def line_trigger(
+def profile_trigger(
     results: Mapping[str, GateResult], triggers_s: Mapping[str, float | None], limit_s: float
 ) -> tuple[dict[str, float | None], tuple[str, ...]]:
-    """The line's trigger, which every mute runs with, and its note: where the first breaks put
+    """The profile's trigger, which every mute runs with, and its note: where the first breaks put
     the shots, the median over the records G1 judged (`results`, unmuted: their trigger error
     measured, not judged) of their file's trigger (`triggers_s`) and that error; none when the
     median error is within G1's `limit_s` (the files' triggers stay). Never before the records'

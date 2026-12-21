@@ -1,6 +1,6 @@
 """The scores every step of the project is judged by on the synthetic library, each against the
-line's truth (paco.synthetic.truth.LineTruth): mode 0 (`mode_0_score`, `windows_within_stds`, a
-point on another mode `on_another_mode`), the window length (`length_ratio`), the image's band and
+profile's truth (paco.synthetic.truth.ProfileTruth): mode 0 (`mode_0_score`, `windows_within_stds`,
+a point on another mode `on_another_mode`), the window length (`length_ratio`), the image's band and
 grid (`band_kept`, `grid_kept`) and the inversion's Vs (`shear_velocity_score`, each depth's;
 `average_velocity_error`, the time-averaged Vs down to a depth, as Vs30; within the kept models'
 band, `shear_velocity_error_in_bands`; the three a window's `inversion_score`, judged by
@@ -19,16 +19,16 @@ within 5 % (`ridge_error`), the same at every length it compares.
 
 What they share:
 - A fraction or a median of nothing is NaN, not a 0 or a 1: a true mode 0 with no frequency has none
-  for a band to hold. A caller averaging scores over lines leaves the NaN out (np.nanmean).
+  for a band to hold. A caller averaging scores over profiles leaves the NaN out (np.nanmean).
 - The points where a curve is not finite (mode 0 where the image holds no energy; the truth where
   the ground's mode 0 is not found, which is drawn to exist on the families' GRID_FREQUENCIES_HZ
   and searched for elsewhere) are left out of the mode 0 error, which then says nothing of the
   points a curve skips: `Mode0Score.covered`, the fraction of the truth's finite points the curve
   holds, counts them against it.
-- The truth's mode 0 is computed at the frequencies asked (`LineTruth.mode_under`), read between
+- The truth's mode 0 is computed at the frequencies asked (`ProfileTruth.mode_under`), read between
   the half hertz of GRID_FREQUENCIES_HZ it holds: where mode 0 changes faster than that (two
   modes nearly meeting, on a stiff crust), a ridge leaves the truth between them, over a little of
-  the band, on a few lines.
+  the band, on a few profiles.
 - Two errors within ERROR_MARGIN are one: "within 5 %" is |error| <= 0.05 + ERROR_MARGIN, so that
   an error of exactly 5 % is within 5 % though floats round it up (1.05 * v / v - 1 is
   0.05000000000000004), "within its bar" |error| / std <= 1 + ERROR_MARGIN, and a ratio of errors
@@ -44,7 +44,7 @@ from sigpipe.objects.inversion.inversion import ShearVelocitySpread
 from sigpipe.objects.model import Model
 
 from paco.synthetic.images import WindowImage
-from paco.synthetic.truth import LineTruth
+from paco.synthetic.truth import ProfileTruth
 
 # Two errors (fractions, or |vs / true - 1|) this close are one: far over the floats' rounding of an
 # error or of a mean of them (1e-16), far under the least error a score tells apart (a frequency
@@ -156,7 +156,7 @@ def on_another_mode(
 
 
 def windows_within_stds(scores: Sequence[Mode0Score]) -> float:
-    """The fraction of a line's windows (their `mode_0_score`s) whose mode 0 is within its error
+    """The fraction of a profile's windows (their `mode_0_score`s) whose mode 0 is within its error
     bars: its median error at most one std (half its points at least with the truth in their
     bars). A window is within its bars by the points its curve holds, however few: one picked at 3
     of 46 frequencies, all right, is within them, and its `covered` says how little of the truth it
@@ -169,12 +169,12 @@ def windows_within_stds(scores: Sequence[Mode0Score]) -> float:
 
 
 def mode_0_change(
-    truth: LineTruth,
+    truth: ProfileTruth,
     receiver_x_m: np.ndarray,
     window_receiver_count: int,
     frequency_hz: float = 15.0,
 ) -> float:
-    """How much the true mode 0 at `frequency_hz` changes along a line: the largest over the
+    """How much the true mode 0 at `frequency_hz` changes along a profile: the largest over the
     smallest of its values under the windows of `window_receiver_count` receivers (`receiver_x_m`,
     in their order) one receiver apart. NaN where it is missing under every window, or where no
     window fits."""
@@ -280,11 +280,11 @@ def shear_velocity_score(
     0 faster than the elastic one above Q_REFERENCE_FREQUENCY_HZ (10 Hz) and slower below it, by
     about gamma·(c/U)·ln(f / 10 Hz) (paco.synthetic.truth; at 120 Hz, 2.7 % faster at Q 30 and
     8.2 % at Q 10 where mode 0 is not dispersive, more where it is steep): an elastic inversion of
-    these lines reads the layers the high frequencies inform high, by several % on the lines of
-    low Q, and the deep ones informed below 10 Hz a little low. Allowing for it is the inversion
-    step's: each line's Q is its description's (quality_factor, 10 to 60 on the library's lines).
-    ValueError on depths and a model that are not one 1D shape, or depths that are not finite
-    and >= 0."""
+    these profiles reads the layers the high frequencies inform high, by several % on the profiles
+    of low Q, and the deep ones informed below 10 Hz a little low. Allowing for it is the inversion
+    step's: each profile's Q is its description's (quality_factor, 10 to 60 on the library's
+    profiles). ValueError on depths and a model that are not one 1D shape, or depths that are not
+    finite and >= 0."""
     depths_m = np.asarray(depths_m)
     shear_velocities_m_per_s = np.asarray(shear_velocities_m_per_s)
     if depths_m.ndim != 1 or depths_m.shape != shear_velocities_m_per_s.shape:

@@ -7,7 +7,7 @@ import numpy as np
 import pytest
 from sigpipe.algorithms.acquisition.windowing import build_windows
 from sigpipe.algorithms.dispersion.imaging.phase_shift import phase_shift
-from sigpipe.applications.line.processing import ProcessingMode, read_record, window_records
+from sigpipe.applications.profile.processing import ProcessingMode, read_record, window_records
 from sigpipe.io.profile_folder import read_profile
 from sigpipe.objects.acquisition.acquisition import LinearAcquisition
 from sigpipe.objects.acquisition.profile import Profile
@@ -21,14 +21,14 @@ from sigpipe.pipelines.steps.records import (
     StackLinear,
     StackPhaseWeighted,
 )
-from stored_lines import ACTIVE
+from stored_profiles import ACTIVE
 
 from paco.presets import preset
 from paco.synthetic.images import from_dispersion_image, window_image
 from paco.synthetic.windows import at_xmid, with_shot_range
 
 
-def _real_line(folder: Path) -> tuple[Profile, dict[str, Stream]]:
+def _real_profile(folder: Path) -> tuple[Profile, dict[str, Stream]]:
     """The profile `folder` holds and its records' streams, by file name."""
     profile = read_profile(folder)
     return profile, {
@@ -46,7 +46,7 @@ def test_a_window_keeps_the_shots_in_its_own_range() -> None:
     assert ranged.records and all(
         4.0 < abs(a.source.x_m - window.xmid_m) < 12.0 for a in ranged.acquisitions
     )
-    # Windows of the line's few shots are dropped where none lies in the range: this one is kept.
+    # Windows of the profile's few shots are dropped where none lies in the range: this one is kept.
     built = build_windows(
         profile, Windowing(receiver_count=5, min_distance_m=4.0, max_distance_m=12.0)
     )
@@ -104,7 +104,7 @@ def test_a_window_with_no_shot_has_no_image() -> None:
 def test_a_passive_active_window_is_imaged_from_its_shots_correlations(
     test_records_dir: Path, stacking: str
 ) -> None:
-    profile, streams = _real_line(test_records_dir / "test_active_profile")
+    profile, streams = _real_profile(test_records_dir / "test_active_profile")
     window = build_windows(profile, Windowing(receiver_count=12))[6]
     traces = {name: stream.amplitudes for name, stream in streams.items()}
     x_m = np.array([receiver.x_m for receiver in profile.receivers])
@@ -142,7 +142,7 @@ def test_a_passive_active_window_is_imaged_from_its_shots_correlations(
 def test_a_passive_window_is_imaged_from_its_virtual_shot(
     test_records_dir: Path, stacking: str
 ) -> None:
-    profile, streams = _real_line(test_records_dir / "test_passive_profile")
+    profile, streams = _real_profile(test_records_dir / "test_passive_profile")
     window = build_windows(profile, Windowing(receiver_count=12))[6]
     traces = {name: stream.amplitudes for name, stream in streams.items()}
     x_m = np.array([receiver.x_m for receiver in profile.receivers])

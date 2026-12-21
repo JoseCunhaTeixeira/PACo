@@ -1,8 +1,8 @@
 """The assistant's asking, which PACo's asking tools run: a session's next question asked
 (next_question): its next step's set made at the places the kept length holds, a step left with a
-single row, or one whose settings the user gave, kept without asking; every step kept, its line
+single row, or one whose settings the user gave, kept without asking; every step kept, its profile
 computed and its picks asked. And the user's answers that change the session first: a row kept
-(keep_row), a step asked again (ask_step), settings given or records kept (give_line). What was
+(keep_row), a step asked again (ask_step), settings given or records kept (give_profile). What was
 done is said in a line."""
 
 import itertools
@@ -11,15 +11,15 @@ from collections import Counter
 from collections.abc import Callable, Collection, Mapping, Sequence
 from pathlib import Path
 
-from sigpipe.applications.line.processing import LineProcessing
+from sigpipe.applications.profile.processing import ProfileProcessing
 from sigpipe.objects.acquisition.profile import Profile
 from sigpipe.objects.coordinate import POSITION_MARGIN_M
 from sigpipe.pipelines.steps.records import SelectionFK
 
 from paco.assistant.choices import MAX_PLACE_COUNT, MIN_PLACE_COUNT
 from paco.assistant.cleaning import LeftOut
-from paco.assistant.finishing import compute_line, line_run_folder, picks_question
-from paco.assistant.line_run import OnProgress
+from paco.assistant.finishing import compute_profile, picks_question, profile_run_folder
+from paco.assistant.profile_run import OnProgress
 from paco.assistant.questions import (
     Asked,
     Question,
@@ -49,12 +49,12 @@ from paco.assistant.steps import (
     SELECTION_THRESHOLD_SETTING,
     STEP_TITLES,
     STEPS,
-    LineFacts,
+    ProfileFacts,
     Row,
     StepName,
     given_row,
-    line_facts,
     own_rows,
+    profile_facts,
     rows,
     step_of,
 )
@@ -87,19 +87,19 @@ def next_question(
     on_started: Callable[[str], None] | None = None,
     on_progress: OnProgress | None = None,
 ) -> tuple[AssistantSession, Asked]:
-    """`session`'s next question asked on `profile`'s line (its records' files in
+    """`session`'s next question asked on `profile` (its records' files in
     `profile_folder`), on `workers` processes: its next step's set, of the rows at the user's own
     `values` (own_rows) or of the step's, rows the settings given make the same shown once, and a
     step left with a single row, or one whose settings the user gave, kept without asking; every
-    step kept, its line computed unless it is (compute_line; again where its run was deleted), then
-    its picks. Saved, the session
+    step kept, its profile computed unless it is (compute_profile; again where its run was deleted),
+    then its picks. Saved, the session
     and the question's file (ask), with what was done in a line: first what the records' cleaning
     left out (cleaning_said), where `cleaning` or once it changed, and where `cleaning` the
-    trigger it moved. `on_started` is told a line's run once it starts, `on_progress` where the
+    trigger it moved. `on_started` is told a profile's run once it starts, `on_progress` where the
     work stands; `stop`, once set, stops it (Stopped). ValueError for `values` at the picks, or
     values that do not fit."""
-    line = line_facts(profile, profile_folder, session.mode)
-    session, found, kept_alone = rows_to_ask(session, line, values)
+    facts = profile_facts(profile, profile_folder, session.mode)
+    session, found, kept_alone = rows_to_ask(session, facts, values)
     step = next_step(session)
     trigger_s: float | None = None
     # At the picks, the cleaning as last said, the records the user keeps since taken out.
@@ -114,13 +114,13 @@ def next_question(
             step,
             found,
             lambda row: processing(session, row),
-            set_places(session, line),
+            set_places(session, facts),
             profile,
             profile_folder,
             workers=workers,
             given=set(settings_of(session)),
             kept_records=session.records_kept,
-            selection_fallbacks=selection_fallbacks(session, step, line),
+            selection_fallbacks=selection_fallbacks(session, step, facts),
             stop=stop,
             on_progress=on_progress,
         )
@@ -132,11 +132,11 @@ def next_question(
     else:
         if session.run is not None:
             try:
-                line_run_folder(session, processing_folder)
+                profile_run_folder(session, processing_folder)
             except ValueError:  # its run deleted on PAC's pages
                 deleted = True
         if session.run is None or deleted:
-            session = compute_line(
+            session = compute_profile(
                 session,
                 profile,
                 profile_folder,
@@ -153,15 +153,16 @@ def next_question(
         # records in any order, its receivers' positions within their margin.
         change = cleaning_change_said(before, told)
         changed = bool(change)
-    else:  # a session saved before what the cleaning held was kept: its line compared
+    else:  # a session saved before what the cleaning held was kept: its profile compared
         changed = cleaned != session.cleaning_said
         change = cleaned if changed else ""
     said = [
-        # The line started or resumed: whole; else its change alone, never the whole again as new.
+        # The profile started or resumed: whole; else its change alone, never the whole again as
+        # new.
         cleaned if cleaning else change,
         trigger_said(trigger_s) if cleaning and trigger_s is not None else "",
         *kept_alone,
-        "The line's run was deleted: computed again." if deleted else "",
+        "The profile's run was deleted: computed again." if deleted else "",
         lowered_said(question.lowered) if question.lowered is not None else "",
         question_said(question, asked_place_count(session)),
     ]
@@ -180,9 +181,9 @@ def next_question(
 
 
 def rows_to_ask(
-    session: AssistantSession, line: LineFacts, values: Sequence[float | str] | None = None
+    session: AssistantSession, facts: ProfileFacts, values: Sequence[float | str] | None = None
 ) -> tuple[AssistantSession, tuple[Row, ...], tuple[str, ...]]:
-    """The rows to ask of `session`'s next step on `line`, at the user's own `values` (own_rows)
+    """The rows to ask of `session`'s next step on `facts`, at the user's own `values` (own_rows)
     or the step's, rows the settings given make the same once (distinct_rows); each step left with
     a single row, or whose settings the user gave (given_row), kept without asking: the session,
     the rows (none once every step is kept), and each row kept so, said. ValueError for `values`
@@ -193,7 +194,7 @@ def rows_to_ask(
     while (step := next_step(session)) is not None:
         kept = settings_of(session)
         if any(step_of(name) == step for name in session.given):
-            yours = given_row(step, line, kept)
+            yours = given_row(step, facts, kept)
             session = keep(session, yours, "user")
             detail = f" ({yours.detail})" if yours.detail else ""
             said.append(f"{STEP_TITLES[step]}: {yours.label}{detail}.")
@@ -201,7 +202,7 @@ def rows_to_ask(
         own = values is not None  # the user's, for this step alone
         found = distinct_rows(
             session,
-            own_rows(step, values, line, kept) if values is not None else rows(step, line, kept),
+            own_rows(step, values, facts, kept) if values is not None else rows(step, facts, kept),
         )
         values = None
         if len(found) > 1:
@@ -267,7 +268,7 @@ def ask_step(
     return back(session.replace(given=given), step)
 
 
-def give_line(
+def give_profile(
     session: AssistantSession,
     settings: Mapping[str, object],
     records_kept: Sequence[str],
@@ -276,10 +277,10 @@ def give_line(
     """`session` with `settings` given over every row (a window in metres as the receivers it
     spans `receiver_spacing_m` apart: in_receivers), back at the first step kept whose settings
     they give (back: theirs now, the later steps asked again), and `records_kept` kept though the
-    cleaning left them out, its line's run dropped where they change its processing (computed
+    cleaning left them out, its profile's run dropped where they change its processing (computed
     again). ValueError for a setting sigpipe refuses, or a record the cleaning did not leave
     out."""
-    before = _line_of(session)
+    before = _profile_of(session)
     if settings:
         given = in_receivers(settings, receiver_spacing_m)
         session = give(session, given)
@@ -289,7 +290,7 @@ def give_line(
             session = back(session, again)
     if records_kept:
         session = keep_records(session, records_kept)
-    if _line_of(session) != before:
+    if _profile_of(session) != before:
         session = drop_run(session)
     return session
 
@@ -300,16 +301,16 @@ def distinct_rows(session: AssistantSession, found: Sequence[Row]) -> tuple[Row,
     given over every row (a nearest shot beyond its farthest): they can make rows the same, or
     impossible. ValueError, the first's, where sigpipe refuses every row."""
     distinct: list[Row] = []
-    seen: list[tuple[LineProcessing, frozenset[str]]] = []
+    seen: list[tuple[ProfileProcessing, frozenset[str]]] = []
     refused: ValueError | None = None
     for row in found:
         try:
-            line = (processing(session, row), frozenset(settings_of(session, row)))
+            computed_from = (processing(session, row), frozenset(settings_of(session, row)))
         except ValueError as error:
             refused = refused or error
             continue
-        if line not in seen:
-            seen.append(line)
+        if computed_from not in seen:
+            seen.append(computed_from)
             distinct.append(row)
     if not distinct and refused is not None:
         raise refused
@@ -412,7 +413,7 @@ def trigger_said(trigger_s: float) -> str:
 
 def question_said(question: Question, place_count: int | None = None) -> str:
     """A question in a line as the choosing page shows it: its step, its rows' words and its
-    windows' middles (a set at fewer than the `place_count` places asked: every window the line
+    windows' middles (a set at fewer than the `place_count` places asked: every window the profile
     holds); at the picks, in how many windows mode 0 is picked, which the checks refused, how many
     they picked again, what the user's fixes standing did (their checks' your_band notes), and
     the windows left out; how many windows failed, and why."""
@@ -424,7 +425,7 @@ def question_said(question: Question, place_count: int | None = None) -> str:
             for number, row in enumerate(question.rows, 1)
         )
         every = (
-            " (every window the line holds)"
+            " (every window the profile holds)"
             if place_count is not None and len(question.places_m) < place_count
             else ""
         )
@@ -435,7 +436,7 @@ def question_said(question: Question, place_count: int | None = None) -> str:
         return f"{said} {failed}" if (failed := _failures_said(question.rows)) else said
     (row,) = question.rows
     said = [
-        f"the line is computed, mode 0 picked in {len(question.picked_m)} of "
+        f"the profile is computed, mode 0 picked in {len(question.picked_m)} of "
         f"{len(row.pictures)} windows{places}"
     ]
     refused_m = [window.xmid_m for window in question.windows if window.verdict == "refused"]
@@ -487,12 +488,12 @@ def _failures_said(rows: Sequence[SetRow]) -> str:
 
 
 def selection_fallbacks(
-    session: AssistantSession, step: StepName, line: LineFacts
+    session: AssistantSession, step: StepName, facts: ProfileFacts
 ) -> tuple[Row, ...]:
-    """The Segment selection rows `step`'s set on `line` falls back to where the line's selection
-    keeps no segment in some window (make_set): none unless the method selects segments after
-    `step` and nothing of that step is set (kept or given: with_settings refuses a selection's
-    setting beside the selection off); else the step's rows below the line's threshold, highest
+    """The Segment selection rows `step`'s set on `facts` falls back to where the profile's
+    selection keeps no segment in some window (make_set): none unless the method selects segments
+    after `step` and nothing of that step is set (kept or given: with_settings refuses a selection's
+    setting beside the selection off); else the step's rows below the profile's threshold, highest
     first, Off last."""
     steps = STEPS[session.mode]
     settings = settings_of(session)
@@ -504,7 +505,7 @@ def selection_fallbacks(
     assert selection is not None  # the method's preset selects segments
     lower: list[tuple[float, Row]] = []
     off: list[Row] = []
-    for row in rows("segment_selection", line, settings):
+    for row in rows("segment_selection", facts, settings):
         threshold = row.settings.get(SELECTION_THRESHOLD_SETTING)
         if threshold is None:
             off.append(row)
@@ -514,8 +515,8 @@ def selection_fallbacks(
 
 
 def lowered_said(lowered: Lowered) -> str:
-    """A set made with a lower segment selection than its line's (Lowered), said, with the
-    places where the line's kept none."""
+    """A set made with a lower segment selection than its profile's (Lowered), said, with the
+    places where the profile's kept none."""
     places = [f"{place_m:g} m" for place_m in lowered.failed_m]
     at = f" (at {_listed(places)})" if places else ""
     return (
@@ -531,8 +532,10 @@ def _listed(items: Sequence[str], *, conjunction: str = "and") -> str:
     return f"{', '.join(others)} {conjunction} {last}" if others else last
 
 
-def _line_of(session: AssistantSession) -> tuple[LineProcessing, frozenset[str], tuple[str, ...]]:
-    """What `session`'s line is computed from: its processing, the names the usual rules leave
+def _profile_of(
+    session: AssistantSession,
+) -> tuple[ProfileProcessing, frozenset[str], tuple[str, ...]]:
+    """What `session`'s profile is computed from: its processing, the names the usual rules leave
     alone (the inversion's apart) and the records the user keeps."""
     names = frozenset(
         name for name in settings_of(session) if name.partition(".")[0] not in INVERSION_HOLDERS

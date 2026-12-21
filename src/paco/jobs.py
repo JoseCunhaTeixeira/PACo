@@ -1,5 +1,5 @@
-"""The server's jobs: a run's work in a thread of its own (a line's next question, its inversion, a
-run's soils inverted), one at a time in the server whichever conversation asks, each with its own
+"""The server's jobs: a run's work in a thread of its own (a profile's next question, its inversion,
+a run's soils inverted), one at a time in the server whichever conversation asks, each with its own
 stop, its run and its progress (its stage, as its work tells it). A tool waits for one up to WAIT_S
 (wait), reporting its progress as it changes, the stop of the answer it runs in stopping it; a job
 outliving the wait, PACo's chat follows it to its end (run_status), and stop_run stops it. A job's
@@ -38,14 +38,14 @@ class Running(Model):
     progress: str | None
 
 
-# What a job does with its run: computes the line (its next step), inverts its curves, or their
+# What a job does with its run: computes the profile (its next step), inverts its curves, or their
 # soils.
-type JobKind = Literal["line", "inversion", "petro_inversion"]
+type JobKind = Literal["profile", "inversion", "petro_inversion"]
 
 
 class Job:
     """A run's work in the server's background, a live object (its thread's events), not data:
-    `what` it is ("the inversion of profile p1's line"), the `conversation` that asked it, the
+    `what` it is ("the inversion of profile p1"), the `conversation` that asked it, the
     `profile` whose records and runs it reads, its `kind` (what it does with its run: PAC's pages
     say it); its run once known (`run_id`, its folder: begin); its stop; `done` once it ended,
     with the work's `result` (what its tool answers) or its `error`; its `progress`, as its work

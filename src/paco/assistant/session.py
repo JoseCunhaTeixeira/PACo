@@ -1,15 +1,15 @@
-"""The assistant's session with a line: the rows the user kept at each step of the method's (STEPS),
-the settings they gave, the records they keep though the cleaning left them out, the picks they
-fixed and the windows they left out, the line's run once computed, and its history. On disk in
-the profile's processing folder (<processing>/<profile>/assistant/<id>/session.json, its sets and
-questions beside), resumed by line and method until it ends."""
+"""The assistant's session with a profile: the rows the user kept at each step of the method's
+(STEPS), the settings they gave, the records they keep though the cleaning left them out, the picks
+they fixed and the windows they left out, the profile's run once computed, and its history. On disk
+in the profile's processing folder (<processing>/<profile>/assistant/<id>/session.json, its sets and
+questions beside), resumed by profile and method until it ends."""
 
 import shutil
 from collections.abc import Iterator, Mapping, Sequence
 from pathlib import Path
 
 from pydantic import Field
-from sigpipe.applications.line.processing import LineProcessing, ProcessingMode
+from sigpipe.applications.profile.processing import ProcessingMode, ProfileProcessing
 from sigpipe.objects.model import Model
 
 from paco.assistant.choices import choices
@@ -17,7 +17,7 @@ from paco.assistant.cleaning import LeftOut
 from paco.assistant.record import Event, EventKind, Who, event_now, written
 from paco.assistant.sets import RECORDS_FOLDER, places
 from paco.assistant.settings import RECEIVER_COUNT_SETTING, with_settings
-from paco.assistant.steps import STEP_TITLES, STEPS, LineFacts, Row, StepName, rows
+from paco.assistant.steps import STEP_TITLES, STEPS, ProfileFacts, Row, StepName, rows
 
 # In a profile's processing folder, its sessions, a folder each; in a session's, its file.
 SESSIONS_FOLDER = "assistant"
@@ -32,7 +32,7 @@ class Kept(Model):
 
 
 class PickFix(Model):
-    """A stretch of the line, `from_m` to `to_m` (m), whose windows' picks the user cut above
+    """A stretch of the profile, `from_m` to `to_m` (m), whose windows' picks the user cut above
     `max_frequency_hz` (picked again within it); None: its windows left out."""
 
     from_m: float
@@ -41,16 +41,16 @@ class PickFix(Model):
 
 
 class AssistantSession(Model):
-    """A line's session (`profile`, processed in `mode`): the places its sets show where the user
+    """A profile's session (`profile`, processed in `mode`): the places its sets show where the user
     asked (`place_count`; None, the choices'), the rows kept at each step, in order (`kept`), the
     settings the user gave over every row (`given`: with_settings' names), the picks fixed (`fixes`)
     and the windows left out (`left_out_m`, their middles), the records the cleaning left out
     (`records_left_out`) and those the user keeps (`records_kept`), what the cleaning left out as
     last said (`cleaning_said`, its line; `cleaning_left_out`, what it held, None where not known),
-    the questions asked (`question_count`), the line's run once computed (`run`, its id) and those
-    it computed then dropped (`replaced_runs`: kept, PAC's run selector marks them), whether it
-    ended, and its history (`history`: the cleaning said, the rows kept, the settings given), which
-    the run's record takes."""
+    the questions asked (`question_count`), the profile's run once computed (`run`, its id) and
+    those it computed then dropped (`replaced_runs`: kept, PAC's run selector marks them), whether
+    it ended, and its history (`history`: the cleaning said, the rows kept, the settings given),
+    which the run's record takes."""
 
     id: str
     profile: str
@@ -124,7 +124,7 @@ def discard(session: AssistantSession, processing_folder: Path) -> None:
 
 
 def end_replaced(session: AssistantSession, processing_folder: Path) -> AssistantSession:
-    """`session`, started afresh: the other sessions of its line in its method not ended, ended,
+    """`session`, started afresh: the other sessions of its profile in its method not ended, ended,
     their sets' records removed."""
     for replaced in _unended(session.profile, session.mode, processing_folder):
         if replaced.id != session.id:
@@ -167,12 +167,12 @@ def keep(
 
 
 def back(session: AssistantSession, step: StepName) -> AssistantSession:
-    """`session` back at `step`: its row and those of every later step dropped, with the line's
+    """`session` back at `step`: its row and those of every later step dropped, with the profile's
     run and what was fixed on its picks. ValueError for a step not the method's."""
     steps = STEPS[session.mode]
     if step not in steps:
         raise ValueError(
-            f"{step} is no step of the {session.mode} line: one of {', '.join(steps)}."
+            f"{step} is no step of the {session.mode} profile: one of {', '.join(steps)}."
         )
     later = steps[steps.index(step) :]
     return drop_run(
@@ -181,8 +181,8 @@ def back(session: AssistantSession, step: StepName) -> AssistantSession:
 
 
 def drop_run(session: AssistantSession) -> AssistantSession:
-    """`session` without its line's run (computed again once its steps are kept), kept among those
-    it replaced (replaced_runs), its fixes and left-out windows dropped with it."""
+    """`session` without its profile's run (computed again once its steps are kept), kept among
+    those it replaced (replaced_runs), its fixes and left-out windows dropped with it."""
     if session.run is None:
         return session
     return session.replace(
@@ -194,8 +194,8 @@ def drop_run(session: AssistantSession) -> AssistantSession:
 
 
 def replaced_runs(profile: str, processing_folder: Path) -> frozenset[str]:
-    """The runs of `profile` (in `processing_folder`) its lines computed then dropped, by id: every
-    session's replaced_runs, one that cannot be read left out."""
+    """The runs of `profile` (in `processing_folder`) its sessions computed then dropped, by id:
+    every session's replaced_runs, one that cannot be read left out."""
     folder = sessions_folder(profile, processing_folder)
     replaced: set[str] = set()
     for session_id in _session_ids(folder):
@@ -235,7 +235,7 @@ def keep_records(session: AssistantSession, names: Sequence[str]) -> AssistantSe
 
 
 def settings_of(session: AssistantSession, row: Row | None = None) -> dict[str, object]:
-    """The settings of `session`'s line: the kept rows', `row`'s, then those given over them."""
+    """The settings of `session`'s profile: the kept rows', `row`'s, then those given over them."""
     settings: dict[str, object] = {}
     for one in session.kept:
         settings |= one.row.settings
@@ -244,23 +244,23 @@ def settings_of(session: AssistantSession, row: Row | None = None) -> dict[str, 
     return settings | session.given
 
 
-def processing(session: AssistantSession, row: Row | None = None) -> LineProcessing:
-    """The processing of `session`'s line: the method's preset with the kept rows' settings,
+def processing(session: AssistantSession, row: Row | None = None) -> ProfileProcessing:
+    """The processing of `session`'s profile: the method's preset with the kept rows' settings,
     `row`'s and those given; a step not kept yet, the preset's."""
     return with_settings(session.mode, settings_of(session, row)).processing
 
 
-def set_places(session: AssistantSession, line: LineFacts) -> tuple[float, ...]:
-    """The places of `session`'s next set on `line`: the window lengths' at the shortest length's
+def set_places(session: AssistantSession, facts: ProfileFacts) -> tuple[float, ...]:
+    """The places of `session`'s next set on `facts`: the window lengths' at the shortest length's
     places (a longer window that does not fit one, hatched there); every later set's at the kept
     length's."""
     if next_step(session) == "window_length":
-        shortest = rows("window_length", line, settings_of(session))[0]
+        shortest = rows("window_length", facts, settings_of(session))[0]
         count = shortest.settings[RECEIVER_COUNT_SETTING]
     else:
         count = processing(session).windowing.receiver_count
     assert isinstance(count, int)
-    return places(line, count, asked_place_count(session))
+    return places(facts, count, asked_place_count(session))
 
 
 def asked_place_count(session: AssistantSession) -> int:

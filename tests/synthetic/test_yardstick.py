@@ -1,7 +1,7 @@
-"""The yardstick of step 1 (paco.synthetic.yardstick) on the stored lines: each length's error at
+"""The yardstick of step 1 (paco.synthetic.yardstick) on the stored profiles: each length's error at
 the xmids every length holds, the best single length, the best shot range and stacking at each
-xmid, and code's choices scored against them. The lines are the stored ones as `made_lines` copies
-them, with their truths."""
+xmid, and code's choices scored against them. The profiles are the stored ones as `modeled_profiles`
+copies them, with their truths."""
 
 import math
 import shutil
@@ -9,27 +9,27 @@ from pathlib import Path
 
 import numpy as np
 import pytest
-from sigpipe.applications.line.folder import XMID_MARGIN_M
-from sigpipe.applications.line.modeling import read_line_files
-from sigpipe.applications.line.processing import LineProcessing, ProcessingMode
+from sigpipe.applications.profile.folder import XMID_MARGIN_M
+from sigpipe.applications.profile.modeling import read_profile_files
+from sigpipe.applications.profile.processing import ProcessingMode, ProfileProcessing
 from sigpipe.objects.acquisition.window import Window
 from sigpipe.pipelines.steps.dispersion import DispersionPhaseShift
-from stored_lines import short_line
+from stored_profiles import short_profile
 
 from paco.presets import preset
 from paco.synthetic import scoring
 from paco.synthetic import yardstick as yardstick_module
 from paco.synthetic.images import WindowImage
-from paco.synthetic.yardstick import CodeScore, LineYardstick, code_score, summary, yardstick
+from paco.synthetic.yardstick import CodeScore, ProfileYardstick, code_score, summary, yardstick
 
 
-def measured(folder: Path) -> LineYardstick:
+def measured(folder: Path) -> ProfileYardstick:
     return yardstick(folder, sample=2)
 
 
-def test_the_best_length_is_the_least_mean_error(made_lines: dict[str, Path]) -> None:
-    stick = measured(made_lines["active"])
-    assert stick.window_receiver_counts == (5, 7, 9, 11)  # up to half the line's 24 receivers
+def test_the_best_length_is_the_least_mean_error(modeled_profiles: dict[str, Path]) -> None:
+    stick = measured(modeled_profiles["active"])
+    assert stick.window_receiver_counts == (5, 7, 9, 11)  # up to half the profile's 24 receivers
     means = {count: float(np.mean(errors)) for count, errors in stick.errors.items()}
     assert stick.best_window_receiver_count == min(means, key=lambda count: (means[count], count))
     assert all(len(errors) == len(stick.xmids_m) for errors in stick.errors.values())
@@ -41,27 +41,27 @@ def test_the_best_length_is_the_least_mean_error(made_lines: dict[str, Path]) ->
         assert all(0.0 <= choice.error <= 1.0 for choice in stick.ranges[stacking])
 
 
-def test_a_short_line_takes_only_the_lengths_it_has(
-    made_lines: dict[str, Path], tmp_path: Path
+def test_a_short_profile_takes_only_the_lengths_it_has(
+    modeled_profiles: dict[str, Path], tmp_path: Path
 ) -> None:
-    short_line(made_lines["active"], tmp_path / "short", 16)
+    short_profile(modeled_profiles["active"], tmp_path / "short", 16)
     assert measured(tmp_path / "short").window_receiver_counts == (5, 7)
 
 
-def test_a_line_remade_in_its_folder_is_read_anew(
-    made_lines: dict[str, Path], tmp_path: Path
+def test_a_profile_modeled_again_in_its_folder_is_read_anew(
+    modeled_profiles: dict[str, Path], tmp_path: Path
 ) -> None:
-    folder = tmp_path / "line"
-    short_line(made_lines["active"], folder, 16)
+    folder = tmp_path / "profile"
+    short_profile(modeled_profiles["active"], folder, 16)
     assert measured(folder).window_receiver_counts == (5, 7)
     shutil.rmtree(folder)
-    short_line(made_lines["active"], folder, 20)
+    short_profile(modeled_profiles["active"], folder, 20)
 
     assert measured(folder).window_receiver_counts == (5, 7, 9)
 
 
 def test_a_preset_imaging_no_window_is_refused(
-    made_lines: dict[str, Path], monkeypatch: pytest.MonkeyPatch
+    modeled_profiles: dict[str, Path], monkeypatch: pytest.MonkeyPatch
 ) -> None:
     active = preset(ProcessingMode.ACTIVE)
     steps = tuple(
@@ -69,48 +69,50 @@ def test_a_preset_imaging_no_window_is_refused(
     )
     imaging_nothing = active.replace(windows=active.windows.replace(steps=steps))
 
-    def preset_imaging_nothing(mode: ProcessingMode) -> LineProcessing:
+    def preset_imaging_nothing(mode: ProcessingMode) -> ProfileProcessing:
         del mode
         return imaging_nothing
 
     monkeypatch.setattr(yardstick_module, "preset", preset_imaging_nothing)
 
     with pytest.raises(ValueError, match="The active preset images no window"):
-        yardstick(made_lines["active"])
+        yardstick(modeled_profiles["active"])
 
 
 def test_code_s_range_leaves_the_farthest_shot_unbound_where_the_wave_never_fades(
-    made_lines: dict[str, Path],
+    modeled_profiles: dict[str, Path],
 ) -> None:
-    # Code's range as the workflow sets it (paco.synthetic.windows.window_range): the stored line's
-    # wave carries throughout it (no reach), so a window's own traces never fade and no farthest
-    # shot is cut; its nearest is the window's.
-    stick = measured(made_lines["active"])
-    score = code_score(made_lines["active"], stick, made_lines["active_clean"])
+    # Code's range as the workflow sets it (paco.synthetic.windows.window_range): the stored
+    # profile's wave carries throughout it (no reach), so a window's own traces never fade and no
+    # farthest shot is cut; its nearest is the window's.
+    stick = measured(modeled_profiles["active"])
+    score = code_score(modeled_profiles["active"], stick, modeled_profiles["active_clean"])
     assert stick.reach_m is None and len(score.ranges_m) == len(stick.xmids_m)
     assert all(near_m is not None and far_m is None for near_m, far_m in score.ranges_m)
 
 
-def test_code_is_scored_against_the_best(made_lines: dict[str, Path]) -> None:
-    stick = measured(made_lines["active"])
-    score = code_score(made_lines["active"], stick, made_lines["active_clean"])
+def test_code_is_scored_against_the_best(modeled_profiles: dict[str, Path]) -> None:
+    stick = measured(modeled_profiles["active"])
+    score = code_score(modeled_profiles["active"], stick, modeled_profiles["active_clean"])
     assert score.window_receiver_count in stick.window_receiver_counts
     assert score.length_ratio >= 1.0
     assert len(score.range_ratios) == len(stick.xmids_m)
     assert all(ratio >= 1.0 or np.isnan(ratio) for ratio in score.range_ratios)
 
 
-def test_the_clean_twin_is_scored_too(made_lines: dict[str, Path]) -> None:
-    twin = measured(made_lines["active_clean"])
-    line = measured(made_lines["active"])
-    assert twin.window_receiver_counts == line.window_receiver_counts
-    assert twin.xmids_m == pytest.approx(line.xmids_m, abs=XMID_MARGIN_M)  # the same windows
+def test_the_clean_twin_is_scored_too(modeled_profiles: dict[str, Path]) -> None:
+    twin = measured(modeled_profiles["active_clean"])
+    profile = measured(modeled_profiles["active"])
+    assert twin.window_receiver_counts == profile.window_receiver_counts
+    assert twin.xmids_m == pytest.approx(profile.xmids_m, abs=XMID_MARGIN_M)  # the same windows
 
 
-def test_code_reads_images_as_the_workflow_makes_them(made_lines: dict[str, Path]) -> None:
+def test_code_reads_images_as_the_workflow_makes_them(modeled_profiles: dict[str, Path]) -> None:
     # PAC's grid (the preset's band to the records' Nyquist, its velocities), not the harness's.
-    stick = measured(made_lines["active"])
-    sampling_frequency_hz = read_line_files(made_lines["active"])[0].record.sampling_frequency_hz
+    stick = measured(modeled_profiles["active"])
+    sampling_frequency_hz = read_profile_files(modeled_profiles["active"])[
+        0
+    ].record.sampling_frequency_hz
     assert set(stick.code_readings) == set(stick.window_receiver_counts)
     for readings in stick.code_readings.values():
         assert len(readings) == len(stick.xmids_m)
@@ -119,33 +121,33 @@ def test_code_reads_images_as_the_workflow_makes_them(made_lines: dict[str, Path
             assert reading.frequencies_hz.max() <= min(100.0, sampling_frequency_hz / 2)
 
 
-def test_the_choices_are_scored_on_another_noise_draw(made_lines: dict[str, Path]) -> None:
-    # The clean twin stands for the line's other draw: the same line with other noise.
-    stick = measured(made_lines["active"])
-    score = code_score(made_lines["active"], stick, made_lines["active_clean"])
+def test_the_choices_are_scored_on_another_noise_draw(modeled_profiles: dict[str, Path]) -> None:
+    # The clean twin stands for the profile's other draw: the same profile with other noise.
+    stick = measured(modeled_profiles["active"])
+    score = code_score(modeled_profiles["active"], stick, modeled_profiles["active_clean"])
     assert all(0.0 <= e <= 1.0 for e in score.heldout_length_errors)
     assert len(score.heldout_range_errors) == len(stick.xmids_m)
     assert all(0.0 <= e <= 1.0 for pair in score.heldout_range_errors for e in pair)
     # A clean twin draws nothing: its other draw is itself, scored alike.
-    twin = made_lines["active_clean"]
+    twin = modeled_profiles["active_clean"]
     twin_score = code_score(twin, measured(twin), twin)
     assert twin_score.heldout_range_errors == twin_score.range_errors
     assert twin_score.heldout_length_errors == twin_score.length_errors
 
 
 def test_the_xmids_compared_find_their_windows_through_float_noise(
-    made_lines: dict[str, Path],
+    modeled_profiles: dict[str, Path],
 ) -> None:
     # Each xmid a float step off, as another sum makes it: the same windows, scored alike (exact:
     # the same computations). Half a spacing off (1 m), no window is there.
-    line = made_lines["active"]
-    stick = measured(line)
+    profile = modeled_profiles["active"]
+    stick = measured(profile)
     noisy = stick.replace(xmids_m=tuple(math.nextafter(x_m, math.inf) for x_m in stick.xmids_m))
     shifted = stick.replace(xmids_m=tuple(x_m + 1.0 for x_m in stick.xmids_m))
 
-    assert code_score(line, noisy, line) == code_score(line, stick, line)
+    assert code_score(profile, noisy, profile) == code_score(profile, stick, profile)
     with pytest.raises(ValueError, match="no window of"):
-        code_score(line, shifted, line)
+        code_score(profile, shifted, profile)
 
 
 def test_an_error_equal_to_the_bests_to_float_rounding_is_within_it() -> None:
@@ -162,11 +164,11 @@ def test_an_error_equal_to_the_bests_to_float_rounding_is_within_it() -> None:
         ranges_m=[(None, None)],
     )
 
-    assert summary([score], within=1.0) == {"lines_within": 1.0, "xmids_within": 1.0}
+    assert summary([score], within=1.0) == {"profiles_within": 1.0, "xmids_within": 1.0}
 
 
 def test_the_records_error_scores_passive_active_windows_on_their_correlations(
-    made_lines: dict[str, Path], monkeypatch: pytest.MonkeyPatch
+    modeled_profiles: dict[str, Path], monkeypatch: pytest.MonkeyPatch
 ) -> None:
     # Each window imaged through its shots' correlations, the shots one to two window lengths
     # from its middle where it has some there, as the workflow keeps them (passive_active_range).
@@ -183,7 +185,7 @@ def test_the_records_error_scores_passive_active_windows_on_their_correlations(
     steps = preset(ProcessingMode.PASSIVE_ACTIVE).records
 
     error = yardstick_module.records_error(
-        made_lines["active"], lambda _: steps, passive_active=True
+        modeled_profiles["active"], lambda _: steps, passive_active=True
     )
 
     assert 0.0 <= error <= 1.0

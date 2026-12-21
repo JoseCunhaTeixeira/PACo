@@ -1,15 +1,15 @@
 """The records' cleaning, G1's rule: each flag raised by a report built to raise it, the action and
-verdict it gives; each record measured within the line's reach."""
+verdict it gives; each record measured within the profile's reach."""
 
 import shutil
 from pathlib import Path
 
 import numpy as np
 import obspy
-from assistant_lines import WORKERS, Lines
-from sigpipe.applications.line.measuring import measured_reach_m, record_reports
-from sigpipe.applications.line.processing import ProcessingMode
-from sigpipe.applications.line.runner import preprocess_records
+from assistant_profiles import WORKERS, Profiles
+from sigpipe.applications.profile.measuring import measured_reach_m, record_reports
+from sigpipe.applications.profile.processing import ProcessingMode
+from sigpipe.applications.profile.runner import preprocess_records
 from sigpipe.io.profile_folder import read_profile
 from sigpipe.objects.acquisition.acquisition import LinearAcquisition
 from sigpipe.objects.coordinate import Coordinate
@@ -117,11 +117,13 @@ def test_g1_asks_a_muted_records_trigger_moved_where_its_first_breaks_put_the_sh
     assert "shifted_trigger" not in _flags(unmuted)
 
 
-def test_g1_measures_each_record_within_the_lines_reach(lines: Lines, tmp_path: Path) -> None:
+def test_g1_measures_each_record_within_the_profiles_reach(
+    profiles: Profiles, tmp_path: Path
+) -> None:
     # Records processed again with a mute were measured within the reach of those processed with
-    # them (here: none, every trace's SNR holding): G1 measures each again within the line's,
+    # them (here: none, every trace's SNR holding): G1 measures each again within the profile's,
     # short of the first record's farthest receiver.
-    _, profile, folder = lines["active"]
+    _, profile, folder = profiles["active"]
     processing = preset(ProcessingMode.ACTIVE)
     records = preprocess_records(processing, profile, folder, tmp_path, WORKERS)
     assert measured_reach_m(record_reports(tmp_path, records)) is None
@@ -138,18 +140,18 @@ def test_g1_measures_each_record_within_the_lines_reach(lines: Lines, tmp_path: 
 
 
 def test_the_traces_g1_left_out_are_said_once_it_judged_their_record_again(
-    lines: Lines, tmp_path: Path
+    profiles: Profiles, tmp_path: Path
 ) -> None:
     # A trace of a record dead in its file: left out, then the record judged again without it.
-    folder = tmp_path / "line"
-    shutil.copytree(lines["active"][2], folder)
+    folder = tmp_path / "profile"
+    shutil.copytree(profiles["active"][2], folder)
     raw = obspy.read(str(folder / "5.mseed"))
     raw[10].data[:] = 0
     raw.write(str(folder / "5.mseed"), format="MSEED")
     profile = read_profile(folder)
     processing = preset(ProcessingMode.ACTIVE)
     records = preprocess_records(processing, profile, folder, tmp_path / "run", WORKERS)
-    reach_m = 44.0  # within the shots' reach, as a line measures it
+    reach_m = 44.0  # within the shots' reach, as a profile measures it
 
     settled = settle_records(tmp_path / "run", processing, profile, records, reach_m=reach_m)
 

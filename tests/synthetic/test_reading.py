@@ -1,6 +1,6 @@
 """The workflow's reading of an image without the truth (paco.synthetic.reading): the slowest ridge
 followed from its low-frequency lobe up, clean when continuous, rising into the lobe and free of
-big jumps; and the line's window length, the one clean at the most xmids."""
+big jumps; and the profile's window length, the one clean at the most xmids."""
 
 import numpy as np
 from sigpipe.algorithms.measures.traces import snr_reach
@@ -8,11 +8,11 @@ from sigpipe.algorithms.measures.traces import snr_reach
 from paco.synthetic.images import WindowImage
 from paco.synthetic.reading import (
     RidgeReading,
-    choose_line_length,
+    choose_profile_length,
     farthest_shot,
     lies_on_mode_0,
-    line_verdicts,
     nearest_shot,
+    profile_verdicts,
     read_ridge,
 )
 
@@ -240,12 +240,12 @@ def test_a_length_missing_the_low_end_another_reads_is_not_clean_there() -> None
     long_reading = read_ridge(image((MODE_0_M_PER_S, 0.8, None)))
     short_reading = read_ridge(image((MODE_0_M_PER_S, 0.8, ~low)))
     assert long_reading.clean and short_reading.clean
-    assert line_verdicts({9: [short_reading], 24: [long_reading]}) == {9: [False], 24: [True]}
-    assert choose_line_length({9: [short_reading], 24: [long_reading]}) == 24
+    assert profile_verdicts({9: [short_reading], 24: [long_reading]}) == {9: [False], 24: [True]}
+    assert choose_profile_length({9: [short_reading], 24: [long_reading]}) == 24
 
 
 def test_a_length_missing_the_low_end_another_reads_on_its_own_frequencies_is_not_clean() -> None:
-    # As on a passive line, whose lengths' segments last their own times, each length's images
+    # As on a passive profile, whose lengths' segments last their own times, each length's images
     # have their own frequency step: the longer window reads mode 0 from 8 Hz every 0.5 Hz, the
     # shorter from 44 Hz only every 1.3 Hz; each clean on its own, the shorter not beside it.
     long_hz, short_hz = np.arange(8.0, 60.0, 0.5), np.arange(8.0, 60.0, 1.3)
@@ -262,7 +262,7 @@ def test_a_length_missing_the_low_end_another_reads_on_its_own_frequencies_is_no
         )
         for frequencies_hz, low_hz in ((long_hz, 8.0), (short_hz, 44.0))
     )
-    assert line_verdicts({9: [short_reading], 24: [long_reading]}) == {9: [False], 24: [True]}
+    assert profile_verdicts({9: [short_reading], 24: [long_reading]}) == {9: [False], 24: [True]}
 
 
 def _reading(velocity_m_per_s: np.ndarray, clean: bool) -> RidgeReading:
@@ -294,7 +294,7 @@ def test_the_length_clean_at_most_xmids_is_chosen() -> None:
             _reading(MODE_0_M_PER_S, True),
         ],
     }
-    assert choose_line_length(readings) == 9
+    assert choose_profile_length(readings) == 9
 
 
 def test_a_tie_goes_to_the_most_consistent_length() -> None:
@@ -303,7 +303,7 @@ def test_a_tie_goes_to_the_most_consistent_length() -> None:
         9: [_reading(MODE_0_M_PER_S, True), _reading(MODE_0_M_PER_S * 1.02, True)],
         13: [_reading(MODE_0_M_PER_S, True), _reading(MODE_0_M_PER_S * 1.02, True)],
     }
-    assert choose_line_length(readings) == 9  # as consistent as 13, and shorter
+    assert choose_profile_length(readings) == 9  # as consistent as 13, and shorter
 
 
 # The shot range per xmid.

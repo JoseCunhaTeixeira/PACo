@@ -69,15 +69,15 @@ def meta(ctx: Context) -> str:
 
 # A server whose tools ask the user, as the assistant's do: a question's file and what is said.
 asking = MCPServer("asking")
-QUESTION = "line/assistant/1/questions/1.json"
+QUESTION = "profile/assistant/1/questions/1.json"
 SAID = "Window length, step 1 of 5: 4 rows at 12 places."
 ASKING = frozenset({"start", "keep"})
 
 
 @asking.tool()
 def start(profile: str) -> Asked:
-    """Asks the first step of `profile`'s line."""
-    return Asked(question=QUESTION.replace("line", profile, 1), said=SAID)
+    """Asks the first step on `profile`."""
+    return Asked(question=QUESTION.replace("profile", profile, 1), said=SAID)
 
 
 @asking.tool()
@@ -85,7 +85,7 @@ def keep(row: int) -> Asked:
     """Keeps `row`, asking the next step; fails for a row the set does not hold."""
     if not 1 <= row <= 4:
         raise ToolError(f"Row {row}: the set has rows 1 to 4.")
-    return Asked(question="line/assistant/1/questions/2.json", said="Shots used, step 2 of 5.")
+    return Asked(question="profile/assistant/1/questions/2.json", said="Shots used, step 2 of 5.")
 
 
 @asking.tool()
@@ -94,7 +94,7 @@ def going() -> dict[str, object]:
     return {"run_id": None, "running": True, "progress": "imaging the mute set: 3 of 60"}
 
 
-# A server whose tool's job outlives its wait, as the inversion's of a long line does, run_status
+# A server whose tool's job outlives its wait, as the inversion's of a long profile does, run_status
 # following it: still going twice, then ended; each call FOLLOW_S long.
 jobs = MCPServer("jobs")
 FOLLOWED: list[str] = []
@@ -109,7 +109,7 @@ ENDED: dict[str, object] = {"run_id": "run_1", "windows": 80}
 
 @jobs.tool()
 def invert() -> dict[str, object]:
-    """Inverts the line: its job still going as the tool stops waiting."""
+    """Inverts the profile: its job still going as the tool stops waiting."""
     return RUNNING
 
 
@@ -444,32 +444,32 @@ def test_the_transcript_holds_the_conversation_and_its_steps() -> None:
 
 
 def test_an_asking_tool_ends_the_turn() -> None:
-    model = ScriptedModel(asks_for(("start", {"profile": "line"})))
+    model = ScriptedModel(asks_for(("start", {"profile": "profile"})))
     asked: list[str] = []
 
     (answer,), agent, events = _converse(
-        model, "Process line.", on=asking, asking_tools=ASKING, asked=asked
+        model, "Process profile.", on=asking, asking_tools=ASKING, asked=asked
     )
 
     # The question is the answer: the model is not called again.
     assert answer == SAID and len(model.seen) == 1
     assert asked == [QUESTION]
-    assert events == ['-> start({"profile": "line"})']
+    assert events == ['-> start({"profile": "profile"})']
     assert agent.messages[-1] == {"role": "assistant", "content": SAID}
     # The next turn reads the question's data, then the user's answer.
     assert _results(agent) == [Asked(question=QUESTION, said=SAID).model_dump_json()]
 
 
 def test_a_reply_s_calls_after_a_question_are_not_made() -> None:
-    model = ScriptedModel(asks_for(("start", {"profile": "line"}), ("keep", {"row": 2})))
+    model = ScriptedModel(asks_for(("start", {"profile": "profile"}), ("keep", {"row": 2})))
     asked: list[str] = []
 
     (answer,), agent, events = _converse(
-        model, "Process line, keep row 2.", on=asking, asking_tools=ASKING, asked=asked
+        model, "Process profile, keep row 2.", on=asking, asking_tools=ASKING, asked=asked
     )
 
     assert answer == SAID and asked == [QUESTION]
-    assert events == ['-> start({"profile": "line"})']
+    assert events == ['-> start({"profile": "profile"})']
     # Every call of the reply answered: the history stays one the model's API takes.
     assert _results(agent)[1] == NOT_MADE_ASKED
     (_, unmade) = [step for step in agent.steps if isinstance(step, ToolStep)]
@@ -495,11 +495,11 @@ def test_an_asking_tool_that_fails_or_still_goes_lets_the_model_answer() -> None
 
 def test_a_job_outliving_its_tools_wait_is_followed_to_its_end_the_model_told_the_end() -> None:
     FOLLOWED.clear()
-    model = ScriptedModel(asks_for(("invert", {})), says("The line is inverted."))
+    model = ScriptedModel(asks_for(("invert", {})), says("The profile is inverted."))
 
     (answer,), agent, events = _converse(model, "Invert.", on=jobs)
 
-    assert answer == "The line is inverted."
+    assert answer == "The profile is inverted."
     assert FOLLOWED == ["run_1"] * 3
     (result,) = _results(agent)
     assert json.loads(result) == ENDED
@@ -512,9 +512,9 @@ def test_a_job_outliving_its_tools_wait_is_followed_to_its_end_the_model_told_th
 
 def test_a_job_followed_is_not_the_answers_time() -> None:
     FOLLOWED.clear()
-    model = ScriptedModel(asks_for(("invert", {})), says("The line is inverted."))
+    model = ScriptedModel(asks_for(("invert", {})), says("The profile is inverted."))
 
     # Followed three times FOLLOW_S long: longer than the answer may take.
     (answer,), _, _ = _converse(model, "Invert.", on=jobs, limits=Limits(duration_s=2 * FOLLOW_S))
 
-    assert answer == "The line is inverted."
+    assert answer == "The profile is inverted."

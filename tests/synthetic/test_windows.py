@@ -1,12 +1,12 @@
 """The shot ranges and window lengths step 1's yardstick compares (paco.synthetic.windows): a
-window found from its xmid, the lengths up to half the line, a window's own shot range from its
+window found from its xmid, the lengths up to half the profile, a window's own shot range from its
 reading and its traces' reach, a passive-active window's shots one to two window lengths away."""
 
 from pathlib import Path
 
 import numpy as np
 from sigpipe.algorithms.acquisition.windowing import build_windows
-from sigpipe.applications.line.folder import window_folder, xmid_of
+from sigpipe.applications.profile.folder import window_folder, xmid_of
 from sigpipe.io.profile_folder import read_profile
 from sigpipe.objects.acquisition.profile import Profile
 from sigpipe.objects.acquisition.window import Exclusions, Window, Windowing
@@ -40,7 +40,7 @@ def _window(test_records_dir: Path) -> tuple[Profile, Window]:
     return profile, build_windows(profile, Windowing(receiver_count=11, receiver_step=24))[1]
 
 
-def test_a_window_whose_traces_carry_the_wave_throughout_takes_the_lines_reach(
+def test_a_window_whose_traces_carry_the_wave_throughout_takes_the_profiles_reach(
     test_records_dir: Path,
 ) -> None:
     profile, window = _window(test_records_dir)
@@ -53,7 +53,7 @@ def test_a_window_whose_traces_carry_the_wave_throughout_takes_the_lines_reach(
 def test_a_range_that_would_leave_no_shot_leaves_the_window_as_it_is(
     test_records_dir: Path,
 ) -> None:
-    # The line's reach 1 m from the middle, inside the window: no shot lies in the range.
+    # The profile's reach 1 m from the middle, inside the window: no shot lies in the range.
     profile, window = _window(test_records_dir)
 
     ranged = window_range(window, profile, READ, [], 10.0, 5.0, 1.0)

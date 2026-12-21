@@ -10,7 +10,7 @@ import anyio
 from pydantic import ValidationError
 
 from paco import logs
-from paco.evaluation.playing import STORED_LINES, evaluate
+from paco.evaluation.playing import STORED_PROFILES, evaluate
 from paco.evaluation.report import format_report
 from paco.evaluation.scenarios import BY_NAME, SCENARIOS
 from paco.llm.chat import chat_model
@@ -50,8 +50,10 @@ def main() -> None:
     arguments = parser.parse_args()
     if arguments.plays < 1:
         parser.error("--plays must be at least 1")
-    if not STORED_LINES.is_dir():
-        parser.error(f"the stored test lines are not in {STORED_LINES}: run it in PACo's checkout")
+    if not STORED_PROFILES.is_dir():
+        parser.error(
+            f"the stored test profiles are not in {STORED_PROFILES}: run it in PACo's checkout"
+        )
     chosen = [BY_NAME[name] for name in arguments.scenarios] or SCENARIOS
     guide_file = get_settings().guide_file
     if any(scenario.needs_guide for scenario in chosen) and not (
@@ -64,7 +66,7 @@ def main() -> None:
         settings = ModelSettings()  # pyright: ignore[reportCallIssue]  # its fields from .env
     except ValidationError as error:
         parser.error(f"no model to play with: set {missing(error)}")
-    # PACo's server runs in this process, and its SDK logs every request: the plays' lines say
+    # PACo's server runs in this process, and its SDK logs every request: the plays' profiles say
     # what matters.
     logs.setup(logging.WARNING)
     report = anyio.run(

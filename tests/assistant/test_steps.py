@@ -6,8 +6,8 @@ from pathlib import Path
 
 import pytest
 import yaml
-from assistant_lines import Lines
-from sigpipe.applications.line.processing import ProcessingMode
+from assistant_profiles import Profiles
+from sigpipe.applications.profile.processing import ProcessingMode
 from sigpipe.objects.records.cone import Cone
 
 from paco.assistant.choices import Choices
@@ -15,15 +15,15 @@ from paco.assistant.muting import mute_candidates, mute_settings
 from paco.assistant.steps import (
     STEP_TITLES,
     STEPS,
-    LineFacts,
+    ProfileFacts,
     StepName,
-    line_facts,
     own_rows,
+    profile_facts,
     rows,
 )
 from paco.settings import get_settings
 
-# The receivers' spacing of the lines below, m; a line's cone; its records' sampling, Hz.
+# The receivers' spacing of the profiles below, m; a profile's cone; its records' sampling, Hz.
 SPACING_M = 1.5
 CONE = Cone(
     min_velocity_m_per_s=100.0,
@@ -39,11 +39,11 @@ KEPT_LENGTH_M = 18.0
 MARGIN = 1e-9
 
 
-def _line(receiver_count: int = 96, mode: ProcessingMode = ProcessingMode.ACTIVE) -> LineFacts:
-    """A line of `receiver_count` receivers SPACING_M apart, processed in `mode`: shot along its
-    length, its farthest shot 160 m from a receiver, its cone CONE (a passive line: neither)."""
+def _facts(receiver_count: int = 96, mode: ProcessingMode = ProcessingMode.ACTIVE) -> ProfileFacts:
+    """A profile of `receiver_count` receivers SPACING_M apart, processed in `mode`: shot along its
+    length, its farthest shot 160 m from a receiver, its cone CONE (a passive profile: neither)."""
     passive = mode == ProcessingMode.PASSIVE
-    return LineFacts(
+    return ProfileFacts(
         mode=mode,
         receiver_count=receiver_count,
         receiver_spacing_m=SPACING_M,
@@ -92,8 +92,8 @@ def test_each_method_s_steps_follow_pac_s_page() -> None:
     }
 
 
-def test_the_window_length_rows_are_the_ladder_up_to_half_the_line() -> None:
-    found = rows("window_length", _line(96), {})
+def test_the_window_length_rows_are_the_ladder_up_to_half_the_profile() -> None:
+    found = rows("window_length", _facts(96), {})
 
     counts = (5, 7, 9, 11, 13, 15, 17, 21, 25, 33, 41, 47)
     assert [row.label for row in found] == [f"{count} receivers" for count in counts]
@@ -103,14 +103,14 @@ def test_the_window_length_rows_are_the_ladder_up_to_half_the_line() -> None:
     ]
 
 
-def test_a_line_too_short_for_two_lengths_has_one_row() -> None:
-    (row,) = rows("window_length", _line(9), {})
+def test_a_profile_too_short_for_two_lengths_has_one_row() -> None:
+    (row,) = rows("window_length", _facts(9), {})
 
     assert row.settings == {"windowing.receiver_count": 5}
 
 
 def test_active_shots_used_rows() -> None:
-    found = rows("shots_used", _line(), KEPT)
+    found = rows("shots_used", _facts(), KEPT)
 
     assert len(found) == 15
     # The first: each place's own reach (the usual rule), no nearest shot.
@@ -132,7 +132,7 @@ def test_active_shots_used_rows() -> None:
 
 def test_a_nearest_shot_beyond_the_farthest_is_no_row() -> None:
     # A window of 41 receivers, 60 m: the farthest shot at 1/8 of the reach, 20 m, is nearer.
-    found = rows("shots_used", _line(), {"windowing.receiver_count": 41})
+    found = rows("shots_used", _facts(), {"windowing.receiver_count": 41})
 
     for row in found:
         nearest = row.settings.get("windowing.min_distance_m")
@@ -143,7 +143,7 @@ def test_a_nearest_shot_beyond_the_farthest_is_no_row() -> None:
 
 
 def test_passive_active_shots_used_rows() -> None:
-    found = rows("shots_used", _line(mode=ProcessingMode.PASSIVE_ACTIVE), KEPT)
+    found = rows("shots_used", _facts(mode=ProcessingMode.PASSIVE_ACTIVE), KEPT)
 
     assert len(found) == 11
     ranges = [
@@ -164,7 +164,7 @@ def test_passive_active_shots_used_rows() -> None:
 
 
 def test_mute_rows() -> None:
-    found = rows("mute", _line(), KEPT)
+    found = rows("mute", _facts(), KEPT)
 
     assert [row.label for row in found] == [
         "No mute",
@@ -186,15 +186,15 @@ def test_mute_rows() -> None:
     assert found[1].detail == "80 to 1_500 m/s"
 
 
-def test_a_line_without_a_cone_offers_no_cone_mutes() -> None:
-    line = _line().replace(cone=None)
+def test_a_profile_without_a_cone_offers_no_cone_mutes() -> None:
+    facts = _facts().replace(cone=None)
 
-    assert [row.label for row in rows("mute", line, KEPT)] == ["No mute", "Standard"]
+    assert [row.label for row in rows("mute", facts, KEPT)] == ["No mute", "Standard"]
 
 
 def test_stacking_rows() -> None:
-    images = rows("image_stacking", _line(), KEPT)
-    correlations = rows("correlation_stacking", _line(mode=ProcessingMode.PASSIVE_ACTIVE), KEPT)
+    images = rows("image_stacking", _facts(), KEPT)
+    correlations = rows("correlation_stacking", _facts(mode=ProcessingMode.PASSIVE_ACTIVE), KEPT)
 
     assert [row.settings for row in images] == [
         {"image_stacking": kind}
@@ -207,9 +207,9 @@ def test_stacking_rows() -> None:
 
 
 def test_passive_rows() -> None:
-    line = _line(mode=ProcessingMode.PASSIVE)
+    facts = _facts(mode=ProcessingMode.PASSIVE)
 
-    slicing = rows("slicing", line, KEPT)
+    slicing = rows("slicing", facts, KEPT)
     # The slowest wave, 80 m/s, crossing the window: to the hundredth of a second.
     durations_s = [round(crossings * KEPT_LENGTH_M / 80.0, 2) for crossings in (3, 5, 7, 10, 15)]
     assert [row.settings["SliceSegments.segment_duration_s"] for row in slicing] == pytest.approx(
@@ -220,40 +220,40 @@ def test_passive_rows() -> None:
         == row.settings["SliceSegments.segment_duration_s"]
         for row in slicing
     )
-    selection = rows("segment_selection", line, KEPT)
+    selection = rows("segment_selection", facts, KEPT)
     assert [row.settings for row in selection] == [
         {"segment_selection": None},
         *({"SelectionFK.threshold": threshold} for threshold in (0.05, 0.1, 0.2, 0.3, 0.4)),
     ]
-    assert [row.settings for row in rows("whitening", line, KEPT)] == [
+    assert [row.settings for row in rows("whitening", facts, KEPT)] == [
         {"whitening": None},
         {"whitening": "WhitenOnebit"},
         {"whitening": "WhitenOnebitApodized"},
     ]
-    assert [row.settings for row in rows("normalization", line, KEPT)] == [
+    assert [row.settings for row in rows("normalization", facts, KEPT)] == [
         {"normalization": None},
         {"normalization": "NormalizeOnebit"},
     ]
 
 
 def test_own_values() -> None:
-    line = _line(96)
+    facts = _facts(96)
 
-    found = own_rows("window_length", [19, 23], line, {})
+    found = own_rows("window_length", [19, 23], facts, {})
     assert [row.label for row in found] == ["19 receivers", "23 receivers"]
     # Outside what fits: refused, saying what fits.
     with pytest.raises(ValueError, match="48"):
-        own_rows("window_length", [200], line, {})
+        own_rows("window_length", [200], facts, {})
     with pytest.raises(ValueError, match="No mute, Standard, Wider cone, Cone, Tight cone"):
-        own_rows("mute", ["Narrow"], line, KEPT)
+        own_rows("mute", ["Narrow"], facts, KEPT)
     # A mute named as its row is, whatever the case.
-    assert own_rows("mute", ["cone"], line, KEPT) == rows("mute", line, KEPT)[3:4]
+    assert own_rows("mute", ["cone"], facts, KEPT) == rows("mute", facts, KEPT)[3:4]
 
 
-def test_a_line_s_facts_are_read_from_its_profile(lines: Lines) -> None:
-    _, profile, folder = lines["active"]
+def test_a_profile_s_facts_are_read_from_its_receivers_and_records(profiles: Profiles) -> None:
+    _, profile, folder = profiles["active"]
 
-    facts = line_facts(profile, folder, ProcessingMode.ACTIVE)
+    facts = profile_facts(profile, folder, ProcessingMode.ACTIVE)
 
     # 24 receivers 2 m apart from 0 m, shots from -20 m to 56 m: the farthest 66 m from a receiver.
     assert (facts.receiver_count, facts.receiver_spacing_m) == (24, pytest.approx(2.0))
@@ -264,12 +264,12 @@ def test_a_line_s_facts_are_read_from_its_profile(lines: Lines) -> None:
     assert facts.sampling_frequency_hz == pytest.approx(500.0)
     assert facts.shortest_record_s == min(record.duration_s for record in profile.records)
     # A passive processing reads no shots.
-    passive = line_facts(profile, folder, ProcessingMode.PASSIVE)
+    passive = profile_facts(profile, folder, ProcessingMode.PASSIVE)
     assert (passive.survey_reach_m, passive.cone) == (None, None)
 
 
 # Each of the assistant's choices of rows, a value a person may write in its place, and the set
-# whose rows it makes, on a line processed in that method.
+# whose rows it makes, on a profile processed in that method.
 CHOICES: dict[str, tuple[object, StepName, ProcessingMode]] = {
     "window_receiver_counts": ([9, 19], "window_length", ProcessingMode.ACTIVE),
     "reach_fractions": ([[1, 3]], "shots_used", ProcessingMode.ACTIVE),
@@ -294,7 +294,7 @@ def _choose(monkeypatch: pytest.MonkeyPatch, tmp_path: Path, text: str) -> Path:
 
 
 # The choices not of which rows a set shows: where it shows them (test_session's places follow
-# it), and what every set's images span (test_settings: the line starts from them).
+# it), and what every set's images span (test_settings: the profile starts from them).
 NOT_OF_ROWS = {
     "place_count",
     "image_min_frequency_hz",
@@ -313,26 +313,26 @@ def test_a_choice_a_file_gives_makes_its_sets_rows(
     name: str, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:
     value, step, mode = CHOICES[name]
-    pacos = rows(step, _line(mode=mode), KEPT)
+    pacos = rows(step, _facts(mode=mode), KEPT)
 
     _choose(monkeypatch, tmp_path, yaml.safe_dump({name: value}))
 
-    assert rows(step, _line(mode=mode), KEPT) != pacos
+    assert rows(step, _facts(mode=mode), KEPT) != pacos
 
 
 def test_a_file_of_a_few_choices_leaves_the_others_pacos(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:
-    pacos = rows("shots_used", _line(), KEPT)
+    pacos = rows("shots_used", _facts(), KEPT)
 
-    # A line commented out, PAC's way: PACo's.
+    # A profile commented out, PAC's way: PACo's.
     _choose(
         monkeypatch, tmp_path, "#reach_fractions: [[1, 3]]\nwindow_receiver_counts: [19, 9, 13]\n"
     )
 
-    lengths = rows("window_length", _line(), {})
+    lengths = rows("window_length", _facts(), {})
     assert [row.label for row in lengths] == ["9 receivers", "13 receivers", "19 receivers"]
-    assert rows("shots_used", _line(), KEPT) == pacos
+    assert rows("shots_used", _facts(), KEPT) == pacos
 
 
 def test_a_wrong_choice_is_refused_naming_its_file(
@@ -341,4 +341,4 @@ def test_a_wrong_choice_is_refused_naming_its_file(
     path = _choose(monkeypatch, tmp_path, "window_receiver_counts: [2, 9]\n")
 
     with pytest.raises(ValueError, match=f"{re.escape(str(path))}:\n- window_receiver_counts"):
-        rows("window_length", _line(), {})
+        rows("window_length", _facts(), {})

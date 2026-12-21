@@ -1,5 +1,5 @@
-"""The curves compared along the line as the original's G4 (paco.assistant.checks.line), on the
-computed line: a curve off both sides of neighbours that agree is picked again along their
+"""The curves compared along the profile as the original's G4 (paco.assistant.checks.profile), on
+the computed profile: a curve off both sides of neighbours that agree is picked again along their
 median curve, a hand curve is never judged but stands as a neighbour, and a window with no
 neighbours near is marked so."""
 
@@ -8,32 +8,32 @@ from pathlib import Path
 
 import numpy as np
 import pytest
-from assistant_lines import WORKERS
-from sigpipe.algorithms.measures.line import Series
-from sigpipe.applications.line.folder import XMID_MARGIN_M, load_image
-from sigpipe.applications.line.manifest import MANIFEST_FILE, RunManifest
-from sigpipe.applications.line.picking import load_mode_0, save_pick
+from assistant_profiles import WORKERS
+from sigpipe.algorithms.measures.profile import Series
+from sigpipe.applications.profile.folder import XMID_MARGIN_M, load_image
+from sigpipe.applications.profile.manifest import MANIFEST_FILE, RunManifest
+from sigpipe.applications.profile.picking import load_mode_0, save_pick
 
-from paco.assistant.checks.line import (
+from paco.assistant.checks.profile import (
     GAP_STEPS,
     GUIDE_POINT_COUNT,
-    check_line_curves,
+    check_profile_curves,
     median_guide,
 )
 from paco.assistant.record import NOTES, Mark, WindowCheck
 from paco.assistant.session import AssistantSession
 
-# The window judged, the line's middle, and the line's step between windows (m).
+# The window judged, the profile's middle, and the profile's step between windows (m).
 MIDDLE, MIDDLE_M = "xmid_24.00", 24.0
-LINE_STEP_M = 2.0
+PROFILE_STEP_M = 2.0
 
 
 @pytest.fixture
 def run(computed: tuple[Path, AssistantSession], tmp_path: Path) -> Path:
-    """The computed line's run, copied: its folder."""
+    """The computed profile's run, copied: its folder."""
     processing_folder, session = computed
     assert session.run is not None
-    shutil.copytree(processing_folder / "line" / session.run, tmp_path / session.run)
+    shutil.copytree(processing_folder / "profile" / session.run, tmp_path / session.run)
     return tmp_path / session.run
 
 
@@ -41,7 +41,7 @@ def test_a_curve_off_both_sides_is_picked_again_with_its_neighbours_guide(run: P
     _scaled(run / MIDDLE, 1.4)
     checks = _passed(run)
 
-    checked = check_line_curves(run, checks, WORKERS)
+    checked = check_profile_curves(run, checks, WORKERS)
 
     (guided,) = checked[MIDDLE].retries
     assert guided.checks == ("off_its_neighbours",)
@@ -55,7 +55,7 @@ def test_a_curve_off_both_sides_is_picked_again_with_its_neighbours_guide(run: P
     }
 
 
-def test_a_change_in_the_ground_along_the_line_is_kept(run: Path) -> None:
+def test_a_change_in_the_ground_along_the_profile_is_kept(run: Path) -> None:
     # The ground faster from xmid 18 m on: each window beside the step shares the change with one
     # side, none is off both.
     faster = [folder for folder, xmid_m in _xmids(run).items() if xmid_m > 18 - XMID_MARGIN_M]
@@ -64,7 +64,7 @@ def test_a_change_in_the_ground_along_the_line_is_kept(run: Path) -> None:
     curves = {folder: load_mode_0(run / folder) for folder in _xmids(run)}
     checks = _passed(run)
 
-    checked = check_line_curves(run, checks, WORKERS)
+    checked = check_profile_curves(run, checks, WORKERS)
 
     # Nothing picked again, nothing refused; the step's windows say the change.
     assert {folder: load_mode_0(run / folder) for folder in _xmids(run)} == curves
@@ -73,18 +73,18 @@ def test_a_change_in_the_ground_along_the_line_is_kept(run: Path) -> None:
 
 
 def test_a_lone_window_is_marked_without_neighbours(run: Path) -> None:
-    # Every window within GAP_STEPS line steps of it refused: none near to judge it by.
+    # Every window within GAP_STEPS profile steps of it refused: none near to judge it by.
     refused = WindowCheck(
         verdict="refused", marks=(Mark(check="air_wave", said="The air wave.", refuses=True),)
     )
     near = [
         folder
         for folder, xmid_m in _xmids(run).items()
-        if XMID_MARGIN_M < abs(xmid_m - MIDDLE_M) <= GAP_STEPS * LINE_STEP_M + XMID_MARGIN_M
+        if XMID_MARGIN_M < abs(xmid_m - MIDDLE_M) <= GAP_STEPS * PROFILE_STEP_M + XMID_MARGIN_M
     ]
     checks = {folder: refused if folder in near else one for folder, one in _passed(run).items()}
 
-    checked = check_line_curves(run, checks, WORKERS)
+    checked = check_profile_curves(run, checks, WORKERS)
 
     lone = checked[MIDDLE]
     assert [mark.check for mark in lone.marks] == ["no_neighbours"]

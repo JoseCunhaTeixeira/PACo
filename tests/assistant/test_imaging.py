@@ -5,31 +5,31 @@ ridge asks it."""
 from pathlib import Path
 
 import pytest
-from assistant_lines import WORKERS, Lines
+from assistant_profiles import WORKERS, Profiles
 from sigpipe.algorithms.acquisition.windowing import build_windows
-from sigpipe.applications.line.folder import IMAGE_FILE, RECORDS_FOLDER, load_image
-from sigpipe.applications.line.processing import ProcessingMode
-from sigpipe.applications.line.runner import preprocess_records
+from sigpipe.applications.profile.folder import IMAGE_FILE, RECORDS_FOLDER, load_image
+from sigpipe.applications.profile.processing import ProcessingMode
+from sigpipe.applications.profile.runner import preprocess_records
 from sigpipe.objects.measures.report import ImageReport, report_path
 from sigpipe.pipelines.steps.dispersion import DispersionPhaseShift
 
 from paco.assistant.imaging import image_windows
-from paco.assistant.line import grid_asked
+from paco.assistant.profile import grid_asked
 from paco.assistant.settings import applied
 from paco.presets import preset
 
 
-def test_windows_are_imaged_afresh_into_their_folder(lines: Lines, tmp_path: Path) -> None:
-    _, profile, profile_folder = lines["active"]
+def test_windows_are_imaged_afresh_into_their_folder(profiles: Profiles, tmp_path: Path) -> None:
+    _, profile, profile_folder = profiles["active"]
     processing = applied(preset(ProcessingMode.ACTIVE), {"windowing.receiver_count": 9})
-    line_folder = tmp_path / "line"
-    records = preprocess_records(processing, profile, profile_folder, line_folder, WORKERS)
+    run_folder = tmp_path / "run"
+    records = preprocess_records(processing, profile, profile_folder, run_folder, WORKERS)
     windows = build_windows(profile, processing.windowing)[:3]
     folder = tmp_path / "images"
     (folder / "stale").mkdir(parents=True)
 
     imaged, outcomes = image_windows(
-        processing, profile, windows, records, line_folder / RECORDS_FOLDER, folder, WORKERS
+        processing, profile, windows, records, run_folder / RECORDS_FOLDER, folder, WORKERS
     )
 
     assert not (folder / "stale").exists()

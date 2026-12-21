@@ -1,4 +1,4 @@
-"""A window's dispersion image at given settings, made in memory from a line's records: the phase
+"""A window's dispersion image at given settings, made in memory from a profile's records: the phase
 shift (sigpipe.algorithms.dispersion.imaging.phase_shift) of each shot over the window's traces
 off the source, the shots' images stacked as PAC stacks an active window's (linearly) or by their
 square root (the yardstick's other stacking); a passive window's from its virtual shot, the
@@ -15,7 +15,7 @@ from typing import Literal
 import numpy as np
 from sigpipe.algorithms.dispersion.imaging.phase_shift import phase_shift
 from sigpipe.algorithms.records.processing.stacking.phase_weighted import phase_weighted_stack
-from sigpipe.applications.line.processing import ProcessingMode
+from sigpipe.applications.profile.processing import ProcessingMode
 from sigpipe.objects.acquisition.window import Window
 from sigpipe.objects.dispersion.dispersion import DispersionImage
 from sigpipe.objects.model import Array, Float32Array, Model

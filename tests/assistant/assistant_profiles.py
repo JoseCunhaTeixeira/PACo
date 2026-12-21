@@ -1,13 +1,13 @@
-"""What the assistant's tests share (conftest's `lines` reads the stored lines' copies,
-`made_lines`): the lines' type, their receivers' count, the cores a run takes, the inversions'
-sampling, the window length the computed line keeps, and a model's report edited to hold what
-the checks find (passing, then with_bounds), and the preset's segment selection set
+"""What the assistant's tests share (conftest's `profiles` reads the stored profiles' copies,
+`modeled_profiles`): the profiles' type, their receivers' count, the cores a run takes, the
+inversions' sampling, the window length the computed profile keeps, and a model's report edited to
+hold what the checks find (passing, then with_bounds), and the preset's segment selection set
 (selection_at)."""
 
 from pathlib import Path
 
 import pytest
-from sigpipe.applications.line.processing import LineProcessing, ProcessingMode
+from sigpipe.applications.profile.processing import ProcessingMode, ProfileProcessing
 from sigpipe.objects.acquisition.profile import Profile
 from sigpipe.objects.inversion.inversion import Sampling
 from sigpipe.objects.measures.report import BoundFraction, ModelReport
@@ -15,24 +15,24 @@ from sigpipe.pipelines.steps.records import SelectionFK
 
 from paco.assistant import settings
 from paco.presets import preset
-from paco.synthetic.truth import LineTruth
+from paco.synthetic.truth import ProfileTruth
 
-# Each line's truth, its profile and its folder, by name.
-Lines = dict[str, tuple[LineTruth, Profile, Path]]
-# The receivers' count of the stored lines, the cores the tests' runs take.
+# Each profile's truth, its Profile as sigpipe reads it and its folder, by name.
+Profiles = dict[str, tuple[ProfileTruth, Profile, Path]]
+# The receivers' count of the stored profiles, the cores the tests' runs take.
 RECEIVER_COUNT, WORKERS = 24, 2
 # The inversions in the tests: chains this short never converge; the iterations given, so none is
 # inverted again for it.
 SHORT_SAMPLING = Sampling(iteration_count=1_500, chain_count=2)
-# The window length kept on the computed line (conftest's `computed`), its row's label.
+# The window length kept on the computed profile (conftest's `computed`), its row's label.
 KEPT_LENGTH = "9 receivers"
 
 
 def selection_at(monkeypatch: pytest.MonkeyPatch, threshold: float) -> None:
     """The preset's segment selection at `threshold` where with_settings reads it: a threshold
-    kept beside Off is refused ("SelectionFK: the line's processing has no such step")."""
+    kept beside Off is refused ("SelectionFK: the profile's processing has no such step")."""
 
-    def preset_at(mode: ProcessingMode) -> LineProcessing:
+    def preset_at(mode: ProcessingMode) -> ProfileProcessing:
         processing = preset(mode)
         steps = tuple(
             step.replace(threshold=threshold) if isinstance(step, SelectionFK) else step

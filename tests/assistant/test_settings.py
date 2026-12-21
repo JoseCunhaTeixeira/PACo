@@ -1,15 +1,15 @@
-"""The settings of a line's processing (paco.assistant.settings): applied to the mode's preset for
-the whole line, a step PAC's pages add where they add it, each value checked by sigpipe, every
-problem said on a line of its own; the schema saying where what is not given is set."""
+"""The settings of a profile's processing (paco.assistant.settings): applied to the mode's preset
+for the whole profile, a step PAC's pages add where they add it, each value checked by sigpipe,
+every problem said on a line of its own; the schema saying where what is not given is set."""
 
 from pathlib import Path
 
 import pytest
-from sigpipe.applications.line.processing import ProcessingMode
+from sigpipe.applications.profile.processing import ProcessingMode
 from sigpipe.pipelines.steps.dispersion import DispersionPhaseShift
 from sigpipe.pipelines.steps.records import FilterIIR, Mute, Shift
 
-from paco.assistant.line import MAX_FREQUENCY_SETTING, MIN_FREQUENCY_SETTING, cap_band
+from paco.assistant.profile import MAX_FREQUENCY_SETTING, MIN_FREQUENCY_SETTING, cap_band
 from paco.assistant.settings import (
     CHOSEN_AT,
     FIXED,
@@ -22,7 +22,7 @@ from paco.presets import preset
 from paco.settings import get_settings
 
 
-def test_settings_apply_to_the_preset_for_the_whole_line() -> None:
+def test_settings_apply_to_the_preset_for_the_whole_profile() -> None:
     chosen = with_settings(
         ProcessingMode.ACTIVE,
         {
@@ -64,14 +64,14 @@ def test_the_images_start_from_the_choices_band_and_velocities_never_given(
     assert imaging is not None
     assert (imaging.min_frequency_hz, imaging.max_frequency_hz) == (5.0, 40.0)
     assert (imaging.min_velocity_m_per_s, imaging.max_velocity_m_per_s) == (50.0, 2_000.0)
-    # The line's start, not the user's: none given, the usual rule still cuts the band to the
+    # The profile's start, not the user's: none given, the usual rule still cuts the band to the
     # records' usable band.
     assert chosen.given == {}
     assert cap_band(imaging, [(10.0, 30.0)], 500.0)[0] == {
         MAX_FREQUENCY_SETTING: 30.0,
         MIN_FREQUENCY_SETTING: 10.0,
     }
-    # What the chat's model is told the line starts from.
+    # What the chat's model is told the profile starts from.
     assert settings_schema(ProcessingMode.ACTIVE)[MAX_FREQUENCY_SETTING]["preset"] == 40.0
     # A value given in the chat stands over the choices'.
     given = with_settings(ProcessingMode.ACTIVE, {MAX_FREQUENCY_SETTING: 60})
@@ -103,7 +103,7 @@ def test_a_shift_a_mute_and_a_filter_go_where_pacs_pages_put_them() -> None:
     assert with_settings(ProcessingMode.ACTIVE, {}).processing == preset(ProcessingMode.ACTIVE)
 
 
-def test_changes_apply_to_a_lines_processing_as_flat_settings() -> None:
+def test_changes_apply_to_a_profiles_processing_as_flat_settings() -> None:
     processing = preset(ProcessingMode.ACTIVE)
     changed = applied(
         processing,
@@ -118,7 +118,7 @@ def test_changes_apply_to_a_lines_processing_as_flat_settings() -> None:
     assert changed.windowing.receiver_count == 17
     imaging = changed.windows.first(DispersionPhaseShift)
     assert imaging is not None and imaging.max_velocity_m_per_s == pytest.approx(900)
-    # The steps the line holds none of where PAC's pages put them: the shift first, the mute
+    # The steps the profile holds none of where PAC's pages put them: the shift first, the mute
     # just before the first Save.
     kinds = [type(step).__name__ for step in changed.records.steps]
     assert kinds[0] == "Shift" and kinds[kinds.index("Save") - 1] == "Mute"
@@ -156,7 +156,7 @@ def test_every_setting_refused_is_said_on_a_line_of_its_own() -> None:
     ]
 
 
-def test_a_passive_line_takes_no_shift_nor_mute() -> None:
+def test_a_passive_profile_takes_no_shift_nor_mute() -> None:
     with pytest.raises(ValueError, match="passive processing has no Shift step"):
         with_settings(ProcessingMode.PASSIVE, {"Shift.trigger_time_s": 0})
 
@@ -176,16 +176,16 @@ def test_the_schema_says_where_each_setting_not_given_is_set() -> None:
     # No name of CHOSEN_AT a setting no mode takes.
     assert set(CHOSEN_AT) <= named
     assert not FIXED & named  # the waves the assistant picks are not the user's
-    # Every processing setting set, the line's: one set for every record and window; the
+    # Every processing setting set, the profile's: one set for every record and window; the
     # inversion's, each window's.
     mute = schemas[ProcessingMode.ACTIVE]["Mute.max_velocity_m_per_s"]
-    assert mute["chosen"] == "line" and mute["preset"] is None
+    assert mute["chosen"] == "profile" and mute["preset"] is None
     assert mute["description"] == "m/s; None: none"
     grid = schemas[ProcessingMode.ACTIVE]["DispersionPhaseShift.max_velocity_m_per_s"]
-    assert grid["chosen"] == "line"
+    assert grid["chosen"] == "profile"
     assert {
         CHOSEN_AT[name] for name in CHOSEN_AT if not name.startswith(("prior.", "sampling."))
-    } == {"line"}
+    } == {"profile"}
     assert schemas[ProcessingMode.ACTIVE]["prior.max_depth_m"]["chosen"] == "window"
     # A setting left as the preset has it: no `chosen`.
     for name in ("windowing.receiver_step", "DispersionPhaseShift.velocity_count"):
@@ -220,7 +220,7 @@ def test_a_window_in_both_or_not_in_a_number_is_refused() -> None:
 def test_the_settings_offer_the_window_in_metres() -> None:
     entry = settings_schema(ProcessingMode.ACTIVE)["windowing.length_m"]
 
-    assert (entry["type"], entry["preset"], entry["chosen"]) == ("number", None, "line")
+    assert (entry["type"], entry["preset"], entry["chosen"]) == ("number", None, "profile")
 
 
 def test_a_step_s_kind_is_set_by_the_step_s_name_in_the_place_of_the_preset_s() -> None:
@@ -262,6 +262,6 @@ def test_the_schema_says_each_step_s_kinds() -> None:
     whitening = settings_schema(ProcessingMode.PASSIVE)["whitening"]
 
     assert whitening["enum"] == ["WhitenOnebit", "WhitenOnebitApodized", None]
-    assert whitening["preset"] == "WhitenOnebit" and whitening["chosen"] == "line"
+    assert whitening["preset"] == "WhitenOnebit" and whitening["chosen"] == "profile"
     assert "whitening" not in settings_schema(ProcessingMode.ACTIVE)
     assert settings_schema(ProcessingMode.ACTIVE)["image_stacking"]["preset"] == "StackImagesLinear"

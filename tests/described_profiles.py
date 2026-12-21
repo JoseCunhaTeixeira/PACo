@@ -1,9 +1,10 @@
-"""A line's description on a given ground, for the tests that read its truth and model nothing."""
+"""A profile's description on a given ground, for the tests that read its truth and model
+nothing."""
 
-from sigpipe.applications.line.modeling import (
+from sigpipe.applications.profile.modeling import (
     ChangingGround,
     ColumnGround,
-    LineDescription,
+    ProfileDescription,
     Receivers,
     Recording,
     Shots,
@@ -15,10 +16,10 @@ from sigpipe.objects.forward.wavelet import BandWavelet
 
 def described(
     ground: ColumnGround | ChangingGround, quality_factor: float | None = 30.0
-) -> LineDescription:
-    """A line of 24 receivers 2 m apart (from 0 to 46 m) on `ground`, its Q `quality_factor`
+) -> ProfileDescription:
+    """A profile of 24 receivers 2 m apart (from 0 to 46 m) on `ground`, its Q `quality_factor`
     (None: elastic)."""
-    return LineDescription(
+    return ProfileDescription(
         ground=ground,
         quality_factor=quality_factor,
         receivers=Receivers(count=24, spacing_m=2.0),

@@ -1,6 +1,6 @@
 """The scripts, loaded as modules: the check for changes that must not change results
-(same_outputs.py) and the synthetic sheets' account of a line (synthetic_sheet.py). (The check that
-old runs still load, scripts/load_runs.py, is PAC's: it loads their history too.)"""
+(same_outputs.py) and the synthetic sheets' account of a profile (synthetic_sheet.py). (The check
+that old runs still load, scripts/load_runs.py, is PAC's: it loads their history too.)"""
 
 import importlib.util
 import json
@@ -34,7 +34,7 @@ def test_same_outputs_ignores_times_run_ids_and_roots(tmp_path: Path) -> None:
         ("a", "20261204-004624-2666", "2026-12-04T00:51:50.24Z", 1.0),
         ("b", "20261205-101010-abcd", "2026-12-05T10:10:10Z", 2.5),
     ):
-        folder = tmp_path / side / "line" / run
+        folder = tmp_path / side / "profile" / run
         folder.mkdir(parents=True)
         (folder / "run.json").write_text(
             json.dumps(
@@ -51,7 +51,7 @@ def test_same_outputs_ignores_times_run_ids_and_roots(tmp_path: Path) -> None:
 
 
 def test_same_outputs_ignores_the_times_of_the_files_a_product_is_made_of(tmp_path: Path) -> None:
-    # A line's product, made again: the same window files, written at other times.
+    # A profile's product, made again: the same window files, written at other times.
     for side, written in (("a", 1_765_000_000_000_000_000), ("b", 1_765_000_123_000_000_000)):
         (tmp_path / side).mkdir()
         with h5py.File(tmp_path / side / "PseudoSections_0000.hdf5", "w") as file:
@@ -120,7 +120,7 @@ def test_same_outputs_compares_numbers_within_rtol(tmp_path: Path) -> None:
     assert differences(tmp_path / "a", tmp_path / "b", rtol=1e-7) == changed
 
 
-def test_a_sheet_reads_a_lines_trigger_errors_through_float_noise() -> None:
+def test_a_sheet_reads_a_profiles_trigger_errors_through_float_noise() -> None:
     sheet = _script("synthetic_sheet")
     spec = library()[0]
 
@@ -134,12 +134,14 @@ def test_a_sheet_reads_a_lines_trigger_errors_through_float_noise() -> None:
     assert said(0.0, 0.0) == "none"
 
 
-def test_the_sheets_of_made_lines_are_drawn_for_each_library_line_alone(tmp_path: Path) -> None:
+def test_the_sheets_of_modeled_profiles_are_drawn_for_each_library_profile_alone(
+    tmp_path: Path,
+) -> None:
     sheet = _script("synthetic_sheet")
     for name in ("library_021", "library_021_clean", "library_003", "drawn_022", "library_x"):
         (tmp_path / name / "records").mkdir(parents=True)
-    (tmp_path / "library_007").mkdir()  # no records: not a made line
-    assert sheet.made_lines(tmp_path) == [
+    (tmp_path / "library_007").mkdir()  # no records: not a modeled profile
+    assert sheet.modeled_profiles(tmp_path) == [
         (3, tmp_path / "library_003" / "records"),
         (21, tmp_path / "library_021" / "records"),
     ]

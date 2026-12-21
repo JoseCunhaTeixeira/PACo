@@ -41,7 +41,7 @@ class Settings(BaseSettings):
 
     # PAC's folders, laid out as PAC lays them (PAC sets them to its own): the field profiles, a
     # folder each, which PACo only reads; the Modeling app's drawings, each holding the records
-    # made from it in its records folder (a synthetic profile); the runs (<profile>/<run_id>);
+    # modeled from it in its records folder (a synthetic profile); the runs (<profile>/<run_id>);
     # the Silex models a site imported, a folder each, beside those sigpipe bundles. /data in
     # PACo's image.
     records_dir: Path = Path("/data/records")

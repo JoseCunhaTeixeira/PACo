@@ -9,11 +9,11 @@ inversion) is kept, a smooth or wide ridge reads as clean as a sharp one, and no
 sharpness, depth or a setting. Only what the window resolves is read: wavelengths from twice its
 receiver spacing (shorter ones alias) to its span (longer ones it does not resolve), and only peaks
 on a ridge (a lone peak above the floor is noise); the band is where the image holds a ridge, up to
-where mode 0 would alias. The line's window length is the one whose images read clean at the most
+where mode 0 would alias. The profile's window length is the one whose images read clean at the most
 xmids, an image clean where it also reads most of what the other lengths read there, the most
 consistent between neighbouring xmids on a tie, then the shorter. The yardstick's reading against
 the truth (paco.synthetic.scoring.ridge_error) shares nothing with this one. The fractions below are
-set once, for every line: none is fitted to a line or to the truth."""
+set once, for every profile: none is fitted to a profile or to the truth."""
 
 import math
 from collections.abc import Collection, Mapping, Sequence
@@ -216,8 +216,8 @@ def _inconsistency(readings: Sequence[RidgeReading]) -> float:
 
 def _compared_frequencies(readings: Collection[RidgeReading]) -> np.ndarray:
     """The frequencies (Hz) `readings` are compared at: from the lowest any of them has to the
-    highest, at the finest step any has (a passive line's lengths each have their own step, their
-    segments' durations; an active line's share one)."""
+    highest, at the finest step any has (a passive profile's lengths each have their own step, their
+    segments' durations; an active profile's share one)."""
     steps_hz = [
         float(np.median(np.diff(reading.frequencies_hz)))
         for reading in readings
@@ -244,10 +244,10 @@ def _read_at(frequencies_hz: np.ndarray, reading: RidgeReading) -> np.ndarray:
     return inside & np.isfinite(reading.velocities_m_per_s[nearest])
 
 
-def line_verdicts(readings: Mapping[int, Sequence[RidgeReading]]) -> dict[int, list[bool]]:
-    """Each length's verdict at each xmid (`readings`, each length's by xmid along the line, the
+def profile_verdicts(readings: Mapping[int, Sequence[RidgeReading]]) -> dict[int, list[bool]]:
+    """Each length's verdict at each xmid (`readings`, each length's by xmid along the profile, the
     same xmids; a length counted in receivers): clean where its image reads clean and reads
-    CLEAN_COVER at least of the frequencies any length reads there, the band the line's images
+    CLEAN_COVER at least of the frequencies any length reads there, the band the profile's images
     show mode 0 in at that xmid (a window too short for mode 0's longest wavelengths there is not
     clean beside a longer one), compared in hertz (_compared_frequencies)."""
     xmid_counts = {len(found) for found in readings.values()}
@@ -272,13 +272,13 @@ def line_verdicts(readings: Mapping[int, Sequence[RidgeReading]]) -> dict[int, l
     return verdicts
 
 
-def choose_line_length(readings: Mapping[int, Sequence[RidgeReading]]) -> int:
-    """The line's window length (receivers) among `readings` (each length's readings, by xmid
-    along the line, the same xmids): the one clean at the most xmids (line_verdicts); on a tie,
-    the one whose ridges change least between neighbouring xmids; then the shorter."""
+def choose_profile_length(readings: Mapping[int, Sequence[RidgeReading]]) -> int:
+    """The profile's window length (receivers) among `readings` (each length's readings, by xmid
+    along the profile, the same xmids): the one clean at the most xmids (profile_verdicts); on a
+    tie, the one whose ridges change least between neighbouring xmids; then the shorter."""
     if not readings:
         raise ValueError("a window length is chosen among at least one length")
-    verdicts = line_verdicts(readings)
+    verdicts = profile_verdicts(readings)
     return min(
         readings,
         key=lambda window_receiver_count: (
@@ -303,7 +303,7 @@ def farthest_shot(
     measured: Sequence[tuple[np.ndarray, np.ndarray]], threshold_db: float, bin_m: float
 ) -> float | None:
     """A window's farthest shot (m from its middle): how far from the shots its own traces still
-    carry the wave, the line's reach rule (sigpipe's snr_reach: `measured`, each of its records'
+    carry the wave, the profile's reach rule (sigpipe's snr_reach: `measured`, each of its records'
     offsets and SNRs, binned every `bin_m` m, where their median falls under `threshold_db`) on the
     window's traces alone; None where it never falls under."""
     return snr_reach(measured, threshold_db, bin_m)

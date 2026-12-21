@@ -1,18 +1,18 @@
 """The records' cleaning, before any image: G1's rule, the signal check of each preprocessed
 record (its dead, clipped and NaN traces; its usable band, and the SNR and the lateral coherence
-in it, from a surface-wave window against a noise window; its trigger), then over the line (the
+in it, from a surface-wave window against a noise window; its trigger), then over the profile (the
 receivers off the amplitude decay in most records left out of every window, those off their
 neighbours' spectra flagged). A record under its limits is left out, a trace with no signal too:
 data cleaning, like the trigger, not a choice; on a passive record, only the checks that need no
 shot. The measures are sigpipe's (the report each record's run saves, PAC's alike); G1 judges
-them, in one language: a result per unit (a record, the line), its measures, the flags raised and
+them, in one language: a result per unit (a record, the profile), its measures, the flags raised and
 what each asks (traces or a record left out, a setting changed, a note kept).
 
 A record under its limits is left out at once: its SNR and coherence are measured in its usable
 band, which a filter cannot change (nor can a filter change the dispersion image: the phase shift
 divides each trace's spectrum by its own amplitude), its noise before its muting, which a mute
 cannot. A trace off the decay with offset in one record is reported, not left out: G1 over the
-line (judge_receivers) leaves out the receivers off it in most of the records that reach them, a
+profile (judge_receivers) leaves out the receivers off it in most of the records that reach them, a
 bad geophone."""
 
 import math
@@ -26,17 +26,17 @@ import numpy as np
 from pydantic import Field
 from sigpipe.algorithms.measures.signal import decay_outliers, measure_signal, spectral_outliers
 from sigpipe.algorithms.measures.traces import dead_clipped_nan
-from sigpipe.applications.line.folder import RECORDS_FOLDER, STREAM_FILE
-from sigpipe.applications.line.manifest import RecordOutcome
-from sigpipe.applications.line.measuring import (
+from sigpipe.applications.profile.folder import RECORDS_FOLDER, STREAM_FILE
+from sigpipe.applications.profile.manifest import RecordOutcome
+from sigpipe.applications.profile.measuring import (
     image_band,
     measured_reach_m,
     record_before_muting,
     record_reports,
     shot_context,
 )
-from sigpipe.applications.line.processing import LineProcessing
-from sigpipe.applications.line.runner import preprocess_records
+from sigpipe.applications.profile.processing import ProfileProcessing
+from sigpipe.applications.profile.runner import preprocess_records
 from sigpipe.objects.acquisition.acquisition import known_acquisition
 from sigpipe.objects.acquisition.profile import Profile, ProfileKind
 from sigpipe.objects.acquisition.window import Exclusions
@@ -47,8 +47,8 @@ from sigpipe.objects.model import Model
 from sigpipe.objects.records.stream import Stream
 
 GATE = "G1"
-# The unit of a result on the whole line.
-LINE = "line"
+# The unit of a result on the whole profile.
+PROFILE = "profile"
 type Verdict = Literal["pass", "retry", "reject"]
 
 
@@ -60,7 +60,7 @@ class Override(Model):
 
 
 class ExcludeTraces(Model):
-    """Leave traces out of the windows: a record's, or every record's (`record` LINE)."""
+    """Leave traces out of the windows: a record's, or every record's (`record` PROFILE)."""
 
     kind: Literal["exclude_traces"] = "exclude_traces"
     record: str  # the record's file name
@@ -104,10 +104,10 @@ class Kept(Model):
 
 
 class GateResult(Model):
-    """G1's verdict on one unit: a record, or the line."""
+    """G1's verdict on one unit: a record, or the profile."""
 
     gate: str  # G1
-    unit: str  # the record's file name, or LINE
+    unit: str  # the record's file name, or PROFILE
     verdict: Verdict
     measures: tuple[Measure, ...] = ()
     flags: tuple[Flag, ...] = ()
@@ -116,14 +116,14 @@ class GateResult(Model):
 
 class SignalThresholds(SignalLimits):
     """G1's limits: sigpipe's SignalLimits (how a signal is measured, the same for PAC), and G1's
-    own over the line."""
+    own over the profile."""
 
-    spectra_line_fraction: float = Field(
+    spectra_profile_fraction: float = Field(
         default=0.5,
         gt=0,
         le=1,
         description="Fraction of the records reaching it in which a receiver is off its "
-        "neighbours' spectra, for the line to flag it",
+        "neighbours' spectra, for the profile to flag it",
     )
     rms_outlier_fraction: float = Field(
         default=0.5,
@@ -289,13 +289,13 @@ def judge_spectra(
     positions_m: Sequence[float],
     thresholds: SignalThresholds,
 ) -> tuple[Measure, Flag | None]:
-    """G1 over the line: the receivers off their neighbours' spectra (`off`: in how many records)
-    in at least `spectra_line_fraction` of the records judging them (`reached`). Flagged, kept:
-    the line's processing unchanged."""
+    """G1 over the profile: the receivers off their neighbours' spectra (`off`: in how many records)
+    in at least `spectra_profile_fraction` of the records judging them (`reached`). Flagged, kept:
+    the profile's processing unchanged."""
     bad = [
         receiver
         for receiver, count in sorted(reached.items())
-        if count and off.get(receiver, 0) >= math.ceil(thresholds.spectra_line_fraction * count)
+        if count and off.get(receiver, 0) >= math.ceil(thresholds.spectra_profile_fraction * count)
     ]
     measure = Measure(
         name="spectral_receivers",
@@ -305,9 +305,9 @@ def judge_spectra(
         bound="max",
         passed=not bad,
         unit="",
-        of="line",
-        over=f"the line's {len(reached)} receivers: off their neighbours' spectra in "
-        f"{thresholds.spectra_line_fraction:.0%} of the records reaching them",
+        of="profile",
+        over=f"the profile's {len(reached)} receivers: off their neighbours' spectra in "
+        f"{thresholds.spectra_profile_fraction:.0%} of the records reaching them",
     )
     if not bad:
         return measure, None
@@ -327,7 +327,7 @@ def judge_receivers(
     positions_m: Sequence[float],
     thresholds: SignalThresholds,
 ) -> GateResult:
-    """G1 over the line: the receivers off the decay with offset (`off`: in how many records) in
+    """G1 over the profile: the receivers off the decay with offset (`off`: in how many records) in
     at least `rms_outlier_fraction` of the records that reach them (`reached`), and in
     `rms_outlier_min_record_count` at least, left out of every window: a noisy or badly coupled
     geophone. `positions_m`: each receiver's x."""
@@ -345,8 +345,8 @@ def judge_receivers(
         bound="max",
         passed=not bad,
         unit="",
-        of="line",
-        over=f"the line's {len(reached)} receivers: off the amplitude decay in "
+        of="profile",
+        over=f"the profile's {len(reached)} receivers: off the amplitude decay in "
         f"{thresholds.rms_outlier_fraction:.0%} of the records reaching them, "
         f"{thresholds.rms_outlier_min_record_count} at least",
     )
@@ -363,12 +363,14 @@ def judge_receivers(
                     else "noisy or badly coupled geophones"
                 )
                 + ", left out of every window.",
-                action=ExcludeTraces(record=LINE, traces=tuple(bad)),
+                action=ExcludeTraces(record=PROFILE, traces=tuple(bad)),
                 fixable=False,
             )
         )
-    # The receivers left out, the line's records stand.
-    return GateResult(gate=GATE, unit=LINE, verdict="pass", measures=(measure,), flags=tuple(flags))
+    # The receivers left out, the profile's records stand.
+    return GateResult(
+        gate=GATE, unit=PROFILE, verdict="pass", measures=(measure,), flags=tuple(flags)
+    )
 
 
 def _traces_at(stream: Stream, traces: Sequence[int]) -> str:
@@ -388,7 +390,7 @@ def _receivers(
     positions_m: Sequence[float],
     has: bool = True,
 ) -> tuple[str, str]:
-    """The receivers a line check found, each in how many of the records reaching it: "The
+    """The receivers a profile check found, each in how many of the records reaching it: "The
     receiver at 12 m (in 3 of the 5 records reaching it) has"; and their pronoun. `has`: the
     sentence goes on with what they have, else with what they are."""
     each = [
@@ -427,13 +429,13 @@ def _result(
     )
 
 
-# G1's limits, the same for every line.
+# G1's limits, the same for every profile.
 SIGNAL = SignalThresholds()
 
 
 class Settled(Model):
-    """The line's records once G1 settled them: what the windows leave out (`exclusions`), G1's
-    latest result on each record it judged and on the line (`results`: by file name, LINE's
+    """The profile's records once G1 settled them: what the windows leave out (`exclusions`), G1's
+    latest result on each record it judged and on the profile (`results`: by file name, PROFILE's
     last), the traces its judgements of each record left out (`traces_by_flag`: by file name, by
     the flag that left them out, which a record judged again without them raises no more), and
     the usable band of each record it kept (`usable_bands_hz`, by file name: None where it has
@@ -446,19 +448,19 @@ class Settled(Model):
 
 
 def kept_results(settled: Settled) -> dict[str, GateResult]:
-    """G1's latest result on each record it kept, by file name: the line's own (LINE) and those
-    of the records it left out not among them."""
+    """G1's latest result on each record it kept, by file name: the profile's own (PROFILE) and
+    those of the records it left out not among them."""
     return {
         name: result
         for name, result in settled.results.items()
-        if name != LINE and name not in settled.exclusions.records
+        if name != PROFILE and name not in settled.exclusions.records
     }
 
 
 class Cleaned(Model):
-    """A line's records as preprocessed (`records`, their outcomes) and cleaned by G1
-    (`settled`), measured within the line's reach (`reach_m`: None where none was measured, a
-    passive line's)."""
+    """A profile's records as preprocessed (`records`, their outcomes) and cleaned by G1
+    (`settled`), measured within the profile's reach (`reach_m`: None where none was measured, a
+    passive profile's)."""
 
     records: tuple[RecordOutcome, ...]
     settled: Settled
@@ -466,10 +468,10 @@ class Cleaned(Model):
 
 
 class LeftOut(Model):
-    """What a line's records' cleaning leaves out of its windows, by the name of the flag that left
-    it out (why): records (`records`, by file name: why; those that failed to read not among
+    """What a profile's records' cleaning leaves out of its windows, by the name of the flag that
+    left it out (why): records (`records`, by file name: why; those that failed to read not among
     them), traces (`traces`, by file name: how many, by why) and the receivers left out of every
-    record (`receivers_m`, their positions along the line, m)."""
+    record (`receivers_m`, their positions along the profile, m)."""
 
     records: dict[str, str] = Field(default_factory=dict)
     traces: dict[str, dict[str, int]] = Field(default_factory=dict)
@@ -496,7 +498,7 @@ def left_out_of(cleaned: Cleaned, profile: Profile) -> LeftOut:
     receivers = sorted(
         {
             receiver
-            for flag in results[LINE].flags
+            for flag in results[PROFILE].flags
             if isinstance(flag.action, ExcludeTraces)
             for receiver in flag.action.traces
         }
@@ -510,7 +512,7 @@ def left_out_of(cleaned: Cleaned, profile: Profile) -> LeftOut:
 
 
 def clean_records(
-    processing: LineProcessing,
+    processing: ProfileProcessing,
     profile: Profile,
     profile_folder: Path,
     folder: Path,
@@ -521,8 +523,8 @@ def clean_records(
 ) -> Cleaned:
     """`profile`'s records (their files in `profile_folder`) preprocessed with `processing` into
     `folder` (<folder>/records/, in place of any before) and cleaned by G1 (settle_records): the
-    failed ones left out with what G1 leaves out. Measured within the line's `reach_m`, as the
-    records were first measured (None: as sigpipe measured them now, the line's reach)."""
+    failed ones left out with what G1 leaves out. Measured within the profile's `reach_m`, as the
+    records were first measured (None: as sigpipe measured them now, the profile's reach)."""
     shutil.rmtree(folder / RECORDS_FOLDER, ignore_errors=True)
     records = preprocess_records(processing, profile, profile_folder, folder, workers, stop=stop)
     failed = Exclusions(
@@ -537,7 +539,7 @@ def clean_records(
 
 def settle_records(
     run_folder: Path,
-    processing: LineProcessing,
+    processing: ProfileProcessing,
     profile: Profile,
     records: Sequence[RecordOutcome],
     *,
@@ -547,9 +549,9 @@ def settle_records(
     """G1 on every record of `records` that run `run_folder` processed with `processing`, the
     traces and records it leaves out added to `exclusions` (those the run leaves out already: its
     failed records) until it leaves out nothing more, each record judged again without its traces
-    left out (measured again so, within the line's `reach_m`, as sigpipe measured it first). Then
-    G1 over the line on the records it kept: on an active line, the receivers off the amplitude
-    decay in most of them left out of every record, and on every line, those off their
+    left out (measured again so, within the profile's `reach_m`, as sigpipe measured it first). Then
+    G1 over the profile on the records it kept: on an active profile, the receivers off the
+    amplitude decay in most of them left out of every record, and on every profile, those off their
     neighbours' spectra flagged."""
     active = profile.kind == ProfileKind.ACTIVE
     by_name = {record.name: record for record in profile.records}
@@ -611,37 +613,37 @@ def settle_records(
         if left_out == before:
             break
     kept = {name: streams[name] for name in results if name not in left_out.records}
-    line = _line(kept, left_out, profile, reach_m, active)
-    for flag in line.flags if active else ():
+    over_profile = _over_profile(kept, left_out, profile, reach_m, active)
+    for flag in over_profile.flags if active else ():
         if isinstance(flag.action, ExcludeTraces):
             for name in kept:
                 left_out = left_out.with_traces(name, flag.action.traces)
     return Settled(
         exclusions=left_out,
-        results={**results, LINE: line},
+        results={**results, PROFILE: over_profile},
         traces_by_flag=traces_by_flag,
         usable_bands_hz={name: results[name].kept.band_hz for name in kept},
     )
 
 
 def _within(measured_m: float | None, reach_m: float | None) -> bool:
-    """Whether a record's report was measured within the line's `reach_m`: a record processed
+    """Whether a record's report was measured within the profile's `reach_m`: a record processed
     again with a mute was measured within the reach of those processed with it."""
     if measured_m is None or reach_m is None:
         return measured_m is reach_m
     return abs(measured_m - reach_m) <= POSITION_MARGIN_M
 
 
-def _line(
+def _over_profile(
     streams: Mapping[str, Stream],
     exclusions: Exclusions,
     profile: Profile,
     reach_m: float | None,
     active: bool,
 ) -> GateResult:
-    """G1 over the line, on the records it kept (`streams`, by file name): on an active line, the
-    receivers off the amplitude decay in most of them (judge_receivers); on every line, those off
-    their neighbours' spectra (judge_spectra), flagged."""
+    """G1 over the profile, on the records it kept (`streams`, by file name): on an active profile,
+    the receivers off the amplitude decay in most of them (judge_receivers); on every profile, those
+    off their neighbours' spectra (judge_spectra), flagged."""
     positions_m = [receiver.x_m for receiver in profile.receivers]
     decay_off: dict[int, int] = {}
     decay_reached: dict[int, int] = {}
@@ -662,6 +664,8 @@ def _line(
     measure, flag = judge_spectra(spectra_off, spectra_reached, positions_m, SIGNAL)
     spectra = () if flag is None else (flag,)
     if not active:
-        return GateResult(gate=GATE, unit=LINE, verdict="pass", measures=(measure,), flags=spectra)
+        return GateResult(
+            gate=GATE, unit=PROFILE, verdict="pass", measures=(measure,), flags=spectra
+        )
     result = judge_receivers(decay_off, decay_reached, positions_m, SIGNAL)
     return result.replace(measures=(*result.measures, measure), flags=(*result.flags, *spectra))

@@ -1,4 +1,4 @@
-"""A set's rows imaged at the same places along the line (paco.assistant.sets): plain pictures of
+"""A set's rows imaged at the same places along the profile (paco.assistant.sets): plain pictures of
 the images with their extents, a row's window that does not fit a place left empty, nothing made
 twice (the records of each records' processing, the pictures)."""
 
@@ -8,14 +8,14 @@ from pathlib import Path
 
 import numpy as np
 import pytest
-from assistant_lines import WORKERS, Lines, selection_at
+from assistant_profiles import WORKERS, Profiles, selection_at
 from matplotlib.image import imread
-from sigpipe.applications.line.processing import LineProcessing, ProcessingMode
+from sigpipe.applications.profile.processing import ProcessingMode, ProfileProcessing
 from sigpipe.io.profile_folder import read_profile
 from sigpipe.objects.acquisition.profile import Profile
 from sigpipe.objects.dispersion.dispersion import DispersionImage
 
-from paco.assistant.line import MAX_VELOCITY_SETTING
+from paco.assistant.profile import MAX_VELOCITY_SETTING
 from paco.assistant.sets import (
     MAX_PICTURE_PX,
     NO_SEGMENT_SAID,
@@ -28,7 +28,7 @@ from paco.assistant.sets import (
     places,
 )
 from paco.assistant.settings import with_settings
-from paco.assistant.steps import SELECTION_THRESHOLD_SETTING, Row, StepName, line_facts, rows
+from paco.assistant.steps import SELECTION_THRESHOLD_SETTING, Row, StepName, profile_facts, rows
 
 # How far two positions may differ and be the same, m; two thresholds.
 MARGIN_M = 1e-6
@@ -37,14 +37,14 @@ THRESHOLD_MARGIN = 1e-9
 
 def _processing_of(
     mode: ProcessingMode, kept: Mapping[str, object]
-) -> Callable[[Row], LineProcessing]:
+) -> Callable[[Row], ProfileProcessing]:
     """A row's processing: the mode's preset with the settings `kept` and the row's."""
     return lambda row: with_settings(mode, {**kept, **row.settings}).processing
 
 
 def _set(
     folder: Path,
-    line: tuple[Profile, Path],
+    profile_and_folder: tuple[Profile, Path],
     step: StepName,
     row_indices: slice,
     place_count: int,
@@ -55,13 +55,13 @@ def _set(
     fallbacks: Sequence[Row] = (),
     given: Collection[str] = (),
 ) -> ImageSet:
-    """The set of `step`'s rows `row_indices` on `line` (its profile and folder), at `place_count`
-    places for the longest of them (the kept length where they set none), its progress told into
-    `told`, its segment selection lowered to `fallbacks` where it keeps no segment, the settings
-    `given` the user's."""
-    profile, profile_folder = line
+    """The set of `step`'s rows `row_indices` on `profile_and_folder` (a profile and its folder),
+    at `place_count` places for the longest of them (the kept length where they set none), its
+    progress told into `told`, its segment selection lowered to `fallbacks` where it keeps no
+    segment, the settings `given` the user's."""
+    profile, profile_folder = profile_and_folder
     kept = kept or {}
-    facts = line_facts(profile, profile_folder, mode)
+    facts = profile_facts(profile, profile_folder, mode)
     chosen = rows(step, facts, kept)[row_indices]
     longest = max(
         int(str({**kept, **row.settings}.get("windowing.receiver_count", 5))) for row in chosen
@@ -82,28 +82,38 @@ def _set(
 
 
 def _passive(test_records_dir: Path) -> tuple[Profile, Path]:
-    """The passive test line's profile and folder."""
+    """The passive test profile and its folder."""
     folder = test_records_dir / "test_passive_profile"
     return read_profile(folder), folder
 
 
 def _passive_set(
-    folder: Path, line: tuple[Profile, Path], fallbacks: Sequence[Row] = ()
+    folder: Path, profile_and_folder: tuple[Profile, Path], fallbacks: Sequence[Row] = ()
 ) -> ImageSet:
-    """The window length set of windows of 5 receivers on the passive `line`, at 2 places, its
-    segment selection lowered to `fallbacks` where it keeps no segment."""
+    """The window length set of windows of 5 receivers on the passive `profile_and_folder`, at 2
+    places, its segment selection lowered to `fallbacks` where it keeps no segment."""
     kept = {"windowing.receiver_count": 5}
     mode = ProcessingMode.PASSIVE
     return _set(
-        folder, line, "window_length", slice(0, 1), 2, mode=mode, kept=kept, fallbacks=fallbacks
+        folder,
+        profile_and_folder,
+        "window_length",
+        slice(0, 1),
+        2,
+        mode=mode,
+        kept=kept,
+        fallbacks=fallbacks,
     )
 
 
-def _selections(line: tuple[Profile, Path]) -> dict[str, Row]:
-    """The segment selection's rows on the passive `line`, by label."""
+def _selections(profile_and_folder: tuple[Profile, Path]) -> dict[str, Row]:
+    """The segment selection's rows on the passive `profile_and_folder` (a profile and its
+    folder), by label."""
     return {
         row.label: row
-        for row in rows("segment_selection", line_facts(*line, ProcessingMode.PASSIVE), {})
+        for row in rows(
+            "segment_selection", profile_facts(*profile_and_folder, ProcessingMode.PASSIVE), {}
+        )
     }
 
 
@@ -111,9 +121,9 @@ def _every_picture_made(image_set: ImageSet) -> bool:
     return all(picture is not None for row in image_set.rows for picture in row.pictures)
 
 
-def _stored(lines: Lines) -> tuple[Profile, Path]:
-    """The stored line's profile and folder."""
-    _, profile, folder = lines["active"]
+def _stored(profiles: Profiles) -> tuple[Profile, Path]:
+    """The stored profile and its folder."""
+    _, profile, folder = profiles["active"]
     return profile, folder
 
 
@@ -122,9 +132,9 @@ def _imaged(told: list[str]) -> list[str]:
     return [stage for stage in told if stage.startswith("imaging")]
 
 
-def test_places_spread_evenly_on_receivers(lines: Lines) -> None:
-    _, profile, folder = lines["active"]
-    facts = line_facts(profile, folder, ProcessingMode.ACTIVE)
+def test_places_spread_evenly_on_receivers(profiles: Profiles) -> None:
+    _, profile, folder = profiles["active"]
+    facts = profile_facts(profile, folder, ProcessingMode.ACTIVE)
 
     found = places(facts, 5, 12)
 
@@ -138,9 +148,11 @@ def test_places_spread_evenly_on_receivers(lines: Lines) -> None:
     assert (found[0], found[-1]) == (pytest.approx(4.0), pytest.approx(42.0))
 
 
-def test_a_line_holding_fewer_windows_than_places_shows_each_window_once(lines: Lines) -> None:
-    _, profile, folder = lines["active"]
-    facts = line_facts(profile, folder, ProcessingMode.ACTIVE)
+def test_a_profile_holding_fewer_windows_than_places_shows_each_window_once(
+    profiles: Profiles,
+) -> None:
+    _, profile, folder = profiles["active"]
+    facts = profile_facts(profile, folder, ProcessingMode.ACTIVE)
 
     # 24 receivers 2 m apart: 4 windows of 21 receivers, for 12 places asked.
     found = places(facts, 21, 12)
@@ -148,9 +160,11 @@ def test_a_line_holding_fewer_windows_than_places_shows_each_window_once(lines: 
     assert found == pytest.approx((20.0, 22.0, 24.0, 26.0))
 
 
-def test_a_count_far_over_the_lines_windows_costs_no_more_than_its_windows(lines: Lines) -> None:
-    _, profile, folder = lines["active"]
-    facts = line_facts(profile, folder, ProcessingMode.ACTIVE)
+def test_a_count_far_over_the_profiles_windows_costs_no_more_than_its_windows(
+    profiles: Profiles,
+) -> None:
+    _, profile, folder = profiles["active"]
+    facts = profile_facts(profile, folder, ProcessingMode.ACTIVE)
 
     # The same 4 windows, for a count mistyped a million million: as cheap as 4.
     found = places(facts, 21, 10**12)
@@ -158,11 +172,11 @@ def test_a_count_far_over_the_lines_windows_costs_no_more_than_its_windows(lines
     assert found == pytest.approx((20.0, 22.0, 24.0, 26.0))
 
 
-def test_fewer_than_two_places_are_refused(lines: Lines) -> None:
-    _, profile, folder = lines["active"]
+def test_fewer_than_two_places_are_refused(profiles: Profiles) -> None:
+    _, profile, folder = profiles["active"]
 
     with pytest.raises(ValueError, match="2"):
-        places(line_facts(profile, folder, ProcessingMode.ACTIVE), 5, count=1)
+        places(profile_facts(profile, folder, ProcessingMode.ACTIVE), 5, count=1)
 
 
 def test_a_picture_is_the_image_alone(tmp_path: Path) -> None:
@@ -193,9 +207,9 @@ def test_a_picture_is_the_image_alone(tmp_path: Path) -> None:
     assert (picture.file, picture.xmid_m) == ("pictures/one.png", 12.0)
 
 
-def test_a_window_that_does_not_fit_is_left_empty(lines: Lines, tmp_path: Path) -> None:
-    _, profile, folder = lines["active"]
-    facts = line_facts(profile, folder, ProcessingMode.ACTIVE)
+def test_a_window_that_does_not_fit_is_left_empty(profiles: Profiles, tmp_path: Path) -> None:
+    _, profile, folder = profiles["active"]
+    facts = profile_facts(profile, folder, ProcessingMode.ACTIVE)
     lengths = rows("window_length", facts, {})
     shortest, longest = lengths[0], lengths[-1]  # 5 and 11 receivers
 
@@ -210,14 +224,14 @@ def test_a_window_that_does_not_fit_is_left_empty(lines: Lines, tmp_path: Path) 
         workers=WORKERS,
     )
 
-    # 11 receivers centred 4 m from the line's first receiver reach past it: left empty.
+    # 11 receivers centred 4 m from the profile's first receiver reach past it: left empty.
     assert [picture is None for picture in found.rows[0].pictures] == [False, False, False]
     assert [picture is None for picture in found.rows[1].pictures] == [True, False, True]
 
 
-def test_a_set_s_pictures(lines: Lines, tmp_path: Path) -> None:
-    _, profile, folder = lines["active"]
-    facts = line_facts(profile, folder, ProcessingMode.ACTIVE)
+def test_a_set_s_pictures(profiles: Profiles, tmp_path: Path) -> None:
+    _, profile, folder = profiles["active"]
+    facts = profile_facts(profile, folder, ProcessingMode.ACTIVE)
     chosen = [row for row in rows("window_length", facts, {}) if row.label != "7 receivers"]
     chosen = chosen[:2]  # 5 and 9 receivers
 
@@ -246,14 +260,14 @@ def test_a_set_s_pictures(lines: Lines, tmp_path: Path) -> None:
         assert 0 < picture.min_velocity_m_per_s < picture.max_velocity_m_per_s
 
 
-def test_a_picture_made_before_is_not_made_again(lines: Lines, tmp_path: Path) -> None:
+def test_a_picture_made_before_is_not_made_again(profiles: Profiles, tmp_path: Path) -> None:
     told: list[str] = []
-    first = _set(tmp_path, _stored(lines), "window_length", slice(0, 2), 2, told=told)
+    first = _set(tmp_path, _stored(profiles), "window_length", slice(0, 2), 2, told=told)
     assert _imaged(told)
     made = {path: path.stat().st_mtime_ns for path in (tmp_path / PICTURES_FOLDER).iterdir()}
 
     told.clear()
-    again = _set(tmp_path, _stored(lines), "window_length", slice(0, 2), 2, told=told)
+    again = _set(tmp_path, _stored(profiles), "window_length", slice(0, 2), 2, told=told)
 
     assert again == first
     assert _imaged(told) == []
@@ -262,15 +276,17 @@ def test_a_picture_made_before_is_not_made_again(lines: Lines, tmp_path: Path) -
     } == made
 
 
-def test_a_picture_made_with_a_grid_edge_given_is_its_own(lines: Lines, tmp_path: Path) -> None:
+def test_a_picture_made_with_a_grid_edge_given_is_its_own(
+    profiles: Profiles, tmp_path: Path
+) -> None:
     told: list[str] = []
-    _set(tmp_path, _stored(lines), "window_length", slice(0, 1), 2)
+    _set(tmp_path, _stored(profiles), "window_length", slice(0, 1), 2)
 
-    # The highest velocity given, the value the line starts from: the same processing, but an
+    # The highest velocity given, the value the profile starts from: the same processing, but an
     # edge PACo no longer raises, so another picture.
     _set(
         tmp_path,
-        _stored(lines),
+        _stored(profiles),
         "window_length",
         slice(0, 1),
         2,
@@ -281,15 +297,15 @@ def test_a_picture_made_with_a_grid_edge_given_is_its_own(lines: Lines, tmp_path
     assert _imaged(told)
 
 
-def test_a_mute_set_processes_each_mute_s_records_once(lines: Lines, tmp_path: Path) -> None:
+def test_a_mute_set_processes_each_mute_s_records_once(profiles: Profiles, tmp_path: Path) -> None:
     told: list[str] = []
-    found = _set(tmp_path, _stored(lines), "mute", slice(0, 5), 2, told=told)
+    found = _set(tmp_path, _stored(profiles), "mute", slice(0, 5), 2, told=told)
 
     assert len(found.rows) == 5
     # The unmuted records (No mute's, and those every mute starts from) and the four mutes'.
     assert len(list((tmp_path / RECORDS_FOLDER).iterdir())) == 5
     told.clear()
-    _set(tmp_path, _stored(lines), "mute", slice(0, 5), 2, told=told)
+    _set(tmp_path, _stored(profiles), "mute", slice(0, 5), 2, told=told)
     assert [stage for stage in told if stage.startswith("preprocessing")] == []
     assert len(list((tmp_path / RECORDS_FOLDER).iterdir())) == 5
 
@@ -298,7 +314,7 @@ def test_a_mute_set_processes_each_mute_s_records_once(lines: Lines, tmp_path: P
     ("mode", "next_step", "next_rows"),
     [
         (ProcessingMode.ACTIVE, "shots_used", slice(0, 2)),
-        # 0 to 4 and 1/2 to 4 window lengths: the shot beyond the line's start within them.
+        # 0 to 4 and 1/2 to 4 window lengths: the shot beyond the profile's start within them.
         (ProcessingMode.PASSIVE_ACTIVE, "shots_used", slice(3, 8, 4)),
         (ProcessingMode.PASSIVE, "slicing", slice(0, 2)),
     ],
@@ -307,14 +323,14 @@ def test_each_recipe_s_sets_are_made(
     mode: ProcessingMode,
     next_step: StepName,
     next_rows: slice,
-    lines: Lines,
+    profiles: Profiles,
     request: pytest.FixtureRequest,
     tmp_path: Path,
 ) -> None:
-    line = _stored(lines)
+    profile_and_folder = _stored(profiles)
     if mode == ProcessingMode.PASSIVE:
         passive = request.getfixturevalue("test_records_dir") / "test_passive_profile"
-        line = (read_profile(passive), passive)
+        profile_and_folder = (read_profile(passive), passive)
     kept = {"windowing.receiver_count": 5}
     sets: tuple[tuple[StepName, slice, Mapping[str, object]], ...] = (
         ("window_length", slice(0, 2), {}),
@@ -322,10 +338,10 @@ def test_each_recipe_s_sets_are_made(
     )
 
     for step, indices, kept_here in sets:
-        made = _set(tmp_path, line, step, indices, 2, mode=mode, kept=kept_here)
+        made = _set(tmp_path, profile_and_folder, step, indices, 2, mode=mode, kept=kept_here)
         assert sum(picture is not None for row in made.rows for picture in row.pictures) == 4
         told: list[str] = []
-        _set(tmp_path, line, step, indices, 2, mode=mode, kept=kept_here, told=told)
+        _set(tmp_path, profile_and_folder, step, indices, 2, mode=mode, kept=kept_here, told=told)
         assert _imaged(told) == []
 
 
@@ -352,11 +368,13 @@ def test_a_window_that_fails_says_why(test_records_dir: Path, tmp_path: Path) ->
 def test_a_set_lowers_its_selection_where_it_kept_no_segment(
     test_records_dir: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    line = _passive(test_records_dir)
-    selections = _selections(line)
+    profile_and_folder = _passive(test_records_dir)
+    selections = _selections(profile_and_folder)
     selection_at(monkeypatch, 1.0)  # no segment passes it
 
-    made = _passive_set(tmp_path, line, (selections["Threshold 0.2"], selections["Off"]))
+    made = _passive_set(
+        tmp_path, profile_and_folder, (selections["Threshold 0.2"], selections["Off"])
+    )
 
     assert made.lowered is not None and made.lowered.row.label == "Threshold 0.2"
     assert abs(made.lowered.threshold - 1.0) <= THRESHOLD_MARGIN
@@ -367,19 +385,21 @@ def test_a_set_lowers_its_selection_where_it_kept_no_segment(
     # Keeping a row keeps its own settings, never the lowered threshold.
     assert all(SELECTION_THRESHOLD_SETTING not in row.settings for row in made.rows)
 
-    off = _passive_set(tmp_path, line, (selections["Off"],))
+    off = _passive_set(tmp_path, profile_and_folder, (selections["Off"],))
 
     assert off.lowered is not None and off.lowered.row.label == "Off"
     assert _every_picture_made(off)
 
 
-def test_a_set_keeps_the_line_s_selection_where_it_keeps_segments(
+def test_a_set_keeps_the_profile_s_selection_where_it_keeps_segments(
     test_records_dir: Path, tmp_path: Path
 ) -> None:
-    line = _passive(test_records_dir)
-    selections = _selections(line)
+    profile_and_folder = _passive(test_records_dir)
+    selections = _selections(profile_and_folder)
 
-    made = _passive_set(tmp_path, line, (selections["Threshold 0.1"], selections["Off"]))
+    made = _passive_set(
+        tmp_path, profile_and_folder, (selections["Threshold 0.1"], selections["Off"])
+    )
 
     assert made.lowered is None
     assert _every_picture_made(made)
@@ -411,10 +431,10 @@ def test_a_question_saved_before_opens() -> None:
     assert SetRow.model_validate(saved).errors == ()
 
 
-def test_a_row_no_window_fits_is_left_out(lines: Lines, tmp_path: Path) -> None:
-    _, profile, profile_folder = lines["active"]
-    facts = line_facts(profile, profile_folder, ProcessingMode.ACTIVE)
-    # Shots within a metre of a window's middle: none on the stored line.
+def test_a_row_no_window_fits_is_left_out(profiles: Profiles, tmp_path: Path) -> None:
+    _, profile, profile_folder = profiles["active"]
+    facts = profile_facts(profile, profile_folder, ProcessingMode.ACTIVE)
+    # Shots within a metre of a window's middle: none on the stored profile.
     nowhere = Row(label="Within 1 m", detail="", settings={"windowing.max_distance_m": 1.0})
     usual = rows("shots_used", facts, {})[0]
 

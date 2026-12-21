@@ -1,13 +1,13 @@
 """The shot ranges and window lengths the yardstick compares (paco.synthetic.yardstick), as the
-assistant offers them (the lengths, paco.assistant.line.ladder), a window's own shot range from its
-image's reading (paco.synthetic.reading) and its own traces' reach, a passive-active window's shots
-one to two window lengths away."""
+assistant offers them (the lengths, paco.assistant.profile.ladder), a window's own shot range from
+its image's reading (paco.synthetic.reading) and its own traces' reach, a passive-active window's
+shots one to two window lengths away."""
 
 from collections.abc import Mapping, Sequence
 
 import numpy as np
 from sigpipe.algorithms.acquisition.windowing import Geometry, apply_exclusions, window_shots
-from sigpipe.applications.line.folder import XMID_MARGIN_M
+from sigpipe.applications.profile.folder import XMID_MARGIN_M
 from sigpipe.objects.acquisition.profile import Profile
 from sigpipe.objects.acquisition.window import Exclusions, Window
 
@@ -53,7 +53,7 @@ def window_range(
     own: Sequence[tuple[np.ndarray, np.ndarray]],
     threshold_db: float,
     bin_m: float,
-    line_far_m: float | None,
+    profile_far_m: float | None,
     *,
     exclusions: Exclusions | None = None,
     geometry: Geometry = "per_record",
@@ -61,12 +61,12 @@ def window_range(
     """`window` with its own shot range (with_shot_range): its nearest shot from its image's
     `reading` (nearest_shot), its farthest how far its own traces still carry the wave
     (farthest_shot, sigpipe's snr_reach on `own`, each of its records' offsets and SNRs at its
-    receivers, binned every `bin_m` m), `line_far_m` where they never fall under `threshold_db`. A
-    range that would leave it no shot the run's `exclusions` keep (its records shared as
+    receivers, binned every `bin_m` m), `profile_far_m` where they never fall under `threshold_db`.
+    A range that would leave it no shot the run's `exclusions` keep (its records shared as
     `geometry` shares them) leaves `window` as it is."""
     far_m = farthest_shot(own, threshold_db, bin_m) if own else None
     ranged = with_shot_range(
-        window, profile, nearest_shot(reading), far_m if far_m is not None else line_far_m
+        window, profile, nearest_shot(reading), far_m if far_m is not None else profile_far_m
     )
     return _kept(ranged, window, exclusions, geometry)
 

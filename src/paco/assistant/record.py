@@ -1,8 +1,8 @@
-"""An assistant's run's record, <run folder>/ASSISTANT_FILE: the line's settings and each
+"""An assistant's run's record, <run folder>/ASSISTANT_FILE: the profile's settings and each
 inverted window's choices (its inversion's bounds and iterations), each with its origin and why;
 each window's curve and model as PACo's checks judged them, with their marks and retries; the
 windows the user left out or took back; the session's history; and what failed. Written by PACo
-as the line goes, read by PAC. sigpipe's run.json holds the run as any run (its processing: the
+as the profile goes, read by PAC. sigpipe's run.json holds the run as any run (its processing: the
 settings the user chose), and sigpipe's reports the measures."""
 
 from datetime import UTC, datetime
@@ -10,7 +10,7 @@ from pathlib import Path
 from typing import Literal
 
 from pydantic import Field
-from sigpipe.applications.line.manifest import RunManifest
+from sigpipe.applications.profile.manifest import RunManifest
 from sigpipe.objects.model import Model, write_atomic
 
 ASSISTANT_FILE = "assistant.json"
@@ -22,7 +22,7 @@ type Origin = Literal["you", "row", "rules", "check"]
 type Verdict = Literal["passed", "marked", "refused"]
 # The marks shown with a curve or a model that leave it passed, as G3's and G4's notes did: points
 # in the aliasing zone or beyond the window's reach, velocity falling with wavelength; along the
-# line, a change shared with one side, no neighbours to judge it by; the band the user's fix gave
+# profile, a change shared with one side, no neighbours to judge it by; the band the user's fix gave
 # it. Every other mark marks it, or refuses it.
 NOTES = frozenset(
     {
@@ -35,8 +35,8 @@ NOTES = frozenset(
     }
 )
 # What an event of the session's history is: the cleaning said, a step's row kept, settings
-# given, the line computed, the picks checked, the line inverted, the models saved.
-type EventKind = Literal["cleaning", "step", "given", "line", "picks", "inversion"]
+# given, the profile computed, the picks checked, the profile inverted, the models saved.
+type EventKind = Literal["cleaning", "step", "given", "profile", "picks", "inversion"]
 # Who decided what an event says: PACo, or the user (a row kept from a set, a value or a setting
 # given, a stretch to pick again).
 type Who = Literal["paco", "user"]
@@ -95,7 +95,7 @@ class Event(Model):
 
 
 class Failure(Model):
-    """What failed (`where`: the line, a record's file name or a window's folder) and its
+    """What failed (`where`: the profile, a record's file name or a window's folder) and its
     `error`."""
 
     where: str
@@ -103,7 +103,7 @@ class Failure(Model):
 
 
 class AssistantRun(Model):
-    """The assistant's record of a run, every window by folder (xmid_<x>): the line's settings
+    """The assistant's record of a run, every window by folder (xmid_<x>): the profile's settings
     with their origins (`settings`); each inverted window's choices (`windows`: its
     inversion's); each window's curve and model as the checks judged them (`curves`, `models`),
     and each curve's and model's file as PACo saved it (`curve_digests`, `model_digests`, its

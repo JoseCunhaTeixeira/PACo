@@ -1,5 +1,5 @@
 """PAC's folders as the chat's tools read them, laid out as PAC lays them (PACo's settings name
-them): its profiles, the field ones then the synthetic ones its Modeling app made (PAC's listing,
+them): its profiles, the field ones then the synthetic ones its Modeling app modeled (PAC's listing,
 its refusal of a name both hold), its runs and each one's summary, its Silex models (those sigpipe
 bundles and those a site imported), and a run's soils inverted."""
 
@@ -17,24 +17,24 @@ from sigpipe.algorithms.inversion.dispersion.petro.catalog import (
     list_bundled_silex_models,
 )
 from sigpipe.algorithms.measures.model import informed_depth_or_bottom
-from sigpipe.applications.line.folder import (
+from sigpipe.applications.profile.folder import (
     being_computed,
     list_runs,
     window_folders,
 )
-from sigpipe.applications.line.inversion import is_inverted, load_inversion_measures
-from sigpipe.applications.line.manifest import (
+from sigpipe.applications.profile.inversion import is_inverted, load_inversion_measures
+from sigpipe.applications.profile.manifest import (
     MANIFEST_FILE,
     PetroOutcome,
     RunEnd,
     RunManifest,
     window_length,
 )
-from sigpipe.applications.line.modeling import DESCRIPTION_FILE
-from sigpipe.applications.line.petro import invert_line_petro, silex_model_coverage
-from sigpipe.applications.line.picking import load_curves
-from sigpipe.applications.line.processing import MODES, ProcessingMode
-from sigpipe.applications.line.products import save_line, save_line_figures
+from sigpipe.applications.profile.modeling import DESCRIPTION_FILE
+from sigpipe.applications.profile.petro import invert_profile_petro, silex_model_coverage
+from sigpipe.applications.profile.picking import load_curves
+from sigpipe.applications.profile.processing import MODES, ProcessingMode
+from sigpipe.applications.profile.products import save_profile_figures, save_profile_products
 from sigpipe.io.profile_folder import profile_names, read_profile
 from sigpipe.objects.acquisition.profile import ProfileKind
 from sigpipe.objects.inversion.silex import RangeGap, SilexCard
@@ -43,14 +43,14 @@ from sigpipe.running.tasks import Stopped
 
 from paco.assistant.finishing import held
 from paco.assistant.inversion import covering_silex_model
-from paco.assistant.line_run import PACKAGES, OnProgress
+from paco.assistant.profile_run import PACKAGES, OnProgress
 from paco.assistant.record import Failure, Who, read_assistant_record, run_failures
 from paco.settings import Settings
 
 logger = logging.getLogger(__name__)
 
-# A drawing's folder holds the records it made of its line here, a synthetic profile, once made
-# (the line's description among them): PAC's pac.io.drawings.
+# A drawing's folder holds the records it modeled here, a synthetic profile (the profile's
+# description among them): PAC's pac.io.drawings.
 RECORDS_FOLDER = "records"
 # The failures a summary says: the first, of all it counts.
 FIRST_FAILURES = 3
@@ -318,10 +318,10 @@ def invert_soils(
     on_progress: OnProgress,
 ) -> SoilsSummary:
     """The mode 0 of each window of run `run_folder` holding one inverted into a soil column by
-    the Silex `model` (sigpipe's invert_line_petro, on `workers` processes, as PAC's petro page
+    the Silex `model` (sigpipe's invert_profile_petro, on `workers` processes, as PAC's petro page
     has it), `on_progress` told the windows inverted, of those to do, as each finishes; the run
-    held meanwhile as sigpipe's line runner holds it (computing: PAC's pages read it as being
-    computed) and, stopped or not, its line saved again with the model, with its figures. Its
+    held meanwhile as sigpipe's profile runner holds it (computing: PAC's pages read it as being
+    computed) and, stopped or not, its profile saved again with the model, with its figures. Its
     summary; once `stop` is set, the windows that finished kept, said stopped. ValueError for a
     run being computed or in use on PAC's pages (a hold of a moment waited for: finishing.held),
     and for a model sigpipe refuses."""
@@ -336,16 +336,16 @@ def invert_soils(
     with held(run_folder):
         on_progress(f"inverting the windows for soils: 0 of {len(units)}")
         try:
-            outcomes = invert_line_petro(run_folder, units, model.folder, workers, told, stop)
+            outcomes = invert_profile_petro(run_folder, units, model.folder, workers, told, stop)
         except Stopped as stopped:
-            # invert_line_petro's: the outcomes of the windows that finished.
+            # invert_profile_petro's: the outcomes of the windows that finished.
             outcomes = cast(tuple[PetroOutcome, ...], stopped.kept or ())
             state = "stopped"
         finally:
             try:
-                save_line_figures(run_folder, save_line(run_folder, model.folder))
+                save_profile_figures(run_folder, save_profile_products(run_folder, model.folder))
             except Exception:
-                logger.exception("The line of run %s could not be saved", run_folder.name)
+                logger.exception("The profile of run %s could not be saved", run_folder.name)
     failures = tuple(
         Failure(where=one.unit, error=f"{one.error_type}: {one.message}")
         for one in outcomes
@@ -369,8 +369,8 @@ def invert_soils(
 def _profile_folders(settings: Settings) -> list[tuple[str, RecordKind, Path]]:
     """The profiles as PAC lists them, each with its records' kind and its folder: the field
     profiles (a folder each of records_dir, as sigpipe's profile_names lists them), then the
-    synthetic ones (each drawing of modeling_dir that made its line: its records folder holding
-    the line's description)."""
+    synthetic ones (each drawing of modeling_dir that modeled its profile: its records folder
+    holding the profile's description)."""
     fields, drawings = settings.records_dir, settings.modeling_dir
     return [
         *((name, "field", fields / name) for name in _names(fields)),

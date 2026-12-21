@@ -1,6 +1,6 @@
-"""The assistant's conversation (paco.server's asking tools on paco.assistant.asking): a line
+"""The assistant's conversation (paco.server's asking tools on paco.assistant.asking): a profile
 taken through its steps on PACo's server, in memory, as PAC's chat takes it, each step a question
-that ends the turn, on PAC's folders made in a test's own folder (the stored active line a field
+that ends the turn, on PAC's folders made in a test's own folder (the stored active profile a field
 profile)."""
 
 import shutil
@@ -11,14 +11,14 @@ from typing import Any
 
 import anyio
 import pytest
-from assistant_lines import SHORT_SAMPLING, WORKERS, Lines, selection_at
+from assistant_profiles import SHORT_SAMPLING, WORKERS, Profiles, selection_at
 from mcp import Client
 from mcp.types import CallToolResult, RequestParamsMeta
 from scripted_model import ScriptedModel, asks_for, says
-from sigpipe.applications.line.folder import XMID_MARGIN_M, window_folder
-from sigpipe.applications.line.inversion import load_result
-from sigpipe.applications.line.manifest import MANIFEST_FILE, RunManifest
-from sigpipe.applications.line.processing import ProcessingMode
+from sigpipe.applications.profile.folder import XMID_MARGIN_M, window_folder
+from sigpipe.applications.profile.inversion import load_result
+from sigpipe.applications.profile.manifest import MANIFEST_FILE, RunManifest
+from sigpipe.applications.profile.processing import ProcessingMode
 from sigpipe.io.profile_folder import read_profile
 from sigpipe.objects.coordinate import POSITION_MARGIN_M
 from sigpipe.objects.records.cone import Cone
@@ -30,7 +30,7 @@ from paco.agent.loop import Agent
 from paco.assistant import asking, finishing
 from paco.assistant.choices import MAX_PLACE_COUNT, MIN_PLACE_COUNT
 from paco.assistant.cleaning import LeftOut
-from paco.assistant.finishing import StoppedInversion, compute_line
+from paco.assistant.finishing import StoppedInversion, compute_profile
 from paco.assistant.questions import Answering, Asked, Question, set_question
 from paco.assistant.record import read_assistant_record
 from paco.assistant.session import (
@@ -44,12 +44,12 @@ from paco.assistant.session import (
     start,
 )
 from paco.assistant.sets import ImageSet, Lowered, Picture, SetRow
-from paco.assistant.steps import SELECTION_THRESHOLD_SETTING, LineFacts, Row, StepName, rows
+from paco.assistant.steps import SELECTION_THRESHOLD_SETTING, ProfileFacts, Row, StepName, rows
 from paco.server import STALE_ANSWER
 from paco.settings import get_settings
 
 # The profile the tests take through its steps, a field one.
-PROFILE = "line"
+PROFILE = "profile"
 # The places a test's sets show: few, for speed (the default is choices.yaml's place_count).
 PLACE_COUNT = 3
 # How long a test waits for what a thread does, s: far over what it takes.
@@ -57,15 +57,15 @@ TIMEOUT_S = 60.0
 
 
 @pytest.fixture
-def pac(lines: Lines, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
-    """PAC's folders in `tmp_path`, as PACo's settings name them: the stored active line a field
+def pac(profiles: Profiles, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
+    """PAC's folders in `tmp_path`, as PACo's settings name them: the stored active profile a field
     profile (PROFILE); its session started, its sets PLACE_COUNT places wide and its inversions
     short (SHORT_SAMPLING, given): the processing folder."""
     for folder in ("records", "modeling", "processing", "silex_models"):
         monkeypatch.setenv(f"PACO_{folder.upper()}_DIR", str(tmp_path / folder))
     monkeypatch.setenv("PACO_WORKERS", str(WORKERS))
     get_settings.cache_clear()
-    shutil.copytree(lines["active"][2], tmp_path / "records" / PROFILE)
+    shutil.copytree(profiles["active"][2], tmp_path / "records" / PROFILE)
     (tmp_path / "modeling").mkdir()
     processing_folder = tmp_path / "processing"
     session = start(PROFILE, ProcessingMode.ACTIVE, processing_folder)
@@ -79,14 +79,14 @@ def pac(lines: Lines, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
 
 @pytest.fixture(autouse=True)
 def no_job_left() -> Iterator[None]:
-    """Each test's job ended and its conversations' lines forgotten before the next starts."""
+    """Each test's job ended and its conversations' profiles forgotten before the next starts."""
     yield
     job = jobs.JOBS.last
     if job is not None:
         job.stop.set()
         assert job.done.wait(TIMEOUT_S)
     jobs.JOBS.last = None
-    server.LINES.clear()
+    server.PROFILES.clear()
     get_settings.cache_clear()
 
 
@@ -159,12 +159,12 @@ def _question(processing_folder: Path, file: str) -> Question:
 
 
 def _session(processing_folder: Path) -> AssistantSession:
-    """The line's session, as last saved."""
+    """The profile's session, as last saved."""
     return load(PROFILE, "1", processing_folder)
 
 
-def test_a_whole_line_through_its_questions(pac: Path) -> None:
-    # Every window of the line (its 24 receivers 2 m apart, 5 a window) but those at 4 and 6 m
+def test_a_whole_profile_through_its_questions(pac: Path) -> None:
+    # Every window of the profile (its 24 receivers 2 m apart, 5 a window) but those at 4 and 6 m
     # left out of the inversion: two inverted.
     left_out_m = [float(xmid_m) for xmid_m in range(8, 43, 2)]
     model = ScriptedModel(
@@ -174,7 +174,7 @@ def test_a_whole_line_through_its_questions(pac: Path) -> None:
         says("Inverted."),
     )
 
-    answers, asked = _converse(model, "Process line in active mode.", *["Row 1"] * 4, "Invert.")
+    answers, asked = _converse(model, "Process profile in active mode.", *["Row 1"] * 4, "Invert.")
 
     questions = [_question(pac, file) for file in asked]
     assert [one.step for one in questions] == [
@@ -219,7 +219,7 @@ def test_own_values_by_ask_again(pac: Path) -> None:
 
     question = _question(pac, asked.question)
     assert [row.label for row in question.rows] == ["5 receivers", "9 receivers"]
-    # Refused, saying what fits, nothing asked: a length longer than half the line.
+    # Refused, saying what fits, nothing asked: a length longer than half the profile.
     refused = _call("ask_again", {"values": [17]}, "a")
     assert refused.is_error and "12" in result_for_model(refused)
     assert _session(pac).question_count == 2
@@ -264,7 +264,7 @@ def test_give_says_what_it_took() -> None:
     assert refused.is_error and "Nothing given" in result_for_model(refused)
 
 
-def test_a_record_kept_at_the_picks_is_said_with_the_line_computed_again(pac: Path) -> None:
+def test_a_record_kept_at_the_picks_is_said_with_the_profile_computed_again(pac: Path) -> None:
     _asked(_call("start", {"profile": PROFILE, "mode": "active"}, "a"))
     for _ in range(4):
         _asked(_call("keep", {"row": 1}, "a"))
@@ -276,12 +276,12 @@ def test_a_record_kept_at_the_picks_is_said_with_the_line_computed_again(pac: Pa
     run = _session(pac).run
     assert run is not None and run != first_run
     assert f"no longer leaves out {left_out[0]}" in kept.said
-    assert f"The line is computed again: run {run}." in kept.said
+    assert f"The profile is computed again: run {run}." in kept.said
     # The run it replaced kept, marked so.
     assert _session(pac).replaced_runs == (first_run,)
 
 
-def test_two_conversations_share_a_line_s_session(
+def test_two_conversations_share_a_profile_s_session(
     pac: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     first = _asked(_call("start", {"profile": PROFILE, "mode": "active"}, "a"))
@@ -346,21 +346,21 @@ def test_a_fresh_start_stopped_ends_nothing(pac: Path, monkeypatch: pytest.Monke
 
 
 def _session_ids(processing_folder: Path) -> list[str]:
-    """The line's sessions, by id."""
+    """The profile's sessions, by id."""
     return sorted(path.name for path in sessions_folder(PROFILE, processing_folder).iterdir())
 
 
-def test_a_refused_start_leaves_the_conversation_on_its_line(pac: Path) -> None:
+def test_a_refused_start_leaves_the_conversation_on_its_profile(pac: Path) -> None:
     first = _asked(_call("start", {"profile": PROFILE, "mode": "active"}, "a"))
 
-    # The line in its other mode, with a setting no step has: refused.
+    # The profile in its other mode, with a setting no step has: refused.
     refused = _call(
         "start", {"profile": PROFILE, "mode": "passive-active", "settings": {"nope.x": 1}}, "a"
     )
 
     assert refused.is_error and "nope.x" in result_for_model(refused)
     assert _session_ids(pac) == ["1"]
-    # The next choice is the first line's.
+    # The next choice is the first profile's.
     kept = _asked(_call("keep", {"row": 1}, "a"))
     assert kept.question.split("/questions/")[0] == first.question.split("/questions/")[0]
 
@@ -381,7 +381,7 @@ def test_a_choice_on_an_earlier_question_is_refused(pac: Path) -> None:
     assert [one.row.label for one in _session(pac).kept] == ["11 receivers"]
 
 
-def test_two_chats_on_one_line_never_keep_on_each_other_s_question(pac: Path) -> None:
+def test_two_chats_on_one_profile_never_keep_on_each_other_s_question(pac: Path) -> None:
     first = _asked(_call("start", {"profile": PROFILE, "mode": "active"}, "a"))
     second = _asked(_call("start", {"profile": PROFILE, "mode": "active"}, "b"))
     # B keeps on the question waiting: the next step asked.
@@ -455,7 +455,7 @@ def test_a_step_another_method_has_is_refused_plainly() -> None:
 
     assert refused.is_error
     assert (
-        "slicing is no step of the active line: one of window_length, shots_used, mute, "
+        "slicing is no step of the active profile: one of window_length, shots_used, mute, "
         "image_stacking." in result_for_model(refused)
     )
 
@@ -497,7 +497,7 @@ def test_an_invert_other_than_the_user_s_is_refused(pac: Path) -> None:
 
 def test_start_says_what_the_cleaning_did(pac: Path) -> None:
     started = _asked(_call("start", {"profile": PROFILE, "mode": "active"}, "a"))
-    # The stored line's cleaning leaves out its interior shots, each with why.
+    # The stored profile's cleaning leaves out its interior shots, each with why.
     for name in _session(pac).records_left_out:
         assert f"{name} (" in started.said
 
@@ -507,7 +507,7 @@ def test_start_says_what_the_cleaning_did(pac: Path) -> None:
     assert "cleaning" not in kept.said
 
 
-def test_settings_given_with_the_line_are_the_user_s(pac: Path) -> None:
+def test_settings_given_with_the_profile_are_the_user_s(pac: Path) -> None:
     started = _asked(
         _call(
             "start",
@@ -516,7 +516,7 @@ def test_settings_given_with_the_line_are_the_user_s(pac: Path) -> None:
         )
     )
 
-    # The window length given with the line: theirs, kept without asking, the next step asked.
+    # The window length given with the profile: theirs, kept without asking, the next step asked.
     assert _session(pac).given["windowing.receiver_count"] == 7
     assert [one.step for one in _session(pac).kept] == ["window_length"]
     assert "Window length: yours" in started.said
@@ -524,24 +524,24 @@ def test_settings_given_with_the_line_are_the_user_s(pac: Path) -> None:
 
 
 @pytest.mark.usefixtures("pac")
-def test_start_says_it_resumes_the_line_s_unfinished_session() -> None:
+def test_start_says_it_resumes_the_profile_s_unfinished_session() -> None:
     first = _asked(_call("start", {"profile": PROFILE, "mode": "active"}, "a"))
 
     again = _asked(_call("start", {"profile": PROFILE, "mode": "active"}, "b"))
 
     assert "resumes" not in first.said
-    assert again.said.startswith("Your unfinished session of this line resumes")
+    assert again.said.startswith("Your unfinished session of this profile resumes")
 
 
 def _at_the_last_step(processing_folder: Path) -> None:
-    """The line started, row 1 kept at each step but the last: its last set asked."""
+    """The profile started, row 1 kept at each step but the last: its last set asked."""
     _asked(_call("start", {"profile": PROFILE, "mode": "active"}, "a"))
     for _ in range(3):
         _asked(_call("keep", {"row": 1}, "a"))
     assert next_step(_session(processing_folder)) == "image_stacking"
 
 
-def test_a_line_whose_run_was_deleted_is_computed_again(pac: Path) -> None:
+def test_a_profile_whose_run_was_deleted_is_computed_again(pac: Path) -> None:
     _at_the_last_step(pac)
     _asked(_call("keep", {"row": 1}, "a"))
     deleted = _session(pac).run
@@ -552,7 +552,7 @@ def test_a_line_whose_run_was_deleted_is_computed_again(pac: Path) -> None:
     again = _asked(_call("ask_again", {}, "a"))
 
     assert refused.is_error and f"run {deleted} was deleted" in result_for_model(refused)
-    assert "The line's run was deleted: computed again." in again.said
+    assert "The profile's run was deleted: computed again." in again.said
     run = _session(pac).run
     assert run is not None and run != deleted and (pac / PROFILE / run).is_dir()
 
@@ -560,7 +560,7 @@ def test_a_line_whose_run_was_deleted_is_computed_again(pac: Path) -> None:
 def _stopped_after[**P](
     compute: Callable[P, AssistantSession], processing_folder: Path
 ) -> Callable[P, AssistantSession]:
-    """`compute`, its line's run then stopped as a run is: Stopped, its manifest kept."""
+    """`compute`, its profile's run then stopped as a run is: Stopped, its manifest kept."""
 
     def stopped(*args: P.args, **kwargs: P.kwargs) -> AssistantSession:
         session = compute(*args, **kwargs)
@@ -570,17 +570,19 @@ def _stopped_after[**P](
     return stopped
 
 
-def test_a_line_run_stopped_says_what_it_kept(pac: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+def test_a_profile_run_stopped_says_what_it_kept(
+    pac: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
     _at_the_last_step(pac)
     before = _session(pac)
-    monkeypatch.setattr(asking, "compute_line", _stopped_after(compute_line, pac))
+    monkeypatch.setattr(asking, "compute_profile", _stopped_after(compute_profile, pac))
 
     refused = _call("keep", {"row": 1}, "a")
 
     said = result_for_model(refused)
     assert refused.is_error and "windows that had finished" in said and "none kept" not in said
     # The row kept taken back, and said: the last set asked again.
-    assert "the line is as it was before" in said
+    assert "the profile is as it was before" in said
     assert _session(pac) == before
 
 
@@ -618,7 +620,7 @@ def test_the_cleaning_is_said_with_why() -> None:
     assert "0.05 s" in asking.trigger_said(0.05)
 
 
-# What the cleaning left out at a first set, and once the rows kept changed it (as at a line's
+# What the cleaning left out at a first set, and once the rows kept changed it (as at a profile's
 # image stacking: one record left out more, one record and a receiver taken back).
 FIRST_LEFT_OUT = LeftOut(records={"101.dat": "low_snr", "130.dat": "low_snr"}, receivers_m=(45.0,))
 CHANGED_LEFT_OUT = LeftOut(records={"101.dat": "low_snr", "133.dat": "low_coherence"})
@@ -643,9 +645,9 @@ def test_a_cleaning_changed_is_said_as_its_change() -> None:
 
 
 def test_a_set_whose_rows_clean_apart_says_what_each_row_changes(
-    lines: Lines, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    profiles: Profiles, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    _, profile, folder = lines["active"]
+    _, profile, folder = profiles["active"]
 
     def made(
         _folder: Path,
@@ -693,12 +695,15 @@ def test_a_set_whose_rows_clean_apart_says_what_each_row_changes(
 
 
 def _said_over(
-    cleanings: Sequence[LeftOut], lines: Lines, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    cleanings: Sequence[LeftOut],
+    profiles: Profiles,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
 ) -> tuple[list[str], AssistantSession]:
-    """What the assistant says at each set of an active line's session, each set's cleaning the
+    """What the assistant says at each set of an active profile's session, each set's cleaning the
     next of `cleanings` (its rows the step's, nothing imaged, the first row kept each time), and
     the session after."""
-    _, profile, folder = lines["active"]
+    _, profile, folder = profiles["active"]
     left_outs = iter(cleanings)
     shown: list[Sequence[Row]] = []
 
@@ -738,11 +743,11 @@ def _said_over(
 
 
 def test_a_sessions_cleaning_is_said_whole_once_then_only_as_it_changes(
-    lines: Lines, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    profiles: Profiles, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     said, _ = _said_over(
         (FIRST_LEFT_OUT, FIRST_LEFT_OUT, CHANGED_LEFT_OUT, CHANGED_LEFT_OUT),
-        lines,
+        profiles,
         tmp_path,
         monkeypatch,
     )
@@ -757,32 +762,32 @@ def test_a_sessions_cleaning_is_said_whole_once_then_only_as_it_changes(
 
 
 def test_receivers_found_again_within_the_margin_are_no_change(
-    lines: Lines, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    profiles: Profiles, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     # The same receiver, its position read within POSITION_MARGIN_M: nothing said, no history.
     moved = FIRST_LEFT_OUT.replace(receivers_m=(45.0 + POSITION_MARGIN_M / 2,))
-    said, session = _said_over((FIRST_LEFT_OUT, moved), lines, tmp_path, monkeypatch)
+    said, session = _said_over((FIRST_LEFT_OUT, moved), profiles, tmp_path, monkeypatch)
 
     assert "cleaning" not in said[1]
     assert [event.kind for event in session.history].count("cleaning") == 1
 
 
-def test_a_refused_request_leaves_the_line_as_it_was(pac: Path) -> None:
+def test_a_refused_request_leaves_the_profile_as_it_was(pac: Path) -> None:
     _asked(_call("start", {"profile": PROFILE, "mode": "active"}, "a"))
     _asked(_call("keep", {"row": 1}, "a"))
     before = _session(pac)
 
-    # A window longer than the line: refused once the next set is made.
+    # A window longer than the profile: refused once the next set is made.
     refused = _call("give", {"settings": {"windowing.receiver_count": 200}}, "a")
 
     assert refused.is_error and "200" in result_for_model(refused)
     assert _session(pac) == before
 
 
-def _line(receiver_count: int) -> LineFacts:
-    """A line of `receiver_count` receivers 1.5 m apart, shot along its length, its farthest shot
+def _facts(receiver_count: int) -> ProfileFacts:
+    """A profile of `receiver_count` receivers 1.5 m apart, shot along its length, its farthest shot
     160 m from a receiver."""
-    return LineFacts(
+    return ProfileFacts(
         mode=ProcessingMode.ACTIVE,
         receiver_count=receiver_count,
         receiver_spacing_m=1.5,
@@ -802,7 +807,7 @@ def _line(receiver_count: int) -> LineFacts:
 def test_selection_fallbacks_only_over_the_preset_s_threshold(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    passive = _line(9).replace(mode=ProcessingMode.PASSIVE, survey_reach_m=None, cone=None)
+    passive = _facts(9).replace(mode=ProcessingMode.PASSIVE, survey_reach_m=None, cone=None)
     session = start(PROFILE, ProcessingMode.PASSIVE, tmp_path)
 
     fallbacks = asking.selection_fallbacks(session, "window_length", passive)
@@ -816,7 +821,7 @@ def test_selection_fallbacks_only_over_the_preset_s_threshold(
         kept = keep(kept, rows(step, passive, {})[0], "user")
     assert asking.selection_fallbacks(kept, "window_length", passive) == ()
     active = start(PROFILE, ProcessingMode.ACTIVE, tmp_path / "active")
-    assert asking.selection_fallbacks(active, "window_length", _line(9)) == ()
+    assert asking.selection_fallbacks(active, "window_length", _facts(9)) == ()
     choices_file = tmp_path / "choices.yaml"
     choices_file.write_text("selection_thresholds: [0.3, 0.4]\n", encoding="utf-8")
     monkeypatch.setenv("PACO_ASSISTANT_CHOICES_FILE", str(choices_file))
@@ -887,20 +892,20 @@ def test_a_lowered_set_is_said() -> None:
 def test_a_step_with_one_row_is_kept_without_asking(tmp_path: Path) -> None:
     session = start(PROFILE, ProcessingMode.ACTIVE, tmp_path)
 
-    kept, found, said = asking.rows_to_ask(session, _line(9))
+    kept, found, said = asking.rows_to_ask(session, _facts(9))
 
     assert [(one.step, one.row.label) for one in kept.kept] == [("window_length", "5 receivers")]
     assert next_step(kept) == "shots_used" and len(found) > 1
     assert said == ("Window length kept: 5 receivers.",)
     assert kept.history[-1].by == "paco"  # its one row PACo's
     # A step with rows to choose from is asked.
-    assert asking.rows_to_ask(kept, _line(9)) == (kept, found, ())
+    assert asking.rows_to_ask(kept, _facts(9)) == (kept, found, ())
 
 
 def test_one_value_of_the_user_s_is_kept_without_asking(tmp_path: Path) -> None:
     session = start(PROFILE, ProcessingMode.ACTIVE, tmp_path)
 
-    kept, _, said = asking.rows_to_ask(session, _line(96), [17])
+    kept, _, said = asking.rows_to_ask(session, _facts(96), [17])
 
     assert [one.row.label for one in kept.kept] == ["17 receivers"]
     assert said == ("Window length kept: 17 receivers.",)
@@ -909,9 +914,9 @@ def test_one_value_of_the_user_s_is_kept_without_asking(tmp_path: Path) -> None:
 
 def test_rows_the_given_settings_make_the_same_are_shown_once(tmp_path: Path) -> None:
     session = start(PROFILE, ProcessingMode.ACTIVE, tmp_path)
-    session, every, _ = asking.rows_to_ask(session, _line(96))
+    session, every, _ = asking.rows_to_ask(session, _facts(96))
     session = keep(session, every[0], "user")
-    _, shots, _ = asking.rows_to_ask(session, _line(96))
+    _, shots, _ = asking.rows_to_ask(session, _facts(96))
     nearest = {"windowing.min_distance_m": 6.0}
 
     given = asking.distinct_rows(session.replace(given=nearest), shots)
@@ -922,9 +927,9 @@ def test_rows_the_given_settings_make_the_same_are_shown_once(tmp_path: Path) ->
 
 def test_rows_the_given_settings_do_not_fit_are_left_out(tmp_path: Path) -> None:
     session = start(PROFILE, ProcessingMode.ACTIVE, tmp_path)
-    session, every, _ = asking.rows_to_ask(session, _line(96))
+    session, every, _ = asking.rows_to_ask(session, _facts(96))
     session = keep(session, every[0], "user")
-    _, shots, _ = asking.rows_to_ask(session, _line(96))
+    _, shots, _ = asking.rows_to_ask(session, _facts(96))
     # A nearest shot at 30 m: the farthest at 20 m, 1/8 of the reach, cannot be.
     nearest = {"windowing.min_distance_m": 30.0}
 
@@ -943,13 +948,13 @@ def test_a_step_whose_setting_is_given_is_the_user_s(tmp_path: Path) -> None:
         "image_stacking": "StackImagesRoot",
     }
 
-    kept, found, said = asking.rows_to_ask(session.replace(given=given), _line(96))
+    kept, found, said = asking.rows_to_ask(session.replace(given=given), _facts(96))
 
     # Not asked: each kept as the user gave it, saying what runs.
     assert next_step(kept) is None and found == ()
     assert said == (
         "Window length: yours, 21 receivers (30 m).",
-        "Shots used: yours, 6 m to the line's reach.",
+        "Shots used: yours, 6 m to the profile's reach.",
         "Signal muting: yours, 100 to 800 m/s.",
         "Dispersion image stacking: yours, Root.",
     )
@@ -959,32 +964,32 @@ def test_a_step_whose_setting_is_given_is_the_user_s(tmp_path: Path) -> None:
 
 def test_a_setting_given_of_a_step_kept_asks_from_it_again(tmp_path: Path) -> None:
     session = start(PROFILE, ProcessingMode.ACTIVE, tmp_path)
-    session, lengths, _ = asking.rows_to_ask(session, _line(96))
+    session, lengths, _ = asking.rows_to_ask(session, _facts(96))
     session = keep(session, lengths[0], "user")
-    session, shots, _ = asking.rows_to_ask(session, _line(96))
+    session, shots, _ = asking.rows_to_ask(session, _facts(96))
     session = keep(session, shots[0], "user")
 
-    given = asking.give_line(session, {"windowing.length_m": 30}, (), 1.5)
+    given = asking.give_profile(session, {"windowing.length_m": 30}, (), 1.5)
 
     # Back at the window length, now the user's; the shots asked again with it.
     assert given.kept == () and given.given["windowing.receiver_count"] == 21
-    kept, found, said = asking.rows_to_ask(given, _line(96))
+    kept, found, said = asking.rows_to_ask(given, _facts(96))
     assert said == ("Window length: yours, 21 receivers (30 m).",)
     assert next_step(kept) == "shots_used" and len(found) > 1
     # A setting no step asks keeps the rows kept.
-    banded = asking.give_line(session, {"DispersionPhaseShift.max_frequency_hz": 40}, (), 1.5)
+    banded = asking.give_profile(session, {"DispersionPhaseShift.max_frequency_hz": 40}, (), 1.5)
     assert banded.kept == session.kept
 
 
 def test_asking_a_step_again_takes_back_what_was_given_of_it(tmp_path: Path) -> None:
     given = {"windowing.receiver_count": 21, "DispersionPhaseShift.max_frequency_hz": 40}
     session = start(PROFILE, ProcessingMode.ACTIVE, tmp_path).replace(given=given)
-    session, _, _ = asking.rows_to_ask(session, _line(96))
+    session, _, _ = asking.rows_to_ask(session, _facts(96))
 
     again = asking.ask_step(session, "window_length", None)
 
     assert again.given == {"DispersionPhaseShift.max_frequency_hz": 40}
-    _, found, said = asking.rows_to_ask(again, _line(96))
+    _, found, said = asking.rows_to_ask(again, _facts(96))
     assert len(found) > 1 and said == ()
 
 
@@ -1008,7 +1013,7 @@ def test_no_values_are_refused(tmp_path: Path) -> None:
     session = start(PROFILE, ProcessingMode.ACTIVE, tmp_path)
 
     with pytest.raises(ValueError, match="Window length"):
-        asking.rows_to_ask(session, _line(96), [])
+        asking.rows_to_ask(session, _facts(96), [])
 
 
 def test_a_mode_the_profile_does_not_run_is_refused(pac: Path) -> None:
@@ -1079,21 +1084,21 @@ def test_a_set_says_its_rows_and_its_places(tmp_path: Path) -> None:
         "2 rows at 3 places, xmid 4 to 16 m every 6 m: 1. Usual cone, 100 to 800 m/s; "
         "2. Wider cone, 39 to 314 m/s."
     )
-    # More places asked than the line holds windows: said, not capped silently.
+    # More places asked than the profile holds windows: said, not capped silently.
     said = asking.question_said(set_question(session, image_set), place_count=12)
-    assert "2 rows at 3 places (every window the line holds), xmid 4 to 16 m every 6 m" in said
+    assert "2 rows at 3 places (every window the profile holds), xmid 4 to 16 m every 6 m" in said
 
 
-def test_the_set_that_computes_the_line_says_so(tmp_path: Path) -> None:
+def test_the_set_that_computes_the_profile_says_so(tmp_path: Path) -> None:
     session = start(PROFILE, ProcessingMode.ACTIVE, tmp_path)
 
     def computes(step: StepName, given: dict[str, object]) -> bool:
         image_set = ImageSet(step=step, places_m=(), rows=())
-        return set_question(session.replace(given=given), image_set).computes_line
+        return set_question(session.replace(given=given), image_set).computes_profile
 
-    # The last step's row computes the line; the first's asks the next step.
+    # The last step's row computes the profile; the first's asks the next step.
     assert computes("image_stacking", {}) and not computes("window_length", {})
-    # Every later step's setting given, the first step's row computes the line; one left, not.
+    # Every later step's setting given, the first step's row computes the profile; one left, not.
     later: dict[str, object] = {
         "windowing.min_distance_m": 6.0,
         "Mute.min_velocity_m_per_s": 100.0,

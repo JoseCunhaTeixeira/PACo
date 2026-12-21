@@ -1,10 +1,10 @@
-"""The settings of a line's processing as the assistant sets them, for the whole line: a flat
-mapping "<holder>.<field>": value, the holder the line's windowing (windowing), a step of the
+"""The settings of a profile's processing as the assistant sets them, for the whole profile: a flat
+mapping "<holder>.<field>": value, the holder the profile's windowing (windowing), a step of the
 mode's preset by its kind (DispersionPhaseShift) or one PAC's pages add to the records where the
 preset has none (Shift, Mute, FilterIIR), the inversion's prior (prior: FreeLayers) or its
 sampling (sampling); and a step's kind by the step's name (KIND_CHOICES: "image_stacking":
 "StackImagesRoot"; None leaves the step out); the rows a user keeps and the settings they give
-alike. with_settings applies them to the mode's preset, each kept for the whole line;
+alike. with_settings applies them to the mode's preset, each kept for the whole profile;
 settings_schema says what each takes, its preset value and, where the assistant asks it or a usual
 rule sets it unless it is given, where."""
 
@@ -14,7 +14,7 @@ from typing import Annotated, Literal, get_args
 
 from pydantic import Field, TypeAdapter, ValidationError
 from sigpipe.algorithms.acquisition.window_length import window_receiver_count
-from sigpipe.applications.line.processing import LineProcessing, ProcessingMode
+from sigpipe.applications.profile.processing import ProcessingMode, ProfileProcessing
 from sigpipe.objects.explaining import did_you_mean, explain_errors, keys
 from sigpipe.objects.inversion.inversion import FreeLayers, Sampling
 from sigpipe.objects.model import Model
@@ -45,20 +45,20 @@ from paco.presets import preset
 
 # The layers the data choose, each bound left out found from the window's curve, Vp/Vs sigpipe's
 # 1.77 (mode 0's fit barely tells one ratio from another); sigpipe's sampling. All sigpipe's
-# defaults: on the tuning lines, the chains of 466 of 478 windows converged, the other 12 (thin
+# defaults: on the tuning profiles, the chains of 466 of 478 windows converged, the other 12 (thin
 # layers: too few independent samples) once run twice as long.
 PRIOR = FreeLayers()
 SAMPLING = Sampling()
 
 # Where a setting the user does not give is set, by a step's row or a usual rule: once for the
-# whole line (every processing setting: every record and window on the same), or at each window
+# whole profile (every processing setting: every record and window on the same), or at each window
 # (its inversion's).
-type Chosen = Literal["line", "window"]
+type Chosen = Literal["profile", "window"]
 
 # The steps writing a unit's files, which the run reads and PAC shows: none of their settings is
 # the user's.
 FILE_STEPS = (Save, Plot)
-# The steps PAC's pages add to a line's records where its preset has none, in the order they add
+# The steps PAC's pages add to a profile's records where its preset has none, in the order they add
 # them: a trigger's shift, a muting, a filter.
 ADDED_STEPS: tuple[type[Step], ...] = (Shift, Mute, FilterIIR)
 # Each step whose kind may be set, by the step's name as the assistant asks it: the kinds it may
@@ -75,24 +75,24 @@ KIND_CHOICES: dict[str, tuple[type[Step], ...]] = {
 # (PAC's).
 FIXED = frozenset({"DispersionPhaseShift.wave_type"})
 # Where each setting a step's rows or a usual rule set unless given is set (the window length and
-# the shots used, the trigger and mute, a passive line's segments, selection, whitening,
+# the shots used, the trigger and mute, a passive profile's segments, selection, whitening,
 # normalization and stacking, the images' band and grid, each window's inversion), by name.
 CHOSEN_AT: dict[str, Chosen] = {
-    "windowing.receiver_count": "line",
-    "windowing.min_distance_m": "line",
-    "windowing.max_distance_m": "line",
-    **dict.fromkeys(KIND_CHOICES, "line"),
-    "Shift.trigger_time_s": "line",
-    **{f"Mute.{field}": "line" for field in keys(Mute)},
-    "SliceSegments.segment_duration_s": "line",
-    "SliceSegments.segment_step_s": "line",
-    "SelectionFK.threshold": "line",
-    "SelectionFK.min_velocity_m_per_s": "line",
-    "SelectionFK.max_velocity_m_per_s": "line",
-    "DispersionPhaseShift.min_frequency_hz": "line",
-    "DispersionPhaseShift.max_frequency_hz": "line",
-    "DispersionPhaseShift.min_velocity_m_per_s": "line",
-    "DispersionPhaseShift.max_velocity_m_per_s": "line",
+    "windowing.receiver_count": "profile",
+    "windowing.min_distance_m": "profile",
+    "windowing.max_distance_m": "profile",
+    **dict.fromkeys(KIND_CHOICES, "profile"),
+    "Shift.trigger_time_s": "profile",
+    **{f"Mute.{field}": "profile" for field in keys(Mute)},
+    "SliceSegments.segment_duration_s": "profile",
+    "SliceSegments.segment_step_s": "profile",
+    "SelectionFK.threshold": "profile",
+    "SelectionFK.min_velocity_m_per_s": "profile",
+    "SelectionFK.max_velocity_m_per_s": "profile",
+    "DispersionPhaseShift.min_frequency_hz": "profile",
+    "DispersionPhaseShift.max_frequency_hz": "profile",
+    "DispersionPhaseShift.min_velocity_m_per_s": "profile",
+    "DispersionPhaseShift.max_velocity_m_per_s": "profile",
     "prior.min_shear_velocity_m_per_s": "window",
     "prior.max_shear_velocity_m_per_s": "window",
     "prior.min_depth_m": "window",
@@ -118,23 +118,23 @@ _LENGTH_ENTRY: dict[str, object] = {
 STEP_KINDS = frozenset(kind.__name__ for kind in get_args(SigpipeStep))
 
 
-# The holders of the inversion's settings, which leave a line's processing as it is.
+# The holders of the inversion's settings, which leave a profile's processing as it is.
 INVERSION_HOLDERS = frozenset({"prior", "sampling"})
 
 
-class LineSettings(Model):
-    """A line's settings: the mode's preset with the settings set (`processing`), the inversion's
+class ProfileSettings(Model):
+    """A profile's settings: the mode's preset with the settings set (`processing`), the inversion's
     prior and sampling with theirs, and those settings as given (`given`: <holder>.<field>, its
-    value as text), each kept for the whole line."""
+    value as text), each kept for the whole profile."""
 
-    processing: LineProcessing
+    processing: ProfileProcessing
     prior: FreeLayers
     sampling: Sampling
     given: dict[str, str]
 
 
-def start_of(mode: ProcessingMode) -> LineProcessing:
-    """The processing the assistant starts a line in `mode` from: the preset (paco.presets), its
+def start_of(mode: ProcessingMode) -> ProfileProcessing:
+    """The processing the assistant starts a profile in `mode` from: the preset (paco.presets), its
     images' band and phase velocities the choices' (choices.yaml), never given: the usual rules
     still cut the band to the records' usable band (cap_band)."""
     images = choices()
@@ -150,10 +150,10 @@ def start_of(mode: ProcessingMode) -> LineProcessing:
     )
 
 
-def with_settings(mode: ProcessingMode, settings: Mapping[str, object]) -> LineSettings:
-    """The processing the assistant starts a line in `mode` from (start_of) and the inversion's
+def with_settings(mode: ProcessingMode, settings: Mapping[str, object]) -> ProfileSettings:
+    """The processing the assistant starts a profile in `mode` from (start_of) and the inversion's
     prior and sampling (PRIOR and SAMPLING), with `settings` ("<holder>.<field>": value) for the
-    whole line, each value checked by sigpipe's model of its holder; a step PAC's pages add
+    whole profile, each value checked by sigpipe's model of its holder; a step PAC's pages add
     inserted where they insert it (_inserted). ValueError, a line a problem: a setting the
     assistant fixes (FIXED), an unknown holder or field, a step of another kind than the preset's
     (its steps are fixed), a value sigpipe refuses, a new step missing a required field."""
@@ -195,7 +195,7 @@ def with_settings(mode: ProcessingMode, settings: Mapping[str, object]) -> LineS
             f"The settings do not fit the '{mode}' processing:\n"
             + "\n".join(f"- {problem}" for problem in problems)
         )
-    return LineSettings(
+    return ProfileSettings(
         processing=processing,
         prior=prior,
         sampling=sampling,
@@ -204,8 +204,8 @@ def with_settings(mode: ProcessingMode, settings: Mapping[str, object]) -> LineS
 
 
 def _with_kind(
-    processing: LineProcessing, name: str, kind: object, mode: ProcessingMode
-) -> LineProcessing:
+    processing: ProfileProcessing, name: str, kind: object, mode: ProcessingMode
+) -> ProfileProcessing:
     """`processing` with the step `name` (KIND_CHOICES) of `kind` (a kind's name, None: left out)
     in the place of its step of those kinds. ValueError for a kind not of the step's, or a
     processing holding no such step."""
@@ -241,11 +241,11 @@ def gives(given: Collection[str], holder: str) -> bool:
     return any(setting.partition(".")[0] == holder for setting in given)
 
 
-def applied(processing: LineProcessing, settings: Mapping[str, object]) -> LineProcessing:
-    """`processing` with the line's `settings` ("<holder>.<field>": value): its windowing's, those
-    of each of its steps of a kind, a step PAC's pages add (ADDED_STEPS) inserted where they add
-    it when it holds none, in their order. ValidationError for a value sigpipe refuses, ValueError
-    for a holder it has none of."""
+def applied(processing: ProfileProcessing, settings: Mapping[str, object]) -> ProfileProcessing:
+    """`processing` with the profile's `settings` ("<holder>.<field>": value): its windowing's,
+    those of each of its steps of a kind, a step PAC's pages add (ADDED_STEPS) inserted where they
+    add it when it holds none, in their order. ValidationError for a value sigpipe refuses,
+    ValueError for a holder it has none of."""
     fields: dict[str, dict[str, object]] = {}
     for name, value in settings.items():
         holder, _, field = name.partition(".")
@@ -257,8 +257,8 @@ def applied(processing: LineProcessing, settings: Mapping[str, object]) -> LineP
 
 
 def _applied(
-    processing: LineProcessing, holder: str, given: Mapping[str, object]
-) -> LineProcessing:
+    processing: ProfileProcessing, holder: str, given: Mapping[str, object]
+) -> ProfileProcessing:
     """`processing` with the fields `given` of `holder`: its windowing's, each of its steps of that
     kind, or the step PAC's pages add (ADDED_STEPS) inserted where they add it, when it holds none
     (ValidationError for a value sigpipe refuses, ValueError for another holder)."""
@@ -272,7 +272,7 @@ def _applied(
         )
     kind = next((one for one in ADDED_STEPS if one.__name__ == holder), None)
     if kind is None:
-        raise ValueError(f"{holder}: the line's processing has no such step.")
+        raise ValueError(f"{holder}: the profile's processing has no such step.")
     return processing.replace(records=_inserted(processing.records, kind.model_validate(given)))
 
 
@@ -280,8 +280,8 @@ def settings_schema(mode: ProcessingMode) -> dict[str, dict[str, object]]:
     """Each setting a user may give in `mode`, by name (<holder>.<field>): its JSON Schema as
     sigpipe's model of its holder has it (its type, its bounds, its unit in its description), its
     value in the mode's preset (`preset`; a step PAC's pages add, its value once added) and, where
-    a step's rows or a usual rule set it unless it is given, where (`chosen`: line or window).
-    The preset's values the line's start's (start_of)."""
+    a step's rows or a usual rule set it unless it is given, where (`chosen`: profile or window).
+    The preset's values the profile's start's (start_of)."""
     schema: dict[str, dict[str, object]] = {}
     for holder, current in _holders(mode).items():
         kind = _kind(current)
@@ -345,7 +345,7 @@ def in_receivers(settings: Mapping[str, object], receiver_spacing_m: float) -> d
 
 
 def _holders(mode: ProcessingMode) -> dict[str, Model | type[Step]]:
-    """What holds the settings a user may give in `mode`, by holder: the line's windowing, the
+    """What holds the settings a user may give in `mode`, by holder: the profile's windowing, the
     first step of each kind of the preset's records and windows (its file steps aside), each step
     PAC's pages add that it lacks (a kind, to build), the inversion's prior and its sampling."""
     processing = start_of(mode)

@@ -1,4 +1,4 @@
-"""Windows imaged into a folder of their own, as the assistant's sets image them: on a line's
+"""Windows imaged into a folder of their own, as the assistant's sets image them: on a profile's
 records processed once, each window's velocity grid raised where its ridge peaks on the grid's
 edge (raise_grids)."""
 
@@ -7,18 +7,18 @@ import threading
 from collections.abc import Collection, Sequence
 from pathlib import Path
 
-from sigpipe.applications.line.manifest import RecordOutcome, WindowOutcome
-from sigpipe.applications.line.processing import LineProcessing
-from sigpipe.applications.line.runner import process_windows
+from sigpipe.applications.profile.manifest import RecordOutcome, WindowOutcome
+from sigpipe.applications.profile.processing import ProfileProcessing
+from sigpipe.applications.profile.runner import process_windows
 from sigpipe.objects.acquisition.profile import Profile
 from sigpipe.objects.acquisition.window import Exclusions, Window
 from sigpipe.running.tasks import ProgressCallback
 
-from paco.assistant.line import raise_grids
+from paco.assistant.profile import raise_grids
 
 
 def image_windows(
-    processing: LineProcessing,
+    processing: ProfileProcessing,
     profile: Profile,
     windows: Sequence[Window],
     records: tuple[RecordOutcome, ...],
@@ -30,7 +30,7 @@ def image_windows(
     given: Collection[str] = (),
     on_progress: ProgressCallback | None = None,
     stop: threading.Event | None = None,
-) -> tuple[LineProcessing, tuple[WindowOutcome, ...]]:
+) -> tuple[ProfileProcessing, tuple[WindowOutcome, ...]]:
     """`windows` imaged with `processing` from the processed records of `records_folder` into
     `folder` (made afresh), those whose ridge peaks on the grid's edge made again with the grid
     they ask (raise_grids; an edge the user gave, `given`, never moved): `processing` with their

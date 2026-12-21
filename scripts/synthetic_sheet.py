@@ -1,23 +1,23 @@
-"""A sheet for each smoke line of the synthetic library, or for each library line made, to look at
-before anything is built on it.
+"""A sheet for each smoke profile of the synthetic library, or for each library profile modeled, to
+look at before anything is built on it.
 
-    uv run --no-sync python scripts/synthetic_sheet.py <folder> [--workers W] [--made FOLDER]
+    uv run --no-sync python scripts/synthetic_sheet.py <folder> [--workers W] [--modeled FOLDER]
 
-models each line of `smoke()` (SPECFEM2D, minutes a line on W cores; sigpipe caches its runs) in a
-scratch folder under ~/tmp, removed once its sheet is drawn, and writes one PNG per line into
-<folder> (made if it does not exist); with --made, it models nothing and draws each library line
-made in FOLDER instead (made_lines: its library_NNN/records, as PAC's data/modeling holds them).
-A sheet holds:
+models each profile of `smoke()` (SPECFEM2D, minutes a profile on W cores; sigpipe caches its runs)
+in a scratch folder under ~/tmp, removed once its sheet is drawn, and writes one PNG per profile
+into <folder> (made if it does not exist); with --modeled, it models nothing and draws each library
+profile modeled in FOLDER instead (modeled_profiles: its library_NNN/records, as PAC's data/modeling
+holds them). A sheet holds:
 
-- a header: the line's family and kind, its geometry, its shots (how many, at receivers or between
-  them), Q, SPECFEM2D's geometry and source, the noise and the defects;
-- the Vs section along the line (x against depth, Vs in colour);
-- the true mode 0 along the line, a pseudo-section of the windows' middles against frequency: mode 0
-  under each window of W receivers (W = max(5, min(12, receivers // 4))), sliding by one;
+- a header: the profile's family and kind, its geometry, its shots (how many, at receivers or
+  between them), Q, SPECFEM2D's geometry and source, the noise and the defects;
+- the Vs section along the profile (x against depth, Vs in colour);
+- the true mode 0 along the profile, a pseudo-section of the windows' middles against frequency:
+  mode 0 under each window of W receivers (W = max(5, min(12, receivers // 4))), sliding by one;
 - one gather: the first end shot's record, each trace to its own peak, to a little after the
-  slowest true mode 0 has crossed the line from the shot;
+  slowest true mode 0 has crossed the profile from the shot;
 - the images of the first, middle and last windows as PAC builds them (`build_windows` on the
-  line's profile): each the mean of its shots' phase-shift images, each frequency's row to its own
+  profile): each the mean of its shots' phase-shift images, each frequency's row to its own
   peak, with the true mode 0 under the window dashed over it, and under it the mean image's peak at
   each frequency (a coherence, 0 to 1) against a shot's of noise alone, which says where it holds
   energy.
@@ -38,30 +38,35 @@ from matplotlib.axes import Axes
 from matplotlib.figure import Figure
 from sigpipe.algorithms.acquisition.windowing import build_windows
 from sigpipe.algorithms.dispersion.imaging.phase_shift import phase_shift
-from sigpipe.applications.line.modeling import ChangingGround, DrawnShot
+from sigpipe.applications.profile.modeling import ChangingGround, DrawnShot
 from sigpipe.figures.style import INCHES_PER_M
 from sigpipe.objects.acquisition.window import Window, Windowing
 from sigpipe.objects.grounds.ground import LateralChange
 
 from paco.synthetic.families import GRID_FREQUENCIES_HZ
 from paco.synthetic.library import (
-    LineSpec,
+    ProfileSpec,
     describe,
     library,
     sheet_window_receiver_count,
     smoke,
 )
-from paco.synthetic.lines import MadeLine, make_line, read_line, source_band_hz
+from paco.synthetic.profiles import (
+    SyntheticProfile,
+    model_synthetic_profile,
+    read_synthetic_profile,
+    source_band_hz,
+)
 
-# A library line made, as its folder is named (library_NNN; its clean twin library_NNN_clean).
-MADE_LINE = re.compile(r"library_(\d+)")
+# A library profile modeled, as its folder is named (library_NNN; its clean twin library_NNN_clean).
+MODELED_PROFILE = re.compile(r"library_(\d+)")
 FIGURE_SIZE_M = (0.48, 0.29)
 DPI = 110
 FONT_SIZE = 10.0
 # A wiggle's peak reaches this many receiver spacings from its trace.
 WIGGLE_SPACINGS = 1.0
 # The gather is cut this many times (and 0.05 s) after the slowest true mode 0 has crossed the
-# line.
+# profile.
 LATE_FACTOR = 1.3
 # An image's velocities: from this many times the slowest true mode 0 under its window to this many
 # times the fastest (so that the higher modes above mode 0 show), and how many (on a log axis).
@@ -73,7 +78,7 @@ VELOCITY_TICKS_M_PER_S = (
 )  # fmt: skip
 # How many frequencies the true mode 0 and the images are drawn at, in the band.
 FREQUENCY_COUNT = 160
-# The Vs section's columns along the line and rows down to 1.25 times its deepest interface.
+# The Vs section's columns along the profile and rows down to 1.25 times its deepest interface.
 SECTION_COLUMNS = 240
 SECTION_ROWS = 200
 SECTION_DEPTH_FACTOR = 1.25
@@ -87,24 +92,28 @@ TRIGGER_MARGIN_S = 1e-6
 
 def main() -> None:
     parser = argparse.ArgumentParser(
-        description="Draw a sheet for each smoke line of the synthetic library: its Vs section, "
+        description="Draw a sheet for each smoke profile of the synthetic library: its Vs section, "
         "its true mode 0 along it, a gather, and three windows' images with the true mode 0."
     )
     parser.add_argument("folder", type=Path, help="where the PNGs are written (made if missing)")
     parser.add_argument("--workers", type=int, default=os.process_cpu_count() or 1)
     parser.add_argument(
-        "--made", type=Path, help="draw the library lines made in this folder, modeling nothing"
+        "--modeled",
+        type=Path,
+        help="draw the library profiles modeled in this folder, modeling nothing",
     )
     args = parser.parse_args()
     folder: Path = args.folder.expanduser()
     folder.mkdir(parents=True, exist_ok=True)
     everything = library()
-    if args.made is not None:
-        made = made_lines(args.made.expanduser())
-        for number, (index, records) in enumerate(made, start=1):
-            title = f"Line {number} of {len(made)} made with SPECFEM2D (library line {index})"
+    if args.modeled is not None:
+        modeled = modeled_profiles(args.modeled.expanduser())
+        for number, (index, records) in enumerate(modeled, start=1):
+            title = f"Profile {number} of {len(modeled)} modeled with SPECFEM2D (library profile {index})"
             path = folder / f"library_{index:03d}.png"
-            draw_sheet(read_line(records), everything[index], title).savefig(path, dpi=DPI)
+            draw_sheet(read_synthetic_profile(records), everything[index], title).savefig(
+                path, dpi=DPI
+            )
             print(path)
         return
     scratch = Path.home() / "tmp"
@@ -115,10 +124,12 @@ def main() -> None:
         begun_s = time.perf_counter()
         profiles = Path(tempfile.mkdtemp(prefix="synthetic_sheet_", dir=scratch))
         try:
-            make_line(describe(spec), profiles / "line", args.workers)
-            line = read_line(profiles / "line")
-            title = f"Smoke line {number} of {len(specs)} (library line {everything.index(spec)})"
-            sheet = draw_sheet(line, spec, title)
+            model_synthetic_profile(describe(spec), profiles / "profile", args.workers)
+            profile = read_synthetic_profile(profiles / "profile")
+            title = (
+                f"Smoke profile {number} of {len(specs)} (library profile {everything.index(spec)})"
+            )
+            sheet = draw_sheet(profile, spec, title)
         finally:
             shutil.rmtree(profiles)
         path = folder / f"{number:02d}_{spec.family.value}_{spec.change.value}.png"
@@ -127,19 +138,19 @@ def main() -> None:
     print(f"{time.perf_counter() - started_s:.1f} s in all")
 
 
-def made_lines(folder: Path) -> list[tuple[int, Path]]:
-    """The library lines made in `folder`, by their index in the library: each one's index and its
-    records' folder (library_NNN/records); their clean twins and other folders left out."""
-    made = []
+def modeled_profiles(folder: Path) -> list[tuple[int, Path]]:
+    """The library profiles modeled in `folder`, by their index in the library: each one's index and
+    its records' folder (library_NNN/records); their clean twins and other folders left out."""
+    modeled = []
     for path in folder.iterdir():
-        named = MADE_LINE.fullmatch(path.name)
+        named = MODELED_PROFILE.fullmatch(path.name)
         if named is not None and (path / "records").is_dir():
-            made.append((int(named[1]), path / "records"))
-    return sorted(made)
+            modeled.append((int(named[1]), path / "records"))
+    return sorted(modeled)
 
 
-def draw_sheet(line: MadeLine, spec: LineSpec, title: str) -> Figure:
-    """The sheet of `line`, made as `spec` says, under `title`."""
+def draw_sheet(profile: SyntheticProfile, spec: ProfileSpec, title: str) -> Figure:
+    """The sheet of `profile`, modeled as `spec` says, under `title`."""
     fig = Figure(
         figsize=(FIGURE_SIZE_M[0] * INCHES_PER_M, FIGURE_SIZE_M[1] * INCHES_PER_M), dpi=DPI
     )
@@ -148,54 +159,58 @@ def draw_sheet(line: MadeLine, spec: LineSpec, title: str) -> Figure:
     )
     top = rows[0].subgridspec(1, 2, wspace=0.2)
     bottom = rows[1].subgridspec(1, 4, width_ratios=(1.2, 1, 1, 1), wspace=0.3)
-    band_hz = source_band_hz(line.description)
+    band_hz = source_band_hz(profile.description)
     low_hz, high_hz = (
         max(band_hz[0], float(GRID_FREQUENCIES_HZ[0])),
         min(band_hz[1], float(GRID_FREQUENCIES_HZ[-1])),
     )
     frequencies_hz = np.linspace(low_hz, high_hz, FREQUENCY_COUNT)
     window_receiver_count = sheet_window_receiver_count(spec.receiver_count)
-    windows = chosen_windows(line, window_receiver_count)
+    windows = chosen_windows(profile, window_receiver_count)
 
-    draw_section(fig, fig.add_subplot(top[0]), line)
+    draw_section(fig, fig.add_subplot(top[0]), profile)
     draw_mode_0_section(
-        fig, fig.add_subplot(top[1]), line, window_receiver_count, frequencies_hz, windows
+        fig, fig.add_subplot(top[1]), profile, window_receiver_count, frequencies_hz, windows
     )
-    draw_shot_gather(fig.add_subplot(bottom[0]), line, line.drew.shots[0], frequencies_hz)
+    draw_shot_gather(fig.add_subplot(bottom[0]), profile, profile.drew.shots[0], frequencies_hz)
     slots = [bottom[i] for i in range(1, 4)]
     for slot, window, name in zip(slots, windows, WINDOW_NAMES, strict=True):
         image_grid = slot.subgridspec(2, 1, height_ratios=(6, 1), hspace=0.08)
         image_ax = fig.add_subplot(image_grid[0])
         peak_ax = fig.add_subplot(image_grid[1], sharex=image_ax)
-        draw_window_image(image_ax, peak_ax, line, window, name, (low_hz, high_hz), frequencies_hz)
+        draw_window_image(
+            image_ax, peak_ax, profile, window, name, (low_hz, high_hz), frequencies_hz
+        )
     for ax in fig.axes:
         ax.tick_params(labelsize=FONT_SIZE - 1)
-    headline, *details = describe_line(line, spec, title, window_receiver_count)
+    headline, *details = describe_profile(profile, spec, title, window_receiver_count)
     fig.text(0.01, 0.988, headline, fontsize=FONT_SIZE + 3, weight="bold", va="top")
     fig.text(0.01, 0.958, "\n".join(details), fontsize=FONT_SIZE, va="top", linespacing=1.55)
     return fig
 
 
-def chosen_windows(line: MadeLine, window_receiver_count: int) -> list[Window]:
+def chosen_windows(profile: SyntheticProfile, window_receiver_count: int) -> list[Window]:
     """The first, middle and last windows of `window_receiver_count` receivers that PAC builds on
-    the line's profile."""
-    windows = build_windows(line.profile, Windowing(receiver_count=window_receiver_count))
+    the profile."""
+    windows = build_windows(profile.profile, Windowing(receiver_count=window_receiver_count))
     if not windows:
-        raise ValueError(f"No window of {window_receiver_count} receivers has a shot on the line")
+        raise ValueError(
+            f"No window of {window_receiver_count} receivers has a shot on the profile"
+        )
     return [windows[0], windows[len(windows) // 2], windows[-1]]
 
 
-def describe_line(
-    line: MadeLine, spec: LineSpec, name: str, window_receiver_count: int
+def describe_profile(
+    profile: SyntheticProfile, spec: ProfileSpec, name: str, window_receiver_count: int
 ) -> list[str]:
-    """What the line holds, as lines of text: the first `name` and its ground, then its geometry,
+    """What the profile holds, as lines of text: the first `name` and its ground, then its geometry,
     its content, its noise and defects."""
-    description, noise, shots = line.description, line.description.noise, line.drew.shots
+    description, noise, shots = profile.description, profile.description.noise, profile.drew.shots
     ground = description.ground
-    assert isinstance(ground, ChangingGround)  # a library line's ground is drawn along it
+    assert isinstance(ground, ChangingGround)  # a library profile's ground is drawn along it
     where = {
         LateralChange.NONE: "no lateral change",
-        LateralChange.VARYING: "varying along the line",
+        LateralChange.VARYING: "varying along the profile",
         LateralChange.FAULT: f"varying, a fault at x = {ground.ground.change_start_m:.0f} m",
         LateralChange.CHANNEL: (
             f"varying, a channel from x = {ground.ground.change_start_m:.0f} to "
@@ -206,7 +221,7 @@ def describe_line(
     placed = "between receivers" if spec.shots.between else "at receivers"
     geometry = (
         f"{spec.receiver_count} receivers every {spec.spacing_m:g} m "
-        f"({line.receiver_positions_m[-1]:g} m), {description.record.sampling_frequency_hz:g} Hz, "
+        f"({profile.receiver_positions_m[-1]:g} m), {description.record.sampling_frequency_hz:g} Hz, "
         f"{description.record.duration_s:g} s; {len(shots)} shots {placed}, every "
         f"{spec.shots.every} receivers, from x = {min(s.position_m for s in shots):g} to "
         f"{max(s.position_m for s in shots):g} m (the gather's: x = {shots[0].position_m:g} m); "
@@ -223,7 +238,7 @@ def describe_line(
     )
     bad = (
         ", ".join(
-            f"{kind} at x = {line.receiver_positions_m[receiver]:g} m"
+            f"{kind} at x = {profile.receiver_positions_m[receiver]:g} m"
             for kind, receiver in noise.bad_traces
         )
         or "none"
@@ -235,7 +250,7 @@ def describe_line(
     return [headline, geometry, content, defects]
 
 
-def trigger(spec: LineSpec) -> str:
+def trigger(spec: ProfileSpec) -> str:
     least_s, most_s = spec.noise.min_trigger_error_s, spec.noise.max_trigger_error_s
     if most_s <= 0:
         return "none"
@@ -244,10 +259,10 @@ def trigger(spec: LineSpec) -> str:
     return f"{least_s * 1e3:g} to {most_s * 1e3:g} ms (varying)"
 
 
-def draw_section(fig: Figure, ax: Axes, line: MadeLine) -> None:
-    """Vs along the line, x against depth (to 1.25 times its deepest interface)."""
-    positions_m = np.linspace(0.0, float(line.receiver_positions_m[-1]), SECTION_COLUMNS)
-    grounds = [line.truth.column_at(float(position_m)) for position_m in positions_m]
+def draw_section(fig: Figure, ax: Axes, profile: SyntheticProfile) -> None:
+    """Vs along the profile, x against depth (to 1.25 times its deepest interface)."""
+    positions_m = np.linspace(0.0, float(profile.receiver_positions_m[-1]), SECTION_COLUMNS)
+    grounds = [profile.truth.column_at(float(position_m)) for position_m in positions_m]
     bottom_m = SECTION_DEPTH_FACTOR * max(
         sum(ground.thicknesses_m[:-1].tolist()) for ground in grounds
     )
@@ -263,25 +278,25 @@ def draw_section(fig: Figure, ax: Axes, line: MadeLine) -> None:
     ax.set_ylim(bottom_m, 0)
     ax.set_xlabel("x [m]", fontsize=FONT_SIZE)
     ax.set_ylabel("Depth [m]", fontsize=FONT_SIZE)
-    ax.set_title("Vs along the line", fontsize=FONT_SIZE + 1)
+    ax.set_title("Vs along the profile", fontsize=FONT_SIZE + 1)
 
 
 def draw_mode_0_section(
     fig: Figure,
     ax: Axes,
-    line: MadeLine,
+    profile: SyntheticProfile,
     window_receiver_count: int,
     frequencies_hz: np.ndarray,
     windows: list[Window],
 ) -> None:
     """The true mode 0 under each window of `window_receiver_count` receivers sliding by one, its
     middle against frequency, and the middles of the windows imaged."""
-    x_m = line.receiver_positions_m
+    x_m = profile.receiver_positions_m
     last = window_receiver_count - 1
     middles_m = (x_m[: x_m.size - last] + x_m[last:]) / 2
     mode_0_m_per_s = np.array(
         [
-            line.truth.mode_under(0, float(x_m[i]), float(x_m[i + last]), frequencies_hz)
+            profile.truth.mode_under(0, float(x_m[i]), float(x_m[i + last]), frequencies_hz)
             for i in range(x_m.size - last)
         ]
     )
@@ -309,20 +324,22 @@ def draw_mode_0_section(
         f"Middle of the window of {window_receiver_count} receivers [m]", fontsize=FONT_SIZE
     )
     ax.set_ylabel("Frequency [Hz]", fontsize=FONT_SIZE)
-    ax.set_title("True mode 0 along the line", fontsize=FONT_SIZE + 1)
+    ax.set_title("True mode 0 along the profile", fontsize=FONT_SIZE + 1)
 
 
-def draw_shot_gather(ax: Axes, line: MadeLine, shot: DrawnShot, frequencies_hz: np.ndarray) -> None:
+def draw_shot_gather(
+    ax: Axes, profile: SyntheticProfile, shot: DrawnShot, frequencies_hz: np.ndarray
+) -> None:
     """The traces of `shot`'s record, each to its own peak, to a little after the slowest true
-    mode 0 has crossed the line from the shot to its farthest receiver."""
-    x_m = line.receiver_positions_m
-    stream = line.records[shot.record]
+    mode 0 has crossed the profile from the shot to its farthest receiver."""
+    x_m = profile.receiver_positions_m
+    stream = profile.records[shot.record]
     slowest_m_per_s = float(
-        np.nanmin(line.truth.mode_under(0, float(x_m[0]), float(x_m[-1]), frequencies_hz))
+        np.nanmin(profile.truth.mode_under(0, float(x_m[0]), float(x_m[-1]), frequencies_hz))
     )
     farthest_m = float(np.abs(x_m - shot.position_m).max())
     end_s = min(
-        line.description.record.duration_s,
+        profile.description.record.duration_s,
         shot.time_s + LATE_FACTOR * farthest_m / slowest_m_per_s + 0.05,
     )
     samples = round(end_s * stream.sampling_frequency_hz)
@@ -355,7 +372,7 @@ def wiggles(ax: Axes, x_m: np.ndarray, times_s: np.ndarray, traces: np.ndarray) 
 def draw_window_image(
     ax: Axes,
     peak_ax: Axes,
-    line: MadeLine,
+    profile: SyntheticProfile,
     window: Window,
     name: str,
     band_hz: tuple[float, float],
@@ -364,10 +381,10 @@ def draw_window_image(
     """The mean of the phase-shift images of `window`'s shots over `band_hz`, each frequency to its
     own peak, with the true mode 0 under the window over it, and under it the mean image's peak at
     each frequency."""
-    sampling_frequency_hz = line.description.record.sampling_frequency_hz
+    sampling_frequency_hz = profile.description.record.sampling_frequency_hz
     receivers = np.array(window.receiver_indices)
-    x_m = line.receiver_positions_m[receivers]
-    mode_0_m_per_s = line.truth.mode_under(0, float(x_m[0]), float(x_m[-1]), frequencies_hz)
+    x_m = profile.receiver_positions_m[receivers]
+    mode_0_m_per_s = profile.truth.mode_under(0, float(x_m[0]), float(x_m[-1]), frequencies_hz)
     images: list[np.ndarray] = []
     image_frequencies_hz = image_velocities_m_per_s = np.empty(0)
     traces = 0
@@ -376,7 +393,7 @@ def draw_window_image(
         keep = offsets_m > 0  # a trace at the source (offset 0) holds no wave to shift
         traces = int(keep.sum())
         image_frequencies_hz, image_velocities_m_per_s, image = phase_shift(
-            line.records[record].amplitudes[receivers][keep],
+            profile.records[record].amplitudes[receivers][keep],
             sampling_frequency_hz,
             offsets_m[keep],
             min_frequency_hz=band_hz[0],

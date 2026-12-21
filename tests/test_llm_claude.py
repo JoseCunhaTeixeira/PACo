@@ -150,7 +150,7 @@ def reply_to(
 
 
 def test_claude_reads_the_conversation_into_anthropics_turns() -> None:
-    api = AnthropicAPI(message(text("The first is line_a.")), model=described(("adaptive",)))
+    api = AnthropicAPI(message(text("The first is profile_a.")), model=described(("adaptive",)))
     messages: list[ChatCompletionMessageParam] = [
         {"role": "system", "content": "You are PACo's assistant."},
         {"role": "user", "content": "Which profiles?"},
@@ -166,7 +166,7 @@ def test_claude_reads_the_conversation_into_anthropics_turns() -> None:
                 }
             ],
         },
-        {"role": "tool", "tool_call_id": "call_1", "content": "line_a, line_b"},
+        {"role": "tool", "tool_call_id": "call_1", "content": "profile_a, profile_b"},
         # The result's figure, as OpenAI's API takes images: a user message after it.
         {
             "role": "user",
@@ -182,7 +182,7 @@ def test_claude_reads_the_conversation_into_anthropics_turns() -> None:
     reply = reply_to(AnthropicChat(api.client(), MODEL), messages, TOOLS)
 
     assert reply == Reply(
-        content="The first is line_a.",
+        content="The first is profile_a.",
         tool_calls=(),
         ending="complete",
         prompt_tokens=190,
@@ -209,7 +209,7 @@ def test_claude_reads_the_conversation_into_anthropics_turns() -> None:
                     "type": "tool_result",
                     "tool_use_id": "call_1",
                     "content": [
-                        text("line_a, line_b"),
+                        text("profile_a, profile_b"),
                         text("Its figure:"),
                         {"type": "image", "source": figure},
                     ],
@@ -261,7 +261,7 @@ def test_claude_gives_its_thinking_back_with_its_calls() -> None:
                 for one in first.tool_calls
             ],
         },
-        {"role": "tool", "tool_call_id": "toolu_1", "content": "line_a, line_b"},
+        {"role": "tool", "tool_call_id": "toolu_1", "content": "profile_a, profile_b"},
     ]
     reply_to(model, conversation, TOOLS)
 
@@ -275,7 +275,7 @@ def test_claude_gives_its_thinking_back_with_its_calls() -> None:
         {
             "type": "tool_result",
             "tool_use_id": "toolu_1",
-            "content": "line_a, line_b",
+            "content": "profile_a, profile_b",
             "cache_control": CACHED,
         }
     ]

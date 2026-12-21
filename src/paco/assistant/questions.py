@@ -1,5 +1,5 @@
-"""The assistant's questions as files (ask): a set to choose a row of, or the line's picks; each in
-its session's folder (questions/<number>.json), which PAC's choosing page reads. What a tool that
+"""The assistant's questions as files (ask): a set to choose a row of, or the profile's picks; each
+in its session's folder (questions/<number>.json), which PAC's choosing page reads. What a tool that
 asks answers (Asked): the question's file and a line said to the user. What the user's answer on
 the choosing page names (Answering): its question, and the row kept or the windows left out."""
 
@@ -61,16 +61,16 @@ class WindowState(Model):
 
 class Question(Model):
     """A question to the user, the `number`-th of its session (`session`: its folder, in the
-    processing folder): a set to keep a row of (`kind` "set", at `step`), or the line's picks
+    processing folder): a set to keep a row of (`kind` "set", at `step`), or the profile's picks
     ("picks", of run `run`: <profile>/<run id>); the step's place among the method's and the picks
     (`step_number` of `step_count`), its `title`, the rows kept before it and the settings the user
     gave over every row that no step asks (`given`, with_settings' names: given_view), its rows'
     pictures at `places_m`, and at the picks the windows whose mode 0 is picked (`picked_m`),
     those left out (`left_out_m`), by their middles, and each one's check (`windows`: the refused
-    start left out). A set whose row kept computes the line says
-    so (`computes_line`): the last step's, or one whose every later step's setting the user gave
+    start left out). A set whose row kept computes the profile says
+    so (`computes_profile`): the last step's, or one whose every later step's setting the user gave
     (rows_to_ask keeps those without asking); a set made with a lower segment selection than the
-    line's says which (`lowered`, ImageSet's)."""
+    profile's says which (`lowered`, ImageSet's)."""
 
     number: int
     kind: Literal["set", "picks"]
@@ -87,7 +87,7 @@ class Question(Model):
     picked_m: tuple[float, ...] = ()
     left_out_m: tuple[float, ...] = ()
     windows: tuple[WindowState, ...] = ()
-    computes_line: bool = False
+    computes_profile: bool = False
     lowered: Lowered | None = None
 
 
@@ -108,7 +108,9 @@ def set_question(session: AssistantSession, image_set: ImageSet) -> Question:
         places_m=image_set.places_m,
         rows=image_set.rows,
         run=None,
-        computes_line=all(any(step_of(name) == step for name in session.given) for step in later),
+        computes_profile=all(
+            any(step_of(name) == step for name in session.given) for step in later
+        ),
         lowered=image_set.lowered,
     )
 
@@ -147,7 +149,7 @@ def kept_views(session: AssistantSession) -> tuple[KeptView, ...]:
 
 
 def given_view(session: AssistantSession) -> dict[str, object]:
-    """The settings the user gave over every row of `session`'s line that no step asks, as a
+    """The settings the user gave over every row of `session`'s profile that no step asks, as a
     question lists them: a step's shows as its row kept (step_of)."""
     return {name: value for name, value in session.given.items() if step_of(name) is None}
 
@@ -155,7 +157,7 @@ def given_view(session: AssistantSession) -> dict[str, object]:
 def asked_question(session: AssistantSession, processing_folder: Path) -> Question:
     """The question `session` asked last. ValueError before its first."""
     if session.question_count == 0:
-        raise ValueError("Nothing is asked yet: start the line (start) first.")
+        raise ValueError("Nothing is asked yet: start the profile (start) first.")
     path = (
         session_folder(session, processing_folder)
         / QUESTIONS_FOLDER

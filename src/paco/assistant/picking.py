@@ -8,15 +8,15 @@ from collections.abc import Callable, Mapping
 from concurrent.futures import ProcessPoolExecutor
 from pathlib import Path
 
-from sigpipe.applications.line.folder import load_image
-from sigpipe.applications.line.picking import load_curves, remove_pick, save_pick
+from sigpipe.applications.profile.folder import load_image
+from sigpipe.applications.profile.picking import load_curves, remove_pick, save_pick
 from sigpipe.objects.dispersion.picking import Picking
 from sigpipe.running.scheduling import start_worker
 from sigpipe.running.stopping import finished
 from sigpipe.running.tasks import check
 from sigpipe.running.workers import one_thread_each
 
-from paco.assistant.line import PICKING, picked_mode_0
+from paco.assistant.profile import PICKING, picked_mode_0
 
 
 def pick_window(folder: Path, picking: Picking = PICKING, *, removing: bool = True) -> bool:

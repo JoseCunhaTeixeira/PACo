@@ -1,6 +1,6 @@
 """A scenario played (play) and the scenarios evaluated (evaluate): PACo's agent and its server in
 this process, as PAC's chat runs them, on PAC's folders made afresh for each play from the stored
-test lines, with the model given (the one PACo's settings name, or a test's scripted one)."""
+test profiles, with the model given (the one PACo's settings name, or a test's scripted one)."""
 
 import logging
 import os
@@ -13,7 +13,7 @@ from unittest.mock import patch
 
 import anyio.to_thread
 from mcp import Client
-from sigpipe.applications.line.folder import list_runs
+from sigpipe.applications.profile.folder import list_runs
 from sigpipe.objects.inversion.inversion import Sampling
 
 from paco import folders, jobs, prompts, server
@@ -27,19 +27,20 @@ from paco.settings import get_settings
 
 logger = logging.getLogger(__name__)
 
-# The stored test lines, in PACo's checkout (tests/lines): the active line and its clean twin.
-STORED_LINES = Path(__file__).resolve().parents[3] / "tests" / "lines"
+# The stored test profiles, in PACo's checkout (tests/profiles): the active profile and its clean
+# twin.
+STORED_PROFILES = Path(__file__).resolve().parents[3] / "tests" / "profiles"
 # The plays' inversions: chains this short end in seconds (no scenario judges an inversion).
 QUICK_SAMPLING = Sampling(iteration_count=1_500, chain_count=2)
 
 
 def pac_folders(folder: Path) -> dict[str, str]:
     """PAC's folders made in `folder`, by the variables naming them to PACo's settings
-    (PACO_<folder>_DIR): FIELD_PROFILE the stored active line, a field profile, and
+    (PACO_<folder>_DIR): FIELD_PROFILE the stored active profile, a field profile, and
     SYNTHETIC_PROFILE its clean twin, a drawing's records; no run, no Silex model of a site."""
-    shutil.copytree(STORED_LINES / "active", folder / "records" / FIELD_PROFILE)
+    shutil.copytree(STORED_PROFILES / "active", folder / "records" / FIELD_PROFILE)
     drawing = folder / "modeling" / SYNTHETIC_PROFILE
-    shutil.copytree(STORED_LINES / "active_clean", drawing / folders.RECORDS_FOLDER)
+    shutil.copytree(STORED_PROFILES / "active_clean", drawing / folders.RECORDS_FOLDER)
     names = ("records", "modeling", "processing", "silex_models")
     return {f"PACO_{name.upper()}_DIR": str(folder / name) for name in names}
 

@@ -1,7 +1,7 @@
-"""The line's end (paco.assistant.finishing): computed with the rows kept, every window's picks
+"""The profile's end (paco.assistant.finishing): computed with the rows kept, every window's picks
 asked, a stretch picked again within a band or left out, a hand pick taken as it is, and mode 0
 inverted alone on the windows not left out, its choices recorded, the models the checks refuse
-left out of the line's section."""
+left out of the profile's section."""
 
 import hashlib
 import shutil
@@ -12,16 +12,16 @@ from pathlib import Path
 
 import numpy as np
 import pytest
-from assistant_lines import KEPT_LENGTH, WORKERS, Lines
-from sigpipe.applications.line.folder import being_computed, computing, load_image
-from sigpipe.applications.line.inversion import (
+from assistant_profiles import KEPT_LENGTH, WORKERS, Profiles
+from sigpipe.applications.profile.folder import being_computed, computing, load_image
+from sigpipe.applications.profile.inversion import (
     RESULT_FILE,
     InversionSection,
     load_result,
     load_section_left_out,
 )
-from sigpipe.applications.line.manifest import MANIFEST_FILE, RunManifest
-from sigpipe.applications.line.picking import (
+from sigpipe.applications.profile.manifest import MANIFEST_FILE, RunManifest
+from sigpipe.applications.profile.picking import (
     CURVES_FILE,
     PseudoSections,
     load_curves,
@@ -29,7 +29,7 @@ from sigpipe.applications.line.picking import (
     remove_pick,
     save_pick,
 )
-from sigpipe.applications.line.products import load_product
+from sigpipe.applications.profile.products import load_product
 from sigpipe.pipelines.steps.records import Mute
 from sigpipe.running.tasks import Stopped
 
@@ -39,7 +39,7 @@ from paco.assistant.checks.retries import Judgement
 from paco.assistant.finishing import (
     INVERTED_BY_HAND,
     StoppedInversion,
-    compute_line,
+    compute_profile,
     fix_picks,
     invert,
     picks_question,
@@ -71,11 +71,12 @@ MARGIN_M = 1e-6
 def _copy(
     computed: tuple[Path, AssistantSession], tmp_path: Path
 ) -> tuple[Path, Path, AssistantSession]:
-    """The computed line copied into `tmp_path`: its processing folder, its run's, the session."""
+    """The computed profile copied into `tmp_path`: its processing folder, its run's, the
+    session."""
     processing_folder, session = computed
     shutil.copytree(processing_folder, tmp_path / "processing")
     assert session.run is not None
-    return tmp_path / "processing", tmp_path / "processing" / "line" / session.run, session
+    return tmp_path / "processing", tmp_path / "processing" / "profile" / session.run, session
 
 
 def _windows(run_folder: Path) -> list[tuple[float, str]]:
@@ -98,11 +99,13 @@ def _all_but(run_folder: Path, inverted: list[tuple[float, str]]) -> list[float]
     return [xmid_m for xmid_m, folder in _windows(run_folder) if (xmid_m, folder) not in inverted]
 
 
-def test_the_line_is_computed_with_the_kept_rows(computed: tuple[Path, AssistantSession]) -> None:
+def test_the_profile_is_computed_with_the_kept_rows(
+    computed: tuple[Path, AssistantSession],
+) -> None:
     processing_folder, session = computed
     assert session.run is not None
 
-    manifest = RunManifest.load(processing_folder / "line" / session.run / "run.json")
+    manifest = RunManifest.load(processing_folder / "profile" / session.run / "run.json")
 
     assert manifest.ended == "completed"
     assert manifest.processing.windowing.receiver_count == 9
@@ -111,16 +114,16 @@ def test_the_line_is_computed_with_the_kept_rows(computed: tuple[Path, Assistant
     assert (mute.min_velocity_m_per_s, mute.max_velocity_m_per_s) == (80.0, 1_500.0)
 
 
-def test_the_line_record_starts_with_the_sessions_history(
+def test_the_profile_record_starts_with_the_sessions_history(
     computed: tuple[Path, AssistantSession],
 ) -> None:
     processing_folder, session = computed
     assert session.run is not None
 
-    record = read_assistant_record(processing_folder / "line" / session.run)
+    record = read_assistant_record(processing_folder / "profile" / session.run)
 
-    # The rows kept, the settings given, then the line computed.
-    assert record is not None and record.session == f"line/assistant/{session.id}"
+    # The rows kept, the settings given, then the profile computed.
+    assert record is not None and record.session == f"profile/assistant/{session.id}"
     # Each said with who decided it: the user, or PACo.
     assert [(event.kind, event.by) for event in record.history] == [
         ("step", "user"),
@@ -128,11 +131,11 @@ def test_the_line_record_starts_with_the_sessions_history(
         ("step", "user"),
         ("step", "user"),
         ("given", "user"),
-        ("line", "paco"),
+        ("profile", "paco"),
         ("picks", "paco"),
     ]
     assert record.history[0].said == f"Window length: {KEPT_LENGTH}"
-    # Each setting of the line with its origin: yours, or a row's.
+    # Each setting of the profile with its origin: yours, or a row's.
     origins = {one.setting: (one.value, one.origin) for one in record.settings}
     assert origins["sampling.iteration_count"] == ("1_500", "you")
     assert origins["windowing.receiver_count"] == ("9", "row")
@@ -140,14 +143,14 @@ def test_the_line_record_starts_with_the_sessions_history(
     assert why["windowing.receiver_count"] == f"Window length: {KEPT_LENGTH}"
 
 
-def test_the_line_s_history_says_its_failed_windows(
+def test_the_profile_s_history_says_its_failed_windows(
     computed: tuple[Path, AssistantSession],
-    lines: Lines,
+    profiles: Profiles,
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     processing_folder, run_folder, session = _copy(computed, tmp_path)
-    # The line's run with a window failed, as its runner leaves one.
+    # The profile's run with a window failed, as its runner leaves one.
     manifest = RunManifest.load(run_folder / "run.json")
     failed, *others = manifest.windows
     failed = failed.replace(status="failed", error="NoSegmentSelected: none kept.")
@@ -157,14 +160,14 @@ def test_the_line_s_history_says_its_failed_windows(
         return run_folder  # the run as its runner left it
 
     monkeypatch.setattr(finishing, "run_chosen", ran)
-    _, profile, profile_folder = lines["active"]
+    _, profile, profile_folder = profiles["active"]
 
-    computed_again = compute_line(
+    computed_again = compute_profile(
         session, profile, profile_folder, processing_folder, workers=WORKERS
     )
 
     assert computed_again.run == run_folder.name
-    (said,) = [event.said for event in _record(run_folder).history if event.kind == "line"]
+    (said,) = [event.said for event in _record(run_folder).history if event.kind == "profile"]
     assert said.endswith(f"{len(manifest.windows)} windows, 1 failed.")
 
 
@@ -184,7 +187,7 @@ def test_the_picks_question_shows_every_window(
     assert "000000000" not in written and "999999999" not in written
 
     windows = _windows(run_folder)
-    assert (question.kind, question.step, question.run) == ("picks", None, f"line/{session.run}")
+    assert (question.kind, question.step, question.run) == ("picks", None, f"profile/{session.run}")
     assert question.places_m == pytest.approx([xmid_m for xmid_m, _ in windows], abs=MARGIN_M)
     (row,) = question.rows
     assert len(row.pictures) == len(windows)
@@ -318,7 +321,7 @@ def test_the_windows_left_out_at_the_inversion_are_in_place_of_those_before(
     assert typed_m not in ended.left_out_m
 
 
-def test_a_window_left_out_that_the_line_has_not_is_refused(
+def test_a_window_left_out_that_the_profile_has_not_is_refused(
     computed: tuple[Path, AssistantSession], tmp_path: Path
 ) -> None:
     processing_folder, run_folder, session = _copy(computed, tmp_path)
@@ -346,7 +349,7 @@ def test_a_stretch_holding_no_window_is_refused(
         )
 
 
-def test_a_fix_saves_the_line_and_is_said(
+def test_a_fix_saves_the_profile_and_is_said(
     computed: tuple[Path, AssistantSession], tmp_path: Path
 ) -> None:
     processing_folder, run_folder, session = _copy(computed, tmp_path)
@@ -363,7 +366,7 @@ def test_a_fix_saves_the_line_and_is_said(
         workers=WORKERS,
     )
 
-    # The line along the windows, as PAC's picks page shows it, saved again.
+    # The profile along the windows, as PAC's picks page shows it, saved again.
     assert load_product(run_folder, PseudoSections) is not None
     cut = [
         xmid_m
@@ -430,7 +433,7 @@ def test_a_fix_of_no_stretch_is_refused(
 def test_an_ended_session_keeps_no_records_of_its_sets(
     computed: tuple[Path, AssistantSession], tmp_path: Path
 ) -> None:
-    # A set's preprocessed records, as the sets keep them while the line is asked (a copy of the
+    # A set's preprocessed records, as the sets keep them while the profile is asked (a copy of the
     # records a row's preprocessing made, by its key), beside a question.
     processing_folder, run_folder, session = _copy(computed, tmp_path)
     folder = session_folder(session, processing_folder)
@@ -523,11 +526,11 @@ def test_the_picks_question_says_each_windows_check(
 ) -> None:
     processing_folder, session = computed
     assert session.run is not None
-    run_folder = processing_folder / "line" / session.run
+    run_folder = processing_folder / "profile" / session.run
 
     question = picks_question(session, processing_folder)
 
-    # Each window as its checks judged it, in order along the line.
+    # Each window as its checks judged it, in order along the profile.
     record = _record(run_folder)
     checks = [record.curves[folder] for _, folder in _windows(run_folder)]
     assert [state.xmid_m for state in question.windows] == pytest.approx(question.places_m)
@@ -545,7 +548,7 @@ def test_a_refused_window_starts_left_out(
     processing_folder, run_folder, session = _copy(computed, tmp_path)
     refused_m = _refused_m(run_folder)
 
-    # On the stored line, its last window: the air wave.
+    # On the stored profile, its last window: the air wave.
     assert refused_m
     assert picks_question(session, processing_folder).left_out_m == pytest.approx(refused_m)
     # Inverted with no window named, as the chat may: left out still.
@@ -593,7 +596,7 @@ def test_an_inversion_s_history_counts_the_windows_that_failed(
     invert(session, processing_folder, _all_but(run_folder, inverted), workers=WORKERS)
 
     said = _record(run_folder).history[-1].said
-    assert said.startswith("The line inverted: 2 windows, 1 failed, ")
+    assert said.startswith("The profile inverted: 2 windows, 1 failed, ")
 
 
 def test_a_hand_pick_after_the_checks_is_trusted(
@@ -622,7 +625,7 @@ def test_a_run_copied_without_its_files_times_keeps_its_checks(
     # Copied as cp -r or scp -r copy: every file written anew, none of its times kept.
     shutil.copytree(processing_folder, tmp_path / "processing", copy_function=shutil.copy)
     assert session.run is not None
-    run_folder = tmp_path / "processing" / "line" / session.run
+    run_folder = tmp_path / "processing" / "profile" / session.run
 
     question = picks_question(session, tmp_path / "processing")
 
@@ -676,26 +679,26 @@ def test_a_fixed_stretch_is_checked_again_within_the_users_band(
     assert record.history[-1].by == "user"  # the stretch the user asked to pick again
 
 
-def test_a_line_stopped_while_checked_records_the_choices_that_made_it(
+def test_a_profile_stopped_while_checked_records_the_choices_that_made_it(
     computed: tuple[Path, AssistantSession],
     tmp_path: Path,
-    lines: Lines,
+    profiles: Profiles,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     processing_folder, run_folder, session = _copy(computed, tmp_path)
     (run_folder / ASSISTANT_FILE).unlink()
-    _, profile, profile_folder = lines["active"]
+    _, profile, profile_folder = profiles["active"]
     stop = threading.Event()
 
     def computed_then_stopped(*_: object, **__: object) -> Path:
-        # The line computed, then stopped while its curves are checked.
+        # The profile computed, then stopped while its curves are checked.
         stop.set()
         return run_folder
 
     monkeypatch.setattr(finishing, "run_chosen", computed_then_stopped)
 
     with pytest.raises(Stopped) as raised:
-        compute_line(
+        compute_profile(
             session.replace(run=None),
             profile,
             profile_folder,
@@ -712,30 +715,30 @@ def test_a_line_stopped_while_checked_records_the_choices_that_made_it(
     assert record is not None and record.curves == {}
     assert record.history[:-1] == session.history
     finished = sum(window.status == "succeeded" for window in kept.windows)
-    assert (record.history[-1].kind, record.history[-1].by) == ("line", "user")
+    assert (record.history[-1].kind, record.history[-1].by) == ("profile", "user")
     assert record.history[-1].said == (
-        f"The line stopped: run {run_folder.name}, {finished} windows finished."
+        f"The profile stopped: run {run_folder.name}, {finished} windows finished."
     )
 
 
-def test_a_line_stopped_while_computed_records_the_choices_that_made_it(
+def test_a_profile_stopped_while_computed_records_the_choices_that_made_it(
     computed: tuple[Path, AssistantSession],
     tmp_path: Path,
-    lines: Lines,
+    profiles: Profiles,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     processing_folder, run_folder, session = _copy(computed, tmp_path)
     (run_folder / ASSISTANT_FILE).unlink()
-    _, profile, profile_folder = lines["active"]
+    _, profile, profile_folder = profiles["active"]
 
     def stopped(*_: object, **__: object) -> Path:
-        # The line's run stopped as its windows are computed: its manifest kept.
+        # The profile's run stopped as its windows are computed: its manifest kept.
         raise Stopped(RunManifest.load(run_folder / MANIFEST_FILE))
 
     monkeypatch.setattr(finishing, "run_chosen", stopped)
 
     with pytest.raises(Stopped):
-        compute_line(
+        compute_profile(
             session.replace(run=None),
             profile,
             profile_folder,
@@ -747,19 +750,19 @@ def test_a_line_stopped_while_computed_records_the_choices_that_made_it(
     record = read_assistant_record(run_folder)
     assert record is not None and record.curves == {}
     assert record.history[:-1] == session.history
-    assert record.history[-1].said.startswith(f"The line stopped: run {run_folder.name}, ")
+    assert record.history[-1].said.startswith(f"The profile stopped: run {run_folder.name}, ")
 
 
-def test_the_line_s_record_is_written_while_the_run_is_held(
+def test_the_profile_s_record_is_written_while_the_run_is_held(
     computed: tuple[Path, AssistantSession],
     tmp_path: Path,
-    lines: Lines,
+    profiles: Profiles,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     # A page reading the run between the checks and the record would see the record half done.
     processing_folder, run_folder, session = _copy(computed, tmp_path)
     (run_folder / ASSISTANT_FILE).unlink()
-    _, profile, profile_folder = lines["active"]
+    _, profile, profile_folder = profiles["active"]
     monkeypatch.setattr(finishing, "run_chosen", lambda *_, **__: run_folder)  # pyright: ignore[reportUnknownLambdaType]
     held: list[bool] = []
     writing = finishing.write_assistant_record
@@ -770,7 +773,7 @@ def test_the_line_s_record_is_written_while_the_run_is_held(
 
     monkeypatch.setattr(finishing, "write_assistant_record", write)
 
-    compute_line(
+    compute_profile(
         session.replace(run=None), profile, profile_folder, processing_folder, workers=WORKERS
     )
 
@@ -917,14 +920,14 @@ def test_an_inversion_after_a_stopped_one_keeps_the_models_it_left_and_says_so(
     assert run_summary(run_folder).last_done == record.history[-1].said
 
 
-def test_a_refused_model_is_left_out_of_the_lines_section(
+def test_a_refused_model_is_left_out_of_the_profiles_section(
     computed: tuple[Path, AssistantSession], tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     processing_folder, run_folder, session = _copy(computed, tmp_path)
     inverted = _picked(run_folder)[:3]
     (_, refused), *kept = inverted
 
-    # Every model passing its own checks, the first refused along the line: the checks stood in
+    # Every model passing its own checks, the first refused along the profile: the checks stood in
     # for.
     def judged(*_: object) -> Judgement:
         return Judgement(marks=(), retries=())
@@ -934,11 +937,11 @@ def test_a_refused_model_is_left_out_of_the_lines_section(
         return {refused: (mark,)} if refused in units else {}
 
     monkeypatch.setattr(inversion, "judge_model", judged)
-    monkeypatch.setattr(inversion, "check_line_models", along)
+    monkeypatch.setattr(inversion, "check_profile_models", along)
 
     invert(session, processing_folder, _all_but(run_folder, inverted), workers=WORKERS)
 
-    # Its inversion kept, out of the line's section, the others in it.
+    # Its inversion kept, out of the profile's section, the others in it.
     assert _record(run_folder).models[refused].verdict == "refused"
     assert load_result(run_folder / refused) is not None
     assert load_section_left_out(run_folder) == {refused}

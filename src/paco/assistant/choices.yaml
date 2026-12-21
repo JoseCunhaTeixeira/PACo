@@ -1,21 +1,21 @@
 # What the assistant's sets try, a row each value. The file PACO_ASSISTANT_CHOICES_FILE names
 # (PAC's: data/settings/assistant_choices.yaml) gives any of these keys in its place.
 
-# Places: where each set shows its rows along the line, evenly spread from its first window to its
-# last (a line holding fewer windows, each once); 2 to 50.
+# Places: where each set shows its rows along the profile, evenly spread from its first window to
+# its last (a profile holding fewer windows, each once); 2 to 50.
 place_count: 12
 
-# Window length: window lengths, in receivers, tried shortest first, those up to half the line (a
-# line too short for any, the shortest that fits it, else the whole line).
+# Window length: window lengths, in receivers, tried shortest first, those up to half the profile (a
+# profile too short for any, the shortest that fits it, else the whole profile).
 window_receiver_counts: [5, 7, 9, 11, 13, 15, 17, 21, 25, 33, 41, 47]
 
-# Shots used, active line: the farthest shot at the line's reach (null, the usual rule) or at these
-# fractions of the survey's reach ([numerator, denominator]); each with the nearest shot at none
-# (null) or these window lengths from the window's middle.
+# Shots used, active profile: the farthest shot at the profile's reach (null, the usual rule) or at
+# these fractions of the survey's reach ([numerator, denominator]); each with the nearest shot at
+# none (null) or these window lengths from the window's middle.
 reach_fractions: [null, [1, 8], [1, 4], [1, 2], [1, 1]]
 nearest_window_lengths: [null, 0.5, 1.0]
 
-# Shots used, passive-active line: the nearest and the farthest shot, in window lengths from the
+# Shots used, passive-active profile: the nearest and the farthest shot, in window lengths from the
 # window's middle, each nearest under each farthest.
 correlated_nearest_window_lengths: [0.0, 0.5, 1.0]
 correlated_farthest_window_lengths: [1.0, 2.0, 3.0, 4.0]
@@ -27,14 +27,15 @@ standard_mute_min_velocity_m_per_s: 80.0
 standard_mute_max_velocity_m_per_s: 1500.0
 mute_cone_widening: 1.5
 
-# Slicing, passive line: segments as long as the slowest wave takes to cross the window this many
+# Slicing, passive profile: segments as long as the slowest wave takes to cross the window this many
 # times.
 segment_crossing_counts: [3, 5, 7, 10, 15]
 
-# Segment selection, passive line: off (null), or by the segments' f-k energy at these thresholds.
+# Segment selection, passive profile: off (null), or by the segments' f-k energy at these
+# thresholds.
 selection_thresholds: [null, 0.05, 0.1, 0.2, 0.3, 0.4]
 
-# Dispersion images, every set's: their band, Hz, cut to each line's usable band as the records'
+# Dispersion images, every set's: their band, Hz, cut to each profile's usable band as the records'
 # cleaning measures it, and their phase velocities, m/s.
 image_min_frequency_hz: 0.0
 image_max_frequency_hz: 100.0

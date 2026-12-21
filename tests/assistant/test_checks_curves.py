@@ -1,5 +1,5 @@
 """A window's curve of mode 0 checked as the original's G3 (paco.assistant.checks.curves), on the
-computed line's middle window: a clean curve passes, the air wave refuses, a mode jump re-picked
+computed profile's middle window: a clean curve passes, the air wave refuses, a mode jump re-picked
 within the band cut at the jump and then a narrower corridor, too few points re-picked with
 looser rules, more of the ridge never under its floor, a pick off its data re-picked where
 it stands out, sharpness and prominence marking only by default, a band the user gave holding
@@ -12,8 +12,8 @@ import numpy as np
 import pytest
 from sigpipe.algorithms.dispersion.resolution import max_resolvable_wavelength
 from sigpipe.algorithms.measures.curve import measure_curve
-from sigpipe.applications.line.folder import IMAGE_FILE, load_image
-from sigpipe.applications.line.picking import CURVES_FILE, load_mode_0, save_pick
+from sigpipe.applications.profile.folder import IMAGE_FILE, load_image
+from sigpipe.applications.profile.picking import CURVES_FILE, load_mode_0, save_pick
 from sigpipe.objects.dispersion.dispersion import DispersionCurve
 from sigpipe.objects.dispersion.picking import Picking
 from sigpipe.objects.measures.limits import CurveLimits
@@ -21,11 +21,11 @@ from sigpipe.objects.measures.report import CurveReport, ImageReport, report_pat
 
 from paco.assistant.checks.curves import REFUSING, check_window, judge_curve, percent_text
 from paco.assistant.checks.retries import Judgement
-from paco.assistant.line import PICKING
+from paco.assistant.profile import PICKING
 from paco.assistant.record import NOTES, Retry
 from paco.assistant.session import AssistantSession
 
-# The window the checks start from, the line's middle: its curve passes every check, its notes
+# The window the checks start from, the profile's middle: its curve passes every check, its notes
 # aside (points beyond the window's reach, a few in the aliasing zone).
 MIDDLE = "xmid_24.00"
 # The user's band, as a typed fix gives it.
@@ -34,11 +34,11 @@ BAND = frozenset({"min_frequency_hz", "max_frequency_hz"})
 
 @pytest.fixture
 def window(computed: tuple[Path, AssistantSession], tmp_path: Path) -> Path:
-    """The computed line's middle window, copied: its folder."""
+    """The computed profile's middle window, copied: its folder."""
     processing_folder, session = computed
     assert session.run is not None
     folder = tmp_path / session.run / MIDDLE
-    shutil.copytree(processing_folder / "line" / session.run / MIDDLE, folder)
+    shutil.copytree(processing_folder / "profile" / session.run / MIDDLE, folder)
     return folder
 
 
@@ -96,7 +96,7 @@ def test_too_few_points_are_re_picked_with_a_looser_rule(window: Path) -> None:
     (retry,) = _judged(window, curve, PICKING, few).retries
 
     assert retry.settings == {"min_mode_ratio": 1.2}
-    # Over the line's whole span, a looser mode rule; with it already, more of the ridge.
+    # Over the profile's whole span, a looser mode rule; with it already, more of the ridge.
     wide = _with_failing(_report(window), "curve_points", 3)
     (retry,) = _judged(window, curve, PICKING, wide).retries
     assert retry.settings == {"min_mode_ratio": 1.2}
@@ -244,7 +244,7 @@ def _judged(
     refusing: frozenset[str] = REFUSING,
 ) -> Judgement:
     """`curve` judged on window folder `folder`'s image, picked with `picking`, measured as the
-    line measures it unless its `report` is given."""
+    profile measures it unless its `report` is given."""
     image = load_image(folder)
     report = report or measure_curve(image, curve, CurveLimits())
     image_report = ImageReport.load(report_path(folder / IMAGE_FILE))

@@ -1,7 +1,7 @@
-"""A line's run with a given processing (run_chosen), as the assistant computes the line once the
-user chose its settings: its records preprocessed and cleaned by G1's rule, the usual rules
-applied (the windows' farthest shot at the line's reach, the images' band within the records'
-usable band, the line's trigger with a mute), every window imaged, its velocity grid raised where
+"""A profile's run with a given processing (run_chosen), as the assistant computes the profile once
+the user chose its settings: its records preprocessed and cleaned by G1's rule, the usual rules
+applied (the windows' farthest shot at the profile's reach, the images' band within the records'
+usable band, the profile's trigger with a mute), every window imaged, its velocity grid raised where
 its ridge peaks on the grid's edge, every window picked; in a run folder PAC's pages open, no
 inversion and no workflow.json."""
 
@@ -11,20 +11,20 @@ from collections.abc import Callable
 from pathlib import Path
 
 import pytest
-from assistant_lines import WORKERS, Lines
+from assistant_profiles import WORKERS, Profiles
 from obspy import read
-from sigpipe.applications.line.folder import (
+from sigpipe.applications.profile.folder import (
     ERROR_LOG_FILE,
     IMAGE_FILE,
     being_computed,
     load_image,
 )
-from sigpipe.applications.line.inversion import RESULT_FILE
-from sigpipe.applications.line.manifest import RecordOutcome, RunManifest, WindowOutcome
-from sigpipe.applications.line.measuring import measured_reach_m, record_reports
-from sigpipe.applications.line.picking import CURVES_FILE
-from sigpipe.applications.line.processing import LineProcessing, ProcessingMode
-from sigpipe.applications.line.runner import RunFailed, process_windows
+from sigpipe.applications.profile.inversion import RESULT_FILE
+from sigpipe.applications.profile.manifest import RecordOutcome, RunManifest, WindowOutcome
+from sigpipe.applications.profile.measuring import measured_reach_m, record_reports
+from sigpipe.applications.profile.picking import CURVES_FILE
+from sigpipe.applications.profile.processing import ProcessingMode, ProfileProcessing
+from sigpipe.applications.profile.runner import RunFailed, process_windows
 from sigpipe.io.profile_folder import read_profile
 from sigpipe.objects.acquisition.profile import Profile
 from sigpipe.objects.acquisition.window import Exclusions, Window
@@ -32,11 +32,11 @@ from sigpipe.objects.measures.report import ImageReport, report_path
 from sigpipe.pipelines.steps.dispersion import DispersionPhaseShift
 from sigpipe.pipelines.steps.records import Mute, Shift
 from sigpipe.running.tasks import Stopped
-from stored_lines import short_line
+from stored_profiles import short_profile
 
-from paco.assistant import cleaning, line_run
-from paco.assistant.line import cap_band, grid_asked
-from paco.assistant.line_run import PACKAGES, run_chosen
+from paco.assistant import cleaning, profile_run
+from paco.assistant.profile import cap_band, grid_asked
+from paco.assistant.profile_run import PACKAGES, run_chosen
 from paco.assistant.settings import applied
 from paco.presets import preset
 
@@ -45,21 +45,21 @@ LENGTH = {"windowing.receiver_count": 9}
 
 
 def _runs_folder(tmp_path: Path) -> Path:
-    """Where the line's runs are made in `tmp_path`: a processing folder's, the profile's."""
-    return tmp_path / "processing" / "line"
+    """Where the profile's runs are made in `tmp_path`: a processing folder's, the profile's."""
+    return tmp_path / "processing" / "profile"
 
 
 def _manifest(folder: Path) -> RunManifest:
     return RunManifest.load(folder / "run.json")
 
 
-def _active(settings: dict[str, object] | None = None) -> LineProcessing:
+def _active(settings: dict[str, object] | None = None) -> ProfileProcessing:
     """The active preset at LENGTH's window length, with `settings`."""
     return applied(preset(ProcessingMode.ACTIVE), {**LENGTH, **(settings or {})})
 
 
-def test_the_line_run_keeps_the_usual_rules(lines: Lines, tmp_path: Path) -> None:
-    profile_folder = lines["active"][2]
+def test_the_profile_run_keeps_the_usual_rules(profiles: Profiles, tmp_path: Path) -> None:
+    profile_folder = profiles["active"][2]
     run_folder = run_chosen(
         preset(ProcessingMode.ACTIVE),
         read_profile(profile_folder),
@@ -71,8 +71,8 @@ def test_the_line_run_keeps_the_usual_rules(lines: Lines, tmp_path: Path) -> Non
     assert manifest.ended == "completed" and not being_computed(run_folder)
     assert set(PACKAGES) <= manifest.versions.keys()
     processing = manifest.processing
-    # The windows' farthest shot the preset's: the line's records hold their SNR at every
-    # receiver, so it has no reach (test_the_line_s_reach_is_its_farthest_shot).
+    # The windows' farthest shot the preset's: the profile's records hold their SNR at every
+    # receiver, so it has no reach (test_the_profile_s_reach_is_its_farthest_shot).
     reports = record_reports(run_folder, manifest.records)
     assert measured_reach_m(reports) is None
     assert processing.windowing == preset(ProcessingMode.ACTIVE).windowing
@@ -110,14 +110,14 @@ def test_the_line_run_keeps_the_usual_rules(lines: Lines, tmp_path: Path) -> Non
     assert not (run_folder / "workflow.json").exists()
 
 
-def test_the_line_s_reach_is_its_farthest_shot(
-    lines: Lines, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+def test_the_profile_s_reach_is_its_farthest_shot(
+    profiles: Profiles, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     def reaching(*_: object) -> float:
         return 30.0
 
     monkeypatch.setattr(cleaning, "measured_reach_m", reaching)  # stood in for: 30 m
-    profile_folder = lines["active"][2]
+    profile_folder = profiles["active"][2]
     run_folder = run_chosen(
         _active(),
         read_profile(profile_folder),
@@ -131,15 +131,15 @@ def test_the_line_s_reach_is_its_farthest_shot(
 
 
 def test_given_settings_are_left_to_the_user(
-    lines: Lines, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    profiles: Profiles, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    # The user's 4 Hz and their farthest shot, never moved by the usual rules: not to the line's
+    # The user's 4 Hz and their farthest shot, never moved by the usual rules: not to the profile's
     # reach (stood in for: 30 m).
     def reaching(*_: object) -> float:
         return 30.0
 
     monkeypatch.setattr(cleaning, "measured_reach_m", reaching)
-    profile_folder = lines["active"][2]
+    profile_folder = profiles["active"][2]
     run_folder = run_chosen(
         _active({"DispersionPhaseShift.min_frequency_hz": 4.0, "windowing.max_distance_m": 40.5}),
         read_profile(profile_folder),
@@ -154,10 +154,10 @@ def test_given_settings_are_left_to_the_user(
     assert processing.windowing.max_distance_m == pytest.approx(40.5)
 
 
-def test_a_mute_runs_with_the_line_s_trigger(lines: Lines, tmp_path: Path) -> None:
-    # The trigger is the muting's: a Shift goes with a mute (the line's trigger, or each record's
+def test_a_mute_runs_with_the_profile_s_trigger(profiles: Profiles, tmp_path: Path) -> None:
+    # The trigger is the muting's: a Shift goes with a mute (the profile's trigger, or each record's
     # own where its first breaks are on time); a user's Shift stays as given.
-    profile_folder = lines["active"][2]
+    profile_folder = profiles["active"][2]
     muted = _active({"Mute.max_velocity_m_per_s": 1_500.0})
     run_folder = run_chosen(
         muted, read_profile(profile_folder), profile_folder, _runs_folder(tmp_path),
@@ -177,7 +177,7 @@ def test_a_mute_runs_with_the_line_s_trigger(lines: Lines, tmp_path: Path) -> No
 
 
 def test_a_runs_manifest_grows_as_its_windows_finish_ended_none_until_it_ends(
-    lines: Lines, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    profiles: Profiles, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     seen: list[tuple[RunManifest, bool]] = []  # its manifest as read, whether being computed
 
@@ -185,7 +185,7 @@ def test_a_runs_manifest_grows_as_its_windows_finish_ended_none_until_it_ends(
         seen.append((_manifest(run_folder), being_computed(run_folder)))
 
     def read_as_they_finish(
-        processing: LineProcessing,
+        processing: ProfileProcessing,
         profile: Profile,
         windows: list[Window],
         records: tuple[RecordOutcome, ...],
@@ -197,7 +197,7 @@ def test_a_runs_manifest_grows_as_its_windows_finish_ended_none_until_it_ends(
         stop: threading.Event | None = None,
         **_: object,
     ) -> tuple[WindowOutcome, ...]:
-        # The line's windows, its manifest read as they start, then as each finishes.
+        # The profile's windows, its manifest read as they start, then as each finishes.
         return process_windows(
             processing,
             profile,
@@ -211,8 +211,8 @@ def test_a_runs_manifest_grows_as_its_windows_finish_ended_none_until_it_ends(
             stop=stop,
         )
 
-    monkeypatch.setattr(line_run, "process_windows", read_as_they_finish)
-    profile_folder = lines["active"][2]
+    monkeypatch.setattr(profile_run, "process_windows", read_as_they_finish)
+    profile_folder = profiles["active"][2]
     run_folder = run_chosen(
         _active(), read_profile(profile_folder), profile_folder, _runs_folder(tmp_path),
         workers=WORKERS,
@@ -227,9 +227,9 @@ def test_a_runs_manifest_grows_as_its_windows_finish_ended_none_until_it_ends(
     assert manifest.ended == "completed" and manifest.finished_at is not None
 
 
-def test_a_failing_record_is_left_out(lines: Lines, tmp_path: Path) -> None:
-    profile_folder = tmp_path / "records" / "line"
-    shutil.copytree(lines["active"][2], profile_folder)
+def test_a_failing_record_is_left_out(profiles: Profiles, tmp_path: Path) -> None:
+    profile_folder = tmp_path / "records" / "profile"
+    shutil.copytree(profiles["active"][2], profile_folder)
     path = profile_folder / "3.mseed"
     stream = read(path)
     stream[5].data = stream[5].data[:10]  # one trace cut short: the record is not read whole
@@ -246,12 +246,12 @@ def test_a_failing_record_is_left_out(lines: Lines, tmp_path: Path) -> None:
 
 
 def test_a_run_failing_after_its_first_window_keeps_it_and_says_it_failed(
-    lines: Lines, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    profiles: Profiles, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     computed: list[bool] = []
 
     def first_then_fail(
-        processing: LineProcessing,
+        processing: ProfileProcessing,
         profile: Profile,
         windows: list[Window],
         records: tuple[RecordOutcome, ...],
@@ -263,7 +263,7 @@ def test_a_run_failing_after_its_first_window_keeps_it_and_says_it_failed(
         stop: threading.Event | None = None,
         **_: object,
     ) -> tuple[WindowOutcome, ...]:
-        # The line's windows' loop failing itself once its first window finished.
+        # The profile's windows' loop failing itself once its first window finished.
         computed.append(being_computed(run_folder))
         kept = process_windows(
             processing,
@@ -278,9 +278,9 @@ def test_a_run_failing_after_its_first_window_keeps_it_and_says_it_failed(
         )
         raise RunFailed(RuntimeError("the loop broke"), kept)
 
-    monkeypatch.setattr(line_run, "process_windows", first_then_fail)
+    monkeypatch.setattr(profile_run, "process_windows", first_then_fail)
     runs_folder = _runs_folder(tmp_path)
-    profile_folder = lines["active"][2]
+    profile_folder = profiles["active"][2]
     with pytest.raises(RuntimeError, match="the loop broke"):
         run_chosen(
             _active(), read_profile(profile_folder), profile_folder, runs_folder,
@@ -296,16 +296,16 @@ def test_a_run_failing_after_its_first_window_keeps_it_and_says_it_failed(
 
 
 def test_a_run_stopped_after_its_windows_keeps_them_and_says_so(
-    lines: Lines, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    profiles: Profiles, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     stages: list[str] = []
 
     def stopped(*_: object, **__: object) -> None:
         raise Stopped()
 
-    monkeypatch.setattr(line_run, "each_window", stopped)
+    monkeypatch.setattr(profile_run, "each_window", stopped)
     runs_folder = _runs_folder(tmp_path)
-    profile_folder = lines["active"][2]
+    profile_folder = profiles["active"][2]
     with pytest.raises(Stopped) as raised:
         run_chosen(
             _active(), read_profile(profile_folder), profile_folder, runs_folder,
@@ -325,15 +325,15 @@ def test_a_run_stopped_after_its_windows_keeps_them_and_says_so(
 
 
 def test_a_run_stopped_before_its_windows_leaves_nothing(
-    lines: Lines, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    profiles: Profiles, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     runs_folder = _runs_folder(tmp_path)
 
     def stopped(*_: object, **__: object) -> None:
         raise Stopped()
 
-    monkeypatch.setattr(line_run, "process_windows", stopped)
-    profile_folder = lines["active"][2]
+    monkeypatch.setattr(profile_run, "process_windows", stopped)
+    profile_folder = profiles["active"][2]
     with pytest.raises(Stopped):
         run_chosen(
             _active(), read_profile(profile_folder), profile_folder, runs_folder,
@@ -344,16 +344,16 @@ def test_a_run_stopped_before_its_windows_leaves_nothing(
 
 @pytest.mark.parametrize("stage", ["prepare_records", "process_windows"])
 def test_a_run_failing_before_its_windows_leaves_nothing(
-    lines: Lines, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, stage: str
+    profiles: Profiles, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, stage: str
 ) -> None:
-    # As sigpipe's line runner: failed in the records' stage, or as its windows' loop starts.
+    # As sigpipe's profile runner: failed in the records' stage, or as its windows' loop starts.
     runs_folder = _runs_folder(tmp_path)
 
     def failing(*_: object, **__: object) -> None:
         raise OSError("No space left on device")
 
-    monkeypatch.setattr(line_run, stage, failing)
-    profile_folder = lines["active"][2]
+    monkeypatch.setattr(profile_run, stage, failing)
+    profile_folder = profiles["active"][2]
     with pytest.raises(OSError, match="No space left on device"):
         run_chosen(
             _active(), read_profile(profile_folder), profile_folder, runs_folder,
@@ -362,11 +362,11 @@ def test_a_run_failing_before_its_windows_leaves_nothing(
     assert list(runs_folder.iterdir()) == []
 
 
-def test_a_line_too_short_for_a_window_is_refused_before_its_run(
-    made_lines: dict[str, Path], tmp_path: Path
+def test_a_profile_too_short_for_a_window_is_refused_before_its_run(
+    modeled_profiles: dict[str, Path], tmp_path: Path
 ) -> None:
-    profile_folder = tmp_path / "records" / "line"
-    short_line(made_lines["active"], profile_folder, 2)
+    profile_folder = tmp_path / "records" / "profile"
+    short_profile(modeled_profiles["active"], profile_folder, 2)
     runs_folder = _runs_folder(tmp_path)
     with pytest.raises(ValueError, match="2 receivers"):
         run_chosen(
@@ -377,14 +377,14 @@ def test_a_line_too_short_for_a_window_is_refused_before_its_run(
 
 
 def test_records_kept_though_left_out_are_in_the_run_s_windows(
-    lines: Lines, tmp_path: Path
+    profiles: Profiles, tmp_path: Path
 ) -> None:
-    profile_folder = lines["active"][2]
+    profile_folder = profiles["active"][2]
     profile = read_profile(profile_folder)
     cleaned = _manifest(
         run_chosen(_active(), profile, profile_folder, _runs_folder(tmp_path), workers=WORKERS)
     )
-    # The stored line's cleaning leaves out some of its shots.
+    # The stored profile's cleaning leaves out some of its shots.
     kept = cleaned.exclusions.records[:1]
     assert kept
 

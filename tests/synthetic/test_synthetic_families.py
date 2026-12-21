@@ -1,5 +1,5 @@
 """Grounds drawn at random (paco.synthetic.families): layered grounds drawn from their families,
-and a line's ground along its length, unchanged or varying."""
+and a profile's ground along its length, unchanged or varying."""
 
 import copy
 import json
@@ -13,7 +13,7 @@ import pytest
 from layered_grounds import layered, layers_of
 from sigpipe.algorithms.forward.dispersion.seismic import mode_velocities
 from sigpipe.objects.dispersion.dispersion import VelocityType, WaveType
-from sigpipe.objects.grounds.ground import LateralChange, LineGround, Variation
+from sigpipe.objects.grounds.ground import LateralChange, ProfileGround, Variation
 from sigpipe.objects.grounds.velocity_model import VelocityModel
 
 from paco.synthetic import families
@@ -21,7 +21,7 @@ from paco.synthetic.families import (
     GRID_FREQUENCIES_HZ,
     Family,
     draw_ground,
-    draw_line_ground,
+    draw_profile_ground,
     draw_variation,
 )
 
@@ -99,7 +99,7 @@ def test_a_drawn_half_space_has_sigpipes_forward_models_thickness() -> None:
 
 
 @pytest.mark.parametrize("family", list(Family))
-def test_a_drawn_half_space_lies_in_the_range_its_family_keeps_along_a_line(
+def test_a_drawn_half_space_lies_in_the_range_its_family_keeps_along_a_profile(
     family: Family,
 ) -> None:
     low_m_per_s, high_m_per_s = families._HALF_SPACE_SHEAR_VELOCITY_M_PER_S[family]  # pyright: ignore[reportPrivateUsage]
@@ -209,45 +209,48 @@ def test_a_layer_count_is_kept_and_any_other_refused(family: Family, counts: Seq
             draw_ground(family, rng, layer_count=n)
 
 
-def unvaried(line: LineGround) -> LineGround:
-    """`line` without its variation: its grounds as the change puts them."""
-    return line.replace(variation=None)
+def unvaried(profile: ProfileGround) -> ProfileGround:
+    """`profile` without its variation: its grounds as the change puts them."""
+    return profile.replace(variation=None)
 
 
-def test_the_kinds_of_change_of_a_line_ground() -> None:
+def test_the_kinds_of_change_of_a_profile_ground() -> None:
     rng = np.random.default_rng(5)
-    line = unvaried(draw_line_ground(Family.STEPS, LateralChange.FAULT, 100.0, rng))
-    assert layers_of(line.column(line.change_start_m - 1)) == layers_of(line.left)
-    assert layers_of(line.column(line.change_start_m + 1)) == layers_of(line.right)
-    flat = draw_line_ground(Family.STEPS, LateralChange.NONE, 100.0, rng)
+    profile = unvaried(draw_profile_ground(Family.STEPS, LateralChange.FAULT, 100.0, rng))
+    assert layers_of(profile.column(profile.change_start_m - 1)) == layers_of(profile.left)
+    assert layers_of(profile.column(profile.change_start_m + 1)) == layers_of(profile.right)
+    flat = draw_profile_ground(Family.STEPS, LateralChange.NONE, 100.0, rng)
     assert layers_of(flat.column(0.0)) == layers_of(flat.column(100.0))
 
 
-def test_an_unchanged_line_has_one_ground() -> None:
-    line = draw_line_ground(Family.INVERSION, LateralChange.NONE, 60.0, np.random.default_rng(1))
-    assert line.right == line.left and line.variation is None
+def test_an_unchanged_profile_has_one_ground() -> None:
+    profile = draw_profile_ground(
+        Family.INVERSION, LateralChange.NONE, 60.0, np.random.default_rng(1)
+    )
+    assert profile.right == profile.left and profile.variation is None
     assert all(
-        layers_of(line.column(x_m)) == layers_of(line.left) for x_m in (-5.0, 0.0, 30.0, 60.0, 80.0)
+        layers_of(profile.column(x_m)) == layers_of(profile.left)
+        for x_m in (-5.0, 0.0, 30.0, 60.0, 80.0)
     )
 
 
-def test_a_fault_and_a_channel_lie_at_least_a_metre_inside_the_line() -> None:
+def test_a_fault_and_a_channel_lie_at_least_a_metre_inside_the_profile() -> None:
     rng = np.random.default_rng(11)
     for length_m in (10.0, 24.0, 100.0):
         for change in (LateralChange.FAULT, LateralChange.CHANNEL):
             for _ in range(10):
-                line = draw_line_ground(Family.GRADIENT, change, length_m, rng)
-                assert 1.0 <= line.change_start_m <= line.change_end_m <= length_m - 1.0
+                profile = draw_profile_ground(Family.GRADIENT, change, length_m, rng)
+                assert 1.0 <= profile.change_start_m <= profile.change_end_m <= length_m - 1.0
 
 
 VARYING_KINDS = (LateralChange.VARYING, LateralChange.FAULT, LateralChange.CHANNEL)
 
 
 def factors_along(
-    line: LineGround, lattice_step_m: float = 1.0
+    profile: ProfileGround, lattice_step_m: float = 1.0
 ) -> list[tuple[np.ndarray, np.ndarray]]:
-    """`line`'s variation factors (thickness, velocity) at its lattice points."""
-    variation = line.variation
+    """`profile`'s variation factors (thickness, velocity) at its lattice points."""
+    variation = profile.variation
     assert variation is not None
     length_m = variation.span_m[1]
     return [
@@ -259,22 +262,22 @@ def factors_along(
     ]
 
 
-def test_a_varying_line_spans_the_whole_line() -> None:
+def test_a_varying_profile_spans_the_whole_profile() -> None:
     rng = np.random.default_rng(12)
     for length_m in (10.0, 24.0, 100.0):
-        line = draw_line_ground(Family.GRADIENT, LateralChange.VARYING, length_m, rng)
-        assert (line.change_start_m, line.change_end_m) == (
+        profile = draw_profile_ground(Family.GRADIENT, LateralChange.VARYING, length_m, rng)
+        assert (profile.change_start_m, profile.change_end_m) == (
             0.0,
             length_m,
-        ) and line.right == line.left
-        assert line.variation is not None and line.variation.span_m == (0.0, length_m)
+        ) and profile.right == profile.left
+        assert profile.variation is not None and profile.variation.span_m == (0.0, length_m)
 
 
 @pytest.mark.parametrize("change", VARYING_KINDS)
-def test_a_varying_line_stays_within_its_drawn_size(
+def test_a_varying_profile_stays_within_its_drawn_size(
     change: LateralChange, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    strengths: list[float] = []  # each variation's drawn, the kept line's last
+    strengths: list[float] = []  # each variation's drawn, the kept profile's last
 
     def drawn(
         layer_count: int,
@@ -289,12 +292,12 @@ def test_a_varying_line_stays_within_its_drawn_size(
     monkeypatch.setattr(families, "draw_variation", drawn)
     rng = np.random.default_rng(21)
     for family in Family:
-        line = draw_line_ground(family, change, 80.0, rng)
-        assert line.variation is not None
+        profile = draw_profile_ground(family, change, 80.0, rng)
+        assert profile.variation is not None
         bound_t, bound_v = _drawn_bounds(strengths[-1])
-        bound_t *= math.exp(abs(line.variation.trend) / 2)  # the trend, half of it either end
-        deep = _deeper(line.left.layer_count)
-        for thickness_factors, velocity_factors in factors_along(line):
+        bound_t *= math.exp(abs(profile.variation.trend) / 2)  # the trend, half of it either end
+        deep = _deeper(profile.left.layer_count)
+        for thickness_factors, velocity_factors in factors_along(profile):
             assert thickness_factors[-1] == 1.0
             for i, factor in enumerate(thickness_factors[:-1]):
                 limit = bound_t if i in deep else 1.5
@@ -305,13 +308,13 @@ def test_a_varying_line_stays_within_its_drawn_size(
 
 
 @pytest.mark.parametrize("family", list(Family))
-def test_a_varying_line_keeps_its_family_everywhere(family: Family) -> None:
+def test_a_varying_profile_keeps_its_family_everywhere(family: Family) -> None:
     rng = np.random.default_rng(22)
     low_m_per_s, high_m_per_s = families._HALF_SPACE_SHEAR_VELOCITY_M_PER_S[family]  # pyright: ignore[reportPrivateUsage]
     for change in VARYING_KINDS:
-        line = draw_line_ground(family, change, 60.0, rng)
+        profile = draw_profile_ground(family, change, 60.0, rng)
         for x_m in np.arange(0.0, 60.5, 1.0).tolist():
-            base, ground = unvaried(line).column(x_m), line.column(x_m)
+            base, ground = unvaried(profile).column(x_m), profile.column(x_m)
             for (b, c), (v, w) in zip(
                 pairwise(base.shear_velocities_m_per_s),
                 pairwise(ground.shear_velocities_m_per_s),
@@ -388,35 +391,35 @@ def test_the_strength_spans_gentle_to_strong() -> None:
 
 def test_the_variation_is_smooth() -> None:
     # The largest size (3 times in thickness, a deeper layer's) over the shortest wavelength
-    # (10 m), a metre apart, and the largest trend (4 times over the line's 100 m).
+    # (10 m), a metre apart, and the largest trend (4 times over the profile's 100 m).
     bound = 2 * math.pi * math.log(3.0) / 10 + math.log(4.0) / 100
     rng = np.random.default_rng(23)
     for family in Family:
-        line = draw_line_ground(family, LateralChange.VARYING, 100.0, rng)
-        logs = [np.log(np.concatenate(f)) for f in factors_along(line)]
+        profile = draw_profile_ground(family, LateralChange.VARYING, 100.0, rng)
+        logs = [np.log(np.concatenate(f)) for f in factors_along(profile)]
         for before, after in pairwise(logs):
             assert np.abs(after - before).max() <= bound
 
 
-def test_a_varying_line_trends_its_deeper_layers_a_fault_and_a_channel_do_not() -> None:
+def test_a_varying_profile_trends_its_deeper_layers_a_fault_and_a_channel_do_not() -> None:
     rng = np.random.default_rng(33)
     trends = []
     for _ in range(300):
-        line = draw_line_ground(Family.GRADIENT, LateralChange.VARYING, 60.0, rng)
-        assert line.variation is not None
-        trends.append(line.variation.trend)
+        profile = draw_profile_ground(Family.GRADIENT, LateralChange.VARYING, 60.0, rng)
+        assert profile.variation is not None
+        trends.append(profile.variation.trend)
     # Up to 4 times end to end, thickening or thinning, from none (log-uniform from 1 to 4).
     assert all(abs(t) <= math.log(4.0) + 1e-12 for t in trends)
     assert min(trends) < -1.2 and max(trends) > 1.2
     assert min(abs(t) for t in trends) < 0.05
     for change in (LateralChange.FAULT, LateralChange.CHANNEL):
-        line = draw_line_ground(Family.GRADIENT, change, 60.0, rng)
-        assert line.variation is not None and line.variation.trend == 0.0
+        profile = draw_profile_ground(Family.GRADIENT, change, 60.0, rng)
+        assert profile.variation is not None and profile.variation.trend == 0.0
 
 
 def test_the_trend_thickens_the_deeper_layers_from_one_end_to_the_other() -> None:
     # Four layers over the half-space, no wiggle: the deeper two thicken 4 times end to end,
-    # half the change either side of the line's middle; the shallower ones and every velocity
+    # half the change either side of the profile's middle; the shallower ones and every velocity
     # stay.
     still = (0.0, ((10.0, 0.0, 1.0),))
     variation = Variation(
@@ -436,23 +439,23 @@ def test_the_trend_thickens_the_deeper_layers_from_one_end_to_the_other() -> Non
 
 @pytest.mark.parametrize("change", [LateralChange.FAULT, LateralChange.CHANNEL])
 def test_a_fault_and_a_channel_vary_on_both_sides(change: LateralChange) -> None:
-    line = draw_line_ground(Family.GRADIENT, change, 100.0, np.random.default_rng(25))
+    profile = draw_profile_ground(Family.GRADIENT, change, 100.0, np.random.default_rng(25))
     before = [
-        layers_of(line.column(x_m))
-        for x_m in np.arange(0.0, line.change_start_m - 0.5, 1.0).tolist()
+        layers_of(profile.column(x_m))
+        for x_m in np.arange(0.0, profile.change_start_m - 0.5, 1.0).tolist()
     ]
     after = [
-        layers_of(line.column(x_m))
-        for x_m in np.arange(line.change_end_m + 1.0, 100.5, 1.0).tolist()
+        layers_of(profile.column(x_m))
+        for x_m in np.arange(profile.change_end_m + 1.0, 100.5, 1.0).tolist()
     ]
     assert len(set(before)) == len(before) and len(set(after)) == len(after)
 
 
 @pytest.mark.parametrize("change", VARYING_KINDS)
-def test_beyond_the_line_the_ground_is_its_ends(change: LateralChange) -> None:
-    line = draw_line_ground(Family.STEPS, change, 50.0, np.random.default_rng(26))
-    assert layers_of(line.column(-7.0)) == layers_of(line.column(0.0))
-    assert layers_of(line.column(57.0)) == layers_of(line.column(50.0))
+def test_beyond_the_profile_the_ground_is_its_ends(change: LateralChange) -> None:
+    profile = draw_profile_ground(Family.STEPS, change, 50.0, np.random.default_rng(26))
+    assert layers_of(profile.column(-7.0)) == layers_of(profile.column(0.0))
+    assert layers_of(profile.column(57.0)) == layers_of(profile.column(50.0))
 
 
 def has_mode_0(ground: VelocityModel) -> bool:
@@ -464,12 +467,12 @@ def has_mode_0(ground: VelocityModel) -> bool:
     return bool((velocities_m_per_s < ground.shear_velocities_m_per_s[-1]).all())
 
 
-def test_mode_0_exists_at_every_lattice_point_of_a_varying_line() -> None:
+def test_mode_0_exists_at_every_lattice_point_of_a_varying_profile() -> None:
     rng = np.random.default_rng(27)
     for family in Family:
-        line = draw_line_ground(family, LateralChange.VARYING, 40.0, rng)
+        profile = draw_profile_ground(family, LateralChange.VARYING, 40.0, rng)
         for x_m in range(41):
-            assert has_mode_0(line.column(float(x_m))), (family, x_m)
+            assert has_mode_0(profile.column(float(x_m))), (family, x_m)
 
 
 def test_a_variation_draw_is_hashable_and_its_own() -> None:
@@ -479,28 +482,31 @@ def test_a_variation_draw_is_hashable_and_its_own() -> None:
 
 
 def test_a_fault_changes_the_ground_at_its_change_start_between_two_grounds_of_one_family() -> None:
-    line = draw_line_ground(
+    profile = draw_profile_ground(
         Family.SHALLOW_BEDROCK, LateralChange.FAULT, 80.0, np.random.default_rng(3)
     )
-    assert line.left.model_dump_json() != line.right.model_dump_json()
-    assert line.left.layer_count == line.right.layer_count
-    assert layers_of(unvaried(line).column(0.0)) == layers_of(line.left)
-    assert layers_of(unvaried(line).column(80.0)) == layers_of(line.right)
+    assert profile.left.model_dump_json() != profile.right.model_dump_json()
+    assert profile.left.layer_count == profile.right.layer_count
+    assert layers_of(unvaried(profile).column(0.0)) == layers_of(profile.left)
+    assert layers_of(unvaried(profile).column(80.0)) == layers_of(profile.right)
 
 
 def test_a_channel_is_a_softer_lens_between_its_change_start_and_end() -> None:
     rng = np.random.default_rng(4)
     for family in (Family.GRADIENT, Family.DEEP_BEDROCK, Family.THIN_LAYERS):
         for _ in range(8):
-            line = unvaried(draw_line_ground(family, LateralChange.CHANNEL, 100.0, rng))
-            left, right = layers_of(line.left), layers_of(line.right)
+            profile = unvaried(draw_profile_ground(family, LateralChange.CHANNEL, 100.0, rng))
+            left, right = layers_of(profile.left), layers_of(profile.right)
             assert (
-                layers_of(line.column(line.change_start_m - 1.0))
+                layers_of(profile.column(profile.change_start_m - 1.0))
                 == left
-                == layers_of(line.column(line.change_end_m + 1.0))
+                == layers_of(profile.column(profile.change_end_m + 1.0))
             )
-            assert layers_of(line.column((line.change_start_m + line.change_end_m) / 2)) == right
-            lens, ground = line.right, line.left
+            assert (
+                layers_of(profile.column((profile.change_start_m + profile.change_end_m) / 2))
+                == right
+            )
+            lens, ground = profile.right, profile.left
             assert all(
                 a < b
                 for a, b in zip(
@@ -522,23 +528,25 @@ def test_a_channel_is_a_softer_lens_between_its_change_start_and_end() -> None:
             assert lens.thicknesses_m.tolist() == ground.thicknesses_m.tolist()
 
 
-def test_a_line_too_short_to_hold_a_change_is_refused() -> None:
+def test_a_profile_too_short_to_hold_a_change_is_refused() -> None:
     with pytest.raises(ValueError, match="long"):
-        draw_line_ground(Family.STEPS, LateralChange.FAULT, 6.0, np.random.default_rng(0))
+        draw_profile_ground(Family.STEPS, LateralChange.FAULT, 6.0, np.random.default_rng(0))
 
 
 def smallest_features(
-    line: LineGround, length_m: float, highest_frequency_hz: float
+    profile: ProfileGround, length_m: float, highest_frequency_hz: float
 ) -> tuple[float, float, float]:
-    """The thinnest layer of `line` over 0 to `length_m`, the tightest fold of its boundaries (a
+    """The thinnest layer of `profile` over 0 to `length_m`, the tightest fold of its boundaries (a
     radius of curvature) and the shortest step at a change between two boundaries' ends (inf:
     none), each over the shortest S wavelength at it: the slowest Vs there over
     `highest_frequency_hz`."""
-    cuts_m = sorted({x for x in (line.change_start_m, line.change_end_m) if 0.0 < x < length_m})
+    cuts_m = sorted(
+        {x for x in (profile.change_start_m, profile.change_end_m) if 0.0 < x < length_m}
+    )
     thinnest = tightest = shortest = math.inf
     for start_m, end_m in pairwise([0.0, *cuts_m, length_m]):
         positions_m = np.linspace(start_m, end_m, int((end_m - start_m) / 0.02) + 1)[1:-1]
-        columns = [line.column(float(x)) for x in positions_m]
+        columns = [profile.column(float(x)) for x in positions_m]
         thicknesses_m = np.array([c.thicknesses_m[:-1] for c in columns]).T
         wavelengths_m = np.array([c.shear_velocities_m_per_s for c in columns]).T / (
             highest_frequency_hz
@@ -551,7 +559,7 @@ def smallest_features(
         radii = 1 / np.maximum(bends[:, 2:-2], 1e-12)
         tightest = min(tightest, float((radii / slower_m[:, 2:-2]).min()))
     for cut_m in cuts_m:
-        sides = [line.column(cut_m - 1e-9), line.column(cut_m + 1e-9)]
+        sides = [profile.column(cut_m - 1e-9), profile.column(cut_m + 1e-9)]
         ends_m = np.sort(np.concatenate([np.cumsum(s.thicknesses_m[:-1]) for s in sides]))
         for upper_m, lower_m in pairwise(ends_m.tolist()):
             if lower_m - upper_m > 1e-6:
@@ -573,17 +581,17 @@ def smallest_features(
     ("family", "change"),
     [(Family.THIN_LAYERS, LateralChange.FAULT), (Family.DEEP_BEDROCK, LateralChange.FAULT)],
 )
-def test_no_feature_of_a_line_drawn_for_its_waves_is_smaller_than_an_eighth_of_their_shortest(
+def test_no_feature_of_a_profile_drawn_for_its_waves_is_smaller_than_an_eighth_of_their_shortest(
     family: Family, change: LateralChange
 ) -> None:
     # A layer, a fold or a step smaller than an eighth of the shortest S wavelength at it is one
     # the waves do not see, and a mesh following it needs elements far smaller than they do.
-    # Drawn not knowing its waves, such a line has steps that small at its fault.
+    # Drawn not knowing its waves, such a profile has steps that small at its fault.
     length_m, highest_frequency_hz = 60.0, 80.0
 
-    def draw(seed: int, frequency_hz: float | None) -> LineGround:
+    def draw(seed: int, frequency_hz: float | None) -> ProfileGround:
         rng = np.random.default_rng(seed)
-        return draw_line_ground(family, change, length_m, rng, highest_frequency_hz=frequency_hz)
+        return draw_profile_ground(family, change, length_m, rng, highest_frequency_hz=frequency_hz)
 
     assert smallest_features(draw(1, None), length_m, highest_frequency_hz)[2] < 1 / 8
     for seed in range(2):
@@ -605,22 +613,22 @@ def test_a_step_at_a_fault_smaller_than_the_smallest_feature_is_no_step() -> Non
         thicknesses_m=np.array([2.01, 5.0, 1_000.0]),
         shear_velocities_m_per_s=np.array([160.0, 320.0, 600.0]),
     )
-    line = LineGround(
+    profile = ProfileGround(
         change=LateralChange.FAULT, left=left, right=right, change_start_m=20.0, change_end_m=20.0
     )
-    merged = families._fault_ends_merged(line, 100.0)  # pyright: ignore[reportPrivateUsage]
+    merged = families._fault_ends_merged(profile, 100.0)  # pyright: ignore[reportPrivateUsage]
     np.testing.assert_allclose(np.cumsum(merged.right.thicknesses_m[:-1]), [2.0, 7.01])
     assert merged.left == left
     # At 10 kHz the smallest feature there is 2 mm: the 1 cm step stays.
-    assert families._fault_ends_merged(line, 10_000.0) == line  # pyright: ignore[reportPrivateUsage]
+    assert families._fault_ends_merged(profile, 10_000.0) == profile  # pyright: ignore[reportPrivateUsage]
 
 
 @pytest.mark.parametrize("highest_frequency_hz", [0.0, -1.0, math.nan, math.inf])
-def test_a_line_is_drawn_for_waves_of_a_positive_finite_frequency(
+def test_a_profile_is_drawn_for_waves_of_a_positive_finite_frequency(
     highest_frequency_hz: float,
 ) -> None:
     with pytest.raises(ValueError, match="highest_frequency_hz"):
-        draw_line_ground(
+        draw_profile_ground(
             Family.STEPS,
             LateralChange.NONE,
             30.0,
@@ -630,16 +638,16 @@ def test_a_line_is_drawn_for_waves_of_a_positive_finite_frequency(
 
 
 @pytest.mark.parametrize("change", list(LateralChange))
-def test_line_grounds_are_deterministic(change: LateralChange) -> None:
+def test_profile_grounds_are_deterministic(change: LateralChange) -> None:
     a, b = (
-        draw_line_ground(Family.THIN_LAYERS, change, 60.0, np.random.default_rng(9))
+        draw_profile_ground(Family.THIN_LAYERS, change, 60.0, np.random.default_rng(9))
         for _ in range(2)
     )
     assert a.model_dump_json() == b.model_dump_json()
 
 
 def lattice(length_m: float, lattice_step_m: float) -> list[float]:
-    """The positions `lattice_step_m` apart from the start of a line `length_m` long, its end
+    """The positions `lattice_step_m` apart from the start of a profile `length_m` long, its end
     too."""
     return [*np.arange(0.0, length_m, lattice_step_m).tolist(), length_m]
 
@@ -647,9 +655,9 @@ def lattice(length_m: float, lattice_step_m: float) -> list[float]:
 def test_a_ground_lacking_mode_0_only_between_metres_is_found_on_a_finer_lattice(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    def varying(seed: int) -> LineGround:
+    def varying(seed: int) -> ProfileGround:
         variation = draw_variation(SOIL.layer_count, (0.0, 50.0), np.random.default_rng(seed))
-        return LineGround(
+        return ProfileGround(
             change=LateralChange.VARYING,
             left=SOIL,
             right=SOIL,
@@ -659,7 +667,9 @@ def test_a_ground_lacking_mode_0_only_between_metres_is_found_on_a_finer_lattice
         )
 
     first, second = varying(0), varying(1)  # no ground of the second is the first's
-    lacking = layers_of(first.column(7.5))  # a ground that no whole metre of the first line gives
+    lacking = layers_of(
+        first.column(7.5)
+    )  # a ground that no whole metre of the first profile gives
     assert all(layers_of(first.column(float(m))) != lacking for m in range(51))
     for lattice_step_m in (0.5, 0.75):  # the lattices that 7.5 m lies on
         assert 7.5 in lattice(50.0, lattice_step_m)
@@ -668,17 +678,20 @@ def test_a_ground_lacking_mode_0_only_between_metres_is_found_on_a_finer_lattice
         )
     monkeypatch.setattr(families, "_has_mode_0", lambda ground: layers_of(ground) != lacking)  # pyright: ignore[reportUnknownLambdaType]
 
-    def draw(**keywords: float) -> tuple[LineGround, int]:
+    def draw(**keywords: float) -> tuple[ProfileGround, int]:
         drawn = [first, second]
-        monkeypatch.setattr(families, "_draw_line", lambda *_: drawn.pop(0))  # pyright: ignore[reportUnknownLambdaType]
-        line = draw_line_ground(
+        monkeypatch.setattr(families, "_draw_profile", lambda *_: drawn.pop(0))  # pyright: ignore[reportUnknownLambdaType]
+        profile = draw_profile_ground(
             Family.STEPS, LateralChange.VARYING, 50.0, np.random.default_rng(0), **keywords
         )
-        return line, len(drawn)
+        return profile, len(drawn)
 
     assert draw() == (first, 1)  # whole metres by default: it is not looked at
     assert draw(lattice_step_m=1.0) == (first, 1)
-    assert draw(lattice_step_m=0.5) == (second, 0)  # on the lattice, it is: the line is drawn again
+    assert draw(lattice_step_m=0.5) == (
+        second,
+        0,
+    )  # on the lattice, it is: the profile is drawn again
     assert draw(lattice_step_m=0.75) == (second, 0)
 
 
@@ -689,14 +702,14 @@ def test_every_point_of_the_lattice_has_mode_0_on_grid(
 ) -> None:
     length_m = (
         46 * lattice_step_m + 0.3
-    )  # the line's end is off the lattice: it is a point of it all the same
+    )  # the profile's end is off the lattice: it is a point of it all the same
     points = lattice(length_m, lattice_step_m)
     assert points == [*(k * lattice_step_m for k in range(47)), length_m]
     rng = np.random.default_rng(14)
     for family in (Family.GRADIENT, Family.THIN_LAYERS, Family.STIFF_CRUST):
-        line = draw_line_ground(family, change, length_m, rng, lattice_step_m=lattice_step_m)
+        profile = draw_profile_ground(family, change, length_m, rng, lattice_step_m=lattice_step_m)
         for x_m in points:
-            assert has_mode_0(line.column(x_m)), (family, x_m)
+            assert has_mode_0(profile.column(x_m)), (family, x_m)
 
 
 @pytest.mark.parametrize("lattice_step_m", [0.0, -0.5, math.nan, math.inf])
@@ -704,12 +717,15 @@ def test_a_lattice_step_must_be_positive_and_finite(lattice_step_m: float) -> No
     rng = np.random.default_rng(0)
     state = rng.bit_generator.state
     with pytest.raises(ValueError, match="lattice_step_m"):
-        draw_line_ground(Family.STEPS, LateralChange.NONE, 30.0, rng, lattice_step_m=lattice_step_m)
+        draw_profile_ground(
+            Family.STEPS, LateralChange.NONE, 30.0, rng, lattice_step_m=lattice_step_m
+        )
     assert rng.bit_generator.state == state  # refused before any draw
 
 
 def positions_a_metre_apart(length_m: float) -> list[float]:
-    """The positions a metre apart along a line `length_m` (m) long, from its start to its end."""
+    """The positions a metre apart along a profile `length_m` (m) long, from its start to its
+    end."""
     return [*np.arange(0.0, length_m, 1.0).tolist(), length_m]
 
 
@@ -728,14 +744,14 @@ def test_every_draw_has_mode_0_on_the_whole_grid() -> None:
 
 
 @pytest.mark.parametrize("change", list(LateralChange))
-def test_every_ground_along_a_line_has_mode_0_on_the_whole_grid(change: LateralChange) -> None:
+def test_every_ground_along_a_profile_has_mode_0_on_the_whole_grid(change: LateralChange) -> None:
     rng = np.random.default_rng(2)
     for family in Family:
         for length_m in (12.0, 30.5):
             for _ in range(4):
-                line = draw_line_ground(family, change, length_m, rng)
+                profile = draw_profile_ground(family, change, length_m, rng)
                 assert all(
-                    has_mode_0(line.column(position_m))
+                    has_mode_0(profile.column(position_m))
                     for position_m in positions_a_metre_apart(length_m)
                 ), (family, length_m)
 
@@ -798,45 +814,45 @@ def test_a_ground_drawn_again_keeps_the_layers_it_was_asked_for(
     ("change", "missing"),
     [
         pytest.param(LateralChange.CHANNEL, top_100_to_150_m_s, id="a channel's lens"),
-        pytest.param(LateralChange.VARYING, top_3_to_4_m_thick, id="a varying line's grounds"),
+        pytest.param(LateralChange.VARYING, top_3_to_4_m_thick, id="a varying profile's grounds"),
     ],
 )
-def test_a_line_with_a_ground_lacking_mode_0_along_it_is_drawn_again(
+def test_a_profile_with_a_ground_lacking_mode_0_along_it_is_drawn_again(
     monkeypatch: pytest.MonkeyPatch,
     change: LateralChange,
     missing: Callable[[VelocityModel], bool],
 ) -> None:
     length_m = 40.0
 
-    def draw(seed: int) -> LineGround:
-        return draw_line_ground(Family.GRADIENT, change, length_m, np.random.default_rng(seed))
+    def draw(seed: int) -> ProfileGround:
+        return draw_profile_ground(Family.GRADIENT, change, length_m, np.random.default_rng(seed))
 
-    def reaches_missing(line: LineGround) -> bool:
+    def reaches_missing(profile: ProfileGround) -> bool:
         return any(
-            missing(line.column(position_m)) for position_m in positions_a_metre_apart(length_m)
+            missing(profile.column(position_m)) for position_m in positions_a_metre_apart(length_m)
         )
 
     assert any(reaches_missing(draw(seed)) for seed in range(20))  # not yet redrawn: some do
 
     missing_mode_0_where(monkeypatch, missing)
     for seed in range(20):
-        line = draw(seed)
-        assert not reaches_missing(line), seed
-        # The same seed, the same line, redrawn or not.
-        assert line.model_dump_json() == draw(seed).model_dump_json()
+        profile = draw(seed)
+        assert not reaches_missing(profile), seed
+        # The same seed, the same profile, redrawn or not.
+        assert profile.model_dump_json() == draw(seed).model_dump_json()
 
 
 REFERENCES = Path(__file__).parent.parent / "references" / "specs.json"
 
 
 def test_the_references_grounds_are_drawn_again() -> None:
-    # Five lines the modal generator drew before SPECFEM2D's lines replaced it (tests/references),
-    # each named by its family, change and seed: each receiver's column, dry, drawn again from the
-    # line's seed, to the rounding of a product; a varying line's densities its layers' own as
-    # drawn (the modal generator scaled them with the velocities).
+    # Five profiles the modal generator drew before SPECFEM2D's profiles replaced it
+    # (tests/references), each named by its family, change and seed: each receiver's column, dry,
+    # drawn again from the profile's seed, to the rounding of a product; a varying profile's
+    # densities its layers' own as drawn (the modal generator scaled them with the velocities).
     for name, entry in json.loads(REFERENCES.read_text()).items():
         spec, receiver_positions_m = entry["spec"], entry["receiver_positions_m"]
-        line = draw_line_ground(
+        profile = draw_profile_ground(
             Family(spec["family"]),
             LateralChange(spec["change"]),
             receiver_positions_m[-1],
@@ -844,7 +860,7 @@ def test_the_references_grounds_are_drawn_again() -> None:
             lattice_step_m=entry["step_m"],
         )
         for position_m, expected in zip(receiver_positions_m, entry["columns"], strict=True):
-            for values, wanted in zip(layers_of(line.column(position_m)), expected, strict=True):
+            for values, wanted in zip(layers_of(profile.column(position_m)), expected, strict=True):
                 np.testing.assert_allclose(
                     values, wanted, rtol=1e-12, atol=0, err_msg=f"{name} at {position_m} m"
                 )

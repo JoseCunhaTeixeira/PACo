@@ -1,7 +1,8 @@
-"""The usual rules of a line's windows, which the user is never asked unless they ask: the window
-lengths the line offers (the ladder, up to half the line), the windows' farthest shot at the line's
-reach, the images' band within the band G1 found usable in the records, each window's velocity
-grid raised where its ridge peaks on the grid's edge, and mode 0 as the tracker picks it."""
+"""The usual rules of a profile's windows, which the user is never asked unless they ask: the window
+lengths the profile offers (the ladder, up to half the profile), the windows' farthest shot at the
+profile's reach, the images' band within the band G1 found usable in the records, each window's
+velocity grid raised where its ridge peaks on the grid's edge, and mode 0 as the tracker picks
+it."""
 
 import json
 import threading
@@ -10,10 +11,10 @@ from pathlib import Path
 
 import numpy as np
 from sigpipe.algorithms.dispersion.picking.tracking.modes import pick_modes
-from sigpipe.applications.line.folder import IMAGE_FILE, load_image, window_folder
-from sigpipe.applications.line.manifest import RecordOutcome, WindowOutcome
-from sigpipe.applications.line.processing import LineProcessing
-from sigpipe.applications.line.runner import process_windows
+from sigpipe.applications.profile.folder import IMAGE_FILE, load_image, window_folder
+from sigpipe.applications.profile.manifest import RecordOutcome, WindowOutcome
+from sigpipe.applications.profile.processing import ProfileProcessing
+from sigpipe.applications.profile.runner import process_windows
 from sigpipe.objects.acquisition.profile import Profile
 from sigpipe.objects.acquisition.window import Exclusions, Window
 from sigpipe.objects.dispersion.dispersion import DispersionCurve, DispersionImage
@@ -45,15 +46,15 @@ MAX_VELOCITY_SETTING = "DispersionPhaseShift.max_velocity_m_per_s"
 GRID_EDGES = frozenset({MIN_VELOCITY_SETTING, MAX_VELOCITY_SETTING})
 
 
-def ladder(line_receiver_count: int) -> tuple[int, ...]:
-    """The window lengths of the choices (window_receiver_counts) a line of `line_receiver_count`
-    receivers offers, shortest first: those up to half its receivers, longer ones losing the
-    lateral detail the line was shot for; a line too short for any, the shortest that fits it,
-    else the whole line."""
+def ladder(profile_receiver_count: int) -> tuple[int, ...]:
+    """The window lengths of the choices (window_receiver_counts) a profile of
+    `profile_receiver_count` receivers offers, shortest first: those up to half its receivers,
+    longer ones losing the lateral detail the profile was shot for; a profile too short for any, the
+    shortest that fits it, else the whole profile."""
     counts = choices().window_receiver_counts
-    fits = [count for count in counts if count <= line_receiver_count]
-    half = tuple(count for count in fits if count <= line_receiver_count // 2)
-    return half or tuple(fits[:1]) or (line_receiver_count,)
+    fits = [count for count in counts if count <= profile_receiver_count]
+    half = tuple(count for count in fits if count <= profile_receiver_count // 2)
+    return half or tuple(fits[:1]) or (profile_receiver_count,)
 
 
 def cap_band(
@@ -64,9 +65,9 @@ def cap_band(
 ) -> tuple[dict[str, float | None], tuple[str, ...]]:
     """The images' band within the records' median usable band (G1's) and below Nyquist: the
     settings that cap `dispersion`'s (none when it fits), and notes. The median, not the worst
-    record: one record's narrow band would narrow the whole line's. Never widened, except where,
-    cut, it would be empty (the band the line starts from, start_of: the choices', wholly below or
-    above the usable band): its top up to the usable band's, or, its bottom over that, its bottom
+    record: one record's narrow band would narrow the whole profile's. Never widened, except where,
+    cut, it would be empty (the band the profile starts from, start_of: the choices', wholly below
+    or above the usable band): its top up to the usable band's, or, its bottom over that, its bottom
     down to the usable band's; an edge the user gave (`given`, the settings' names) stays as given,
     said."""
     known = [band for band in usable_bands_hz if band is not None]
@@ -129,7 +130,7 @@ def cap_band(
 def far_limit(
     given: Collection[str], reach_m: float | None, reach_snr_db: float
 ) -> tuple[dict[str, float | None], tuple[str, ...]]:
-    """The windows' farthest shot at the line's reach (`reach_m`), unless the user gave one: a
+    """The windows' farthest shot at the profile's reach (`reach_m`), unless the user gave one: a
     window stacks no shot whose traces there are mostly noise. Settings and notes."""
     if reach_m is None or MAX_DISTANCE_SETTING in given:
         return {}, ()
@@ -177,7 +178,7 @@ def grid_asked(
 
 
 def raise_grids(
-    processing: LineProcessing,
+    processing: ProfileProcessing,
     profile: Profile,
     windows: Sequence[Window],
     outcomes: tuple[WindowOutcome, ...],
@@ -188,13 +189,13 @@ def raise_grids(
     exclusions: Exclusions | None,
     stop: threading.Event | None,
     given: Collection[str] = (),
-) -> tuple[LineProcessing, tuple[WindowOutcome, ...]]:
+) -> tuple[ProfileProcessing, tuple[WindowOutcome, ...]]:
     """The images of `windows` in `folder` (their `outcomes`, made with `processing` from the
     processed records of `records_folder`) whose ridge peaks on the velocity grid's edge, made
     again with the grid they ask (grid_asked; GRID_FIX_COUNT times at most), an edge the user gave
     (`given`, the settings' names) never moved: a grid too narrow for the ground is no fault of
     the window. `processing` with each such window's own steps (window_steps), and every window's
-    outcome, in the line's order."""
+    outcome, in the profile's order."""
     by_folder = {window_folder(window.xmid_m): window for window in windows}
     current = {outcome.folder: outcome for outcome in outcomes}
     changes: dict[str, dict[str, float | None]] = {}

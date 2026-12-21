@@ -1,19 +1,19 @@
-"""PACo's presets: the processing its workflow starts a line from in each mode; a window's stacks,
-one a geometry, imaged into one image."""
+"""PACo's presets: the processing its workflow starts a profile from in each mode; a window's
+stacks, one a geometry, imaged into one image."""
 
 from pathlib import Path
 
 import numpy as np
 import pytest
 from sigpipe.algorithms.acquisition.windowing import build_windows
-from sigpipe.applications.line.folder import IMAGE_FILE, load_image
-from sigpipe.applications.line.manifest import WindowOutcome
-from sigpipe.applications.line.processing import LineProcessing, ProcessingMode
-from sigpipe.applications.line.runner import preprocess_records, process_windows
+from sigpipe.applications.profile.folder import IMAGE_FILE, load_image
+from sigpipe.applications.profile.manifest import WindowOutcome
+from sigpipe.applications.profile.processing import ProcessingMode, ProfileProcessing
+from sigpipe.applications.profile.runner import preprocess_records, process_windows
 from sigpipe.io.profile_folder import read_profile
 from sigpipe.objects.acquisition.window import Exclusions
 from sigpipe.pipelines.steps.dispersion import StackImagesLinear
-from stored_lines import ACTIVE
+from stored_profiles import ACTIVE
 
 from paco.presets import preset
 
@@ -27,19 +27,19 @@ def test_each_preset_reads_as_its_mode(mode: ProcessingMode) -> None:
 
     assert processing.mode == mode and processing.windows.steps
     # Each record as recorded, detrended, saved for its windows and drawn: neither muted nor
-    # filtered until a line asks.
+    # filtered until a profile asks.
     steps = [step.step for step in processing.records.steps]
     assert steps == ["DetrendConstant", "DetrendLinear", "Save", "Plot"]
 
 
 def _window_outcome(
-    processing: LineProcessing,
+    processing: ProfileProcessing,
     profile_folder: Path,
     run_folder: Path,
     window_index: int,
     exclusions: Exclusions | None = None,
 ) -> WindowOutcome:
-    """The outcome of the line's window `window_index` (as `processing` builds them) run by
+    """The outcome of the profile's window `window_index` (as `processing` builds them) run by
     `processing` into `run_folder`, its records preprocessed there, `exclusions` left out."""
     run_folder.mkdir(exist_ok=True)
     profile = read_profile(profile_folder)
@@ -52,13 +52,13 @@ def _window_outcome(
 
 
 def _windows_run(
-    processing: LineProcessing,
+    processing: ProfileProcessing,
     profile_folder: Path,
     run_folder: Path,
     window_index: int,
     exclusions: Exclusions | None = None,
 ) -> Path:
-    """The folder of the line's window `window_index` run as _window_outcome runs it, which
+    """The folder of the profile's window `window_index` run as _window_outcome runs it, which
     succeeded."""
     outcome = _window_outcome(processing, profile_folder, run_folder, window_index, exclusions)
     assert outcome.status == "succeeded", outcome.error
@@ -70,9 +70,9 @@ def _images(folder: Path) -> list[str]:
 
 
 def test_an_uneven_passive_active_window_saves_one_image(tmp_path: Path) -> None:
-    # The stored line (24 receivers 2 m apart, shots at -20, 12, 24, 36 and 56 m), its receiver at
-    # 2 m left out of every shot: the first window's receivers stand at 0, 4, 6 and 8 m, so 0, 4, 6
-    # and 8 m from its first receiver, where the shot before it is correlated, and 0, 2, 4 and 8 m
+    # The stored profile (24 receivers 2 m apart, shots at -20, 12, 24, 36 and 56 m), its receiver
+    # at 2 m left out of every shot: the first window's receivers stand at 0, 4, 6 and 8 m, so 0, 4,
+    # 6 and 8 m from its first receiver, where the shot before it is correlated, and 0, 2, 4 and 8 m
     # from its last, where the shots past it are.
     processing = preset(ProcessingMode.PASSIVE_ACTIVE)
     names = [record.name for record in read_profile(ACTIVE).records]

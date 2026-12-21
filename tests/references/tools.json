@@ -65,7 +65,7 @@
             }
           ],
           "default": null,
-          "description": "Only the places the user asked for along the line.",
+          "description": "Only the places the user asked for along the profile.",
           "title": "Place Count"
         }
       },
@@ -80,12 +80,12 @@
   },
   {
     "name": "fix_picks",
-    "description": "Fix the line's picks: stretches picked again below a frequency, or left out of the\ninversion; the picks asked again. Waits for it: the question once asked, else where it\nstands.",
+    "description": "Fix the profile's picks: stretches picked again below a frequency, or left out of the\ninversion; the picks asked again. Waits for it: the question once asked, else where it\nstands.",
     "inputSchema": {
       "$defs": {
         "PickFix": {
           "additionalProperties": false,
-          "description": "A stretch of the line, `from_m` to `to_m` (m), whose windows' picks the user cut above\n`max_frequency_hz` (picked again within it); None: its windows left out.",
+          "description": "A stretch of the profile, `from_m` to `to_m` (m), whose windows' picks the user cut above\n`max_frequency_hz` (picked again within it); None: its windows left out.",
           "properties": {
             "from_m": {
               "title": "From M",
@@ -118,7 +118,7 @@
       },
       "properties": {
         "stretches": {
-          "description": "Stretches of the line by their windows' middles, from_m to to_m: each picked again below max_frequency_hz, or left out of the inversion (null).",
+          "description": "Stretches of the profile by their windows' middles, from_m to to_m: each picked again below max_frequency_hz, or left out of the inversion (null).",
           "items": {
             "$ref": "#/$defs/PickFix"
           },
@@ -140,7 +140,7 @@
   },
   {
     "name": "give",
-    "description": "Give settings for the whole line (their steps then theirs, not asked), or keep records the\ncleaning left out. Waits for it: the question once asked, else where it stands.",
+    "description": "Give settings for the whole profile (their steps then theirs, not asked), or keep records the\ncleaning left out. Waits for it: the question once asked, else where it stands.",
     "inputSchema": {
       "properties": {
         "settings": {
@@ -207,7 +207,7 @@
   },
   {
     "name": "invert",
-    "description": "Invert the line's mode 0 into Vs, alone, on every window with a curve but those left out\n(left out of the call: those the picks leave out, the refused included), each model checked\nand the refused left out of the line's Vs section: the line's session then ends. Waits for it:\nthe run's summary once it ends, else where it stands (follow it with run_status).",
+    "description": "Invert the profile's mode 0 into Vs, alone, on every window with a curve but those left out\n(left out of the call: those the picks leave out, the refused included), each model checked\nand the refused left out of the profile's Vs section: the profile's session then ends. Waits for\nit: the run's summary once it ends, else where it stands (follow it with run_status).",
     "inputSchema": {
       "properties": {
         "left_out_m": {
@@ -274,7 +274,7 @@
   },
   {
     "name": "keep",
-    "description": "Keep a row of the set asked last, for the whole line: the next step asked; after the last,\nthe line computed and its picks asked. Waits for it: the question once asked, else where it\nstands.",
+    "description": "Keep a row of the set asked last, for the whole profile: the next step asked; after the last,\nthe profile computed and its picks asked. Waits for it: the question once asked, else where it\nstands.",
     "inputSchema": {
       "properties": {
         "row": {
@@ -310,7 +310,7 @@
   },
   {
     "name": "run_status",
-    "description": "Where a run stands: its job going waited for; the question its line's last job asked;\nelse its summary.",
+    "description": "Where a run stands: its job going waited for; the question its profile's last job asked;\nelse its summary.",
     "inputSchema": {
       "properties": {
         "run_id": {
@@ -354,7 +354,7 @@
   },
   {
     "name": "settings",
-    "description": "The settings a user may give in a mode, by name: each one's JSON Schema, its preset value\nand where it is set unless given (line or window). Only when the user gives settings.",
+    "description": "The settings a user may give in a mode, by name: each one's JSON Schema, its preset value\nand where it is set unless given (profile or window). Only when the user gives settings.",
     "inputSchema": {
       "$defs": {
         "ProcessingMode": {
@@ -387,7 +387,7 @@
   },
   {
     "name": "start",
-    "description": "Start a line, or resume its unfinished session, with the settings the user gave with it\n(their steps theirs, not asked): the user asked to keep a row of its next step's set of\ndispersion images. Waits for it: the question once asked, else where it stands.",
+    "description": "Start a profile, or resume its unfinished session, with the settings the user gave with it\n(their steps theirs, not asked): the user asked to keep a row of its next step's set of\ndispersion images. Waits for it: the question once asked, else where it stands.",
     "inputSchema": {
       "$defs": {
         "ProcessingMode": {
@@ -421,7 +421,7 @@
         },
         "afresh": {
           "default": false,
-          "description": "True only if the user wants the line anew: its unfinished session ended.",
+          "description": "True only if the user wants the profile anew: its unfinished session ended.",
           "title": "Afresh",
           "type": "boolean"
         },
