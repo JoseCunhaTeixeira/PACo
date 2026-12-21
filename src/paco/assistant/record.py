@@ -19,7 +19,7 @@ ASSISTANT_FILE = "assistant.json"
 type Origin = Literal["you", "row", "rules", "check"]
 # How a check judged a window's curve or model: passed, marked (shown, blocking nothing) or
 # refused (left out unless the user takes it back).
-type Verdict = Literal["passed", "marked", "refused"]
+type WindowVerdict = Literal["passed", "marked", "refused"]
 # The marks shown with a curve or a model that leave it passed, as G3's and G4's notes did: points
 # in the aliasing zone or beyond the window's reach, velocity falling with wavelength; along the
 # profile, a change shared with one side, no neighbours to judge it by; the band the user's fix gave
@@ -77,7 +77,7 @@ class WindowCheck(Model):
     """A window's curve or model as PACo's checks judged it: its `verdict`, its marks and the
     retries it was given, in order."""
 
-    verdict: Verdict
+    verdict: WindowVerdict
     marks: tuple[Mark, ...] = ()
     retries: tuple[Retry, ...] = ()
 

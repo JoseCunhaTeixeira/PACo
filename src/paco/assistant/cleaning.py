@@ -49,7 +49,7 @@ from sigpipe.objects.records.stream import Stream
 GATE = "G1"
 # The unit of a result on the whole profile.
 PROFILE = "profile"
-type Verdict = Literal["pass", "retry", "reject"]
+type GateVerdict = Literal["pass", "retry", "reject"]
 
 
 class Override(Model):
@@ -108,7 +108,7 @@ class GateResult(Model):
 
     gate: str  # G1
     unit: str  # the record's file name, or PROFILE
-    verdict: Verdict
+    verdict: GateVerdict
     measures: tuple[Measure, ...] = ()
     flags: tuple[Flag, ...] = ()
     kept: Kept = Kept()

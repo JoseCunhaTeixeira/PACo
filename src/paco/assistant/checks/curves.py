@@ -32,7 +32,7 @@ from sigpipe.objects.measures.report import (
 
 from paco.assistant.checks.retries import Judgement, allowed, merged, same_setting
 from paco.assistant.picking import pick_window
-from paco.assistant.record import NOTES, Mark, Retry, Verdict, WindowCheck
+from paco.assistant.record import NOTES, Mark, Retry, WindowCheck, WindowVerdict
 
 # The lowest relative coherence a re-pick keeps more of the ridge with: points a tenth of their
 # mode's typical coherence are noise, not the ridge.
@@ -235,7 +235,7 @@ def check_window(
         pick_window(folder, picking)
 
 
-def verdict_of(marks: Sequence[Mark]) -> Verdict:
+def verdict_of(marks: Sequence[Mark]) -> WindowVerdict:
     """Refused where a mark refuses; marked where any mark but a note stands; else passed."""
     if any(mark.refuses for mark in marks):
         return "refused"

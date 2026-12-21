@@ -9,7 +9,7 @@ from typing import Literal
 from pydantic import Field
 from sigpipe.objects.model import Model
 
-from paco.assistant.record import Mark, Verdict
+from paco.assistant.record import Mark, WindowVerdict
 from paco.assistant.session import (
     AssistantSession,
     save,
@@ -54,7 +54,7 @@ class WindowState(Model):
     (`repicked`). A curve picked by hand passes, marked by_hand."""
 
     xmid_m: float
-    verdict: Verdict
+    verdict: WindowVerdict
     marks: tuple[Mark, ...] = ()
     repicked: bool = False
 
