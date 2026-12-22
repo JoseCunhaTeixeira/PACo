@@ -54,6 +54,7 @@ from paco.assistant.record import (
     Retry,
     WindowCheck,
     read_assistant_record,
+    write_assistant_record,
 )
 from paco.assistant.session import (
     AssistantSession,
@@ -522,11 +523,10 @@ def test_a_stretch_given_backwards_is_the_same_stretch(
 
 
 def test_the_picks_question_says_each_windows_check(
-    computed: tuple[Path, AssistantSession],
+    computed: tuple[Path, AssistantSession], tmp_path: Path
 ) -> None:
-    processing_folder, session = computed
-    assert session.run is not None
-    run_folder = processing_folder / "profile" / session.run
+    processing_folder, run_folder, session = _copy(computed, tmp_path)
+    _refuse_last(run_folder)
 
     question = picks_question(session, processing_folder)
 
@@ -546,10 +546,8 @@ def test_a_refused_window_starts_left_out(
     computed: tuple[Path, AssistantSession], tmp_path: Path
 ) -> None:
     processing_folder, run_folder, session = _copy(computed, tmp_path)
-    refused_m = _refused_m(run_folder)
+    refused_m = [_refuse_last(run_folder)]
 
-    # On the stored profile, its last window: the air wave.
-    assert refused_m
     assert picks_question(session, processing_folder).left_out_m == pytest.approx(refused_m)
     # Inverted with no window named, as the chat may: left out still.
     invert(session, processing_folder, workers=WORKERS)
@@ -562,7 +560,7 @@ def test_a_refused_window_inverted_anyway_is_recorded_as_taken_back(
     computed: tuple[Path, AssistantSession], tmp_path: Path
 ) -> None:
     processing_folder, run_folder, session = _copy(computed, tmp_path)
-    refused_m = _refused_m(run_folder)[0]
+    refused_m = _refuse_last(run_folder)
     (refused,) = [
         folder for xmid_m, folder in _windows(run_folder) if abs(xmid_m - refused_m) <= MARGIN_M
     ]
@@ -603,7 +601,7 @@ def test_a_hand_pick_after_the_checks_is_trusted(
     computed: tuple[Path, AssistantSession], tmp_path: Path
 ) -> None:
     processing_folder, run_folder, session = _copy(computed, tmp_path)
-    refused_m = _refused_m(run_folder)[0]
+    refused_m = _refuse_last(run_folder)
     (folder,) = [one for xmid_m, one in _windows(run_folder) if abs(xmid_m - refused_m) <= MARGIN_M]
     # Picked by hand on PAC's picking page once checked: its curve saved after the checks'.
     curve = load_mode_0(run_folder / folder)
@@ -815,6 +813,19 @@ def _record(run_folder: Path) -> AssistantRun:
     record = read_assistant_record(run_folder)
     assert record is not None
     return record
+
+
+def _refuse_last(run_folder: Path) -> float:
+    """The run's last window refused, as PACo's checks refuse the air wave, in its record (its
+    curve the one they checked): its xmid."""
+    xmid_m, folder = _windows(run_folder)[-1]
+    record = _record(run_folder)
+    said = "57 % of its wavelength range at 330-345 m/s: the air wave."
+    refused = WindowCheck(
+        verdict="refused", marks=(Mark(check="air_wave", said=said, refuses=True),)
+    )
+    write_assistant_record(record.replace(curves={**record.curves, folder: refused}), run_folder)
+    return xmid_m
 
 
 def _refused_m(run_folder: Path) -> list[float]:
